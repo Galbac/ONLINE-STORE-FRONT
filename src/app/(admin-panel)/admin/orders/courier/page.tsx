@@ -87,12 +87,12 @@ export default function AdminCourierPage() {
                   <span className="text-base font-extrabold text-slate-900">№{o.order_number}</span>
                   <span
                     className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
-                      o.status === "in_delivery"
+                      ["in_delivery", "delivering"].includes(o.status)
                         ? "bg-sky-50 text-sky-700"
                         : "bg-amber-50 text-amber-700"
                     }`}
                   >
-                    {o.status === "in_delivery" ? "В пути к клиенту" : "Готов к доставке"}
+                    {["in_delivery", "delivering"].includes(o.status) ? "В пути к клиенту" : "Готов к доставке"}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 mt-1">
@@ -105,7 +105,7 @@ export default function AdminCourierPage() {
               </div>
 
               <div className="flex items-center gap-2">
-                {o.status !== "in_delivery" ? (
+                {!["in_delivery", "delivering"].includes(o.status) ? (
                   <Button
                     onClick={() => handleTake(o.id)}
                     disabled={isPending}

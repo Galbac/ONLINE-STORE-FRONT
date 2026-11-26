@@ -337,6 +337,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
             />
             <input
               type="text"
+              aria-label="Поиск по номеру заказа"
               placeholder="Поиск по номеру заказа (#123)..."
               value={searchNumber}
               onChange={(e) => setSearchNumber(e.target.value)}
@@ -480,13 +481,16 @@ const ORDER_STATUS_STEPS = [
 const getStatusStepIndex = (status: string): number => {
   const normalized = status.toLowerCase();
   if (normalized === "delivered" || normalized === "completed" || normalized === "done") return 4;
-  if (normalized === "in_delivery") return 3;
-  if (normalized === "assembling" || normalized === "processing") return 2;
+  if (["in_delivery", "delivering", "ready_for_pickup"].includes(normalized)) return 3;
+  if (["assembling", "processing", "assembled"].includes(normalized)) return 2;
   if (normalized === "confirmed") return 1;
   return 0;
 };
 
 const OrderStatusStepper = ({ order }: { order: OrderShortResponse }) => {
+  const steps = order.delivery_type === "pickup"
+    ? ORDER_STATUS_STEPS.map((step, i) => ({ ...step, label: i === 3 ? "Готов к выдаче" : i === 4 ? "Получен" : step.label }))
+    : ORDER_STATUS_STEPS;
   const normalized = order.status.toLowerCase();
   const isCancelled = normalized === "cancelled" || normalized === "canceled";
 
@@ -526,7 +530,7 @@ const OrderStatusStepper = ({ order }: { order: OrderShortResponse }) => {
           className="absolute top-1/2 left-3 -z-0 h-0.5 -translate-y-1/2 bg-emerald-600 transition-all duration-300"
           style={{ width: `${(currentIdx / (ORDER_STATUS_STEPS.length - 1)) * 100}%` }}
         />
-        {ORDER_STATUS_STEPS.map((step, idx) => {
+        {steps.map((step, idx) => {
           const isPassed = idx <= currentIdx;
           const isCurrent = idx === currentIdx;
           return (
@@ -810,7 +814,7 @@ const matchesFilter = (status: string, filter: OrderFilter): boolean => {
   }
 
   if (filter === "processing") {
-    return ["processing", "assembling", "confirmed", "in_delivery"].includes(normalizedStatus);
+    return ["processing", "assembling", "assembled", "ready_for_pickup", "confirmed", "in_delivery", "delivering"].includes(normalizedStatus);
   }
 
   if (filter === "completed") {
@@ -837,7 +841,7 @@ const getStatusMeta = (status: string): { className: string; label: string } => 
     };
   }
 
-  if (["processing", "assembling", "confirmed", "in_delivery"].includes(normalizedStatus)) {
+  if (["processing", "assembling", "assembled", "ready_for_pickup", "confirmed", "in_delivery", "delivering"].includes(normalizedStatus)) {
     return {
       className: "bg-blue-100 text-blue-800",
       label: "В обработке",

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { Check, Star, X } from "lucide-react";
-import { apiClient, API_ENDPOINTS, getStoredAdminAccessToken } from "@/shared/api";
+import { extractErrorMessage, apiClient, API_ENDPOINTS, getStoredAdminAccessToken } from "@/shared/api";
 import { Button } from "@/shared/ui";
 
 interface ReviewItem {
@@ -18,6 +18,7 @@ interface ReviewItem {
 }
 
 export default function AdminReviewsPage() {
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [filterApproved, setFilterApproved] = useState<string>("all");
   const [isLoading, setIsLoading] = useState(true);
@@ -35,8 +36,8 @@ export default function AdminReviewsPage() {
         Authorization: `Bearer ${token}`,
       });
       setReviews(data.items);
-    } catch {
-      // Fallback
+    } catch (error: unknown) {
+      setErrorMessage(extractErrorMessage(error, "Не удалось загрузить отзывы."));
     } finally {
       setIsLoading(false);
     }
@@ -50,6 +51,7 @@ export default function AdminReviewsPage() {
     const token = getStoredAdminAccessToken();
     if (!token) return;
 
+    setErrorMessage(null);
     startTransition(async () => {
       try {
         await apiClient.patch(
@@ -58,14 +60,15 @@ export default function AdminReviewsPage() {
           { Authorization: `Bearer ${token}` },
         );
         await loadReviews();
-      } catch {
-        // Fallback
+      } catch (error: unknown) {
+        setErrorMessage(extractErrorMessage(error, "Не удалось изменить публикацию отзыва."));
       }
     });
   };
 
   return (
     <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+      {errorMessage ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{errorMessage}</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-slate-900">Модерация отзывов</h1>

@@ -2,10 +2,11 @@
 
 import { Select } from "@/shared/ui/select";
 
-import { type ChangeEvent, type FormEvent, useState, useTransition } from "react";
+import { type ChangeEvent, type FormEvent, useEffect, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { FileImage, Info, Search, Trash2, Upload } from "lucide-react";
+import { authApi } from "@/entities/auth";
 import { uploadApi, type UploadEntityType, type UploadFileResponse } from "@/entities/upload";
 import { ROUTES } from "@/shared/config";
 import { Button, Container, getStoredAccessToken } from "@/shared/ui";
@@ -20,6 +21,13 @@ const entityTypeOptions: Array<{ label: string; value: UploadEntityType }> = [
 ];
 
 export const ProfileUploadsView = () => {
+  const [canManage, setCanManage] = useState(false);
+  useEffect(() => {
+    const token = getStoredAccessToken();
+    if (token) void authApi.getMe(token)
+      .then((user) => setCanManage(["admin", "manager"].includes(user.role)))
+      .catch(() => setCanManage(false));
+  }, []);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [entityType, setEntityType] = useState<UploadEntityType>("other");
   const [fileId, setFileId] = useState("");
@@ -147,7 +155,7 @@ export const ProfileUploadsView = () => {
         <header className="mb-8">
           <h1 className="text-text-primary text-4xl font-bold md:text-5xl">Загрузка файлов</h1>
           <p className="text-text-secondary mt-4 max-w-2xl leading-7">
-            Загрузите изображение и проверьте информацию по ID файла.
+            Проверьте информацию по ID файла. Загрузка и удаление доступны администратору и менеджеру.
           </p>
         </header>
 
@@ -161,7 +169,7 @@ export const ProfileUploadsView = () => {
         ) : null}
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(360px,0.65fr)]">
-          <section className="border-border rounded-lg border bg-white p-5 shadow-[0_14px_40px_rgb(20_28_18/0.06)] md:p-7">
+          {canManage ? <section className="border-border rounded-lg border bg-white p-5 shadow-[0_14px_40px_rgb(20_28_18/0.06)] md:p-7">
             <h2 className="text-text-primary flex items-center gap-3 text-2xl font-bold">
               <Upload className="text-accent-primary" size={28} />
               Загрузить изображение
@@ -194,7 +202,7 @@ export const ProfileUploadsView = () => {
                 Загрузить
               </Button>
             </form>
-          </section>
+          </section> : null}
 
           <section className="border-border rounded-lg border bg-white p-5 shadow-[0_14px_40px_rgb(20_28_18/0.06)] md:p-7">
             <h2 className="text-text-primary flex items-center gap-3 text-2xl font-bold">
@@ -205,7 +213,8 @@ export const ProfileUploadsView = () => {
               <input
                 className="border-border h-12 min-w-0 flex-1 rounded-lg border px-4 text-sm outline-none"
                 inputMode="numeric"
-                placeholder="ID файла"
+                aria-label="ID файла"
+              placeholder="ID файла"
                 value={fileId}
                 onChange={(event) => setFileId(event.target.value)}
               />
@@ -248,7 +257,7 @@ export const ProfileUploadsView = () => {
                   <FileInfo label="Дата" value={formatDateTime(currentFile.created_at)} />
                   <FileInfo label="URL" value={currentFile.url} />
                 </dl>
-                <Button
+                {canManage ? <Button
                   className="mt-6 h-12 gap-2 bg-red-600 text-white hover:bg-red-700"
                   type="button"
                   disabled={isBusy}
@@ -256,7 +265,7 @@ export const ProfileUploadsView = () => {
                 >
                   <Trash2 size={18} />
                   Удалить файл
-                </Button>
+                </Button> : null}
               </div>
             </div>
           ) : (

@@ -51,7 +51,7 @@ export const StoreSettingsProvider = ({
   const statusText = current?.current_status_text || null;
 
   return (
-    <StoreSettingsContext.Provider value={current}>
+    <StoreSettingsContext.Provider value={initialSettings ?? null}>
       {isMaintenance && !isAdmin && (
         <div className="sticky top-0 z-50 w-full bg-gradient-to-r from-amber-500 via-amber-600 to-amber-500 text-white shadow-md">
           <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-4 py-2.5 text-center text-xs sm:text-sm font-bold">
@@ -70,7 +70,7 @@ export const StoreSettingsProvider = ({
 export const useDynamicStoreInfo = () => {
   const contextSettings = useContext(StoreSettingsContext);
   const storeSettings = useStoreSettings((s) => s.settings);
-  const settings = contextSettings || storeSettings;
+  const settings = storeSettings || contextSettings;
 
   const name = (settings?.shop_name || STORE_INFO.name).trim();
   const rawPhone = (settings?.phone || STORE_INFO.phone).trim();

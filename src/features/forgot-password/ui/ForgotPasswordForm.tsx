@@ -80,7 +80,7 @@ export const ForgotPasswordForm = () => {
       </div>
 
       <div>
-        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+        <label htmlFor="forgot-password-login" className="block text-xs font-bold text-slate-700 mb-1.5">
           Email или номер телефона <span className="text-rose-500">*</span>
         </label>
         <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
@@ -88,7 +88,8 @@ export const ForgotPasswordForm = () => {
           <input
             className="h-12 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
             autoComplete="username"
-            name="login"
+            id="forgot-password-login"
+              name="login"
             placeholder="user@example.com или +7 (___) ___-__-__"
             type="text"
             required

@@ -86,12 +86,14 @@ export const AdminDiscountFormView = ({
         <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="space-y-6">
             <Card title="Условия скидки">
+              {isEditMode && <input name="type" type="hidden" value={targetType} />}
               <div className="grid gap-4 md:grid-cols-2">
                 <Input defaultValue={discount?.name} label="Название" name="name" required />
                 <label className="block">
                   <span className="mb-2 block text-sm font-bold">Тип скидки</span>
                   <select
                     className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
+                    disabled={isEditMode}
                     name="type"
                     onChange={(event) => {
                       setTargetType(event.target.value);
@@ -234,6 +236,7 @@ const MultiSelect = ({
       defaultValue={options.filter((option) => option.selected).map((option) => String(option.id))}
       disabled={disabled}
       multiple
+      aria-label={name === "product_ids" ? "Товары скидки" : "Категории скидки"}
       name={name}
     >
       {options.map((option) => (

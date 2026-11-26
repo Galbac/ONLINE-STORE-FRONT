@@ -5,11 +5,10 @@ import Link from "next/link";
 import { Info, MapPin, Plus } from "lucide-react";
 import {
   profileApi,
-  type AddressCreateRequest,
   type AddressListResponse,
   type AddressResponse,
-  type AddressUpdateRequest,
 } from "@/entities/profile";
+import { extractErrorMessage } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
 import { Container, getStoredAccessToken } from "@/shared/ui";
 import { ProfileSidebar } from "@/widgets/profile-sidebar";
@@ -20,8 +19,6 @@ import { AddressModal } from "./AddressModal";
 interface ProfileAddressesViewProps {
   initialAddresses?: AddressListResponse;
 }
-
-const LOCAL_STORAGE_KEY = "grocery_user_addresses";
 
 const mapResponseToAddress = (item: AddressResponse): Address => ({
   id: String(item.id),
@@ -38,18 +35,7 @@ const mapResponseToAddress = (item: AddressResponse): Address => ({
 
 const sortAddresses = (items: Address[]): Address[] => {
   if (items.length === 0) return [];
-  const hasDefault = items.some((item) => Boolean(item.isDefault));
-  const normalized = hasDefault
-    ? items
-    : items.map((item, idx) => (idx === 0 ? { ...item, isDefault: true } : item));
-
-  return [...normalized].sort((a, b) => {
-    const aDef = Boolean(a.isDefault);
-    const bDef = Boolean(b.isDefault);
-    if (aDef && !bDef) return -1;
-    if (!aDef && bDef) return 1;
-    return 0;
-  });
+  return [...items].sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)));
 };
 
 export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewProps) => {
@@ -67,79 +53,42 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isPending, startTransition] = useTransition();
 
-  // Load addresses on mount
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
   useEffect(() => {
     setIsMounted(true);
-
+    let subscribed = true;
     const token = getStoredAccessToken();
-
-    let isSubscribed = true;
-
-    const fetchAddresses = async () => {
-      try {
-        if (token) {
-          const res = await profileApi.getAddresses(token);
-          if (isSubscribed && res?.items) {
-            const mapped = sortAddresses(res.items.map(mapResponseToAddress));
-            setAddresses(mapped);
-            try {
-              window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(mapped));
-            } catch {
-              // ignore storage quota error
-            }
-            setIsLoading(false);
-            return;
-          }
-        }
-      } catch {
-        // network or auth error, fallback to local storage
-      }
-
-      // Fallback to local storage if API call is unauthenticated or fails
-      if (typeof window !== "undefined") {
-        try {
-          const cached = window.localStorage.getItem(LOCAL_STORAGE_KEY);
-          if (cached) {
-            const parsed = JSON.parse(cached) as Address[];
-            if (isSubscribed && Array.isArray(parsed)) {
-              setAddresses(sortAddresses(parsed));
-              setIsLoading(false);
-              return;
-            }
-          }
-        } catch {
-          // ignore parsing error
-        }
-      }
-
-      if (isSubscribed) {
-        setIsLoading(false);
-      }
-    };
-
-    void fetchAddresses();
-
-    return () => {
-      isSubscribed = false;
-    };
+    if (!token) {
+      setIsLoading(false);
+      return;
+    }
+    profileApi.getAddresses(token)
+      .then((res) => {
+        if (subscribed) setAddresses(sortAddresses(res.items.map(mapResponseToAddress)));
+      })
+      .catch((error: unknown) => {
+        if (subscribed) setErrorMessage(extractErrorMessage(error, "Не удалось загрузить адреса."));
+      })
+      .finally(() => {
+        if (subscribed) setIsLoading(false);
+      });
+    return () => { subscribed = false; };
   }, []);
 
-  const saveToLocalCache = (newList: Address[]) => {
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(newList));
-      } catch {
-        // ignore storage quota error
-      }
-    }
+  const reloadAddresses = async (token: string) => {
+    const response = await profileApi.getAddresses(token);
+    setAddresses(sortAddresses(response.items.map(mapResponseToAddress)));
   };
 
   const handleOpenAddModal = () => {
+    setErrorMessage(null);
     setEditingAddress(null);
     setIsModalOpen(true);
   };
 
   const handleOpenEditModal = (addr: Address) => {
+    setErrorMessage(null);
     setEditingAddress(addr);
     setIsModalOpen(true);
   };
@@ -150,100 +99,29 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
   };
 
   const handleSaveAddress = async (formData: Omit<Address, "id">, addressId?: string) => {
+    if (isSubmitting) return;
     setIsSubmitting(true);
-    const token = getStoredAccessToken();
-
+    setErrorMessage(null);
     try {
-      if (addressId) {
-        // Edit mode
-        let updatedAddress: Address = {
-          ...formData,
-          id: addressId,
-        };
-
-        if (token && !isNaN(Number(addressId))) {
-          try {
-            const updateReq: AddressUpdateRequest = {
-              city: formData.city,
-              street: formData.street,
-              house: formData.house,
-              apartment: formData.apartment ?? null,
-              entrance: formData.entrance ?? null,
-              floor: formData.floor ?? null,
-              intercom: formData.intercom ?? null,
-              comment: formData.comment ?? null,
-              is_default: formData.isDefault,
-            };
-            const res = await profileApi.updateAddress(Number(addressId), updateReq, token);
-            updatedAddress = mapResponseToAddress(res);
-          } catch {
-            // fallback to client update
-          }
-        }
-
-        setAddresses((prev) => {
-          const updated = prev.map((item) => {
-            if (item.id === addressId) {
-              return updatedAddress;
-            }
-            if (updatedAddress.isDefault) {
-              return { ...item, isDefault: false };
-            }
-            return item;
-          });
-          const next = sortAddresses(updated);
-          saveToLocalCache(next);
-          return next;
-        });
-
-        
-      } else {
-        // Create mode
-        const shouldBeDefault = formData.isDefault || addresses.length === 0;
-        let createdAddress: Address = {
-          ...formData,
-          id: "local_" + Date.now().toString(),
-          isDefault: shouldBeDefault,
-        };
-
-        if (token) {
-          try {
-            const createReq: AddressCreateRequest = {
-              city: formData.city,
-              street: formData.street,
-              house: formData.house,
-              apartment: formData.apartment ?? null,
-              entrance: formData.entrance ?? null,
-              floor: formData.floor ?? null,
-              intercom: formData.intercom ?? null,
-              comment: formData.comment ?? null,
-              is_default: shouldBeDefault,
-            };
-            const res = await profileApi.createAddress(createReq, token);
-            createdAddress = mapResponseToAddress(res);
-          } catch {
-            // fallback to client create
-          }
-        }
-
-        setAddresses((prev) => {
-          const updated = [
-            createdAddress,
-            ...prev.map((item) =>
-              createdAddress.isDefault ? { ...item, isDefault: false } : item,
-            ),
-          ];
-          const next = sortAddresses(updated);
-          saveToLocalCache(next);
-          return next;
-        });
-
-        
-      }
-
+      const token = getStoredAccessToken();
+      if (!token) throw new Error("Войдите в аккаунт, чтобы сохранить адрес.");
+      const payload = {
+        city: formData.city,
+        street: formData.street,
+        house: formData.house,
+        apartment: formData.apartment ?? null,
+        entrance: formData.entrance ?? null,
+        floor: formData.floor ?? null,
+        intercom: formData.intercom ?? null,
+        comment: formData.comment ?? null,
+        is_default: formData.isDefault,
+      };
+      if (addressId) await profileApi.updateAddress(Number(addressId), payload, token);
+      else await profileApi.createAddress(payload, token);
+      await reloadAddresses(token);
       handleCloseModal();
-    } catch {
-      
+    } catch (error: unknown) {
+      setErrorMessage(extractErrorMessage(error, "Не удалось сохранить адрес."));
     } finally {
       setIsSubmitting(false);
     }
@@ -251,54 +129,31 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
 
   const handleSelectDefault = (address: Address) => {
     if (address.isDefault || isPending) return;
-
     startTransition(async () => {
-      const token = getStoredAccessToken();
-
-      if (token && !isNaN(Number(address.id))) {
-        try {
-          await profileApi.updateAddress(Number(address.id), { is_default: true }, token);
-        } catch {
-          // ignore backend error, still update local state
-        }
+      setErrorMessage(null);
+      try {
+        const token = getStoredAccessToken();
+        if (!token) throw new Error("Войдите в аккаунт, чтобы изменить адрес.");
+        await profileApi.updateAddress(Number(address.id), { is_default: true }, token);
+        await reloadAddresses(token);
+      } catch (error: unknown) {
+        setErrorMessage(extractErrorMessage(error, "Не удалось изменить основной адрес."));
       }
-
-      setAddresses((prev) => {
-        const updated = prev.map((item) => ({
-          ...item,
-          isDefault: item.id === address.id,
-        }));
-        const next = sortAddresses(updated);
-        saveToLocalCache(next);
-        return next;
-      });
-
-      
     });
   };
 
   const handleDelete = (address: Address) => {
+    if (isPending) return;
     startTransition(async () => {
-      const token = getStoredAccessToken();
-
-      if (token && !isNaN(Number(address.id))) {
-        try {
-          await profileApi.deleteAddress(Number(address.id), token);
-        } catch {
-          // ignore backend error, still remove locally
-        }
+      setErrorMessage(null);
+      try {
+        const token = getStoredAccessToken();
+        if (!token) throw new Error("Войдите в аккаунт, чтобы удалить адрес.");
+        await profileApi.deleteAddress(Number(address.id), token);
+        await reloadAddresses(token);
+      } catch (error: unknown) {
+        setErrorMessage(extractErrorMessage(error, "Не удалось удалить адрес."));
       }
-
-      setAddresses((prev) => {
-        const filtered = prev.filter((item) => item.id !== address.id);
-        // If the removed address was default and there are remaining addresses, make the first one default
-        if (address.isDefault && filtered.length > 0 && filtered[0]) {
-          filtered[0] = { ...filtered[0], isDefault: true };
-        }
-        const next = sortAddresses(filtered);
-        saveToLocalCache(next);
-        return next;
-      });
     });
   };
 
@@ -346,6 +201,10 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
                 </button>
               ) : null}
             </div>
+
+            {errorMessage && !isModalOpen ? (
+              <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{errorMessage}</p>
+            ) : null}
 
             {/* Content states: Skeleton / Saved Addresses / Empty State */}
             {!isMounted || isLoading ? (
@@ -416,6 +275,7 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
         onClose={handleCloseModal}
         onSave={handleSaveAddress}
         isSubmitting={isSubmitting}
+        errorMessage={errorMessage}
       />
     </main>
   );

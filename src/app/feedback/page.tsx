@@ -65,6 +65,7 @@ interface FeedbackCreatePayload {
   subject: string;
   message: string;
   order_id: number | null;
+  attachments: { filename: string; mime_type: string; content_base64: string }[];
 }
 
 interface FeedbackResponsePayload {
@@ -77,6 +78,7 @@ interface FeedbackResponsePayload {
   order_id: number | null;
   status: string;
   created_date: string;
+  attachments: { id: number; filename: string; mime_type: string; size: number }[];
 }
 
 export default function FeedbackPage() {
@@ -103,12 +105,15 @@ export default function FeedbackPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [isPending, startTransition] = useTransition();
 
-  // Clean up object URLs on unmount or photo removal
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
+
+  // Removed photos are released by their handler; remaining ones on unmount.
   useEffect(() => {
     return () => {
-      photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      photosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
     };
-  }, [photos]);
+  }, []);
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const masked = handlePhoneInputChange(e.target.value, phone);
@@ -118,43 +123,17 @@ export default function FeedbackPage() {
     }
   };
 
-  const processIncomingFiles = (fileList: FileList | File[]) => {
+  const processIncomingFiles = (files: FileList | File[]) => {
+    const incoming = Array.from(files);
+    if (photos.length + incoming.length > 3) { setPhotoError("Можно прикрепить не более 3 фотографий."); return; }
+    if (incoming.some((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type) || !/\.(jpe?g|png|webp)$/i.test(file.name))) {
+      setPhotoError("Допустимы фотографии JPG, PNG и WebP."); return;
+    }
+    if (incoming.some((file) => !file.size || file.size > 5 * 1024 * 1024)) {
+      setPhotoError("Размер каждой фотографии должен быть от 1 байта до 5 МБ."); return;
+    }
     setPhotoError(null);
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
-    const maxSizeBytes = 5 * 1024 * 1024; // 5 MB
-    const maxFilesTotal = 3;
-
-    const filesArray = Array.from(fileList);
-    if (photos.length + filesArray.length > maxFilesTotal) {
-      setPhotoError(`Максимально можно прикрепить до ${maxFilesTotal} фото. Удалите лишние, чтобы добавить новые.`);
-      return;
-    }
-
-    const validNewPhotos: UploadedPhoto[] = [];
-
-    for (const file of filesArray) {
-      const isExtensionValid = /\.(jpe?g|png|webp)$/i.test(file.name);
-      if (!allowedTypes.includes(file.type) && !isExtensionValid) {
-        setPhotoError(`Файл «${file.name}» имеет неподдерживаемый формат. Допускаются только JPG, PNG и WebP.`);
-        return;
-      }
-
-      if (file.size > maxSizeBytes) {
-        setPhotoError(`Файл «${file.name}» превышает допустимый лимит 5 МБ.`);
-        return;
-      }
-
-      const previewUrl = URL.createObjectURL(file);
-      validNewPhotos.push({
-        id: `${file.name}-${file.lastModified}-${Math.random().toString(36).substring(2, 9)}`,
-        file,
-        previewUrl,
-        name: file.name,
-        size: file.size,
-      });
-    }
-
-    setPhotos((prev) => [...prev, ...validNewPhotos]);
+    setPhotos((previous) => [...previous, ...incoming.map((file) => ({id: crypto.randomUUID(), file, previewUrl: URL.createObjectURL(file), name: file.name, size: file.size}))]);
   };
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -237,14 +216,16 @@ export default function FeedbackPage() {
     startTransition(async () => {
       setErrorMsg("");
       try {
-        let finalMessage = message.trim();
-        if (photos.length > 0) {
-          const photoList = photos
-            .map((p, idx) => `Фото #${idx + 1}: ${p.name} (${(p.size / 1024 / 1024).toFixed(2)} МБ)`)
-            .join("; ");
-          finalMessage += `\n\n[Прикрепленные материалы спора (${photos.length}): ${photoList}]`;
-        }
-
+        const finalMessage = message.trim();
+        const attachments = await Promise.all(photos.map(async ({file}) => {
+          const content = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+            reader.onerror = () => reject(new Error("Не удалось прочитать фотографию"));
+            reader.readAsDataURL(file);
+          });
+          return {filename: file.name, mime_type: file.type, content_base64: content};
+        }));
         const res = await apiClient.post<FeedbackCreatePayload, FeedbackResponsePayload>(
           API_ENDPOINTS.FEEDBACK.SUBMIT,
           {
@@ -254,12 +235,11 @@ export default function FeedbackPage() {
             subject: subject,
             message: finalMessage,
             order_id: orderId ? Number(orderId) : null,
+            attachments,
           },
         );
 
-        const ticketNum = res?.id
-          ? String(res.id).padStart(6, "0")
-          : Math.floor(100000 + Math.random() * 900000).toString();
+        const ticketNum = String(res.id).padStart(6, "0");
 
         setSubmittedTicket({
           ticketNumber: `#POB-${ticketNum}`,
@@ -268,7 +248,7 @@ export default function FeedbackPage() {
           email: email.trim(),
           phone: phone.trim() || undefined,
           orderId: orderId.trim() || undefined,
-          photosCount: photos.length,
+          photosCount: res.attachments.length,
         });
 
         setIsSuccess(true);
@@ -598,9 +578,13 @@ export default function FeedbackPage() {
                         onDragOver={handleDragOver}
                         onDragLeave={handleDragLeave}
                         onDrop={handleDrop}
+                        role="button"
+                        tabIndex={0}
+                        aria-label="Выбрать фотографии для обращения"
                         onClick={() => fileInputRef.current?.click()}
+                        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); fileInputRef.current?.click(); } }}
                         className={cn(
-                          "group relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition-all cursor-pointer",
+                          "group relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600",
                           isDragging
                             ? "border-emerald-500 bg-emerald-50/60 scale-[1.01]"
                             : "border-slate-200 bg-slate-50/40 hover:border-emerald-400 hover:bg-emerald-50/20",
@@ -609,6 +593,8 @@ export default function FeedbackPage() {
                         <input
                           ref={fileInputRef}
                           type="file"
+                          onClick={(event) => event.stopPropagation()}
+                          aria-label="Прикрепить файлы к обращению"
                           multiple
                           accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                           className="hidden"
@@ -623,10 +609,10 @@ export default function FeedbackPage() {
                           <UploadCloud size={22} />
                         </div>
                         <p className="mt-2.5 text-xs font-semibold text-slate-700">
-                          <span className="text-emerald-700 hover:underline">Выберите файлы</span> или перетащите их сюда
+                          Выберите фотографии или перетащите сюда
                         </p>
                         <p className="mt-1 text-[11px] text-slate-400">
-                          JPG, PNG или WebP до 5 МБ (до 3 файлов)
+                          JPG, PNG или WebP, до 3 файлов по 5 МБ.
                         </p>
                       </div>
                     )}
@@ -817,7 +803,7 @@ export default function FeedbackPage() {
                   Гарантия качества и свежести
                 </h4>
                 <p className="text-[11px] leading-relaxed text-emerald-800">
-                  Если вам привезли товар ненадлежащего качества, мы заменим его или вернем деньги в пределах срока годности товара (до 48 часов для охлажденной продукции).
+                  Условия возврата и замены товара указаны в публичной оферте. В обращении укажите номер заказа и опишите проблему.
                 </p>
               </div>
             </div>

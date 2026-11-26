@@ -2,7 +2,7 @@
 
 import { createPortal } from "react-dom";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { MapPin, X } from "lucide-react";
 import type { Address } from "../types";
 
@@ -12,6 +12,7 @@ interface AddressModalProps {
   onClose: () => void;
   onSave: (data: Omit<Address, "id">, id?: string) => Promise<void> | void;
   isSubmitting?: boolean;
+  errorMessage?: string | null;
 }
 
 interface FormState {
@@ -39,7 +40,10 @@ export const AddressModal = ({
   onClose,
   onSave,
   isSubmitting = false,
+  errorMessage = null,
 }: AddressModalProps) => {
+  const formId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [formData, setFormData] = useState<FormState>({
     city: DEFAULT_CITY,
     street: "",
@@ -85,15 +89,34 @@ export const AddressModal = ({
     }
   }, [isOpen, initialData]);
 
-  // Handle ESC key press
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen) {
-        onClose();
+    if (!isOpen) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialogRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+      if (event.key !== "Tab") return;
+      const elements = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+      ) ?? []);
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus();
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -133,6 +156,7 @@ export const AddressModal = ({
   if (typeof document === "undefined") return null;
   return createPortal(
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="address-modal-title"
@@ -164,13 +188,15 @@ export const AddressModal = ({
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          {errorMessage ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{errorMessage}</p> : null}
           {/* City */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label htmlFor={`${formId}-city`} className="block text-xs font-semibold text-slate-700 mb-1.5">
               Город
             </label>
             <input
               type="text"
+              id={`${formId}-city`}
               value={formData.city}
               onChange={(e) => setFormData({ ...formData, city: e.target.value })}
               className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-slate-50/70 focus:bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all outline-hidden"
@@ -181,12 +207,13 @@ export const AddressModal = ({
           {/* Street & House */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor={`${formId}-street`} className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Улица <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
-                value={formData.street}
+                id={`${formId}-street`}
+              value={formData.street}
                 onChange={(e) => {
                   setFormData({ ...formData, street: e.target.value });
                   if (errors.street) {
@@ -208,12 +235,13 @@ export const AddressModal = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor={`${formId}-house`} className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Дом <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
-                value={formData.house}
+                id={`${formId}-house`}
+              value={formData.house}
                 onChange={(e) => {
                   setFormData({ ...formData, house: e.target.value });
                   if (errors.house) {
@@ -238,48 +266,52 @@ export const AddressModal = ({
           {/* Apartment, Entrance, Floor, Intercom */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor={`${formId}-apartment`} className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Квартира
               </label>
               <input
                 type="text"
-                value={formData.apartment}
+                id={`${formId}-apartment`}
+              value={formData.apartment}
                 onChange={(e) => setFormData({ ...formData, apartment: e.target.value })}
                 className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all outline-hidden"
                 placeholder="кв. 42"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor={`${formId}-entrance`} className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Подъезд
               </label>
               <input
                 type="text"
-                value={formData.entrance}
+                id={`${formId}-entrance`}
+              value={formData.entrance}
                 onChange={(e) => setFormData({ ...formData, entrance: e.target.value })}
                 className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all outline-hidden"
                 placeholder="1"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor={`${formId}-floor`} className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Этаж
               </label>
               <input
                 type="text"
-                value={formData.floor}
+                id={`${formId}-floor`}
+              value={formData.floor}
                 onChange={(e) => setFormData({ ...formData, floor: e.target.value })}
                 className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all outline-hidden"
                 placeholder="4"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label htmlFor={`${formId}-intercom`} className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Домофон
               </label>
               <input
                 type="text"
-                value={formData.intercom}
+                id={`${formId}-intercom`}
+              value={formData.intercom}
                 onChange={(e) => setFormData({ ...formData, intercom: e.target.value })}
                 className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all outline-hidden"
                 placeholder="42#"
@@ -289,11 +321,12 @@ export const AddressModal = ({
 
           {/* Comment */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label htmlFor={`${formId}-comment`} className="block text-xs font-semibold text-slate-700 mb-1.5">
               Комментарий для курьера
             </label>
             <textarea
               rows={2}
+              id={`${formId}-comment`}
               value={formData.comment}
               onChange={(e) => setFormData({ ...formData, comment: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all outline-hidden resize-none"

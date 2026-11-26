@@ -18,6 +18,9 @@ export const StoreBranchSelector = () => {
 
   useEffect(() => {
     let isMounted = true;
+    const refreshAfterLoad = () => {
+      if (isMounted) startTransition(() => router.refresh());
+    };
     const loadStores = async () => {
       try {
         setIsLoading(true);
@@ -27,7 +30,9 @@ export const StoreBranchSelector = () => {
           const currentStore = useStoreBranch.getState().selectedStore;
           if (!res.items.some((store) => store.id === currentStore?.id) && res.items[0]) {
             setSelectedStore(res.items[0]);
-            router.refresh();
+            // Preserve hydration boundaries until the initial HTML stream ends.
+            if (document.readyState === "complete") refreshAfterLoad();
+            else window.addEventListener("load", refreshAfterLoad, { once: true });
           }
         }
       } catch (err) {
@@ -39,8 +44,9 @@ export const StoreBranchSelector = () => {
     loadStores();
     return () => {
       isMounted = false;
+      window.removeEventListener("load", refreshAfterLoad);
     };
-  }, [setSelectedStore, router]);
+  }, [setSelectedStore, router, startTransition]);
 
   // Закрытие по клику вне контейнера
   useEffect(() => {

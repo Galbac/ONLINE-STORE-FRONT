@@ -272,6 +272,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
                 </label>
                 <input
                   type="text"
+                  aria-label="Название документа"
                   value={title}
                   onChange={(e) => handleTitleChange(e.target.value)}
                   placeholder="Публичная оферта"
@@ -288,7 +289,8 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
                   <input
                     type="text"
                     readOnly
-                    value={getPublicUrl(selectedSlug)}
+                    aria-label="URL документа"
+                  value={getPublicUrl(selectedSlug)}
                     className="border-border bg-bg-secondary/70 text-text-secondary h-10 w-full rounded-lg border px-3 text-xs font-mono select-all outline-none"
                   />
                   <a
@@ -309,7 +311,8 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
                 Краткое описание (подзаголовок для покупателей)
               </label>
               <textarea
-                value={description}
+                aria-label="Краткое описание документа"
+                  value={description}
                 onChange={(e) => handleDescriptionChange(e.target.value)}
                 placeholder="Документ описывает основные условия заказа, оплаты, доставки, самовывоза, возврата..."
                 className="border-border focus:border-accent-primary bg-bg-secondary/40 text-text-primary min-h-16 w-full resize-y rounded-lg border px-3 py-2 text-xs leading-5 outline-none transition"

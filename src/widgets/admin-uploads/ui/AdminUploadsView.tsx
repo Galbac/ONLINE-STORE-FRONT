@@ -226,6 +226,7 @@ export const AdminUploadsView = () => {
               className="border-border focus:border-accent-primary bg-bg-primary h-11 min-w-0 flex-1 rounded-lg border px-3 text-sm transition outline-none"
               inputMode="numeric"
               onChange={(event) => setFileId(event.target.value)}
+              aria-label="ID файла"
               placeholder="ID файла"
               value={fileId}
             />

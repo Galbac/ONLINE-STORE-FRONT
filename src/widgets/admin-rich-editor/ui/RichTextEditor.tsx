@@ -178,6 +178,7 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
         {/* Heading / Block Style Dropdown */}
         <div className="px-1.5 border-r border-border">
           <select
+            aria-label="Формат блока текста"
             value={blockFormat}
             onChange={(e) => handleBlockChange(e.target.value)}
             disabled={viewMode !== "visual"}

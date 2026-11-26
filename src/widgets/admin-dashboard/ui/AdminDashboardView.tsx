@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -47,7 +47,9 @@ import { adminDashboardApi } from "@/entities/admin-dashboard/api/adminDashboard
 import { adminOrderApi } from "@/entities/admin-order";
 import { ROUTES } from "@/shared/config";
 import { toPriceFormat, ORDER_STATUS_LABELS } from "@/shared/lib/format";
-import { getStoredAccessToken, OrderStatusBadge } from "@/shared/ui";
+import { getStoredAdminAccessToken } from "@/shared/api/adminClient";
+import { extractErrorMessage } from "@/shared/api";
+import { OrderStatusBadge } from "@/shared/ui";
 import { PRESET_OPTIONS, useDashboardFilters } from "../lib/useDashboardFilters";
 import { DonutChart, type DonutChartItem } from "./DonutChart";
 
@@ -78,29 +80,23 @@ export const AdminDashboardView = ({
   const [recentOrders, setRecentOrders] = useState<any[]>(dashboard.recent_orders || []);
   const [hasFilteredOrders, setHasFilteredOrders] = useState<boolean>(true);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Custom date range picker popover state
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const [customStartDate, setCustomStartDate] = useState(filters.dateFrom);
   const [customEndDate, setCustomEndDate] = useState(filters.dateTo);
 
-  const isFirstMount = useRef(true);
 
   // Fetch data on filter change
   useEffect(() => {
     let isCancelled = false;
 
-    if (isFirstMount.current) {
-      isFirstMount.current = false;
-      if (initialAnalytics) {
-        return;
-      }
-    }
-
     const fetchFilteredData = async () => {
       setIsLoading(true);
+      setLoadError(null);
       try {
-        const token = getStoredAccessToken();
+        const token = getStoredAdminAccessToken();
 
         // 1. Fetch full analytics for period
         const res = await adminDashboardApi.getAnalytics(filters.filterParams, token);
@@ -126,14 +122,16 @@ export const AdminDashboardView = ({
             setHasFilteredOrders(true);
           } else {
             setRecentOrders([]);
-            setHasFilteredOrders(false);
+            setHasFilteredOrders(true);
           }
-        } catch {
-          // fallback to recent
-          if (!isCancelled) setHasFilteredOrders(false);
+        } catch (error: unknown) {
+          if (!isCancelled) {
+            setHasFilteredOrders(false);
+            setLoadError(extractErrorMessage(error, "Не удалось загрузить заказы за выбранный период."));
+          }
         }
-      } catch {
-        // preserve current
+      } catch (error: unknown) {
+        if (!isCancelled) setLoadError(extractErrorMessage(error, "Не удалось обновить аналитику."));
       } finally {
         if (!isCancelled) setIsLoading(false);
       }
@@ -146,28 +144,17 @@ export const AdminDashboardView = ({
     };
   }, [filters.preset, filters.dateFrom, filters.dateTo, filters.filterParams, initialAnalytics]);
 
-  const handleStartDateChange = (val: string) => {
-    setCustomStartDate(val);
-    if (val && customEndDate) {
-      filters.setCustomRange(val, customEndDate);
-      setIsDatePickerOpen(false);
+  const handleStartDateChange = (value: string) => setCustomStartDate(value);
+  const handleEndDateChange = (value: string) => setCustomEndDate(value);
+  const handleApplyCustomRange = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!customStartDate || !customEndDate || customStartDate > customEndDate) {
+      setLoadError("Дата начала не может быть позже даты окончания.");
+      return;
     }
-  };
-
-  const handleEndDateChange = (val: string) => {
-    setCustomEndDate(val);
-    if (customStartDate && val) {
-      filters.setCustomRange(customStartDate, val);
-      setIsDatePickerOpen(false);
-    }
-  };
-
-  const handleApplyCustomRange = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (customStartDate && customEndDate) {
-      filters.setCustomRange(customStartDate, customEndDate);
-      setIsDatePickerOpen(false);
-    }
+    setLoadError(null);
+    filters.setCustomRange(customStartDate, customEndDate);
+    setIsDatePickerOpen(false);
   };
 
   const fin = analytics?.financial;
@@ -236,7 +223,11 @@ export const AdminDashboardView = ({
           <div className="relative">
             <button
               type="button"
-              onClick={() => setIsDatePickerOpen(!isDatePickerOpen)}
+              onClick={() => {
+                setCustomStartDate(filters.dateFrom);
+                setCustomEndDate(filters.dateTo);
+                setIsDatePickerOpen(!isDatePickerOpen);
+              }}
               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-bold transition-all ${
                 filters.isCustom
                   ? "border-emerald-300 bg-emerald-50 text-emerald-800 shadow-xs"
@@ -257,13 +248,14 @@ export const AdminDashboardView = ({
             {isDatePickerOpen && (
               <form
                 onSubmit={handleApplyCustomRange}
-                className="absolute top-full right-0 z-30 mt-2 w-72 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
+                className="absolute top-full left-0 z-30 mt-2 w-72 max-w-[calc(100vw-48px)] space-y-3 sm:right-0 sm:left-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
               >
                 <div className="text-xs font-bold text-slate-800">Произвольный диапазон</div>
                 <div className="space-y-2 text-xs">
                   <div>
-                    <label className="mb-1 block text-slate-500">С даты (От):</label>
+                    <label htmlFor="dashboard-date-from" className="mb-1 block text-slate-500">С даты (От):</label>
                     <input
+                      id="dashboard-date-from"
                       type="date"
                       value={customStartDate}
                       onChange={(e) => handleStartDateChange(e.target.value)}
@@ -271,8 +263,9 @@ export const AdminDashboardView = ({
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-slate-500">По дату (До):</label>
+                    <label htmlFor="dashboard-date-to" className="mb-1 block text-slate-500">По дату (До):</label>
                     <input
+                      id="dashboard-date-to"
                       type="date"
                       value={customEndDate}
                       onChange={(e) => handleEndDateChange(e.target.value)}
@@ -281,7 +274,7 @@ export const AdminDashboardView = ({
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-1">
-                  <span className="text-[10px] text-slate-400">Применится автоматически</span>
+                  <button type="submit" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">Применить</button>
                   <button
                     type="button"
                     onClick={() => setIsDatePickerOpen(false)}
@@ -295,6 +288,8 @@ export const AdminDashboardView = ({
           </div>
         </div>
       </div>
+
+      {loadError ? <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{loadError}</p> : null}
 
       {/* Clean Navigation Tabs without raw numbering */}
       <div className="flex [scrollbar-width:none] items-center gap-2 overflow-x-auto border-b border-slate-200 pb-1 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
@@ -346,7 +341,7 @@ export const AdminDashboardView = ({
             />
             <KpiCard
               icon={Users}
-              label="Активные клиенты"
+              label="Клиенты"
               value={(analytics?.customers.total_customers ?? dashboard.users.total).toLocaleString(
                 "ru-RU",
               )}
@@ -358,7 +353,7 @@ export const AdminDashboardView = ({
               icon={PackageX}
               label="Склад и остатки"
               value={`${analytics?.inventory.out_of_stock_count ?? 0} OOS`}
-              subLabel={`Упущенная выручка: ${toPriceFormat(analytics?.inventory.estimated_lost_revenue ?? 0)}`}
+              subLabel={analytics?.inventory.estimated_lost_revenue != null ? `Упущенная выручка: ${toPriceFormat(analytics.inventory.estimated_lost_revenue)}` : "Упущенная выручка: нет данных"}
               gradient="from-amber-500/10 to-orange-500/10 border-amber-200"
               iconColor="bg-amber-600 text-white"
             />
@@ -366,7 +361,7 @@ export const AdminDashboardView = ({
 
           {/* Timeline and Funnel */}
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(340px,0.8fr)]">
-            <SalesTimelineChart timeline={timeline} periodLabel={filters.label} />
+            <SalesTimelineChart timeline={timeline} periodLabel={filters.label} groupBy={analytics?.sales_timeline_group_by ?? "day"} />
             <StatusFunnelWidget funnel={analytics?.status_funnel || []} />
           </div>
 
@@ -412,6 +407,7 @@ export const AdminDashboardView = ({
         </div>
       )}
 
+
       {/* 2. PRODUCTS & ABC ANALYSIS TAB */}
       {activeTab === "products" && (
         <div className="space-y-6">
@@ -444,34 +440,34 @@ export const AdminDashboardView = ({
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <p className="text-xs font-medium text-slate-500">Скорость доставки</p>
               <p className="mt-2 text-xl font-black text-emerald-600">
-                ~{analytics?.operations?.total_lifecycle_minutes ?? 30} мин
+                {analytics?.operations?.total_lifecycle_minutes != null ? `${analytics.operations.total_lifecycle_minutes} мин` : "Нет данных"}
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                Сборка: {analytics?.operations?.picking_minutes ?? 12}м • В пути:{" "}
-                {analytics?.operations?.transit_minutes ?? 18}м
+                Сборка: {analytics?.operations?.picking_minutes != null ? `${analytics.operations.picking_minutes}м` : "—"} • В пути:{" "}
+                {analytics?.operations?.transit_minutes != null ? `${analytics.operations.transit_minutes}м` : "—"}
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <p className="text-xs font-medium text-slate-500">Оценка сервиса (CSAT)</p>
+              <p className="text-xs font-medium text-slate-500">Оценка товаров</p>
               <p className="mt-2 flex items-center gap-1.5 text-xl font-black text-amber-500">
                 <Star size={18} className="fill-amber-400 text-amber-400" />
-                {analytics?.operations?.csat_score ?? 4.8} / 5.0
+                {analytics?.operations?.csat_score != null ? `${analytics.operations.csat_score} / 5.0` : "Нет данных"}
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                На основе {analytics?.operations?.total_reviews_count ?? 120} отзывов
+                На основе {analytics?.operations?.total_reviews_count ?? 0} отзывов
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <p className="text-xs font-medium text-slate-500">NPS Клиентов</p>
               <p className="mt-2 text-xl font-black text-emerald-600">
-                +{(analytics?.operations as any)?.nps_score ?? 78}%
+                {analytics?.operations?.nps_score != null ? `${analytics.operations.nps_score}%` : "Нет данных"}
               </p>
               <p className="mt-1 text-xs text-slate-400">Лояльная база покупателей</p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <p className="text-xs font-medium text-slate-500">OTD (On-Time Delivery)</p>
               <p className="mt-2 text-xl font-black text-blue-600">
-                {(analytics?.operations as any)?.on_time_delivery_percent ?? 96.5}%
+                {analytics?.operations?.on_time_delivery_percent != null ? `${analytics.operations.on_time_delivery_percent}%` : "Нет данных"}
               </p>
               <p className="mt-1 text-xs text-slate-400">Доставка вовремя в слот</p>
             </div>
@@ -479,7 +475,7 @@ export const AdminDashboardView = ({
 
           <div className="grid gap-6 lg:grid-cols-2">
             <ZoneSalesWidget items={analytics?.zone_sales || []} />
-            <HourlyHeatmapWidget items={(analytics as any)?.hourly_heatmap || []} />
+            <HourlyHeatmapWidget items={analytics?.hourly_distribution || []} />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
@@ -488,11 +484,11 @@ export const AdminDashboardView = ({
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <RfmSegmentationWidget rfm={(analytics as any)?.rfm} />
-            <SubstitutionSplitWidget items={(analytics as any)?.substitutions || []} />
+            <RfmSegmentationWidget rfm={analytics?.rfm_segments} />
+            <SubstitutionSplitWidget items={analytics?.substitution_split || []} />
           </div>
 
-          <RetentionCohortWidget cohorts={(analytics as any)?.cohorts || []} />
+          <RetentionCohortWidget cohorts={analytics?.retention_cohorts || []} />
 
           {analytics?.operations?.top_couriers && analytics.operations.top_couriers.length > 0 ? (
             <CouriersRatingWidget
@@ -548,9 +544,11 @@ function KpiCard({
 function SalesTimelineChart({
   timeline,
   periodLabel,
+  groupBy = "day",
 }: {
   timeline: AdminSalesSeriesItem[];
   periodLabel: string;
+  groupBy?: "day" | "month";
 }) {
   const maxAmount = Math.max(...timeline.map((i) => Number(i.amount)), 0);
 
@@ -575,7 +573,7 @@ function SalesTimelineChart({
             const amt = Number(item.amount);
             const heightPct = maxAmount > 0 ? Math.max((amt / maxAmount) * 100, 6) : 6;
             const dateObj = new Date(item.date);
-            const shortDate = `${dateObj.getDate()} ${dateObj.toLocaleDateString("ru-RU", { month: "short" }).slice(0, 3)}`;
+            const shortDate = groupBy === "month" ? dateObj.toLocaleDateString("ru-RU", { month: "short", year: "numeric" }) : `${dateObj.getDate()} ${dateObj.toLocaleDateString("ru-RU", { month: "short" }).slice(0, 3)}`;
 
             return (
               <div
@@ -728,7 +726,7 @@ function TopProductsTable({ items }: { items: TopProductItem[] }) {
                     <span
                       className={`inline-block rounded-lg px-1.5 py-0.5 text-center text-xs font-black ${badgeBg}`}
                     >
-                      {group}/{p.xyz_group || "X"}
+                      {group}/{p.xyz_group ?? "—"}
                     </span>
                   </td>
                   <td className="py-2.5 pr-2 font-bold text-slate-900">
@@ -882,7 +880,7 @@ function LoyaltyAnalyticsWidget({ loyalty }: { loyalty?: any }) {
             -{spent.toLocaleString("ru-RU")} Б
           </p>
           <p className="mt-1 text-[11px] text-slate-500">
-            Доля оплаты баллами: {loyalty?.points_payment_share_percent ?? 3.5}%
+            Доля оплаты баллами: {loyalty?.points_payment_share_percent ?? 0}%
           </p>
         </div>
       </div>
@@ -963,8 +961,7 @@ function RecentOrdersWidget({
 
       {!hasFilteredOrders && (
         <div className="mb-3 rounded-xl border border-amber-200/60 bg-amber-50/70 p-2.5 text-[11px] text-amber-800">
-          За период «{periodLabel}» новых заказов не зафиксировано. Показаны последние заказы
-          магазина:
+          Не удалось получить заказы за период «{periodLabel}». Показаны последние известные заказы:
         </div>
       )}
 
@@ -1163,7 +1160,7 @@ function RetentionCohortWidget({ cohorts }: { cohorts: any[] }) {
         <table className="w-full text-center text-xs">
           <thead>
             <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase">
-              <th className="pb-2 text-left font-medium">Когорта регистрации</th>
+              <th className="pb-2 text-left font-medium">Когорта первой покупки</th>
               <th className="pb-2 font-medium">База</th>
               <th className="pb-2 font-medium">M0 (Старт)</th>
               <th className="pb-2 font-medium">M1 (+1 мес)</th>
@@ -1172,6 +1169,7 @@ function RetentionCohortWidget({ cohorts }: { cohorts: any[] }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
+            {cohorts.length === 0 ? <tr><td colSpan={6} className="py-5 text-slate-500">Нет данных для когортного анализа.</td></tr> : null}
             {cohorts.map((c) => (
               <tr key={c.cohort_name} className="transition hover:bg-slate-50">
                 <td className="py-2.5 text-left font-bold text-slate-900">{c.cohort_name}</td>
@@ -1185,21 +1183,21 @@ function RetentionCohortWidget({ cohorts }: { cohorts: any[] }) {
                   <span
                     className={`rounded-lg px-2 py-0.5 font-bold ${c.m1 > 0 ? "bg-emerald-100 text-emerald-800" : "text-slate-300"}`}
                   >
-                    {c.m1 > 0 ? `${c.m1}%` : "—"}
+                    {c.m1 != null ? `${c.m1}%` : "—"}
                   </span>
                 </td>
                 <td className="py-2.5">
                   <span
                     className={`rounded-lg px-2 py-0.5 font-bold ${c.m2 > 0 ? "bg-emerald-50 text-emerald-700" : "text-slate-300"}`}
                   >
-                    {c.m2 > 0 ? `${c.m2}%` : "—"}
+                    {c.m2 != null ? `${c.m2}%` : "—"}
                   </span>
                 </td>
                 <td className="py-2.5">
                   <span
                     className={`rounded-lg px-2 py-0.5 font-bold ${c.m3 > 0 ? "bg-emerald-50 text-emerald-700" : "text-slate-300"}`}
                   >
-                    {c.m3 > 0 ? `${c.m3}%` : "—"}
+                    {c.m3 != null ? `${c.m3}%` : "—"}
                   </span>
                 </td>
               </tr>
@@ -1245,14 +1243,14 @@ function CouriersRatingWidget({ couriers, totalTips }: { couriers: any[]; totalT
         <div>
           <h2 className="flex items-center gap-2 text-base font-black text-slate-900">
             <Award size={18} className="text-emerald-600" />
-            Топ курьеров и чаевые
+            Курьеры и чаевые
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Всего чаевых за период: {toPriceFormat(totalTips || 1900)}
+            Всего чаевых за период: {totalTips != null ? toPriceFormat(totalTips) : "Нет данных"}
           </p>
         </div>
         <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-          Рейтинг курьеров
+          Завершённые доставки
         </span>
       </div>
       <div className="space-y-3">
@@ -1264,7 +1262,7 @@ function CouriersRatingWidget({ couriers, totalTips }: { couriers: any[]; totalT
             <div>
               <p className="flex items-center gap-1.5 font-bold text-slate-900">
                 {c.name}
-                <span className="text-[11px] font-black text-amber-500">★ {c.rating}</span>
+                <span className="text-[11px] font-black text-amber-500">{c.rating != null ? `★ ${c.rating}` : ""}</span>
               </p>
               <p className="mt-0.5 text-[11px] text-slate-400">
                 {c.delivered_orders_count} доставок выполнено
@@ -1272,7 +1270,7 @@ function CouriersRatingWidget({ couriers, totalTips }: { couriers: any[]; totalT
             </div>
             <div className="text-right">
               <span className="text-xs font-black text-emerald-700">
-                +{toPriceFormat(c.tips_amount)}
+                {c.tips_amount != null ? `+${toPriceFormat(c.tips_amount)}` : "Нет данных"}
               </span>
               <p className="text-[10px] text-slate-400">чаевые</p>
             </div>

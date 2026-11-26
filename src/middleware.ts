@@ -23,6 +23,13 @@ const isGuestAccessiblePath = (pathname: string): boolean => {
 export const middleware = (request: NextRequest) => {
   const { pathname } = request.nextUrl;
 
+  if (pathname === "/api/admin/products/export" || pathname === "/api/admin/orders/export") {
+    const token = request.cookies.get("admin_access_token")?.value;
+    const headers = new Headers(request.headers);
+    if (token) headers.set("authorization", `Bearer ${token}`);
+    return NextResponse.next({ request: { headers } });
+  }
+
   const isProtectedPath = protectedPathPrefixes.some((prefix) => {
     return pathname === prefix || pathname.startsWith(`${prefix}/`);
   });
@@ -92,6 +99,8 @@ export const middleware = (request: NextRequest) => {
 
 export const config = {
   matcher: [
+    "/api/admin/products/export",
+    "/api/admin/orders/export",
     "/((?!api|_next/static|_next/image|favicon.ico|icons/|.*\\.(?:svg|png|jpg|jpeg|webp|ico|js|txt|xml|webmanifest)$).*)",
   ],
 };

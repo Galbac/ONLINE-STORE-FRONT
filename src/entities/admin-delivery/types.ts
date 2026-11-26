@@ -36,6 +36,7 @@ export interface AdminDeliveryZoneListResponse {
 }
 
 export interface AdminPickupPointResponse {
+  external_1c_id?: string | null;
   address: string;
   city: string;
   created_at: string;

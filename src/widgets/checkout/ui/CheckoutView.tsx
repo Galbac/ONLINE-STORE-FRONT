@@ -32,7 +32,7 @@ import { paymentApi, type PaymentCreateResponse } from "@/entities/payment";
 import type { AddressListResponse, AddressResponse } from "@/entities/profile";
 import { useDynamicStoreInfo } from "@/entities/settings";
 import { userApi, type UserMeResponse } from "@/entities/user";
-import { extractErrorMessage } from "@/shared/api";
+import { apiClient, extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
@@ -130,6 +130,17 @@ export const CheckoutView = ({
   const [isPending, startTransition] = useTransition();
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
+  const [loyaltyBalance, setLoyaltyBalance] = useState<number | null>(null);
+  const [requestedPoints, setRequestedPoints] = useState(0);
+  useEffect(() => {
+    let active = true;
+    if (currentUser?.id) {
+      apiClient.get<{ balance: number }>("/api/profile/loyalty")
+        .then((info) => { if (active) setLoyaltyBalance(info.balance); })
+        .catch(() => { if (active) setLoyaltyBalance(null); });
+    }
+    return () => { active = false; };
+  }, [currentUser?.id]);
   const orderRequestRef = useRef<{ key: string; payload: string } | null>(null);
 
   const selectedAddress = useMemo(() => {
@@ -264,6 +275,8 @@ export const CheckoutView = ({
 
   const itemsCount = cart.items.filter((item) => item.is_available).length;
   const itemsTotal = Number(summary.final_price || summary.subtotal || 0);
+  const maxPoints = Math.min(loyaltyBalance ?? 0, Math.max(0, Math.floor(itemsTotal) - 1));
+  const pointsToSpend = Math.min(requestedPoints, maxPoints);
   const freeFrom = Number(
     activeCalculation?.free_delivery_from ?? deliveryOptions?.delivery?.free_from_amount ?? 3000,
   );
@@ -339,7 +352,7 @@ export const CheckoutView = ({
       delivery_date: selectedDate,
       delivery_time_slot_id: resolvedSlotId,
       comment: null,
-      use_points: 0,
+      use_points: pointsToSpend,
       apartment: selectedAddress?.apartment ?? null,
       entrance: selectedAddress?.entrance ?? null,
       floor: selectedAddress?.floor ?? null,
@@ -659,6 +672,13 @@ export const CheckoutView = ({
           </div>
 
           <aside className="space-y-5 xl:sticky xl:top-5 xl:self-start">
+            {loyaltyBalance !== null && (
+              <label className="block rounded-2xl border border-slate-200 bg-white p-5 text-sm font-semibold">
+                Списать бонусы · доступно {loyaltyBalance}
+                <input className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-3" name="use_points" type="number" min={0} max={maxPoints} step={1} value={pointsToSpend} onChange={(event) => setRequestedPoints(Math.max(0, Math.floor(Number(event.target.value) || 0)))} />
+                <span className="mt-2 block text-xs font-normal text-slate-500">Можно списать до {maxPoints} бонусов. Минимум 1 ₽ за товары и доставка оплачиваются отдельно.</span>
+              </label>
+            )}
             <OrderSummary
               cart={cart}
               currentUser={currentUser}
@@ -673,6 +693,7 @@ export const CheckoutView = ({
               itemsCount={itemsCount}
               itemsTotal={itemsTotal}
               minOrderAmount={minOrderAmount}
+              pointsToSpend={pointsToSpend}
               marketingConsent={marketingConsent}
               onMarketingConsentChange={setMarketingConsent}
             />
@@ -873,7 +894,7 @@ const DateAndSlotPicker = ({
   slots,
   isLoading = false,
 }: DateAndSlotPickerProps) => {
-  const todayStr = formatDateValue(new Date());
+  const todayStr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
   const isToday = selectedDate === todayStr;
   const [visibleMonth, setVisibleMonth] = useState(() => {
     const date = parseDateValue(selectedDate);
@@ -897,8 +918,10 @@ const DateAndSlotPicker = ({
   const isPreviousMonthDisabled =
     visibleMonth.getFullYear() === today.getFullYear() && visibleMonth.getMonth() <= today.getMonth();
 
-  const now = new Date();
-  const currentMinutes = now.getHours() * 60 + now.getMinutes() + 30;
+  const [hours, minutes] = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).format(new Date()).split(":").map(Number);
+  const currentMinutes = (hours ?? 0) * 60 + (minutes ?? 0) + 45;
 
   const processedSlots = slots.map((slot) => {
     let available = slot.available;
@@ -1057,6 +1080,7 @@ interface OrderSummaryProps {
   minOrderAmount: number;
   marketingConsent: boolean;
   onMarketingConsentChange: (value: boolean) => void;
+  pointsToSpend: number;
 }
 
 const OrderSummary = ({
@@ -1075,9 +1099,10 @@ const OrderSummary = ({
   minOrderAmount,
   marketingConsent,
   onMarketingConsentChange,
+  pointsToSpend,
 }: OrderSummaryProps) => {
   const { isMaintenance } = useDynamicStoreInfo();
-  const finalWithDelivery = Number(summary.final_price) + Number(deliveryPrice);
+  const finalWithDelivery = Number(summary.final_price) - pointsToSpend + Number(deliveryPrice);
   const freeFrom = Number(deliveryCalculation.free_delivery_from || 3000);
   const amountLeft = Math.max(0, freeFrom - itemsTotal);
   const isMinOrderMet =
@@ -1179,6 +1204,7 @@ const OrderSummary = ({
             danger
           />
         ) : null}
+        {pointsToSpend > 0 && <SummaryLine label="Оплата бонусами" value={`-${toPriceFormat(pointsToSpend)}`} danger />}
         <SummaryLine
           label="Доставка"
           value={deliveryPrice === "0" ? "Бесплатно" : toPriceFormat(deliveryPrice)}
@@ -1380,7 +1406,7 @@ const CheckoutBenefits = ({ itemsTotal, freeFrom }: CheckoutBenefitsProps) => {
       <Benefit
         icon={<PackageCheck size={24} />}
         title="Гарантия свежести"
-        text="Контроль качества и срока годности до 48 часов"
+        text="Проверьте товар при получении. Условия возврата указаны в публичной оферте."
       />
       <Benefit
         icon={<LockKeyhole size={24} />}

@@ -20,9 +20,7 @@ const getBrowserAdminAuthHeaders = (): HeadersInit => {
     return {};
   }
 
-  const accessToken =
-    window.localStorage.getItem("admin_access_token") ??
-    window.sessionStorage.getItem("admin_access_token");
+  const accessToken = getStoredAdminAccessToken();
 
   return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
 };
@@ -32,9 +30,11 @@ export const getStoredAdminAccessToken = (): string | null => {
     return null;
   }
 
+  const cookie = document.cookie.split("; ").find((value) => value.startsWith("admin_access_token="));
   return (
     window.localStorage.getItem("admin_access_token") ??
-    window.sessionStorage.getItem("admin_access_token")
+    window.sessionStorage.getItem("admin_access_token") ??
+    (cookie ? decodeURIComponent(cookie.slice("admin_access_token=".length)) : null)
   );
 };
 

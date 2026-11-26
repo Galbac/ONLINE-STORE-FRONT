@@ -2,14 +2,13 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import {
   ChevronRight,
-  MapPin,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   Store,
-  ThermometerSnowflake,
   Truck,
 } from "lucide-react";
+import { deliveryApi, type DeliveryOptionsResponse, type PickupPointResponse } from "@/entities/delivery";
+import { toPriceFormat } from "@/shared/lib/format";
 import { cartApi, emptyCartResponse } from "@/entities/cart";
 import { emptyFavoritesResponse, favoriteApi } from "@/entities/favorite";
 import {
@@ -45,7 +44,7 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
     with_similar: false,
   });
 
-  const [similarProducts, crossSellProducts, cart, favorites, reviewSummary] = await Promise.all([
+  const [similarProducts, crossSellProducts, cart, favorites, reviewSummary, deliveryOptions, pickupPoints] = await Promise.all([
     productApi.getSimilar(product.id, {
       ...storeParams,
       limit: 6,
@@ -65,6 +64,8 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
       emptyFavoritesResponse,
     ),
     productApi.getReviewSummary(product.id).catch(() => null),
+    deliveryApi.getOptions().catch(() => null),
+    deliveryApi.getPickupPoints().catch(() => null),
   ]);
 
   const favoriteProductIds = new Set(favorites.items.map((favoriteProduct) => favoriteProduct.id));
@@ -72,20 +73,8 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
   const relatedProducts = similarProducts.items;
   const crossSellItems = crossSellProducts.items || [];
 
-  const nameLower = (product.name ?? "").toLowerCase();
-  const isPork =
-    nameLower.includes("свинин") ||
-    nameLower.includes("бекон") ||
-    nameLower.includes("сало") ||
-    nameLower.includes("шпик") ||
-    nameLower.includes("pork") ||
-    nameLower.includes("bacon") ||
-    nameLower.includes("lard");
-
-  const displayTitle =
-    product.product_type === "weight"
-      ? product.name.replace(/,\s*\d+\s*(?:г|кг)\b/gi, "").trim()
-      : product.name;
+  const displayTitle = product.name;
+  const pickupPoint = pickupPoints?.items.find((point) => point.id === selectedStoreId) ?? pickupPoints?.items.find((point) => !point.is_warehouse) ?? null;
   const stockQuantity = Number(product.stock_quantity);
   const hasStock = product.is_available && Number.isFinite(stockQuantity) && stockQuantity > 0;
   const hasLowStock = hasStock && isLowStock(product.stock_quantity);
@@ -174,9 +163,9 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
             <ProductBreadcrumbs breadcrumbs={product.breadcrumbs} product={product} />
           </div>
 
-          <section className="grid gap-6 sm:gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(420px,0.95fr)]">
+          <section className="grid grid-cols-1 gap-6 sm:gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(420px,0.95fr)]">
             <ProductGallery images={product.images} productName={product.name} />
-            <div>
+            <div className="min-w-0">
               <p className="text-text-secondary mb-3 text-sm">
                 {product.category?.name ?? "Каталог"}
               </p>
@@ -212,31 +201,9 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
                 unit={unitLabel(product.unit)}
               />
 
-              {/* Halal Certified Badge for Meat */}
-              {!isPork &&
-              (product.is_halal === true ||
-                (product.category?.slug === "myaso-i-ptitsa" &&
-                  (nameLower.includes("кури") ||
-                    nameLower.includes("говяд") ||
-                    nameLower.includes("индейк") ||
-                    nameLower.includes("баран") ||
-                    nameLower.includes("цыплен")))) ? (
-                <div className="my-3 flex items-center gap-3 rounded-2xl border border-emerald-300/80 bg-emerald-50/80 p-3.5 shadow-2xs">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-xs font-black tracking-wider text-white shadow-xs">
-                    حلال
-                  </span>
-                  <div className="text-xs">
-                    <p className="flex items-center gap-1.5 font-extrabold text-emerald-950">
-                      Сертифицировано Халяль
-                      <span className="py-0.2 rounded-md bg-emerald-700 px-1.5 text-[9px] font-black text-white">
-                        100%
-                      </span>
-                    </p>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-emerald-800/80">
-                      Строгий контроль халяльного убоя и фермерского происхождения (Республика
-                      Дагестан).
-                    </p>
-                  </div>
+              {product.is_halal === true ? (
+                <div className="my-3 flex items-center gap-3 rounded-2xl border border-emerald-300/80 bg-emerald-50/80 p-3.5 text-sm font-bold text-emerald-950">
+                  <span lang="ar">حلال</span> Халяль
                 </div>
               ) : null}
 
@@ -246,10 +213,9 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
                   <ShieldCheck size={20} />
                 </span>
                 <div className="text-xs">
-                  <p className="font-bold text-slate-900">Гарантия 100% свежести</p>
+                  <p className="font-bold text-slate-900">Информация о покупке</p>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                    Отбираем вручную каждый продукт перед сборкой. Доставим в термосумках с
-                    соблюдением температурного режима.
+                    Условия покупки и возврата указаны в <Link className="underline" href={ROUTES.OFFER}>публичной оферте</Link>.
                   </p>
                 </div>
               </div>
@@ -268,7 +234,7 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
                 unit={product.unit}
               />
 
-              <ProductDescription product={product} />
+              <ProductDescription product={product} deliveryOptions={deliveryOptions} pickupPoint={pickupPoint} />
             </div>
           </section>
 
@@ -367,7 +333,7 @@ const ProductBreadcrumbs = ({ breadcrumbs, product }: ProductBreadcrumbsProps) =
         : [];
 
   return (
-    <nav className="text-text-secondary mb-6 flex flex-wrap items-center gap-2 text-sm">
+    <nav className="text-text-secondary min-w-0 flex-1 flex flex-wrap items-center gap-2 break-words text-sm">
       <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
         Главная
       </Link>
@@ -384,7 +350,7 @@ const ProductBreadcrumbs = ({ breadcrumbs, product }: ProductBreadcrumbsProps) =
         </span>
       ))}
       <span>/</span>
-      <span>{product.name}</span>
+      <span className="min-w-0 max-w-full break-all">{product.name}</span>
     </nav>
   );
 };
@@ -422,65 +388,25 @@ const ProductUnitInfo = ({ product }: ProductUnitInfoProps) => {
 
 interface ProductDescriptionProps {
   product: ProductDetailResponse;
+  deliveryOptions: DeliveryOptionsResponse | null;
+  pickupPoint: PickupPointResponse | null;
 }
 
-const ProductDescription = ({ product }: ProductDescriptionProps) => {
+const ProductDescription = ({ product, deliveryOptions, pickupPoint }: ProductDescriptionProps) => {
   return (
     <div className="mt-8 space-y-7">
       <section>
         <h2 className="mb-3 text-base font-bold">Описание</h2>
         {product.description ? (
-          <p className="text-text-secondary text-sm leading-7">{product.description}</p>
+          <p className="text-text-secondary whitespace-pre-wrap break-words text-sm leading-7">{product.description}</p>
         ) : (
           <p className="text-text-muted text-sm">Описание товара не указано.</p>
         )}
       </section>
-      {/* Nutrition & Storage */}
-      {(() => {
-        const nutrition = getProductNutrition(product.category?.slug, product.slug, product.name);
-        return (
-          <section className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4.5">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-xs font-bold tracking-wider text-slate-600 uppercase">
-                Пищевая ценность (на 100 г)
-              </h3>
-              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100/70 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                <Sparkles size={12} /> {nutrition.badge}
-              </span>
-            </div>
-            <div className="grid grid-cols-4 gap-2 text-center">
-              <div className="rounded-xl border border-slate-200/60 bg-white p-2.5 shadow-2xs">
-                <span className="block text-[11px] font-medium text-slate-400">Калории</span>
-                <span className="mt-0.5 block text-xs font-black text-slate-900 sm:text-sm">
-                  {nutrition.calories}
-                </span>
-              </div>
-              <div className="rounded-xl border border-slate-200/60 bg-white p-2.5 shadow-2xs">
-                <span className="block text-[11px] font-medium text-slate-400">Белки</span>
-                <span className="mt-0.5 block text-xs font-black text-slate-900 sm:text-sm">
-                  {nutrition.proteins}
-                </span>
-              </div>
-              <div className="rounded-xl border border-slate-200/60 bg-white p-2.5 shadow-2xs">
-                <span className="block text-[11px] font-medium text-slate-400">Жиры</span>
-                <span className="mt-0.5 block text-xs font-black text-slate-900 sm:text-sm">
-                  {nutrition.fats}
-                </span>
-              </div>
-              <div className="rounded-xl border border-slate-200/60 bg-white p-2.5 shadow-2xs">
-                <span className="block text-[11px] font-medium text-slate-400">Углеводы</span>
-                <span className="mt-0.5 block text-xs font-black text-slate-900 sm:text-sm">
-                  {nutrition.carbs}
-                </span>
-              </div>
-            </div>
-            <div className="mt-3.5 flex items-center gap-2 border-t border-slate-200/60 pt-3 text-xs text-slate-500">
-              <ThermometerSnowflake size={14} className="shrink-0 text-cyan-600" />
-              <span>{nutrition.storage}</span>
-            </div>
-          </section>
-        );
-      })()}
+      <section className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4.5">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">Пищевая ценность и условия хранения</h3>
+        <p className="mt-2 text-sm text-slate-500">Информация не указана. Проверьте маркировку на упаковке.</p>
+      </section>
 
       <section>
         <h2 className="mb-4 text-base font-bold">Характеристики</h2>
@@ -492,22 +418,8 @@ const ProductDescription = ({ product }: ProductDescriptionProps) => {
               product.product_type === "weight" ? "Весовой (на развес)" : "Штучный (фасованный)"
             }
           />
-          <Characteristic
-            label="Производитель"
-            value={
-              product.category?.slug === "myaso-i-ptitsa"
-                ? "Фермерские хозяйства Дагестана (Халяль)"
-                : "Россия, г. Кизляр"
-            }
-          />
-          <Characteristic
-            label="Срок годности"
-            value={
-              product.category?.slug === "myaso-i-ptitsa"
-                ? "48 часов при t 0°C..+4°C"
-                : "Свежая поставка (см. на упаковке)"
-            }
-          />
+          <Characteristic label="Производитель" value="Не указан" />
+          <Characteristic label="Срок годности" value="Смотрите маркировку на упаковке" />
         </dl>
       </section>
 
@@ -521,50 +433,26 @@ const ProductDescription = ({ product }: ProductDescriptionProps) => {
           />
         </summary>
         <section className="mt-3 space-y-3.5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <MapPin size={18} className="shrink-0 text-emerald-600" />
-              <span>Доставка в г. Кизляр</span>
-            </div>
-            <span className="rounded-full border border-emerald-200/60 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-              от 45 минут
-            </span>
-          </div>
-
-          <div className="space-y-3 text-xs">
-            <div className="flex items-start gap-3">
-              <Truck size={17} className="mt-0.5 shrink-0 text-emerald-600" />
-              <div>
-                <p className="font-bold text-slate-800">Быстрая курьерская доставка</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                  Сегодня, ближайший интервал 14:00 – 16:00. Бесплатно при заказе от 1 500 ₽.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <Store size={17} className="mt-0.5 shrink-0 text-slate-500" />
-              <div>
-                <p className="font-bold text-slate-800">Самовывоз из супермаркета</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                  ул. Ленина, 14. Готов к выдаче через 15 минут после оформления, бесплатно.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <RotateCcw size={17} className="mt-0.5 shrink-0 text-slate-500" />
-              <div>
-                <p className="font-bold text-slate-800">Гарантия 100% свежести и возврата</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                  Если качество или свежесть продукта вас не устроит — заменим товар или вернем
-                  деньги в пределах срока годности товара (до 48 часов).
-                </p>
-              </div>
+          <div className="flex items-start gap-3">
+            <Truck size={17} className="mt-0.5 shrink-0 text-emerald-600" />
+            <div className="min-w-0 text-xs">
+              <p className="font-bold text-slate-800">Курьерская доставка</p>
+              <p className="mt-1 text-slate-500">{deliveryOptions ? deliveryOptions.delivery.enabled ? deliveryOptions.delivery.description || "Стоимость и доступные интервалы рассчитываются по адресу при оформлении." : "Курьерская доставка сейчас недоступна." : "Информация о доставке уточняется при оформлении."}</p>
             </div>
           </div>
-
-          <div className="flex items-center justify-between border-t border-slate-100 pt-1">
-            <KizlyarDeliveryZonesModal />
+          <div className="flex items-start gap-3">
+            <Store size={17} className="mt-0.5 shrink-0 text-slate-500" />
+            <div className="min-w-0 text-xs">
+              <p className="font-bold text-slate-800">Самовывоз</p>
+              <p className="mt-1 break-words text-slate-500">{deliveryOptions?.pickup.enabled === false ? "Самовывоз сейчас недоступен." : pickupPoint ? `${pickupPoint.name}: ${pickupPoint.city}, ${pickupPoint.address}` : "Пункт самовывоза можно выбрать при оформлении."}</p>
+              {deliveryOptions?.pickup.enabled && deliveryOptions.pickup.price != null ? <p className="mt-1 text-slate-500">Стоимость: {toPriceFormat(deliveryOptions.pickup.price)}</p> : null}
+            </div>
           </div>
+          <div className="flex items-start gap-3">
+            <RotateCcw size={17} className="mt-0.5 shrink-0 text-slate-500" />
+            <Link className="text-xs text-emerald-700 underline" href={ROUTES.OFFER}>Условия покупки и возврата</Link>
+          </div>
+          <KizlyarDeliveryZonesModal options={deliveryOptions} initialCity={pickupPoint?.city ?? ""} />
         </section>
       </details>
     </div>
@@ -614,124 +502,4 @@ const unitLabel = (unit?: string | null): string => {
   const [, unitName] = unit.split(" ");
 
   return unitName ?? unit;
-};
-
-const getProductNutrition = (catSlug?: string | null, prodSlug?: string, prodName?: string) => {
-  const cat = (catSlug ?? "").toLowerCase();
-  const slug = (prodSlug ?? "").toLowerCase();
-  const name = (prodName ?? "").toLowerCase();
-
-  // 1. Chicken / Poultry (Филе грудки куриной)
-  if (
-    name.includes("кури") ||
-    name.includes("цыплен") ||
-    slug.includes("kurin") ||
-    slug.includes("кури") ||
-    slug.includes("цыплен")
-  ) {
-    return {
-      badge: "🍗 Диетическое мясо птицы",
-      calories: "~113 ккал",
-      proteins: "23.5 г",
-      fats: "1.8 г",
-      carbs: "0.0 г",
-      storage: "Хранить при температуре от 0°C до +4°C не более 48 часов",
-    };
-  }
-
-  // 2. Turkey (Филе индейки)
-  if (slug.includes("indeyk") || slug.includes("индейк")) {
-    return {
-      badge: "🦃 Диетическая индейка",
-      calories: "~120 ккал",
-      proteins: "24.0 г",
-      fats: "2.5 г",
-      carbs: "0.0 г",
-      storage: "Хранить при температуре от 0°C до +4°C не более 48 часов",
-    };
-  }
-
-  // 3. Beef (Говядина и фарш)
-  if (
-    cat.includes("myaso") ||
-    cat.includes("мясо") ||
-    slug.includes("govyad") ||
-    slug.includes("говяд") ||
-    slug.includes("farsh") ||
-    slug.includes("steik")
-  ) {
-    return {
-      badge: "🥩 Натуральная говядина",
-      calories: "~254 ккал",
-      proteins: "18.0 г",
-      fats: "20.0 г",
-      carbs: "0.0 г",
-      storage: "Хранить при температуре от 0°C до +4°C не более 48 часов",
-    };
-  }
-
-  if (cat.includes("ryba") || cat.includes("рыба")) {
-    return {
-      badge: "🐟 Дикий вылов / Аквакультура",
-      calories: "~142 ккал",
-      proteins: "20.5 г",
-      fats: "6.8 г",
-      carbs: "0.0 г",
-      storage: "Хранить при температуре от 0°C до +2°C на льду",
-    };
-  }
-
-  if (
-    cat.includes("molochnye") ||
-    cat.includes("молоч") ||
-    slug.includes("milk") ||
-    slug.includes("tvorog") ||
-    slug.includes("cheese")
-  ) {
-    return {
-      badge: "🥛 Натуральное молоко",
-      calories: "~64 ккал",
-      proteins: "3.2 г",
-      fats: "3.2 г",
-      carbs: "4.7 г",
-      storage: "Хранить при температуре от +2°C до +6°C в сухом месте",
-    };
-  }
-
-  if (
-    cat.includes("khleb") ||
-    cat.includes("хлеб") ||
-    cat.includes("vypechka") ||
-    slug.includes("baget") ||
-    slug.includes("croissant")
-  ) {
-    return {
-      badge: "🥖 Свежая выпечка",
-      calories: "~265 ккал",
-      proteins: "8.5 г",
-      fats: "1.8 г",
-      carbs: "51.0 г",
-      storage: "Хранить в сухом прохладном месте при температуре до +25°C",
-    };
-  }
-
-  if (cat.includes("krupy") || cat.includes("круп") || cat.includes("makaron")) {
-    return {
-      badge: "🌾 Отборные злаки",
-      calories: "~340 ккал",
-      proteins: "12.0 г",
-      fats: "2.0 г",
-      carbs: "68.0 г",
-      storage: "Хранить в сухом месте с относительной влажностью не более 70%",
-    };
-  }
-
-  return {
-    badge: "🌿 Свежий урожай",
-    calories: "~42 ккал",
-    proteins: "1.2 г",
-    fats: "0.3 г",
-    carbs: "8.5 г",
-    storage: "Хранить при температуре от +4°C до +8°C в вентилируемом отсеке",
-  };
 };

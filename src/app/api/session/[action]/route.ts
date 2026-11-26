@@ -20,6 +20,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
   }
   try {
     const body = await request.json();
+    const remember = action === "refresh"
+      ? request.cookies.get("grocery_remember")?.value !== "0"
+      : body.remember !== false;
+    delete body.remember;
     if (action === "refresh" || action === "logout") {
       const token = request.cookies.get(cookieName)?.value || body.refresh_token;
       if (!token || token === "__cookie__")
@@ -51,13 +55,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
         secure,
         sameSite: "strict",
         path: "/api/session",
-        maxAge: 31536000,
+        ...(remember ? { maxAge: 31536000 } : {}),
       });
       response.cookies.set("grocery_session", "1", {
         secure,
         sameSite: "lax",
         path: "/",
-        maxAge: 31536000,
+        ...(remember ? { maxAge: 31536000 } : {}),
       });
       response.cookies.set("refresh_token", "", { path: "/", maxAge: 0 });
     }

@@ -130,7 +130,7 @@ export interface TopProductItem {
   current_stock: string | number;
   unit: string;
   abc_group?: string;
-  xyz_group?: string;
+  xyz_group?: string | null;
 }
 
 export interface HourlySalesItem {
@@ -154,8 +154,8 @@ export interface InventorySummary {
   low_stock_count: number;
   total_stock_value: string | number;
   active_stock_alerts: number;
-  estimated_lost_revenue?: string | number;
-  turnover_days?: number;
+  estimated_lost_revenue?: string | number | null;
+  turnover_days?: number | null;
   top_stock_alerts?: StockAlertProductItem[];
 }
 
@@ -172,19 +172,21 @@ export interface FinancialSummary {
   total_discount: string | number;
   total_promo_discount: string | number;
   promo_depth_percent?: number;
-  acquiring_saved_amount?: string | number;
+  acquiring_saved_amount?: string | number | null;
   currency: string;
 }
 
 export interface OperationsAnalytics {
   avg_delivery_minutes?: number;
-  picking_minutes?: number;
-  transit_minutes?: number;
-  total_lifecycle_minutes?: number;
+  picking_minutes?: number | null;
+  transit_minutes?: number | null;
+  total_lifecycle_minutes?: number | null;
   cancel_rate_percent: number;
-  csat_score: number;
+  csat_score: number | null;
+  nps_score?: number | null;
+  on_time_delivery_percent?: number | null;
   total_reviews_count: number;
-  total_tips_amount?: string | number;
+  total_tips_amount?: string | number | null;
   top_couriers?: CourierRatingItem[];
 }
 
@@ -252,17 +254,17 @@ export interface CourierRatingItem {
   id: number;
   name: string;
   delivered_orders_count: number;
-  tips_amount: string | number;
-  rating: number;
+  tips_amount: string | number | null;
+  rating: number | null;
 }
 
 export interface RetentionCohortItem {
   cohort_name: string;
   users_count: number;
   m0: number;
-  m1: number;
-  m2: number;
-  m3: number;
+  m1: number | null;
+  m2: number | null;
+  m3: number | null;
 }
 
 export interface AdminAnalyticsResponse {
@@ -287,5 +289,6 @@ export interface AdminAnalyticsResponse {
   hourly_distribution: HourlySalesItem[];
   customers: CustomerAnalytics;
   inventory: InventorySummary;
+  sales_timeline_group_by?: "day" | "month";
   sales_timeline: AdminSalesSeriesItem[];
 }

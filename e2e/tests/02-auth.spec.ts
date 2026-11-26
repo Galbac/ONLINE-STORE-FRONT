@@ -1,0 +1,48 @@
+import { test, expect } from '../helpers/test-base';
+
+test.describe('2. Authentication Flow', () => {
+  test('logs in with valid phone and password, updates UI, and allows profile access', async ({ page }) => {
+    // Navigate to login page
+    await page.goto('/login?mode=form');
+
+    // Fill credentials
+    const loginInput = page.locator('input[name="login"]:visible');
+    await expect(loginInput).toHaveCount(1);
+    await expect(loginInput).toBeVisible();
+    await loginInput.fill('+79990000003');
+
+    const passwordInput = page.locator('input[name="password"]:visible');
+    await expect(passwordInput).toBeVisible();
+    await passwordInput.fill('StrongPassword123');
+
+    // Submit form
+    const submitBtn = page.locator('button[type="submit"]:visible');
+    await expect(submitBtn).toBeEnabled();
+    await submitBtn.click();
+
+    // Verify navigation or redirect to home or profile
+    await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 10000 });
+
+    // Check that profile page is accessible
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { name: 'Мой профиль', exact: true })).toBeVisible();
+  });
+
+  test('shows error message on invalid credentials', async ({ page }) => {
+    await page.goto('/login?mode=form');
+
+    const loginInput = page.locator('input[name="login"]:visible');
+    await expect(loginInput).toHaveCount(1);
+    await loginInput.fill('+79990000003');
+
+    const passwordInput = page.locator('input[name="password"]:visible');
+    await passwordInput.fill('WrongPassword999');
+
+    const submitBtn = page.locator('button[type="submit"]:visible');
+    await submitBtn.click();
+
+    // Error alert should appear
+    const alertBox = page.getByText('Неверный логин или пароль', { exact: false }).first();
+    await expect(alertBox).toBeVisible({ timeout: 5000 });
+  });
+});

@@ -272,6 +272,7 @@ const MultiSelect = ({
       className="border-border focus:border-accent-primary bg-bg-primary min-h-48 w-full rounded-lg border px-3 py-2 text-sm transition outline-none"
       defaultValue={options.filter((option) => option.selected).map((option) => String(option.id))}
       multiple
+      aria-label={name === "product_ids" ? "Товары промокода" : "Категории промокода"}
       name={name}
     >
       {options.map((option) => (
@@ -401,7 +402,9 @@ const getNullableFormValue = (formData: FormData, key: string): string | null =>
 };
 
 const getNullableNumberFormValue = (formData: FormData, key: string): number | null => {
-  const value = Number(getRequiredFormValue(formData, key));
+  const rawValue = getRequiredFormValue(formData, key);
+  if (!rawValue) return null;
+  const value = Number(rawValue);
 
   return Number.isInteger(value) && value >= 0 ? value : null;
 };

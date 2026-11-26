@@ -182,7 +182,7 @@ export const RegisterForm = () => {
 
       <div className="space-y-3.5">
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label htmlFor="register-user-name" className="block text-xs font-bold text-slate-700 mb-1">
             Ваше имя <span className="text-rose-500">*</span>
           </label>
           <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
@@ -190,6 +190,7 @@ export const RegisterForm = () => {
             <input
               type="text"
               required
+              id="register-user-name"
               name="name"
               placeholder="Иван Иванов"
               value={values.name}
@@ -200,7 +201,7 @@ export const RegisterForm = () => {
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label htmlFor="register-user-phone" className="block text-xs font-bold text-slate-700 mb-1">
             Номер телефона <span className="text-rose-500">*</span>
           </label>
           <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
@@ -208,6 +209,7 @@ export const RegisterForm = () => {
             <input
               type="tel"
               required
+              id="register-user-phone"
               name="phone"
               placeholder="+7 (___) ___-__-__"
               maxLength={18}
@@ -229,7 +231,7 @@ export const RegisterForm = () => {
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label htmlFor="register-user-email" className="block text-xs font-bold text-slate-700 mb-1">
             Электронная почта <span className="text-rose-500">*</span>
           </label>
           <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
@@ -237,6 +239,7 @@ export const RegisterForm = () => {
             <input
               type="email"
               required
+              id="register-user-email"
               name="email"
               placeholder="ivan@example.com"
               value={values.email}
@@ -248,7 +251,7 @@ export const RegisterForm = () => {
 
         <div className="grid gap-3.5 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="register-user-password" className="block text-xs font-bold text-slate-700 mb-1">
               Пароль <span className="text-rose-500">*</span>
             </label>
             <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
@@ -256,7 +259,8 @@ export const RegisterForm = () => {
               <input
                 type={showPassword ? "text" : "password"}
                 required
-                name="password"
+                id="register-user-password"
+              name="password"
                 placeholder="Минимум 8 знаков"
                 value={values.password}
                 onChange={(e) => handleChange("password", e.target.value)}
@@ -273,7 +277,7 @@ export const RegisterForm = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="register-user-confirmPassword" className="block text-xs font-bold text-slate-700 mb-1">
               Повторите пароль <span className="text-rose-500">*</span>
             </label>
             <div className={cn(
@@ -286,7 +290,8 @@ export const RegisterForm = () => {
               <input
                 type={showConfirmPassword ? "text" : "password"}
                 required
-                name="confirmPassword"
+                id="register-user-confirmPassword"
+              name="confirmPassword"
                 placeholder="Повторите пароль"
                 value={values.confirmPassword}
                 onChange={(e) => handleChange("confirmPassword", e.target.value)}

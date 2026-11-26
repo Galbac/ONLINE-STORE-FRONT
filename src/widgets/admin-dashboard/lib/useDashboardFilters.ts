@@ -50,7 +50,8 @@ const formatReadableDate = (isoDate: string): string => {
 export const calculateDatesForPreset = (
   preset: DashboardPeriodPreset,
 ): { dateFrom: string; dateTo: string; label: string } => {
-  const now = new Date();
+  const businessDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
+  const now = new Date(`${businessDate}T12:00:00`);
   const today = toIsoDateString(now);
 
   if (preset === "today") {

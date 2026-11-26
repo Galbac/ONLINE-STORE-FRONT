@@ -103,7 +103,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
 
       <div className="space-y-4">
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+          <label htmlFor="reset-password" className="block text-xs font-bold text-slate-700 mb-1.5">
             Новый пароль <span className="text-rose-500">*</span>
           </label>
           <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
@@ -112,18 +112,19 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
               type={showPassword ? "text" : "password"}
               required
               placeholder="Минимум 8 знаков"
+              id="reset-password"
               value={values.password}
               onChange={(e) => setValues((prev) => ({ ...prev, password: e.target.value }))}
               className="h-11 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
             />
-            <button type="button" onClick={() => setShowPassword((p) => !p)} className="text-slate-400 hover:text-slate-600 p-1">
+            <button type="button" aria-label={showPassword ? "Скрыть новый пароль" : "Показать новый пароль"} onClick={() => setShowPassword((p) => !p)} className="text-slate-400 hover:text-slate-600 p-1">
               {showPassword ? <Eye size={16} /> : <EyeOff size={16} />}
             </button>
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+          <label htmlFor="reset-passwordConfirm" className="block text-xs font-bold text-slate-700 mb-1.5">
             Повторите пароль <span className="text-rose-500">*</span>
           </label>
           <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
@@ -132,11 +133,12 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
               type={showConfirm ? "text" : "password"}
               required
               placeholder="Повторите новый пароль"
+              id="reset-passwordConfirm"
               value={values.passwordConfirm}
               onChange={(e) => setValues((prev) => ({ ...prev, passwordConfirm: e.target.value }))}
               className="h-11 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
             />
-            <button type="button" onClick={() => setShowConfirm((p) => !p)} className="text-slate-400 hover:text-slate-600 p-1">
+            <button type="button" aria-label={showConfirm ? "Скрыть повтор пароля" : "Показать повтор пароля"} onClick={() => setShowConfirm((p) => !p)} className="text-slate-400 hover:text-slate-600 p-1">
               {showConfirm ? <Eye size={16} /> : <EyeOff size={16} />}
             </button>
           </div>

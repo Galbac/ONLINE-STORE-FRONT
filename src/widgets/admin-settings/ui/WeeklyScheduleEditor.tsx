@@ -281,6 +281,7 @@ export const WeeklyScheduleEditor = ({
                     <span className="font-medium text-slate-500">с</span>
                     <input
                       type="time"
+                      aria-label={`Время открытия: ${dayItem.day_name}`}
                       value={dayItem.open_time || "08:00"}
                       onChange={(e) => updateDay(dayItem.day, { open_time: e.target.value })}
                       className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-hidden"
@@ -288,6 +289,7 @@ export const WeeklyScheduleEditor = ({
                     <span className="font-medium text-slate-500">до</span>
                     <input
                       type="time"
+                      aria-label={`Время закрытия: ${dayItem.day_name}`}
                       value={dayItem.close_time || "22:00"}
                       onChange={(e) => updateDay(dayItem.day, { close_time: e.target.value })}
                       className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-hidden"

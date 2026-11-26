@@ -81,9 +81,10 @@ export const adminDiscountApi = {
     data: AdminDiscountPayload,
     accessToken?: string | null,
   ): Promise<AdminDiscountDetailResponse> => {
-    return adminApiClient.patch<AdminDiscountPayload, AdminDiscountDetailResponse>(
+    const { type: _type, ...payload } = data;
+    return adminApiClient.patch<Omit<AdminDiscountPayload, "type">, AdminDiscountDetailResponse>(
       API_ENDPOINTS.ADMIN.DISCOUNT_BY_ID(discountId),
-      data,
+      payload,
       getAuthHeaders(accessToken),
     );
   },

@@ -246,6 +246,7 @@ const PickupPointForm = ({
     <Input defaultValue={point?.city} label="Город" name="city" required />
     <Input defaultValue={point?.name} label="Название" name="name" required />
     <Input defaultValue={point?.address} label="Адрес" name="address" required />
+    <Input defaultValue={point?.external_1c_id ?? undefined} label="Код склада 1С" name="external_1c_id" />
     <Input
       defaultValue={point?.working_hours ?? undefined}
       label="Режим работы"
@@ -427,6 +428,7 @@ const getNumberFormValue = (formData: FormData, key: string): number => {
   return Number.isInteger(value) && value >= 0 ? value : 0;
 };
 const getPickupPointPayload = (formData: FormData) => ({
+  external_1c_id: getNullableFormValue(formData, "external_1c_id"),
   address: getRequiredFormValue(formData, "address"),
   city: getRequiredFormValue(formData, "city"),
   description: getNullableFormValue(formData, "description"),

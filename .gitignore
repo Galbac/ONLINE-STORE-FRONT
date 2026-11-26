@@ -71,3 +71,19 @@ img_test/
 *.pem
 *.key
 *.crt
+
+# Local audit output, screenshots and browser sessions
+/artifacts/
+/screenshots/
+/test-artifacts/
+/blob-report/
+/playwright/.auth/
+/playwright/.cache/
+/*.png
+/*.jpg
+/*.jpeg
+/*.webp
+/*.gif
+/*-trace.zip
+/trace*.zip
+*.har

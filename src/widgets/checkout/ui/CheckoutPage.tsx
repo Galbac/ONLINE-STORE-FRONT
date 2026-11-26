@@ -65,7 +65,7 @@ export const CheckoutPage = () => {
 
     const loadCheckout = async (): Promise<void> => {
       try {
-        const today = new Date().toISOString().slice(0, 10);
+        const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
         const [cart, summary, addresses, deliveryOptions, pickupPoints, userMe] = await Promise.all([
           cartApi.get(),
           cartApi.getSummary(),

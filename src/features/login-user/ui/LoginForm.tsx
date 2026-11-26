@@ -86,6 +86,7 @@ export const LoginForm = () => {
       const response = await authApi.login({
         login: loginToSubmit,
         password: values.password,
+        remember: values.rememberMe,
       });
 
       storeAuthTokens({
@@ -132,7 +133,7 @@ export const LoginForm = () => {
 
       <div className="space-y-4">
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+          <label htmlFor="login-user-login" className="block text-xs font-bold text-slate-700 mb-1.5">
             Email или номер телефона <span className="text-rose-500">*</span>
           </label>
           <div
@@ -146,6 +147,7 @@ export const LoginForm = () => {
             <input
               className="h-12 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
               autoComplete="username"
+              id="login-user-login"
               name="login"
               disabled={isLoading}
               placeholder="user@example.com или +7 (___) ___-__-__"
@@ -165,7 +167,7 @@ export const LoginForm = () => {
 
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="block text-xs font-bold text-slate-700">
+            <label htmlFor="login-user-password" className="block text-xs font-bold text-slate-700">
               Пароль <span className="text-rose-500">*</span>
             </label>
             <Link
@@ -189,6 +191,7 @@ export const LoginForm = () => {
             <input
               className="h-12 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
               autoComplete="current-password"
+              id="login-user-password"
               name="password"
               disabled={isLoading}
               placeholder="Введите ваш пароль"

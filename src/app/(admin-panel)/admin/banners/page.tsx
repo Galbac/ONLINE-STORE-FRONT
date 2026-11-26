@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Plus, Trash2 } from "lucide-react";
-import { apiClient, getStoredAdminAccessToken } from "@/shared/api";
+import { Plus, Trash2, Pencil } from "lucide-react";
+import { apiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
 import { Button } from "@/shared/ui";
 
 interface BannerItem {
@@ -11,6 +11,7 @@ interface BannerItem {
   subtitle?: string | null;
   badge?: string | null;
   link?: string | null;
+  image_url?: string | null;
   bg_color: string;
   sort_order: number;
   is_active: boolean;
@@ -24,7 +25,24 @@ export default function AdminBannersPage() {
   const [badge, setBadge] = useState("");
   const [link, setLink] = useState("/catalog");
   const [bgColor, setBgColor] = useState("#059669");
-  const [sortOrder] = useState(0);
+  const [sortOrder, setSortOrder] = useState(0);
+  const [imageUrl, setImageUrl] = useState("");
+  const [isActive, setIsActive] = useState(true);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const resetForm = () => {
+    setTitle(""); setSubtitle(""); setBadge(""); setLink("/catalog");
+    setBgColor("#059669"); setSortOrder(0); setImageUrl("");
+    setIsActive(true); setEditingId(null); setError(null);
+  };
+
+  const handleEdit = (banner: BannerItem) => {
+    setTitle(banner.title); setSubtitle(banner.subtitle ?? ""); setBadge(banner.badge ?? "");
+    setLink(banner.link ?? ""); setBgColor(banner.bg_color); setSortOrder(banner.sort_order);
+    setImageUrl(banner.image_url ?? ""); setIsActive(banner.is_active);
+    setEditingId(banner.id); setShowCreate(true); setError(null);
+  };
 
   
   const [isPending, startTransition] = useTransition();
@@ -37,8 +55,8 @@ export default function AdminBannersPage() {
         Authorization: `Bearer ${token}`,
       });
       setBanners(data.items);
-    } catch {
-      // Fallback
+    } catch (error: unknown) {
+      setError(getAdminErrorMessage(error, "Не удалось загрузить баннеры"));
     }
   };
 
@@ -53,26 +71,30 @@ export default function AdminBannersPage() {
 
     startTransition(async () => {
       try {
-        await apiClient.post(
-          "/api/admin/banners",
-          {
+        setError(null);
+        const payload = {
             title: title.trim(),
             subtitle: subtitle.trim() || null,
             badge: badge.trim() || null,
             link: link.trim() || null,
             bg_color: bgColor,
             sort_order: Number(sortOrder) || 0,
-            is_active: true,
-          },
-          { Authorization: `Bearer ${token}` },
-        );
+            is_active: isActive,
+            image_url: imageUrl.trim() || null,
+          };
+        if (editingId !== null) {
+          await apiClient.patch(`/api/admin/banners/${editingId}`, payload, { Authorization: `Bearer ${token}` });
+        } else {
+          await apiClient.post("/api/admin/banners", payload, { Authorization: `Bearer ${token}` });
+        }
+        resetForm();
         setTitle("");
         setSubtitle("");
         setBadge("");
         setShowCreate(false);
         await loadBanners();
-      } catch {
-        // Fallback
+      } catch (error: unknown) {
+        setError(getAdminErrorMessage(error, "Не удалось сохранить баннер"));
       }
     });
   };
@@ -83,12 +105,12 @@ export default function AdminBannersPage() {
 
     startTransition(async () => {
       try {
-        await apiClient.delete(`/api/admin/banners/${bannerId}`, {
+        await apiClient.delete(`/api/admin/banners/${bannerId}`, undefined, {
           Authorization: `Bearer ${token}`,
         });
         await loadBanners();
-      } catch {
-        // Fallback
+      } catch (error: unknown) {
+        setError(getAdminErrorMessage(error, "Не удалось удалить баннер"));
       }
     });
   };
@@ -101,15 +123,16 @@ export default function AdminBannersPage() {
           <p className="text-xs text-slate-500">Управление рекламными баннерами и акциями на главной странице</p>
         </div>
 
-        <Button onClick={() => setShowCreate(!showCreate)} className="gap-2">
+        <Button onClick={() => { resetForm(); setShowCreate(!showCreate); }} className="gap-2">
           <Plus size={16} />
           {showCreate ? "Отмена" : "Добавить баннер"}
         </Button>
       </div>
 
+      {error && <p role="alert" className="text-error">{error}</p>}
       {showCreate && (
         <form onSubmit={handleCreate} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4 animate-in fade-in-0 duration-150">
-          <h2 className="text-sm font-bold text-slate-900">Новый баннер</h2>
+          <h2 className="text-sm font-bold text-slate-900">{editingId === null ? "Новый баннер" : "Редактирование баннера"}</h2>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -163,9 +186,20 @@ export default function AdminBannersPage() {
             </div>
           </div>
 
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="text-xs font-semibold">Адрес изображения
+              <input className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" name="image_url" value={imageUrl} maxLength={500} onChange={(e) => setImageUrl(e.target.value)} />
+            </label>
+            <label className="text-xs font-semibold">Порядок
+              <input className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" name="sort_order" type="number" min={0} value={sortOrder} onChange={(e) => setSortOrder(Number(e.target.value))} />
+            </label>
+            <label className="flex items-center gap-2 text-xs font-semibold">
+              <input name="is_active" type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} /> Активен
+            </label>
+          </div>
           <div className="flex justify-end pt-2">
             <Button type="submit" disabled={isPending}>
-              {isPending ? "Сохранение..." : "Создать баннер"}
+              {isPending ? "Сохранение..." : editingId === null ? "Создать баннер" : "Сохранить баннер"}
             </Button>
           </div>
         </form>
@@ -184,7 +218,10 @@ export default function AdminBannersPage() {
                     {b.badge}
                   </span>
                 ) : <span />}
+                <button type="button" aria-label={`Редактировать ${b.title}`} onClick={() => handleEdit(b)} className="p-1 text-slate-500 hover:text-emerald-600"><Pencil size={16} /></button>
                 <button
+                  aria-label={`Удалить ${b.title}`}
+                  disabled={isPending}
                   onClick={() => handleDelete(b.id)}
                   className="text-slate-300 hover:text-rose-500 transition p-1"
                   type="button"

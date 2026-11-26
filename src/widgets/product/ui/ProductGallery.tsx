@@ -17,7 +17,7 @@ export const ProductGallery = ({ images = [], productName }: ProductGalleryProps
   const currentImage = sortedImages[activeIdx] ?? sortedImages[0];
 
   return (
-    <div>
+    <div className="min-w-0">
       <div className="relative flex aspect-square sm:aspect-4/3 w-full items-center justify-center rounded-3xl border border-slate-200/80 bg-white p-2 shadow-sm transition-all overflow-hidden group">
         {currentImage ? (
           <Image

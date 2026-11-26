@@ -28,6 +28,10 @@ export const AdminAutoFiltersForm = ({
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  useEffect(() => {
+    formRef.current?.reset();
+  }, [children]);
+
   // Функция автоматического сбора и применения параметров
   const applyFilters = () => {
     if (!formRef.current) return;
@@ -135,6 +139,12 @@ export const AdminAutoFiltersForm = ({
           <Link
             className="border-border hover:bg-bg-hover inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition text-slate-600 hover:text-slate-900"
             href={resetHref}
+            onClick={() => {
+              if (debounceTimerRef.current) {
+                clearTimeout(debounceTimerRef.current);
+                debounceTimerRef.current = null;
+              }
+            }}
           >
             <RotateCcw size={12} />
             Сбросить фильтры

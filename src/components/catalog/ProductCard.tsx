@@ -68,26 +68,7 @@ export const ProductCard = ({
   };
 
   const isLowStock = product.is_available && product.stock_display?.startsWith("Осталось");
-  const nameLower = cleanName.toLowerCase();
-  const isPork =
-    nameLower.includes("свинин") ||
-    nameLower.includes("бекон") ||
-    nameLower.includes("сало") ||
-    nameLower.includes("шпик") ||
-    nameLower.includes("pork") ||
-    nameLower.includes("bacon") ||
-    nameLower.includes("lard");
-
-  const isHalal =
-    !isPork &&
-    (product.is_halal === true ||
-      (product.is_halal === undefined &&
-        (cleanCategoryName === "Мясо и птица" || product.category?.slug === "myaso-i-ptitsa") &&
-        (nameLower.includes("кури") ||
-          nameLower.includes("говяд") ||
-          nameLower.includes("индейк") ||
-          nameLower.includes("баран") ||
-          nameLower.includes("цыплен"))));
+  const isHalal = product.is_halal === true;
 
   const unitDisplay = product.unit?.trim() ? `/ ${product.unit.trim()}` : "/ шт";
 

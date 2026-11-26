@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { CheckCircle2, Mail, MessageSquare, Phone, Send } from "lucide-react";
-import { apiClient, getStoredAdminAccessToken } from "@/shared/api";
+import { apiClient, extractErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
 import { Button } from "@/shared/ui";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 
@@ -16,9 +16,42 @@ interface FeedbackItem {
   order_id?: number | null;
   status: "new" | "in_progress" | "resolved";
   created_date: string;
+  attachments: FeedbackAttachmentInfo[];
+}
+
+interface FeedbackAttachmentInfo { id: number; filename: string; mime_type: string; size: number }
+
+function AttachmentPreview({feedbackId, attachment}: {feedbackId: number; attachment: FeedbackAttachmentInfo}) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  const open = async () => {
+    setPending(true); setError(null);
+    try {
+      const token = getStoredAdminAccessToken();
+      const response = await fetch(`/api/admin/feedback/${feedbackId}/attachments/${attachment.id}`, {headers: token ? {Authorization: `Bearer ${token}`} : {}});
+      if (!response.ok) throw new Error("Не удалось загрузить фотографию. Попробуйте снова.");
+      setUrl(URL.createObjectURL(await response.blob()));
+    } catch (cause: unknown) { setError(extractErrorMessage(cause, "Не удалось загрузить фотографию.")); }
+    finally { setPending(false); }
+  };
+  return <div className="min-w-0 space-y-2 rounded-xl border border-slate-200 p-3">
+    <button type="button" disabled={pending} onClick={() => void open()} className="min-h-11 break-all text-left text-xs font-semibold text-emerald-700 underline disabled:opacity-50">{pending ? "Загрузка…" : `Открыть фото: ${attachment.filename}`}</button>
+    {error ? <p role="alert" className="text-xs text-rose-700">{error}</p> : null}
+    {url ? <div className="space-y-2">
+      {/* Authenticated blob URLs keep private photos out of public media. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt={`Вложение к обращению: ${attachment.filename}`} className="max-h-96 max-w-full rounded-lg object-contain" />
+      <a href={url} download={attachment.filename} className="mr-4 text-xs text-emerald-700 underline">Скачать фотографию</a>
+      <button type="button" onClick={() => setUrl(null)} className="min-h-11 text-xs text-slate-600 underline">Скрыть фотографию</button>
+    </div> : null}
+  </div>;
 }
 
 export default function AdminFeedbackPage() {
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
@@ -27,13 +60,16 @@ export default function AdminFeedbackPage() {
   const loadFeedback = async () => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
+    setIsLoading(true);
     try {
       const data = await apiClient.get<{ items: FeedbackItem[] }>("/api/admin/feedback", undefined, {
         Authorization: `Bearer ${token}`,
       });
       setFeedbacks(data.items);
-    } catch {
-      // Fallback
+    } catch (error: unknown) {
+      setErrorMessage(extractErrorMessage(error, "Не удалось загрузить обращения."));
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -45,6 +81,7 @@ export default function AdminFeedbackPage() {
     const token = getStoredAdminAccessToken();
     if (!token || !replyText.trim()) return;
 
+    setErrorMessage(null);
     startTransition(async () => {
       try {
         await apiClient.post(
@@ -55,8 +92,22 @@ export default function AdminFeedbackPage() {
         setReplyText("");
         setSelectedId(null);
         await loadFeedback();
-      } catch {
-        // Fallback
+      } catch (error: unknown) {
+        setErrorMessage(extractErrorMessage(error, "Не удалось отправить ответ."));
+      }
+    });
+  };
+
+  const handleStatusChange = (feedbackId: number, status: FeedbackItem["status"]) => {
+    const token = getStoredAdminAccessToken();
+    if (!token) return;
+    setErrorMessage(null);
+    startTransition(async () => {
+      try {
+        await apiClient.patch(`/api/admin/feedback/${feedbackId}/status`, { status }, { Authorization: `Bearer ${token}` });
+        await loadFeedback();
+      } catch (error: unknown) {
+        setErrorMessage(extractErrorMessage(error, "Не удалось изменить статус обращения."));
       }
     });
   };
@@ -68,16 +119,19 @@ export default function AdminFeedbackPage() {
         <p className="text-xs text-slate-500">Вопросы, отзывы и запросы в службу поддержки магазина</p>
       </div>
 
+      {errorMessage ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{errorMessage}</p> : null}
+      {isLoading ? <p role="status" className="text-sm text-slate-500">Загрузка обращений…</p> : null}
+
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs divide-y divide-slate-100">
         {feedbacks.length > 0 ? (
           feedbacks.map((f) => (
-            <div key={f.id} className="p-5 space-y-3">
+            <div key={f.id} className="min-w-0 p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <span className="text-sm font-bold text-slate-900">{f.subject}</span>
+                <div className="min-w-0 flex-1">
+                  <span className="block break-all text-sm font-bold text-slate-900">{f.subject}</span>
                   <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-1">
-                    <span>{f.name}</span>
-                    {f.email ? <span className="flex items-center gap-1"><Mail size={12} /> {f.email}</span> : null}
+                    <span className="min-w-0 max-w-full break-all">{f.name}</span>
+                    {f.email ? <span className="flex min-w-0 max-w-full items-start gap-1 break-all"><Mail size={12} className="shrink-0" /> {f.email}</span> : null}
                     {f.phone ? <span className="flex items-center gap-1"><Phone size={12} /> {formatPhoneMask(f.phone)}</span> : null}
                     {f.order_id ? <span className="rounded bg-slate-100 px-1.5 py-0.5 font-bold">Заказ #{f.order_id}</span> : null}
                   </div>
@@ -96,13 +150,26 @@ export default function AdminFeedbackPage() {
                 </span>
               </div>
 
-              <p className="text-xs text-slate-700 bg-slate-50 p-3.5 rounded-xl leading-relaxed">{f.message}</p>
+              <p className="text-xs text-slate-700 bg-slate-50 p-3.5 rounded-xl leading-relaxed break-all whitespace-pre-wrap">{f.message}</p>
+              {f.attachments?.length ? <div aria-label={`Фотографии обращения ${f.id}`} className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {f.attachments.map((attachment) => <AttachmentPreview key={attachment.id} feedbackId={f.id} attachment={attachment} />)}
+              </div> : null}
+              <label className="flex items-center gap-2 text-xs text-slate-600">
+                Статус обращения
+                <select aria-label={`Статус обращения ${f.id}`} value={f.status} disabled={isPending}
+                  onChange={(event) => handleStatusChange(f.id, event.target.value as FeedbackItem["status"])}
+                  className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm">
+                  <option value="new">Новое</option><option value="in_progress">В работе</option><option value="resolved">Решено</option>
+                </select>
+              </label>
 
               {selectedId === f.id ? (
                 <div className="pt-3 border-t border-slate-100 space-y-3">
                   <textarea
                     className="w-full rounded-xl border border-slate-200 p-3 text-xs outline-none focus:border-emerald-500"
                     rows={3}
+                    maxLength={5000}
+                    aria-label="Ответ клиенту"
                     placeholder="Напишите ответ клиенту (будет отправлен на указанный email)..."
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
@@ -113,7 +180,7 @@ export default function AdminFeedbackPage() {
                     </Button>
                     <Button
                       onClick={() => handleReply(f.id)}
-                      disabled={isPending}
+                      disabled={isPending || !replyText.trim()}
                       className="h-8 px-3 text-xs gap-1.5"
                     >
                       <Send size={13} /> {isPending ? "Отправка..." : "Отправить ответ"}
@@ -124,15 +191,17 @@ export default function AdminFeedbackPage() {
                 <div className="flex justify-end pt-1">
                   {f.status !== "resolved" ? (
                     <Button
-                      onClick={() => setSelectedId(f.id)}
+                      onClick={() => { setErrorMessage(null); setReplyText(""); setSelectedId(f.id); }}
+                      disabled={!f.email}
+                      title={!f.email ? "У обращения не указан email для ответа" : undefined}
                       variant="secondary"
                       className="h-8 px-3 text-xs gap-1.5"
                     >
-                      <MessageSquare size={13} /> Ответить клиенту
+                      <MessageSquare size={13} /> {f.email ? "Ответить клиенту" : "Email для ответа не указан"}
                     </Button>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                      <CheckCircle2 size={14} /> Ответ отправлен
+                      <CheckCircle2 size={14} /> Обращение закрыто
                     </span>
                   )}
                 </div>
@@ -140,7 +209,7 @@ export default function AdminFeedbackPage() {
             </div>
           ))
         ) : (
-          <div className="py-12 text-center text-xs text-slate-400">Обращений пока нет</div>
+          <div className="py-12 text-center text-xs text-slate-400">{isLoading ? "Загружаем обращения…" : errorMessage ? "Данные обращений недоступны" : "Обращений пока нет"}</div>
         )}
       </div>
     </div>

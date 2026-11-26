@@ -58,11 +58,12 @@ const getStoredRefreshToken = (): StoredRefreshToken | null => {
     getBrowserCookieValue("refresh_token") ??
     (getBrowserCookieValue("grocery_session") ? "__cookie__" : null);
 
-  return token ? { remember: true, token } : null;
+  return token ? { remember: getBrowserCookieValue("grocery_remember") !== "0", token } : null;
 };
 
 const storeBrowserAuthTokens = ({
   accessToken,
+  remember = true,
 }: {
   accessToken: string;
   refreshToken: string;
@@ -72,13 +73,14 @@ const storeBrowserAuthTokens = ({
     return;
   }
 
-  const cookieMaxAge = `; max-age=${AUTH_COOKIE_MAX_AGE_SECONDS}${window.location.protocol === "https:" ? "; secure" : ""}`;
+  const cookieMaxAge = `${remember ? `; max-age=${AUTH_COOKIE_MAX_AGE_SECONDS}` : ""}${window.location.protocol === "https:" ? "; secure" : ""}`;
 
-  window.localStorage.setItem("access_token", accessToken);
+  (remember ? window.localStorage : window.sessionStorage).setItem("access_token", accessToken);
+  (remember ? window.sessionStorage : window.localStorage).removeItem("access_token");
   window.localStorage.removeItem("refresh_token");
-  window.sessionStorage.removeItem("access_token");
   window.sessionStorage.removeItem("refresh_token");
 
+  document.cookie = `grocery_remember=${remember ? "1" : "0"}; path=/; samesite=lax${cookieMaxAge}`;
   document.cookie = `access_token=${encodeURIComponent(accessToken)}; path=/; samesite=lax${cookieMaxAge}`;
   document.cookie = "refresh_token=; path=/; max-age=0; samesite=lax";
   window.dispatchEvent(new Event("grocery-auth-changed"));
@@ -207,6 +209,7 @@ class ApiClient {
       throw new ApiError(response.status, response.statusText, errData);
     }
 
+    if (response.status === 204) return undefined as TResponse;
     return (await response.json()) as TResponse;
   }
 
@@ -240,6 +243,7 @@ class ApiClient {
       throw new ApiError(response.status, response.statusText, errData);
     }
 
+    if (response.status === 204) return undefined as TResponse;
     return (await response.json()) as TResponse;
   }
 
@@ -267,6 +271,7 @@ class ApiClient {
       throw new ApiError(response.status, response.statusText, errData);
     }
 
+    if (response.status === 204) return undefined as TResponse;
     return (await response.json()) as TResponse;
   }
 
@@ -295,6 +300,7 @@ class ApiClient {
       throw new ApiError(response.status, response.statusText, errData);
     }
 
+    if (response.status === 204) return undefined as TResponse;
     return (await response.json()) as TResponse;
   }
 
@@ -328,6 +334,7 @@ class ApiClient {
       throw new ApiError(response.status, response.statusText, errData);
     }
 
+    if (response.status === 204) return undefined as TResponse;
     return (await response.json()) as TResponse;
   }
 
@@ -402,6 +409,7 @@ class ApiClient {
       storeBrowserAuthTokens({
         accessToken: tokens.access_token,
         refreshToken: tokens.refresh_token,
+        remember: storedRefreshToken.remember,
       });
       return tokens;
     };

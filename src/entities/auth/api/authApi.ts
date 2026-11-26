@@ -17,7 +17,7 @@ import type {
 } from "../types";
 
 export const authApi = {
-  login: async (data: UserLoginRequest): Promise<AuthResponse> => {
+  login: async (data: UserLoginRequest & { remember?: boolean }): Promise<AuthResponse> => {
     return apiClient.post<UserLoginRequest, AuthResponse>(API_ENDPOINTS.AUTH.LOGIN, data);
   },
 

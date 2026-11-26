@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { useEffect, useState, useTransition } from "react";
 import { Plus, Star, ThumbsDown, ThumbsUp } from "lucide-react";
@@ -29,6 +30,8 @@ interface ProductReviewsProps {
 }
 
 export const ProductReviews = ({ productId }: ProductReviewsProps) => {
+  const pathname = usePathname();
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [total, setTotal] = useState(0);
   const [average, setAverage] = useState(5.0);
@@ -86,6 +89,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
   useEffect(() => {
     let isMounted = true;
     const token = getStoredAccessToken();
+    setIsAuthenticated(Boolean(token));
     if (!token) {
       setCanReview(false);
       setEligibilityLoaded(true);
@@ -180,7 +184,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
               <p className="text-xs text-slate-400">Отзывы могут оставлять покупатели этого товара.</p>
             </div>
           </div>
-          {getStoredAccessToken() ? (
+          {isAuthenticated ? (
             eligibilityLoaded && canReview ? (
               <button
                 type="button"
@@ -196,7 +200,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
             )
           ) : (
             <Link
-              href={`/login?next=${encodeURIComponent(typeof window === "undefined" ? "/" : window.location.pathname)}`}
+              href={`/login?next=${encodeURIComponent(pathname)}`}
               className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition"
             >
               Войти, чтобы оставить отзыв
@@ -246,12 +250,12 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
           <Button className="gap-2" onClick={() => setShowForm(true)}>
             <Plus size={16} /> Оставить отзыв
           </Button>
-        ) : getStoredAccessToken() ? (
+        ) : isAuthenticated ? (
           <span className="text-xs font-medium text-slate-500">
             {eligibilityLoaded ? "Отзыв доступен после покупки товара" : "Проверяем возможность оставить отзыв…"}
           </span>
         ) : (
-          <Link href={`/login?next=${encodeURIComponent(typeof window === "undefined" ? "/" : window.location.pathname)}`} className="text-sm font-bold text-emerald-700">
+          <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="text-sm font-bold text-emerald-700">
             Войдите, чтобы оставить отзыв
           </Link>
         )}
@@ -327,7 +331,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
           {errorMsg ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50 border border-rose-200/80 p-3 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
               <span>{errorMsg}</span>
-              {!getStoredAccessToken() ? (
+              {!isAuthenticated ? (
                 <Link
                   href="/login"
                   className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition"

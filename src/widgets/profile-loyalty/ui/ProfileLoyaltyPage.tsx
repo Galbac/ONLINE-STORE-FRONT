@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Copy, Send, Share2, Sparkles } from "lucide-react";
-import { apiClient } from "@/shared/api";
+import { apiClient, extractErrorMessage } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
 import { Button, Container, getStoredAccessToken } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
@@ -34,6 +34,7 @@ export const ProfileLoyaltyPage = () => {
   const [tgConnected, setTgConnected] = useState(false);
   const [copied, setCopied] = useState(false);
   const [referral, setReferral] = useState<{ code: string; link: string; reward_amount: number } | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const loadData = async () => {
@@ -80,8 +81,8 @@ export const ProfileLoyaltyPage = () => {
         if (res.connect_url) {
           window.open(res.connect_url, "_blank");
         }
-      } catch {
-        // Fallback
+      } catch (error: unknown) {
+        setErrorMessage(extractErrorMessage(error, "Не удалось подключить Telegram"));
       }
     });
   };
@@ -90,6 +91,7 @@ export const ProfileLoyaltyPage = () => {
     <>
       <main className="min-h-[70vh] py-8 bg-slate-50/50">
         <Container className="max-w-4xl space-y-6">
+          {errorMessage && <p role="alert" className="text-error">{errorMessage}</p>}
           <div className="flex items-center gap-4">
             <Link
               href={ROUTES.PROFILE}
@@ -118,7 +120,7 @@ export const ProfileLoyaltyPage = () => {
                   </span>
                   <span className="text-xl font-bold text-emerald-300">бонусов</span>
                 </div>
-                <p className="mt-2 text-xs text-slate-300">1 бонус = 1 рубль скидки. Списывайте в корзине до 50% чека.</p>
+                <p className="mt-2 text-xs text-slate-300">1 бонус = 1 ₽ скидки. Бонусы можно списать при оформлении заказа; доставка оплачивается отдельно.</p>
               </div>
 
               <div className="rounded-2xl bg-white/10 p-5 backdrop-blur-md border border-white/10 text-center">
@@ -165,16 +167,16 @@ export const ProfileLoyaltyPage = () => {
                   <Share2 size={22} />
                 </span>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Пригласите друга — получите {referral.reward_amount} бонусов</h3>
+                  <h3 className="text-sm font-bold text-slate-900">{referral.reward_amount > 0 ? `Пригласите друга — получите ${referral.reward_amount} бонусов` : "Поделиться магазином"}</h3>
                   <p className="text-xs text-slate-500">
-                    Ваш друг получит скидку на первый заказ, а вы — {referral.reward_amount} бонусов после его доставки.
+                    {referral.reward_amount > 0 ? `Вы получите ${referral.reward_amount} бонусов после доставки заказа друга.` : "Отправьте ссылку на магазин друзьям."}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2">
                 <span className="rounded-xl bg-slate-100 px-3.5 py-2 font-mono text-xs font-bold text-slate-800">
-                  {referral.code}
+                  {referral.reward_amount > 0 ? referral.code : "Ссылка на магазин"}
                 </span>
                 <Button
                   onClick={() => {

@@ -34,7 +34,7 @@ const accountBenefits = [
     icon: ClipboardList,
   },
   {
-    title: "Бонусы и кэшбэк 5%",
+    title: "Бонусы и кэшбэк",
     text: "Копите бонусные баллы с каждой покупки и списывайте на заказы",
     icon: Percent,
   },

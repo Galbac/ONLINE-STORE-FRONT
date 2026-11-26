@@ -69,15 +69,16 @@ export const clearStoredAuth = (): void => {
   window.dispatchEvent(new Event("grocery-auth-changed"));
 };
 
-export const storeAuthTokens = ({ accessToken }: AuthTokens): void => {
+export const storeAuthTokens = ({ accessToken, remember = true }: AuthTokens): void => {
   if (typeof window === "undefined") return;
-  const cookieMaxAge = `; max-age=${AUTH_COOKIE_MAX_AGE_SECONDS}${window.location.protocol === "https:" ? "; secure" : ""}`;
+  const cookieMaxAge = `${remember ? `; max-age=${AUTH_COOKIE_MAX_AGE_SECONDS}` : ""}${window.location.protocol === "https:" ? "; secure" : ""}`;
 
-  window.localStorage.setItem("access_token", accessToken);
+  (remember ? window.localStorage : window.sessionStorage).setItem("access_token", accessToken);
+  (remember ? window.sessionStorage : window.localStorage).removeItem("access_token");
   window.localStorage.removeItem("refresh_token");
-  window.sessionStorage.removeItem("access_token");
   window.sessionStorage.removeItem("refresh_token");
 
+  document.cookie = `grocery_remember=${remember ? "1" : "0"}; path=/; samesite=lax${cookieMaxAge}`;
   document.cookie = `access_token=${encodeURIComponent(accessToken)}; path=/; samesite=lax${cookieMaxAge}`;
   document.cookie = "refresh_token=; path=/; max-age=0; samesite=lax";
   window.dispatchEvent(new Event("grocery-auth-changed"));

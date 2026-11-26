@@ -54,15 +54,17 @@ export const ProfileOrderDetailsView = ({
   >(null);
   const [isPending, startTransition] = useTransition();
   const statusMeta = getStatusMeta(orderStatus.status || order.status);
-  const paymentStatus = payment?.status ?? order.payment_status ?? order.payment?.status ?? null;
+  const paymentStatus = ["refunded", "partial_refunded"].includes(order.payment_status ?? "")
+    ? order.payment_status
+    : payment?.status ?? order.payment_status ?? order.payment?.status ?? null;
   const canCancelOrder =
     isOrderCancelable(orderStatus.status || order.status) &&
-    !["paid", "succeeded", "success"].includes((paymentStatus ?? "").toLowerCase());
+    !["paid", "succeeded", "success", "partial_refunded"].includes((paymentStatus ?? "").toLowerCase());
   const canCancelPayment = payment ? isPaymentCancelable(payment.status) : false;
   const canPayOrder =
     ["online", "sbp"].includes((order.payment_method ?? "").toLowerCase()) &&
     ["pending_payment", "new"].includes((orderStatus.status || order.status).toLowerCase()) &&
-    !["paid", "succeeded", "success"].includes((paymentStatus ?? "").toLowerCase());
+    !["paid", "succeeded", "success", "refunded", "partial_refunded"].includes((paymentStatus ?? "").toLowerCase());
 
   const handlePayOrder = (): void => {
     startTransition(async () => {
@@ -386,7 +388,7 @@ export const ProfileOrderDetailsView = ({
                 </div>
 
                 {canPayOrder ? (
-                  payment?.payment_url ? (
+                  payment?.payment_url && ["pending", "waiting_for_capture", "authorized"].includes(payment.status) ? (
                     <a
                       className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 text-sm font-bold text-white shadow-xs transition hover:bg-amber-600"
                       href={payment.payment_url}
@@ -749,7 +751,7 @@ const getStatusMeta = (status: string): { className: string; label: string } => 
     };
   }
 
-  if (["processing", "assembling", "confirmed", "in_delivery"].includes(normalizedStatus)) {
+  if (["processing", "assembling", "assembled", "ready_for_pickup", "confirmed", "in_delivery", "delivering"].includes(normalizedStatus)) {
     return {
       className: "bg-blue-100 text-blue-700",
       label: "В обработке",
@@ -832,6 +834,8 @@ const formatPaymentProvider = (provider: string): string => {
 };
 
 const formatPaymentStatus = (paymentStatus?: string | null): string => {
+  if (paymentStatus === "refunded") return "Возвращён";
+  if (paymentStatus === "partial_refunded") return "Частичный возврат";
   if (paymentStatus === "paid" || paymentStatus === "success") {
     return "Оплачено";
   }

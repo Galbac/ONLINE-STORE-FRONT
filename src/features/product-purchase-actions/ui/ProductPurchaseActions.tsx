@@ -52,8 +52,8 @@ export const ProductPurchaseActions = ({
   const [isCartPending, startCartTransition] = useTransition();
   const [isFavoritePending, startFavoriteTransition] = useTransition();
 
-  const currentTotal = Number((Number(price) * quantity).toFixed(2));
-  const currentOldTotal = oldPrice ? Number((Number(oldPrice) * quantity).toFixed(2)) : null;
+  const currentTotal = calculateTotal(price, quantity);
+  const currentOldTotal = oldPrice ? calculateTotal(oldPrice, quantity) : null;
 
 
 
@@ -211,6 +211,12 @@ const toPositiveNumber = (value: string | number | null | undefined, fallback: n
 
 const normalizeQuantity = (value: number): number => {
   return Number(value.toFixed(3));
+};
+
+const calculateTotal = (price: string, quantity: number): number => {
+  const kopecks = BigInt(Math.round(Number(price) * 100));
+  const grams = BigInt(Math.round(quantity * 1000));
+  return Number(kopecks * grams) / 100000;
 };
 
 const formatQuantityValue = (value: number): string => {

@@ -383,6 +383,7 @@ const CartItemCard = ({
         {/* Изображение товара */}
         <Link
           href={item.slug ? ROUTES.PRODUCT(item.slug) : ROUTES.CATALOG}
+          aria-label={item.name}
           className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50 shadow-2xs sm:size-24"
         >
           {item.preview_image_url ? (
@@ -781,11 +782,11 @@ export const CartSkeleton = () => {
 };
 
 const roundQty = (val: number): number => {
-  return Math.round(val * 100) / 100;
+  return Math.round(val * 1000) / 1000;
 };
 
 const formatQty = (val: number): string => {
-  return Number.isInteger(val) ? String(val) : String(Number(val.toFixed(2)));
+  return Number.isInteger(val) ? String(val) : String(Number(val.toFixed(3)));
 };
 
 const pluralizeProducts = (count: number): string => {

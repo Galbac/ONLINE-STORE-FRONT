@@ -10,9 +10,11 @@ import { cartApi } from "@/entities/cart";
 import { ROUTES } from "@/shared/config";
 import { CART_CHANGED_EVENT } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
+import { useIsHydrated } from "@/shared/lib/hooks";
 import { getStoredAccessToken, getStoredRefreshToken } from "@/shared/ui";
 
 export const HeaderCartLink = () => {
+  const isHydrated = useIsHydrated();
   const selectedStoreId = useStoreBranch((state) => state.selectedStore?.id);
   const pathname = usePathname() || "";
   const isActive = pathname === ROUTES.CART;
@@ -60,7 +62,7 @@ export const HeaderCartLink = () => {
     };
   }, [selectedStoreId]);
 
-  const isAuth = hasValidStoredAccessToken();
+  const isAuth = isHydrated && hasValidStoredAccessToken();
 
   const hasItems = itemsCount > 0;
   return (

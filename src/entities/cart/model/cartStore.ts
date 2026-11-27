@@ -141,50 +141,22 @@ export const useCartStore = create<CartState>()(
           return get().removeItem(cartItemId, item?.name);
         }
 
-        const prevCart = get().cart;
-        const prevSummary = get().summary;
-
-        const updatedItems = prevCart.items.map((it) => {
-          if (it.id === cartItemId) {
-            const numPrice = Number(it.price) || 0;
-            const itemFinalPrice = (numPrice * quantity).toFixed(2);
-            return {
-              ...it,
-              quantity: String(quantity),
-              total_price: itemFinalPrice,
-              final_price: itemFinalPrice,
-            };
-          }
-          return it;
-        });
-
-        const newSubtotal = updatedItems
-          .reduce((sum, it) => sum + Number(it.final_price || 0), 0)
-          .toFixed(2);
-
-        set({
-          pendingAction: 'quantity-' + cartItemId,
-          cart: {
-            ...prevCart,
-            items: updatedItems,
-            subtotal: newSubtotal,
-            final_price: newSubtotal,
-          },
-          summary: {
-            ...prevSummary,
-            subtotal: newSubtotal,
-            final_price: newSubtotal,
-          },
-        });
+        set({ pendingAction: 'quantity-' + cartItemId, errorMessage: null });
 
         try {
           const normalizedQty = Number.isInteger(quantity)
             ? quantity
-            : Number(quantity.toFixed(2));
+            : Number(quantity.toFixed(3));
           const response = await cartApi.updateItem(cartItemId, {
             quantity: normalizedQty,
           });
-          const nextSummary = await cartApi.getSummary();
+          const nextSummary = await cartApi.getSummary().catch(() => ({
+            ...get().summary,
+            ...response.cart,
+            has_warnings: response.cart.warnings.length > 0,
+            warnings_count: response.cart.warnings.length,
+            promo_code: response.cart.promo_code?.code ?? null,
+          }));
 
           set({
             cart: response.cart,
@@ -195,8 +167,6 @@ export const useCartStore = create<CartState>()(
         } catch (error: unknown) {
           const msg = extractErrorMessage(error, "Не удалось обновить количество");
           set({
-            cart: prevCart,
-            summary: prevSummary,
             pendingAction: null,
             errorMessage: msg,
           });
@@ -209,36 +179,17 @@ export const useCartStore = create<CartState>()(
         const set = (patch: Partial<CartState>) => {
           if (storeId === useStoreBranch.getState().selectedStore?.id) setState(patch);
         };
-        const prevCart = get().cart;
-        const prevSummary = get().summary;
-
-        const nextItems = prevCart.items.filter((it) => it.id !== cartItemId);
-        const newCount = nextItems.length;
-        const newSubtotal = nextItems
-          .reduce((sum, it) => sum + Number(it.final_price || 0), 0)
-          .toFixed(2);
-
-        set({
-          pendingAction: 'delete-' + cartItemId,
-          cart: {
-            ...prevCart,
-            items: nextItems,
-            items_count: newCount,
-            subtotal: newSubtotal,
-            final_price: newSubtotal,
-          },
-          summary: {
-            ...prevSummary,
-            items_count: newCount,
-            subtotal: newSubtotal,
-            final_price: newSubtotal,
-          },
-        });
-        notifyCartChanged({ itemsCount: newCount });
+        set({ pendingAction: 'delete-' + cartItemId, errorMessage: null });
 
         try {
           const response = await cartApi.deleteItem(cartItemId);
-          const nextSummary = await cartApi.getSummary();
+          const nextSummary = await cartApi.getSummary().catch(() => ({
+            ...get().summary,
+            ...response.cart,
+            has_warnings: response.cart.warnings.length > 0,
+            warnings_count: response.cart.warnings.length,
+            promo_code: response.cart.promo_code?.code ?? null,
+          }));
 
           set({
             cart: response.cart,
@@ -249,8 +200,6 @@ export const useCartStore = create<CartState>()(
         } catch (error: unknown) {
           const msg = extractErrorMessage(error, "Не удалось удалить товар");
           set({
-            cart: prevCart,
-            summary: prevSummary,
             pendingAction: null,
             errorMessage: msg,
           });

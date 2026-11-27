@@ -27,6 +27,7 @@ import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { toPriceFormat } from "@/shared/lib/format";
+import { notifyCartChanged } from "@/shared/lib/cart-events";
 import { Button, Container } from "@/shared/ui";
 import { OrderTrackingTimeline } from "@/widgets/order-tracking";
 import { OrderCourierTips } from "./OrderCourierTips";
@@ -126,6 +127,7 @@ export const ProfileOrderDetailsView = ({
         setPendingAction("repeat");
         setErrorMessage(null);
         const response = await orderApi.repeat(order.id, { replace_cart: false }, accessToken);
+        notifyCartChanged({ itemsCount: response.cart.items_count });
         const warningText =
           response.warnings.length > 0
             ? ` Добавлено с предупреждениями: ${response.warnings.length}.`

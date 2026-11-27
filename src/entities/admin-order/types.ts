@@ -53,6 +53,9 @@ export interface AdminOrderPaymentResponse {
   provider_payment_id?: string | null;
   refund_status?: string | null;
   status: string;
+  payment_url?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
 }
 
 export interface AdminOrderStatusHistoryItemResponse {

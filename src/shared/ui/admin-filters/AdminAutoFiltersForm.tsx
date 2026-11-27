@@ -1,8 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useTransition, type FormEvent, type ReactNode } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Loader2, RotateCcw } from "lucide-react";
 import { cn } from "@/shared/config/cn";
 
@@ -23,14 +21,9 @@ export const AdminAutoFiltersForm = ({
   showReset = true,
   debounceMs = 300,
 }: AdminAutoFiltersFormProps) => {
-  const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const [isPending, startTransition] = useTransition();
-
-  useEffect(() => {
-    formRef.current?.reset();
-  }, [children]);
+  const [isPending, setIsPending] = useState(false);
 
   // Функция автоматического сбора и применения параметров
   const applyFilters = () => {
@@ -54,9 +47,9 @@ export const AdminAutoFiltersForm = ({
     const query = params.toString();
     const newUrl = query ? `${action}?${query}` : action;
 
-    startTransition(() => {
-      router.push(newUrl, { scroll: false });
-    });
+    // Same-route RSC transitions can stall in production; use the GET form URL.
+    setIsPending(true);
+    window.location.assign(newUrl);
   };
 
   // Мгновенная отправка по нажатию Enter
@@ -101,7 +94,15 @@ export const AdminAutoFiltersForm = ({
   };
 
   useEffect(() => {
+    const handlePageShow = () => {
+      formRef.current?.reset();
+      setIsPending(false);
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (navigation?.type === "back_forward") handlePageShow();
     return () => {
+      window.removeEventListener("pageshow", handlePageShow);
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
@@ -111,6 +112,8 @@ export const AdminAutoFiltersForm = ({
   return (
     <form
       ref={formRef}
+      action={action}
+      aria-busy={isPending}
       onSubmit={handleSubmit}
       onChange={handleChange}
       onInput={handleInput}
@@ -136,7 +139,7 @@ export const AdminAutoFiltersForm = ({
           </div>
 
         {showReset && resetHref && (
-          <Link
+          <a
             className="border-border hover:bg-bg-hover inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition text-slate-600 hover:text-slate-900"
             href={resetHref}
             onClick={() => {
@@ -148,7 +151,7 @@ export const AdminAutoFiltersForm = ({
           >
             <RotateCcw size={12} />
             Сбросить фильтры
-          </Link>
+          </a>
         )}
       </div>
     </form>

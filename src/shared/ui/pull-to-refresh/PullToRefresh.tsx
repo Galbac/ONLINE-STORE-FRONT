@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -65,7 +65,7 @@ export const PullToRefresh = ({ children }: PullToRefreshProps) => {
           </div>
         </div>
       ) : null}
-      {children}
+      <Suspense fallback={null}>{children}</Suspense>
     </div>
   );
 };

@@ -179,7 +179,7 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
         )}
 
         {hasItems ? (
-          <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_390px] xl:items-start">
+          <div className="grid min-w-0 grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_390px] xl:items-start">
             {/* Левая колонка: Прогресс-бар + Список товаров + Промокод */}
             <div className="min-w-0 space-y-6">
               {/* Прогресс-бар бесплатной доставки */}
@@ -286,7 +286,7 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
             </div>
 
             {/* Правая колонка: Sticky Order Summary */}
-            <aside className="space-y-4 xl:sticky xl:top-6">
+            <aside className="min-w-0 space-y-4 xl:sticky xl:top-6">
               <OrderSummaryCard
                 summary={summary}
                 isBusy={isBusy || !hasAvailableItems}
@@ -304,7 +304,7 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
                 <p
                   aria-live="polite"
                   aria-atomic="true"
-                  className="truncate text-xl leading-tight font-black text-slate-900"
+                  className="text-base leading-tight font-black break-words text-slate-900 sm:text-xl"
                 >
                   {toPriceFormat(summary.final_price)}
                 </p>
@@ -463,17 +463,17 @@ const CartItemCard = ({
           </div>
 
           {/* Итоговая цена позиции */}
-          <div className="min-w-0 flex-1 text-right sm:flex-none">
+          <div className="min-w-fit flex-1 text-right sm:flex-none">
             <p
               aria-live="polite"
-              className="text-lg font-black tracking-tight text-slate-900 sm:text-xl"
+              className="text-lg font-black tracking-tight whitespace-nowrap text-slate-900 sm:text-xl"
             >
               {item.is_available ? toPriceFormat(item.final_price) : "Не в сумме"}
             </p>
           </div>
 
           {/* Кнопки: «В избранное» и «Удалить» — min-h-[44px] min-w-[40px] */}
-          <div className="flex items-center gap-1">
+          <div className="ml-auto flex items-center gap-1">
             <button
               type="button"
               disabled={isBusy}
@@ -616,12 +616,12 @@ const OrderSummaryCard = ({ freeDeliveryThreshold, isBusy, summary }: OrderSumma
         </div>
       </div>
 
-      <div className="mt-6 flex items-baseline justify-between gap-4 border-t border-slate-100 pt-5">
+      <div className="mt-6 flex flex-wrap items-baseline justify-between gap-4 border-t border-slate-100 pt-5">
         <span className="text-base font-extrabold text-slate-900">Итого к оплате</span>
         <span
           aria-live="polite"
           aria-atomic="true"
-          className="text-3xl font-black tracking-tight text-slate-900"
+          className="ml-auto max-w-full min-w-0 text-right text-3xl font-black tracking-tight break-words text-slate-900"
         >
           {toPriceFormat(summary.final_price)}
         </span>

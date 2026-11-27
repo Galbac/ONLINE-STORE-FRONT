@@ -897,12 +897,12 @@ function LoyaltyAnalyticsWidget({ loyalty }: { loyalty?: any }) {
           <p className="mt-1 text-[11px] text-slate-400">Кешбэк за заказы</p>
         </div>
         <div className="rounded-2xl border border-amber-100 bg-amber-50/50 p-4">
-          <p className="text-xs font-bold text-amber-800">Списано клиентами</p>
+          <p className="text-xs font-bold text-amber-800">Списано до возвратов бонусов</p>
           <p className="mt-1.5 text-2xl font-black text-amber-700">
             -{spent.toLocaleString("ru-RU")} Б
           </p>
           <p className="mt-1 text-[11px] text-slate-500">
-            Доля оплаты баллами: {loyalty?.points_payment_share_percent ?? 0}%
+            Доля баллов в чистой оплате заказов периода: {loyalty?.points_payment_share_percent ?? 0}%
           </p>
         </div>
       </div>

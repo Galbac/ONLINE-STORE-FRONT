@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Printer, RefreshCw, Save, X } from "lucide-react";
 import { adminOrderApi, type AdminOrderDetailResponse } from "@/entities/admin-order";
 import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
@@ -27,10 +26,10 @@ type ActionName =
   | "sync";
 
 const ORDER_STATUS_TRANSITIONS: Record<string, string[]> = {
-  pending_payment: ["new", "cancelled"],
-  new: ["confirmed", "awaiting_confirmation", "assembling", "cancelled"],
-  confirmed: ["assembling", "cancelled"],
-  awaiting_confirmation: ["confirmed", "assembling", "cancelled"],
+  pending_payment: ["new"],
+  new: ["confirmed", "awaiting_confirmation", "assembling"],
+  confirmed: ["assembling"],
+  awaiting_confirmation: ["confirmed", "assembling"],
   assembling: ["assembled", "delivering"],
   assembled: ["ready_for_pickup", "delivering", "completed"],
   ready_for_pickup: ["completed"],
@@ -44,7 +43,6 @@ export const AdminOrderDetailsView = ({
   initialOrder,
   initialPayment,
 }: AdminOrderDetailsViewProps) => {
-  const router = useRouter();
   const [order, setOrder] = useState(initialOrder);
   const [payment, setPayment] = useState(initialPayment);
   const [pendingAction, setPendingAction] = useState<ActionName | null>(null);
@@ -60,7 +58,12 @@ export const AdminOrderDetailsView = ({
 
     try {
       await handler();
-      router.refresh();
+      try {
+        setOrder(await adminOrderApi.getById(order.id, getStoredAdminAccessToken()));
+        setPayment(null);
+      } catch {
+        setError("Действие выполнено, но обновить данные заказа не удалось. Обновите страницу.");
+      }
     } catch (err: unknown) {
       setError(getAdminErrorMessage(err, "Операция не выполнена. Проверьте данные или войдите заново."));
     } finally {
@@ -204,12 +207,16 @@ export const AdminOrderDetailsView = ({
   };
 
   const paymentSummary = payment ?? order.payment;
+  const refundStatus = order.payment?.refund_status;
+  const canCancelPayment = paymentSummary && ["pending", "waiting_for_capture", "authorized"].includes(paymentSummary.status);
+  const canRefundPayment = paymentSummary?.status === "paid" && !["pending", "refunded"].includes(refundStatus ?? "");
 
   return (
     <div className="space-y-6">
       <section className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link
+            prefetch={false}
             className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
             href={ROUTES.ADMIN_ORDERS}
           >
@@ -226,6 +233,7 @@ export const AdminOrderDetailsView = ({
 
         <div className="flex flex-wrap gap-2">
           <Link
+            prefetch={false}
             className="border-border hover:bg-bg-hover inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
             href={ROUTES.ADMIN_ORDER_PRINT(order.id)}
           >
@@ -266,8 +274,8 @@ export const AdminOrderDetailsView = ({
         <SummaryCard label="Синхронизация 1С" value={<SyncStatusBadge size="md" status={order.sync_status} />} />
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-6">
+      <section className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-6">
           <Card title="Клиент и контакты">
             <div className="grid gap-4 md:grid-cols-2">
               <DetailRow label="Имя" value={order.customer.name} />
@@ -340,7 +348,7 @@ export const AdminOrderDetailsView = ({
           </Card>
         </div>
 
-        <aside className="space-y-6">
+        <aside className="min-w-0 space-y-6">
           <Card title="Суммы">
             <div className="space-y-3">
               <DetailRow label="Товары" value={toPriceFormat(order.subtotal)} />
@@ -423,6 +431,7 @@ export const AdminOrderDetailsView = ({
                 <div className="space-y-3">
                   <DetailRow label="ID платежа" value={String(paymentSummary.id)} />
                   <DetailRow label="Статус" value={formatPaymentStatus(paymentSummary.status)} />
+                  <DetailRow label="Возврат" value={refundStatus === "pending" ? "Ожидает подтверждения возврата" : refundStatus ? formatPaymentStatus(refundStatus) : "Нет"} />
                   <DetailRow label="Сумма" value={toPriceFormat(paymentSummary.amount)} />
                   <DetailRow label="Валюта" value={paymentSummary.currency === "RUB" ? "Рубли (₽)" : paymentSummary.currency} />
                   <DetailRow label="Провайдер" value={paymentSummary.provider === "mock" ? "Тестовый провайдер" : (paymentSummary.provider ?? "-")} />
@@ -442,7 +451,7 @@ export const AdminOrderDetailsView = ({
                   <Textarea label="Причина отмены оплаты" name="reason" />
                   <SubmitButton
                     tone="secondary"
-                    disabled={pendingAction === "payment-cancel"}
+                    disabled={pendingAction === "payment-cancel" || !canCancelPayment}
                     icon={<X size={16} />}
                   >
                     Отменить оплату
@@ -453,7 +462,7 @@ export const AdminOrderDetailsView = ({
                   <Input label="Сумма возврата" name="amount" placeholder={paymentSummary.amount} />
                   <Textarea label="Причина возврата" name="reason" />
                   <SubmitButton
-                    disabled={pendingAction === "refund"}
+                    disabled={pendingAction === "refund" || !canRefundPayment}
                     icon={<RefreshCw size={16} />}
                   >
                     Возврат
@@ -481,7 +490,7 @@ const SummaryCard = ({ label, value }: { label: string; value: ReactNode }) => {
 
 const Card = ({ children, title }: { children: ReactNode; title: string }) => {
   return (
-    <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
+    <section className="border-border bg-bg-primary shadow-soft min-w-0 rounded-lg border p-5">
       <h2 className="text-text-primary text-lg font-bold">{title}</h2>
       <div className="mt-4">{children}</div>
     </section>
@@ -499,10 +508,10 @@ const DetailRow = ({
 }) => {
   return (
     <div className="flex items-start justify-between gap-4 text-sm">
-      <span className="text-text-muted">{label}</span>
+      <span className="text-text-muted shrink-0">{label}</span>
       <span
         className={
-          strong ? "text-text-primary text-right font-bold" : "text-text-primary text-right"
+          strong ? "text-text-primary min-w-0 text-right font-bold break-words" : "text-text-primary min-w-0 text-right break-words"
         }
       >
         {value}
@@ -663,7 +672,7 @@ const getPaymentCreatedAt = (
   payment: AdminOrderDetailResponse["payment"] | PaymentDetailResponse,
 ): string | null => {
   if (payment && "created_at" in payment) {
-    return payment.created_at;
+    return payment.created_at ?? null;
   }
 
   return null;
@@ -673,7 +682,7 @@ const getPaymentUpdatedAt = (
   payment: AdminOrderDetailResponse["payment"] | PaymentDetailResponse,
 ): string | null => {
   if (payment && "updated_at" in payment) {
-    return payment.updated_at;
+    return payment.updated_at ?? null;
   }
 
   return null;

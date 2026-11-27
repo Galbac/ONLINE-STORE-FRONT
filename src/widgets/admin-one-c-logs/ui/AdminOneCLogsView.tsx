@@ -61,6 +61,7 @@ export const AdminOneCLogsView = ({ filters, logs }: AdminOneCLogsViewProps) => 
           </p>
         </div>
         <Link
+          prefetch={false}
           className="border-border hover:bg-bg-hover inline-flex h-11 items-center justify-center rounded-lg border px-4 text-sm font-bold transition"
           href={ROUTES.ADMIN_INTEGRATION_1C}
         >
@@ -274,12 +275,12 @@ const PaginationLink = ({
   }
 
   return (
-    <Link
+    <a
       className="border-border hover:bg-bg-hover inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold transition"
       href={href}
     >
       {label}
-    </Link>
+    </a>
   );
 };
 

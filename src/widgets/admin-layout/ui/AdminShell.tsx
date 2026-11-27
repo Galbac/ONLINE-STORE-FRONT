@@ -102,6 +102,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
 
           {/* Всегда видимая кнопка Дашборд на мобильных при любом скролле */}
           <Link
+            prefetch={false}
             href={ROUTES.ADMIN_DASHBOARD}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-bold transition shadow-2xs shrink-0",
@@ -115,7 +116,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
             <span>Дашборд</span>
           </Link>
 
-          <Link href={ROUTES.ADMIN_DASHBOARD} className="truncate text-xs font-black text-slate-800 hidden sm:block">
+          <Link prefetch={false} href={ROUTES.ADMIN_DASHBOARD} className="truncate text-xs font-black text-slate-800 hidden sm:block">
             {STORE_INFO.name}
           </Link>
         </div>
@@ -150,7 +151,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
         >
           {/* Sidebar Header */}
           <div className="border-border flex items-center justify-between gap-3 border-b px-4 py-4 lg:px-5 shrink-0 bg-white">
-            <Link className="flex min-w-0 items-center gap-3 group" href={ROUTES.ADMIN_DASHBOARD}>
+            <Link prefetch={false} className="flex min-w-0 items-center gap-3 group" href={ROUTES.ADMIN_DASHBOARD}>
               <span className="bg-emerald-600 text-white grid size-10 shrink-0 place-items-center rounded-xl shadow-xs group-hover:scale-105 transition-transform">
                 <Store size={20} />
               </span>
@@ -187,8 +188,8 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
 
                   return (
                     <Link
+                      prefetch={false}
                       onClick={() => setIsMobileMenuOpen(false)}
-                      prefetch={true}
                       className={cn(
                         "flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-xs font-bold transition-all",
                         isActive
@@ -216,6 +217,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
               <div className="flex items-center gap-3 min-w-0">
                 {/* Всегда видимая кнопка Дашборд на десктопе */}
                 <Link
+                  prefetch={false}
                   href={ROUTES.ADMIN_DASHBOARD}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition shadow-2xs",
@@ -246,6 +248,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
 
               <div className="flex items-center gap-2">
                 <Link
+                  prefetch={false}
                   href="/"
                   target="_blank"
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-2xs"

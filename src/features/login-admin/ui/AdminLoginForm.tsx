@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { AlertCircle, Eye, EyeOff, Loader2, LockKeyhole, ShieldCheck, UserRound } from "lucide-react";
 import { adminAuthApi } from "@/entities/admin-auth";
 import { AdminApiError, storeAdminAuthTokens } from "@/shared/api";
@@ -26,10 +26,19 @@ const initialValues: AdminLoginFormValues = {
 };
 
 export const AdminLoginForm = () => {
+  const [isHydrated, setIsHydrated] = useState(false);
   const [values, setValues] = useState<AdminLoginFormValues>(initialValues);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    setIsHydrated(true);
+  }, []);
+
+  if (!isHydrated) {
+    return <p role="status" className="rounded-3xl bg-white p-7 text-center text-sm font-semibold text-slate-600">Загрузка формы входа…</p>;
+  }
 
   const handleChange = (field: keyof AdminLoginFormValues, value: string | boolean): void => {
     setValues((currentValues) => ({

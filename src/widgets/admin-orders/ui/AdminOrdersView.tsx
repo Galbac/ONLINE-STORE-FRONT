@@ -149,7 +149,7 @@ const OrdersFilters = ({ filters }: { filters: AdminOrderFilters }) => {
           defaultValue={filters.delivery_type}
           label="Способ доставки"
           name="delivery_type"
-          options={Object.entries(DELIVERY_TYPE_LABELS).map(([value, label]) => ({ value, label }))}
+          options={["delivery", "pickup"].map((value) => ({ value, label: DELIVERY_TYPE_LABELS[value]! }))}
         />
         <FilterSelect
           defaultValue={filters.sync_status}
@@ -237,6 +237,7 @@ const OrderRow = ({ order }: { order: AdminOrderListItemResponse }) => {
     <tr className="border-border border-t align-top">
       <TableCell>
         <Link
+          prefetch={false}
           className="hover:text-accent-primary font-bold transition"
           href={ROUTES.ADMIN_ORDER(order.id)}
         >
@@ -263,6 +264,7 @@ const OrderRow = ({ order }: { order: AdminOrderListItemResponse }) => {
       <TableCell>{formatDate(order.created_at)}</TableCell>
       <TableCell>
         <Link
+          prefetch={false}
           aria-label={`Открыть заказ ${order.order_number}`}
           className="border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition"
           href={ROUTES.ADMIN_ORDER(order.id)}
@@ -328,12 +330,12 @@ const PaginationLink = ({
   }
 
   return (
-    <Link
+    <a
       className="border-border hover:bg-bg-hover inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold transition"
       href={href}
     >
       {label}
-    </Link>
+    </a>
   );
 };
 

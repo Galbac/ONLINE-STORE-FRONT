@@ -110,7 +110,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
             <ArrowLeft size={16} />
             Пользователи
           </Link>
-          <h1 className="text-text-primary mt-3 text-2xl font-bold sm:text-3xl">{user.name}</h1>
+          <h1 className="text-text-primary mt-3 break-words text-2xl font-bold sm:text-3xl">{user.name}</h1>
           <p className="text-text-secondary mt-2">
             ID {user.id} · зарегистрирован {formatDate(user.created_at)}
           </p>
@@ -131,12 +131,12 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
 
       <section className="grid gap-4 md:grid-cols-3">
         <SummaryCard label="Заказов" value={user.orders_count.toLocaleString("ru-RU")} />
-        <SummaryCard label="Сумма заказов" value={toPriceFormat(user.total_spent)} />
+        <SummaryCard label="Оплачено за вычетом возвратов" value={toPriceFormat(user.total_spent)} />
         <SummaryCard label="Адресов" value={user.addresses.length.toLocaleString("ru-RU")} />
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-6">
+      <section className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-6">
           <Card title="Данные пользователя">
             <div className="grid gap-4 md:grid-cols-2">
               <DetailRow label="Имя" value={user.name} />
@@ -181,7 +181,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
           </Card>
         </div>
 
-        <aside className="space-y-6">
+        <aside className="min-w-0 space-y-6">
           <Card title="Редактирование">
             <form className="space-y-3" onSubmit={handleUpdate}>
               <Input defaultValue={user.name} label="Имя" name="name" required />
@@ -248,7 +248,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
 
 const Card = ({ children, title }: { children: ReactNode; title: string }) => {
   return (
-    <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
+    <section className="border-border bg-bg-primary shadow-soft min-w-0 rounded-lg border p-5">
       <h2 className="text-text-primary text-lg font-bold">{title}</h2>
       <div className="mt-4">{children}</div>
     </section>
@@ -267,8 +267,8 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => {
 const DetailRow = ({ label, value }: { label: string; value: string }) => {
   return (
     <div className="flex items-start justify-between gap-4 text-sm">
-      <span className="text-text-muted">{label}</span>
-      <span className="text-text-primary text-right font-bold">{value}</span>
+      <span className="text-text-muted shrink-0">{label}</span>
+      <span className="text-text-primary min-w-0 break-words text-right font-bold">{value}</span>
     </div>
   );
 };

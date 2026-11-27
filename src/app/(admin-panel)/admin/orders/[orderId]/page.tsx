@@ -1,7 +1,6 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { adminOrderApi } from "@/entities/admin-order";
-import { paymentApi } from "@/entities/payment";
 import { ROUTES } from "@/shared/config";
 import { AdminOrderDetailsView } from "@/widgets/admin-order-details";
 
@@ -30,11 +29,7 @@ export default async function Page({ params }: AdminOrderDetailsRouteProps) {
 
   try {
     const order = await adminOrderApi.getById(parsedOrderId, accessToken);
-    const payment = order.payment
-      ? await paymentApi.getById(order.payment.id, accessToken).catch(() => null)
-      : null;
-
-    return <AdminOrderDetailsView initialOrder={order} initialPayment={payment} />;
+    return <AdminOrderDetailsView initialOrder={order} initialPayment={null} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">

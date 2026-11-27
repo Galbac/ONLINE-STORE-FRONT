@@ -27,6 +27,7 @@ import { KizlyarDeliveryZonesModal } from "./KizlyarDeliveryZonesModal";
 import { ProductArticleCopy } from "./ProductArticleCopy";
 import { ProductGallery } from "./ProductGallery";
 import { ProductStoresStock } from "./ProductStoresStock";
+import { serializeJsonLd } from "../lib/serializeJsonLd";
 
 interface ProductPageProps {
   slug: string;
@@ -145,12 +146,12 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
       <script
         id="product-jsonld"
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
       <script
         id="breadcrumb-jsonld"
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
       />
       <main className="pb-20 md:pb-8">
         <Container className="py-6">

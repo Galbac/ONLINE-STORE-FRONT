@@ -2,7 +2,6 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Save } from "lucide-react";
 import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
 import type { AdminProductListItemResponse } from "@/entities/admin-product";
@@ -26,7 +25,6 @@ export const AdminPromoCodeFormView = ({
   products,
   promoCode,
 }: AdminPromoCodeFormViewProps) => {
-  const router = useRouter();
   const isEditMode = Boolean(promoCode);
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,8 +68,7 @@ export const AdminPromoCodeFormView = ({
 
     void request
       .then((response) => {
-        router.push(ROUTES.ADMIN_PROMO_CODE_EDIT(response.id));
-        router.refresh();
+        window.location.assign(ROUTES.ADMIN_PROMO_CODE_EDIT(response.id));
       })
       .catch((submitError: unknown) => {
         if (submitError instanceof AdminApiError && submitError.detail) {
@@ -89,6 +86,7 @@ export const AdminPromoCodeFormView = ({
     <div className="space-y-6">
       <section>
         <Link
+      prefetch={false}
           className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
           href={ROUTES.ADMIN_PROMO_CODES}
         >
@@ -239,6 +237,7 @@ export const AdminPromoCodeFormView = ({
                 {isEditMode ? "Сохранить" : "Создать промокод"}
               </button>
               <Link
+      prefetch={false}
                 className="border-border hover:bg-bg-hover mt-3 inline-flex h-11 w-full items-center justify-center rounded-lg border px-4 text-sm font-bold transition"
                 href={ROUTES.ADMIN_PROMO_CODES}
               >

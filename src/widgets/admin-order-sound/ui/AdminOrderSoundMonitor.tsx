@@ -43,17 +43,17 @@ export const AdminOrderSoundMonitor = () => {
       : Promise.resolve();
 
     const checkForNewOrders = async () => {
-      if (!active || isChecking || document.visibilityState === "hidden") return;
+      if (!active || isChecking || controller.signal.aborted || document.visibilityState === "hidden") return;
       isChecking = true;
       try {
         await soundSettingsPromise;
-        if (!active) return;
+        if (!active || controller.signal.aborted) return;
         const token = getStoredAdminAccessToken();
         if (!token) return;
         if (Date.now() - soundSettingsLoadedAt >= 60_000) {
           await loadSoundSettings(token);
         }
-        if (!active) return;
+        if (!active || controller.signal.aborted) return;
         const response = await adminOrderApi.getList({ page: "1", limit: "1" }, token, controller.signal);
         if (!active) return;
         const newestOrderId = response.items[0]?.id;

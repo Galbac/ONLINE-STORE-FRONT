@@ -5,6 +5,7 @@ import { ROUTES } from "@/shared/config";
 import { AdminUserDetailsView } from "@/widgets/admin-user-details";
 
 interface AdminUserDetailsRouteProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
   params: Promise<{
     userId: string;
   }>;
@@ -14,9 +15,12 @@ export const dynamic = "force-dynamic";
 
 const USER_ORDERS_LIMIT = "20";
 
-export default async function Page({ params }: AdminUserDetailsRouteProps) {
+export default async function Page({ params, searchParams }: AdminUserDetailsRouteProps) {
   const { userId } = await params;
   const parsedUserId = Number(userId);
+  const query = await searchParams;
+  const requestedPage = Number(Array.isArray(query.page) ? query.page[0] : query.page);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 
   if (!Number.isInteger(parsedUserId) || parsedUserId < 1) {
     notFound();
@@ -36,7 +40,7 @@ export default async function Page({ params }: AdminUserDetailsRouteProps) {
         parsedUserId,
         {
           limit: USER_ORDERS_LIMIT,
-          page: "1",
+          page: String(page),
         },
         accessToken,
       ),

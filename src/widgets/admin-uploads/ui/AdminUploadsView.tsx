@@ -16,6 +16,7 @@ import {
   type AdminUploadFileResponse,
 } from "@/entities/admin-upload";
 import { getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
+import { useIsHydrated } from "@/shared/lib/hooks";
 
 const entityTypeOptions: Array<{ label: string; value: AdminUploadEntityType }> = [
   { label: "Товар", value: "product" },
@@ -25,7 +26,8 @@ const entityTypeOptions: Array<{ label: string; value: AdminUploadEntityType }> 
   { label: "Другое", value: "other" },
 ];
 
-export const AdminUploadsView = () => {
+export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
+  const isHydrated = useIsHydrated();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [entityType, setEntityType] = useState<AdminUploadEntityType>("product");
   const [fileId, setFileId] = useState("");
@@ -34,7 +36,7 @@ export const AdminUploadsView = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<"delete" | "lookup" | "upload" | null>(null);
   const [isPending, startTransition] = useTransition();
-  const isBusy = isPending || pendingAction !== null;
+  const isBusy = !isHydrated || isPending || pendingAction !== null;
   const previewUrl = useObjectUrl(selectedFile);
   const visiblePreviewUrl = previewUrl ?? currentFile?.url ?? null;
 
@@ -183,6 +185,7 @@ export const AdminUploadsView = () => {
                 ) : null}
                 <input
                   accept="image/*"
+                  disabled={isBusy}
                   className="sr-only"
                   onChange={handleFileChange}
                   type="file"
@@ -192,6 +195,7 @@ export const AdminUploadsView = () => {
               <label className="block">
                 <span className="mb-2 block text-sm font-bold">Назначение</span>
                 <select
+                  disabled={isBusy}
                   className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
                   onChange={(event) => setEntityType(event.target.value as AdminUploadEntityType)}
                   value={entityType}
@@ -259,7 +263,7 @@ export const AdminUploadsView = () => {
                 <FileInfo label="Дата" value={formatDateTime(currentFile.created_at)} />
                 <FileInfo label="URL" value={currentFile.url} />
               </dl>
-              <button
+              {canDelete ? <button
                 className="text-error border-border hover:bg-bg-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
                 disabled={isBusy}
                 onClick={handleDelete}
@@ -267,7 +271,7 @@ export const AdminUploadsView = () => {
               >
                 <Trash2 size={16} />
                 Удалить файл
-              </button>
+              </button> : null}
             </div>
           </div>
         ) : (
@@ -308,6 +312,7 @@ const FileInfo = ({ label, value }: { label: string; value: string }) => (
 
 const Alert = ({ children, tone }: { children: React.ReactNode; tone: "error" | "success" }) => (
   <div
+    role={tone === "error" ? "alert" : "status"}
     className={
       tone === "success"
         ? "border-border bg-bg-primary text-success rounded-lg border p-4 text-sm font-bold"

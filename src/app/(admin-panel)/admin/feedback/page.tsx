@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { CheckCircle2, Mail, MessageSquare, Phone, Send } from "lucide-react";
-import { apiClient, extractErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
+import { adminApiClient, getAdminErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
 import { Button } from "@/shared/ui";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 
@@ -33,7 +33,7 @@ function AttachmentPreview({feedbackId, attachment}: {feedbackId: number; attach
       const response = await fetch(`/api/admin/feedback/${feedbackId}/attachments/${attachment.id}`, {headers: token ? {Authorization: `Bearer ${token}`} : {}});
       if (!response.ok) throw new Error("Не удалось загрузить фотографию. Попробуйте снова.");
       setUrl(URL.createObjectURL(await response.blob()));
-    } catch (cause: unknown) { setError(extractErrorMessage(cause, "Не удалось загрузить фотографию.")); }
+    } catch (cause: unknown) { setError(getAdminErrorMessage(cause, "Не удалось загрузить фотографию.")); }
     finally { setPending(false); }
   };
   return <div className="min-w-0 space-y-2 rounded-xl border border-slate-200 p-3">
@@ -57,25 +57,30 @@ export default function AdminFeedbackPage() {
   const [replyText, setReplyText] = useState("");
   const [isPending, startTransition] = useTransition();
 
-  const loadFeedback = async () => {
+  const loadFeedback = useCallback(async (signal?: AbortSignal) => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
     setIsLoading(true);
+    setErrorMessage(null);
     try {
-      const data = await apiClient.get<{ items: FeedbackItem[] }>("/api/admin/feedback", undefined, {
+      const data = await adminApiClient.get<{ items: FeedbackItem[] }>("/api/admin/feedback", undefined, {
         Authorization: `Bearer ${token}`,
-      });
-      setFeedbacks(data.items);
+      }, signal);
+      if (!signal?.aborted) setFeedbacks(data.items);
     } catch (error: unknown) {
-      setErrorMessage(extractErrorMessage(error, "Не удалось загрузить обращения."));
+      if (signal?.aborted) return;
+      setFeedbacks([]);
+      setErrorMessage(getAdminErrorMessage(error, "Не удалось загрузить обращения."));
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    void loadFeedback();
-  }, []);
+    const controller = new AbortController();
+    void loadFeedback(controller.signal);
+    return () => controller.abort();
+  }, [loadFeedback]);
 
   const handleReply = (feedbackId: number) => {
     const token = getStoredAdminAccessToken();
@@ -84,7 +89,7 @@ export default function AdminFeedbackPage() {
     setErrorMessage(null);
     startTransition(async () => {
       try {
-        await apiClient.post(
+        await adminApiClient.post(
           `/api/admin/feedback/${feedbackId}/reply`,
           { message: replyText.trim() },
           { Authorization: `Bearer ${token}` },
@@ -93,7 +98,7 @@ export default function AdminFeedbackPage() {
         setSelectedId(null);
         await loadFeedback();
       } catch (error: unknown) {
-        setErrorMessage(extractErrorMessage(error, "Не удалось отправить ответ."));
+        setErrorMessage(getAdminErrorMessage(error, "Не удалось отправить ответ."));
       }
     });
   };
@@ -104,10 +109,10 @@ export default function AdminFeedbackPage() {
     setErrorMessage(null);
     startTransition(async () => {
       try {
-        await apiClient.patch(`/api/admin/feedback/${feedbackId}/status`, { status }, { Authorization: `Bearer ${token}` });
+        await adminApiClient.patch(`/api/admin/feedback/${feedbackId}/status`, { status }, { Authorization: `Bearer ${token}` });
         await loadFeedback();
       } catch (error: unknown) {
-        setErrorMessage(extractErrorMessage(error, "Не удалось изменить статус обращения."));
+        setErrorMessage(getAdminErrorMessage(error, "Не удалось изменить статус обращения."));
       }
     });
   };
@@ -119,7 +124,7 @@ export default function AdminFeedbackPage() {
         <p className="text-xs text-slate-500">Вопросы, отзывы и запросы в службу поддержки магазина</p>
       </div>
 
-      {errorMessage ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{errorMessage}</p> : null}
+      {errorMessage ? <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700"><p>{errorMessage}</p><Button disabled={isLoading || isPending} variant="secondary" onClick={() => void loadFeedback()}>Повторить загрузку</Button></div> : null}
       {isLoading ? <p role="status" className="text-sm text-slate-500">Загрузка обращений…</p> : null}
 
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs divide-y divide-slate-100">

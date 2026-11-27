@@ -29,7 +29,7 @@ export const AdminDiscountDetailsView = ({ discount }: AdminDiscountDetailsViewP
 
     try {
       await handler();
-      router.refresh();
+      if (action !== "delete") router.refresh();
     } catch (err: unknown) {
       setError(getAdminErrorMessage(err, "Операция не выполнена. Проверьте права доступа или войдите заново."));
     } finally {
@@ -60,8 +60,7 @@ export const AdminDiscountDetailsView = ({ discount }: AdminDiscountDetailsViewP
 
     void runAction("delete", async () => {
       await adminDiscountApi.delete(discount.id);
-      router.push(ROUTES.ADMIN_DISCOUNTS);
-      router.refresh();
+      window.location.assign(ROUTES.ADMIN_DISCOUNTS);
     });
   };
 

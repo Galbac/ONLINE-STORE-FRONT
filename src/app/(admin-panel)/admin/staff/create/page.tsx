@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminStaffApi } from "@/entities/admin-staff";
+import { adminAuthApi } from "@/entities/admin-auth";
 import { ROUTES } from "@/shared/config";
 import { AdminStaffCreateView } from "@/widgets/admin-staff-create";
 
@@ -15,9 +16,13 @@ export default async function Page() {
   }
 
   try {
-    const rolesResponse = await adminStaffApi.getRoles(accessToken);
+    const [rolesResponse, currentUser] = await Promise.all([
+      adminStaffApi.getRoles(accessToken),
+      adminAuthApi.getMe(accessToken),
+    ]);
+    const roles = rolesResponse.items.filter(role => currentUser.role === "admin" || role.code !== "admin");
 
-    return <AdminStaffCreateView roles={rolesResponse.items} />;
+    return <AdminStaffCreateView roles={roles} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">

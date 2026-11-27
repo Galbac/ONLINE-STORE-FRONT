@@ -22,11 +22,15 @@ export interface AdminDeliveryFilters {
 }
 
 interface AdminDeliveryZonesViewProps {
+  canUpdate: boolean;
+  canDelete: boolean;
   filters: AdminDeliveryFilters;
   zones: AdminDeliveryZoneListResponse;
 }
 
 export const AdminDeliveryZonesView = ({
+  canUpdate,
+  canDelete,
   filters,
   zones: initialZones,
 }: AdminDeliveryZonesViewProps) => {
@@ -38,7 +42,8 @@ export const AdminDeliveryZonesView = ({
 
   const handleCreate = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const formData = new FormData(form);
     setPendingId("create");
     setMessage(null);
     setError(null);
@@ -47,7 +52,7 @@ export const AdminDeliveryZonesView = ({
       .createZone(getZonePayload(formData))
       .then((zone) => {
         setZones((current) => [zone, ...current]);
-        event.currentTarget.reset();
+        form.reset();
         setMessage("Зона доставки создана.");
       })
       .catch((err: unknown) => setError(getAdminErrorMessage(err, "Не удалось создать зону.")))
@@ -132,6 +137,8 @@ export const AdminDeliveryZonesView = ({
               <tbody>
                 {zones.map((zone) => (
                   <ZoneRow
+                    canUpdate={canUpdate}
+                    canDelete={canDelete}
                     editing={editingZoneId === zone.id}
                     key={zone.id}
                     onCancel={() => setEditingZoneId(null)}
@@ -160,6 +167,8 @@ export const AdminDeliveryZonesView = ({
 };
 
 const ZoneRow = ({
+  canUpdate,
+  canDelete,
   editing,
   onCancel,
   onDelete,
@@ -168,6 +177,8 @@ const ZoneRow = ({
   pending,
   zone,
 }: {
+  canUpdate: boolean;
+  canDelete: boolean;
   editing: boolean;
   onCancel: () => void;
   onDelete: () => void;
@@ -209,14 +220,14 @@ const ZoneRow = ({
       <TableCell>
         <div className="flex gap-2">
           <IconButton
-            disabled={pending}
+            disabled={pending || !canUpdate}
             icon={<Edit2 size={16} />}
             label="Редактировать"
             onClick={onEdit}
           />
           <IconButton
             danger
-            disabled={pending}
+            disabled={pending || !canDelete}
             icon={<Trash2 size={16} />}
             label="Удалить"
             onClick={onDelete}
@@ -461,6 +472,7 @@ const TableCell = ({ children }: { children: ReactNode }) => (
 );
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => (
   <div
+    role={tone === "error" ? "alert" : "status"}
     className={
       tone === "success"
         ? "border-border bg-bg-primary text-success rounded-lg border p-4 text-sm font-bold"

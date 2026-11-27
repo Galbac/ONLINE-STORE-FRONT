@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminDashboardApi } from "@/entities/admin-dashboard";
+import { adminAuthApi } from "@/entities/admin-auth";
 import { ROUTES } from "@/shared/config";
 import { AdminDashboardView } from "@/widgets/admin-dashboard";
 
@@ -19,27 +20,30 @@ export default async function Page() {
   const dateRange = getSalesDateRange(DASHBOARD_SALES_DAYS);
 
   try {
+    const currentUser = await adminAuthApi.getMe(accessToken);
+    const can = (permission: string) => currentUser.role === "admin" || currentUser.permissions.includes("*") || currentUser.permissions.includes(permission);
     const [dashboard, sales, lowStock, analytics] = await Promise.all([
       adminDashboardApi.getSummary(accessToken),
-      adminDashboardApi.getSales(
+      can("admin:dashboard:sales:read") ? adminDashboardApi.getSales(
         {
           date_from: dateRange.dateFrom,
           date_to: dateRange.dateTo,
           group_by: "day",
         },
         accessToken,
-      ),
-      adminDashboardApi.getLowStock(
+      ) : Promise.resolve(null),
+      can("admin:products:read") ? adminDashboardApi.getLowStock(
         {
           limit: 6,
           offset: 0,
         },
         accessToken,
-      ),
+      ) : Promise.resolve(null),
       adminDashboardApi.getAnalytics({ period: "week" }, accessToken).catch(() => null),
     ]);
 
-    return <AdminDashboardView dashboard={dashboard} lowStock={lowStock} sales={sales} analytics={analytics} />;
+    const canReadOrders = currentUser.role === "admin" || currentUser.permissions.includes("*") || currentUser.permissions.includes("admin:orders:read");
+    return <AdminDashboardView dashboard={dashboard} lowStock={lowStock} sales={sales} analytics={analytics} canReadOrders={canReadOrders} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">

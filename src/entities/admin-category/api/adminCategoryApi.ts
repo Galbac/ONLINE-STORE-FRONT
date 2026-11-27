@@ -15,6 +15,19 @@ import type {
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
 export const adminCategoryApi = {
+  getAll: async (accessToken?: string | null): Promise<AdminCategoryListResponse["items"]> => {
+    const items: AdminCategoryListResponse["items"] = [];
+    let page = 1;
+    let pages = 1;
+    do {
+      const response = await adminCategoryApi.getList({ limit: "100", page: String(page), include_deleted: "false" }, accessToken);
+      items.push(...response.items);
+      pages = response.pages;
+      page += 1;
+    } while (page <= pages);
+    return items;
+  },
+
   create: async (
     data: AdminCategoryPayload,
     accessToken?: string | null,

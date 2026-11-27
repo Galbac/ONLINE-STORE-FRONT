@@ -15,6 +15,7 @@ import {
   type AdminLegalDocumentListItem,
   type LegalDocument,
 } from "@/entities/legal-document";
+import { getAdminErrorMessage } from "@/shared/api";
 import { RichTextEditor } from "@/widgets/admin-rich-editor";
 
 interface AdminLegalDocumentsViewProps {
@@ -26,6 +27,9 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
   initialDocuments,
   initialActiveDoc = null,
 }) => {
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [documents, setDocuments] = useState<AdminLegalDocumentListItem[]>(initialDocuments);
   const [selectedSlug, setSelectedSlug] = useState<string>(
     initialActiveDoc?.slug || initialDocuments[0]?.slug || "offer",
@@ -52,24 +56,20 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
     }
   }, [currentDoc]);
 
-  // Load document content when tab changes (if not already loaded)
   useEffect(() => {
-    if (!selectedSlug) return;
-    if (currentDoc && currentDoc.slug === selectedSlug) return;
-
+    let active = true;
     setIsLoadingDoc(true);
-    legalDocumentApi
-      .getAdminBySlug(selectedSlug)
-      .then((doc) => {
-        setCurrentDoc(doc);
+    setCurrentDoc(null);
+    setError(null);
+    setMessage(null);
+    legalDocumentApi.getAdminBySlug(selectedSlug)
+      .then((doc) => { if (active) setCurrentDoc(doc); })
+      .catch((cause: unknown) => {
+        if (active) setError(getAdminErrorMessage(cause, "Не удалось загрузить документ."));
       })
-      .catch(() => {
-        
-      })
-      .finally(() => {
-        setIsLoadingDoc(false);
-      });
-  }, [selectedSlug, currentDoc]);
+      .finally(() => { if (active) setIsLoadingDoc(false); });
+    return () => { active = false; };
+  }, [selectedSlug, loadAttempt]);
 
   // Mark changes
   const handleContentChange = (val: string) => {
@@ -103,11 +103,14 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
   };
 
   const handleSave = useCallback(() => {
-    if (!selectedSlug || !title.trim()) {
-      
+    if (isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug) return;
+    if (!title.trim()) {
+      setError("Введите название документа.");
       return;
     }
 
+    setError(null);
+    setMessage(null);
     startTransition(async () => {
       try {
         const updated = await legalDocumentApi.updateAdmin(selectedSlug, {
@@ -119,6 +122,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
 
         setCurrentDoc(updated);
         setHasChanges(false);
+        setMessage("Документ сохранён.");
 
         // Update list state
         setDocuments((prev) =>
@@ -137,11 +141,11 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
 
         
       } catch (err: unknown) {
-        console.error("Ошибка при сохранении документа:", err);
+        setError(getAdminErrorMessage(err, "Не удалось сохранить документ."));
         
       }
     });
-  }, [selectedSlug, title, description, contentHtml, isActive]);
+  }, [selectedSlug, title, description, contentHtml, isActive, isPending, isLoadingDoc, currentDoc]);
 
   // Keyboard shortcut Ctrl+S / Cmd+S
   useEffect(() => {
@@ -207,7 +211,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
           <button
             type="button"
             onClick={handleSave}
-            disabled={isPending}
+            disabled={isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug}
             className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-10 items-center gap-2 rounded-lg px-4 text-xs font-bold transition disabled:opacity-60 shadow-xs active:scale-98 cursor-pointer"
           >
             <Save size={15} />
@@ -224,6 +228,8 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
             <button
               key={doc.slug}
               type="button"
+              disabled={isPending}
+              aria-pressed={isSelected}
               onClick={() => {
                 if (doc.slug !== selectedSlug) {
                   setSelectedSlug(doc.slug);
@@ -253,6 +259,11 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
         })}
       </nav>
 
+      {error ? <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">
+        <p>{error}</p>
+        {!currentDoc ? <button type="button" className="font-bold underline" disabled={isLoadingDoc} onClick={() => setLoadAttempt(value => value + 1)}>Повторить загрузку</button> : null}
+      </div> : null}
+      {message ? <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{message}</p> : null}
       {/* Editor & Metadata Form */}
       {isLoadingDoc ? (
         <div className="border-border bg-bg-primary shadow-soft flex min-h-96 items-center justify-center rounded-xl border p-8">
@@ -261,7 +272,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
             <span className="text-sm">Загрузка документа...</span>
           </div>
         </div>
-      ) : (
+      ) : currentDoc ? (
         <div className="space-y-4">
           {/* Metadata Cards: Title, URL, Status */}
           <div className="border-border bg-bg-primary shadow-soft rounded-xl border p-4 sm:p-5 space-y-4">
@@ -376,7 +387,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
             </button>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 };

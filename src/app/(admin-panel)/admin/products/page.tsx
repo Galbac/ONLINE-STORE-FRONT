@@ -14,7 +14,6 @@ interface AdminProductsPageProps {
 export const dynamic = "force-dynamic";
 
 const PRODUCTS_PAGE_LIMIT = "20";
-const CATEGORY_FILTER_LIMIT = "100";
 
 export default async function Page({ searchParams }: AdminProductsPageProps) {
   const cookieStore = await cookies();
@@ -41,14 +40,7 @@ export default async function Page({ searchParams }: AdminProductsPageProps) {
   try {
     const [products, categories, lowStock] = await Promise.all([
       adminProductApi.getList(getProductListParams(filters), accessToken),
-      adminCategoryApi.getList(
-        {
-          include_deleted: "false",
-          limit: CATEGORY_FILTER_LIMIT,
-          page: "1",
-        },
-        accessToken,
-      ),
+      adminCategoryApi.getAll(accessToken),
       adminDashboardApi.getLowStock(lowStockParams, accessToken),
     ]);
 

@@ -42,6 +42,7 @@ export const AdminProductStores = ({ productId }: { productId: number }) => {
 };
 
 const StoreForm = ({ productId, store }: { productId: number; store: AdminProductStoreResponse }) => {
+  const [savedStore, setSavedStore] = useState(store);
   const [useBasePrice, setUseBasePrice] = useState(store.uses_base_price);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -55,11 +56,13 @@ const StoreForm = ({ productId, store }: { productId: number; store: AdminProduc
     setMessage(null);
     setError(null);
     try {
-      await adminProductApi.updateStore(productId, store.store_id, {
+      const response = await adminProductApi.updateStore(productId, store.store_id, {
         stock_quantity: String(formData.get("stock_quantity")),
         price: useBasePrice ? null : String(formData.get("price")),
         old_price: useBasePrice ? null : String(formData.get("old_price") || "").trim() || null,
       }, getStoredAdminAccessToken());
+      setSavedStore(response);
+      setUseBasePrice(response.uses_base_price);
       setMessage("Сохранено");
     } catch (reason: unknown) {
       setError(getAdminErrorMessage(reason, "Не удалось сохранить"));
@@ -79,16 +82,16 @@ const StoreForm = ({ productId, store }: { productId: number; store: AdminProduc
         </label>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <label className="text-sm">Доступный остаток
-            <input className={inputClass} type="number" name="stock_quantity" min="0" step="0.001" required defaultValue={Number(store.stock_quantity)} />
+            <input key={savedStore.stock_quantity} className={inputClass} type="number" name="stock_quantity" min="0" step="0.001" required defaultValue={Number(savedStore.stock_quantity)} />
           </label>
           <label className="text-sm">Цена, ₽
-            <input className={inputClass} type="number" name="price" min="0" step="0.01" required={!useBasePrice} disabled={useBasePrice} defaultValue={Number(store.price)} />
+            <input key={savedStore.price} className={inputClass} type="number" name="price" min="0" step="0.01" required={!useBasePrice} disabled={useBasePrice} defaultValue={Number(savedStore.price)} />
           </label>
           <label className="text-sm">Цена до скидки, ₽
-            <input className={inputClass} type="number" name="old_price" min="0" step="0.01" disabled={useBasePrice} defaultValue={store.old_price ? Number(store.old_price) : ""} />
+            <input key={savedStore.old_price ?? "base"} className={inputClass} type="number" name="old_price" min="0" step="0.01" disabled={useBasePrice} defaultValue={savedStore.old_price !== null ? Number(savedStore.old_price) : ""} />
           </label>
         </div>
-        <p className="text-text-muted mt-2 text-xs">В резерве: {Number(store.reserved_quantity)}</p>
+        <p className="text-text-muted mt-2 text-xs">В резерве: {Number(savedStore.reserved_quantity)}</p>
         <button type="submit" className="bg-accent-primary text-accent-contrast mt-4 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50">{isSaving ? "Сохраняем…" : "Сохранить магазин"}</button>
       </fieldset>
       {message && <p role="status" className="mt-2 text-sm text-emerald-600">{message}</p>}

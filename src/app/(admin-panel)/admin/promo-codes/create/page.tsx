@@ -7,7 +7,6 @@ import { AdminPromoCodeFormView } from "@/widgets/admin-promo-code-form";
 
 export const dynamic = "force-dynamic";
 
-const RELATED_ITEMS_LIMIT = "100";
 
 export default async function Page() {
   const cookieStore = await cookies();
@@ -19,17 +18,14 @@ export default async function Page() {
 
   try {
     const [productsResponse, categoriesResponse] = await Promise.all([
-      adminProductApi.getList({ limit: RELATED_ITEMS_LIMIT, page: "1" }, accessToken),
-      adminCategoryApi.getList(
-        { include_deleted: "false", limit: RELATED_ITEMS_LIMIT, page: "1" },
-        accessToken,
-      ),
+      adminProductApi.getAll(accessToken),
+      adminCategoryApi.getAll(accessToken),
     ]);
 
     return (
       <AdminPromoCodeFormView
-        categories={categoriesResponse.items}
-        products={productsResponse.items}
+        categories={categoriesResponse}
+        products={productsResponse}
       />
     );
   } catch {

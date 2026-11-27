@@ -1,14 +1,11 @@
+import { formatUserRole } from "@/shared/lib/format";
 import type { AdminMeResponse, AdminRoleResponse } from "@/entities/admin-auth";
 import type { AdminNavigationItem } from "../config/navigation";
 
 export const getEffectiveAdminPermissions = (
   currentUser: AdminMeResponse,
-  roles: AdminRoleResponse[],
 ): string[] => {
-  const rolePermissions =
-    roles.find((role) => role.code === currentUser.role)?.permissions ?? [];
-
-  return Array.from(new Set([...currentUser.permissions, ...rolePermissions]));
+  return Array.from(new Set(currentUser.permissions));
 };
 
 export const canAccessAdminItem = (
@@ -24,6 +21,10 @@ export const canAccessAdminItem = (
     return true;
   }
 
+  if (item.allowedRoles?.includes(currentUser.role)) {
+    return true;
+  }
+
   return item.requiredPermissions.some((permission) => permissions.includes(permission));
 };
 
@@ -31,5 +32,5 @@ export const getAdminRoleLabel = (
   currentUser: AdminMeResponse,
   roles: AdminRoleResponse[],
 ): string => {
-  return roles.find((role) => role.code === currentUser.role)?.name ?? currentUser.role;
+  return roles.find((role) => role.code === currentUser.role)?.name ?? formatUserRole(currentUser.role);
 };

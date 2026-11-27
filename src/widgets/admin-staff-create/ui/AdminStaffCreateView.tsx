@@ -2,7 +2,6 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Save } from "lucide-react";
 import { adminStaffApi, type AdminRoleResponse } from "@/entities/admin-staff";
 import { ROUTES } from "@/shared/config";
@@ -14,7 +13,6 @@ interface AdminStaffCreateViewProps {
 }
 
 export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
-  const router = useRouter();
   const defaultRole = roles[0]?.code ?? "";
   const [selectedRoleCode, setSelectedRoleCode] = useState(defaultRole);
   const [isPending, setIsPending] = useState(false);
@@ -41,8 +39,7 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
         role: getRequiredFormValue(formData, "role"),
       })
       .then((staff) => {
-        router.push(ROUTES.ADMIN_STAFF_DETAILS(staff.id));
-        router.refresh();
+        window.location.assign(ROUTES.ADMIN_STAFF_DETAILS(staff.id));
       })
       .catch((err: unknown) => {
         setError(getAdminErrorMessage(err, "Не удалось создать сотрудника. Проверьте поля и права доступа."));

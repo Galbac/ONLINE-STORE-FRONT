@@ -104,6 +104,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
       <section className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link
+      prefetch={false}
             className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
             href={ROUTES.ADMIN_USERS}
           >
@@ -177,6 +178,10 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
               <span className="text-text-muted text-sm">
                 Страница {orders.page} из {orders.pages || 1}
               </span>
+              <nav aria-label="Страницы заказов покупателя" className="flex gap-3 text-sm font-bold">
+                {orders.page > 1 ? <a className="underline" href={`${ROUTES.ADMIN_USER(user.id)}?page=${orders.page - 1}`}>Назад</a> : <span aria-disabled="true">Назад</span>}
+                {orders.page < orders.pages ? <a className="underline" href={`${ROUTES.ADMIN_USER(user.id)}?page=${orders.page + 1}`}>Вперед</a> : <span aria-disabled="true">Вперед</span>}
+              </nav>
             </div>
           </Card>
         </div>
@@ -313,6 +318,7 @@ const OrdersTable = ({ orders }: { orders: AdminUserOrderShortResponse[] }) => {
             <tr className="border-border border-t align-top" key={order.id}>
               <TableCell>
                 <Link
+      prefetch={false}
                   className="hover:text-accent-primary font-bold transition"
                   href={ROUTES.ADMIN_ORDER(order.id)}
                 >
@@ -336,6 +342,7 @@ const OrdersTable = ({ orders }: { orders: AdminUserOrderShortResponse[] }) => {
 const RecentOrderCard = ({ order }: { order: AdminUserOrderShortResponse }) => {
   return (
     <Link
+      prefetch={false}
       className="border-border hover:bg-bg-hover block rounded-lg border p-3 transition"
       href={ROUTES.ADMIN_ORDER(order.id)}
     >

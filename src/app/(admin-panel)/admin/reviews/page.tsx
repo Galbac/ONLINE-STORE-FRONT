@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { Check, Star, X } from "lucide-react";
-import { extractErrorMessage, apiClient, API_ENDPOINTS, getStoredAdminAccessToken } from "@/shared/api";
+import { getAdminErrorMessage, adminApiClient, API_ENDPOINTS, getStoredAdminAccessToken } from "@/shared/api";
 import { Button } from "@/shared/ui";
 
 interface ReviewItem {
@@ -24,27 +24,33 @@ export default function AdminReviewsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
 
-  const loadReviews = useCallback(async () => {
+  const loadReviews = useCallback(async (signal?: AbortSignal) => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
+    setIsLoading(true);
+    setErrorMessage(null);
     try {
       let url = "/api/admin/reviews";
       if (filterApproved === "approved") url += "?is_approved=true";
       if (filterApproved === "pending") url += "?is_approved=false";
 
-      const data = await apiClient.get<{ items: ReviewItem[] }>(url, undefined, {
+      const data = await adminApiClient.get<{ items: ReviewItem[] }>(url, undefined, {
         Authorization: `Bearer ${token}`,
-      });
-      setReviews(data.items);
+      }, signal);
+      if (!signal?.aborted) setReviews(data.items);
     } catch (error: unknown) {
-      setErrorMessage(extractErrorMessage(error, "Не удалось загрузить отзывы."));
+      if (signal?.aborted) return;
+      setReviews([]);
+      setErrorMessage(getAdminErrorMessage(error, "Не удалось загрузить отзывы."));
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) setIsLoading(false);
     }
   }, [filterApproved]);
 
   useEffect(() => {
-    void loadReviews();
+    const controller = new AbortController();
+    void loadReviews(controller.signal);
+    return () => controller.abort();
   }, [loadReviews]);
 
   const handleModerate = (reviewId: number, isApproved: boolean) => {
@@ -54,21 +60,21 @@ export default function AdminReviewsPage() {
     setErrorMessage(null);
     startTransition(async () => {
       try {
-        await apiClient.patch(
+        await adminApiClient.patch(
           API_ENDPOINTS.REVIEW.MODERATE(reviewId),
           { is_approved: isApproved },
           { Authorization: `Bearer ${token}` },
         );
         await loadReviews();
       } catch (error: unknown) {
-        setErrorMessage(extractErrorMessage(error, "Не удалось изменить публикацию отзыва."));
+        setErrorMessage(getAdminErrorMessage(error, "Не удалось изменить публикацию отзыва."));
       }
     });
   };
 
   return (
     <div className="space-y-6 p-4 sm:p-6 lg:p-8">
-      {errorMessage ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{errorMessage}</p> : null}
+      {errorMessage ? <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700"><p>{errorMessage}</p><Button disabled={isLoading || isPending} variant="secondary" onClick={() => void loadReviews()}>Повторить загрузку</Button></div> : null}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-slate-900">Модерация отзывов</h1>
@@ -79,6 +85,8 @@ export default function AdminReviewsPage() {
           {["all", "approved", "pending"].map((f) => (
             <Button
               key={f}
+              disabled={isPending}
+              aria-pressed={filterApproved === f}
               onClick={() => setFilterApproved(f)}
               variant={filterApproved === f ? "primary" : "secondary"}
               className="h-9 px-3.5 text-xs"
@@ -90,7 +98,7 @@ export default function AdminReviewsPage() {
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
-        {reviews.length > 0 ? (
+        {isLoading ? <p role="status" className="p-5">Загрузка отзывов...</p> : reviews.length > 0 ? (
           <div className="divide-y divide-slate-100">
             {reviews.map((r) => (
               <div key={r.id} className="p-5 space-y-3">
@@ -151,7 +159,7 @@ export default function AdminReviewsPage() {
           </div>
         ) : (
           <div className="py-12 text-center text-xs text-slate-400">
-            {isLoading ? "Загрузка отзывов..." : "Отзывы не найдены"}
+            {errorMessage ? "Данные отзывов недоступны" : "Отзывы не найдены"}
           </div>
         )}
       </div>

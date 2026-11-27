@@ -216,7 +216,8 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
 
   const persistSort = (nextCategories: AdminCategoryListItemResponse[]): void => {
     const normalizedCategories = normalizeSortOrders(nextCategories);
-    setCategories(sortCategories(normalizedCategories));
+    setErrorMessage(null);
+    setSuccessMessage(null);
 
     startTransition(async () => {
       try {
@@ -224,6 +225,7 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
           toSortPayload(normalizedCategories),
           getStoredAdminAccessToken(),
         );
+        setCategories(sortCategories(normalizedCategories));
         setSuccessMessage("Порядок категорий обновлен.");
         router.refresh();
       } catch (err: unknown) {

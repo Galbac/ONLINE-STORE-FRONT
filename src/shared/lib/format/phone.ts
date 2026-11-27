@@ -101,7 +101,7 @@ export const handlePhoneInputChange = (raw: string, currentValue: string = ""): 
   const currentDigits = currentValue.replace(/\D/g, "");
 
   // Если нажали Backspace и удалили символ разметки (количество цифр не изменилось)
-  if (raw.length < currentValue.length && rawDigits.length === currentDigits.length && rawDigits.length > 0) {
+  if (raw.length < currentValue.length && rawDigits === currentDigits && rawDigits.length > 0) {
     const lastDigitIndex = cleaned.search(/\d(?=[^\d]*$)/);
     if (lastDigitIndex !== -1) {
       cleaned = cleaned.slice(0, lastDigitIndex) + cleaned.slice(lastDigitIndex + 1);

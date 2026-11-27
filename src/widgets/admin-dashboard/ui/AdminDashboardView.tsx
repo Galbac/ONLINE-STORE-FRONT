@@ -54,15 +54,17 @@ import { PRESET_OPTIONS, useDashboardFilters } from "../lib/useDashboardFilters"
 import { DonutChart, type DonutChartItem } from "./DonutChart";
 
 interface AdminDashboardViewProps {
+  canReadOrders?: boolean;
   dashboard: AdminDashboardResponse;
-  lowStock: AdminLowStockResponse;
-  sales: AdminSalesResponse;
+  lowStock: AdminLowStockResponse | null;
+  sales: AdminSalesResponse | null;
   analytics?: AdminAnalyticsResponse | null;
 }
 
 type TabType = "overview" | "products" | "customers_operations";
 
 export const AdminDashboardView = ({
+  canReadOrders = true,
   dashboard,
   lowStock,
   sales: initialSales,
@@ -75,7 +77,7 @@ export const AdminDashboardView = ({
     initialAnalytics || null,
   );
   const [salesTimeline, setSalesTimeline] = useState<AdminSalesSeriesItem[]>(
-    initialAnalytics?.sales_timeline || initialSales.series || [],
+    initialAnalytics?.sales_timeline || initialSales?.series || [],
   );
   const [recentOrders, setRecentOrders] = useState<any[]>(dashboard.recent_orders || []);
   const [hasFilteredOrders, setHasFilteredOrders] = useState<boolean>(true);
@@ -92,6 +94,12 @@ export const AdminDashboardView = ({
   // Fetch data on filter change
   useEffect(() => {
     let isCancelled = false;
+    const controller = new AbortController();
+    const abort = () => { isCancelled = true; controller.abort(); };
+    const resume = (event: PageTransitionEvent) => { if (event.persisted) setReloadIndex(value => value + 1); };
+    window.addEventListener("pagehide", abort);
+    window.addEventListener("beforeunload", abort);
+    window.addEventListener("pageshow", resume);
 
     const fetchFilteredData = async () => {
       setIsLoading(true);
@@ -103,10 +111,11 @@ export const AdminDashboardView = ({
         const token = getStoredAdminAccessToken();
 
         // 1. Fetch full analytics for period
-        const res = await adminDashboardApi.getAnalytics(filters.filterParams, token);
+        const res = await adminDashboardApi.getAnalytics(filters.filterParams, token, controller.signal);
         if (isCancelled) return;
         setAnalytics(res);
         setSalesTimeline(res.sales_timeline ?? []);
+        if (!canReadOrders) return;
 
         // 2. Fetch orders within period to sync KPI and Recent Orders list
         try {
@@ -117,6 +126,7 @@ export const AdminDashboardView = ({
               limit: "10",
             },
             token,
+            controller.signal,
           );
           if (isCancelled) return;
           if (ordersRes && ordersRes.items && ordersRes.items.length > 0) {
@@ -146,9 +156,12 @@ export const AdminDashboardView = ({
     fetchFilteredData();
 
     return () => {
-      isCancelled = true;
+      abort();
+      window.removeEventListener("pagehide", abort);
+      window.removeEventListener("beforeunload", abort);
+      window.removeEventListener("pageshow", resume);
     };
-  }, [filters.preset, filters.dateFrom, filters.dateTo, filters.filterParams, initialAnalytics, reloadIndex]);
+  }, [filters.preset, filters.dateFrom, filters.dateTo, filters.filterParams, initialAnalytics, reloadIndex, canReadOrders]);
 
   const handleStartDateChange = (value: string) => setCustomStartDate(value);
   const handleEndDateChange = (value: string) => setCustomEndDate(value);
@@ -164,9 +177,9 @@ export const AdminDashboardView = ({
   };
 
   const fin = analytics?.financial;
-  const revenue = fin ? fin.total_revenue : initialSales.total_amount;
-  const aov = fin ? fin.average_order_value : initialSales.average_order_value;
-  const ordersCount = fin ? fin.orders_count : initialSales.orders_count;
+  const revenue = fin ? fin.total_revenue : initialSales?.total_amount;
+  const aov = fin ? fin.average_order_value : initialSales?.average_order_value;
+  const ordersCount = fin ? fin.orders_count : initialSales?.orders_count;
   const timeline = salesTimeline;
 
   // Convert Payment breakdown to Donut items
@@ -411,14 +424,14 @@ export const AdminDashboardView = ({
 
           {/* Synchronized Orders and Low Stock */}
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(340px,0.9fr)]">
-            <RecentOrdersWidget
+            {canReadOrders ? <RecentOrdersWidget
               orders={recentOrders}
               fallbackOrders={dashboard.recent_orders || []}
               newOrdersCount={analytics.status_funnel.find((item) => item.status === "new")?.count ?? 0}
               periodLabel={filters.label}
               hasFilteredOrders={hasFilteredOrders}
-            />
-            <LowStockWidget lowStock={lowStock} />
+            /> : null}
+            {lowStock ? <LowStockWidget lowStock={lowStock} /> : null}
           </div>
         </div>
       )}
@@ -993,11 +1006,11 @@ function RecentOrdersWidget({
             <Link
               key={o.id}
               href={`${ROUTES.ADMIN_ORDERS}/${o.id}`}
-              className="group -mx-2.5 flex items-center justify-between rounded-xl px-2.5 py-2.5 transition hover:bg-slate-50"
+              className="group -mx-2.5 flex items-center justify-between gap-3 rounded-xl px-2.5 py-2.5 transition hover:bg-slate-50"
             >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <p className="text-xs font-bold text-slate-900 transition group-hover:text-emerald-700">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="max-w-full break-all text-xs font-bold text-slate-900 transition group-hover:text-emerald-700">
                     #{o.order_number}
                   </p>
                   <OrderStatusBadge status={o.status} size="sm" />
@@ -1013,7 +1026,7 @@ function RecentOrdersWidget({
                     : "ID: " + o.id}
                 </p>
               </div>
-              <span className="text-xs font-black text-slate-900">
+              <span className="shrink-0 whitespace-nowrap text-xs font-black text-slate-900">
                 {toPriceFormat(o.final_price)}
               </span>
             </Link>

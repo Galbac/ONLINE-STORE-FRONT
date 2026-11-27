@@ -55,7 +55,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
     return () => query.removeEventListener("change", update);
   }, []);
   const roleLabel = getAdminRoleLabel(currentUser, roles);
-  const permissions = getEffectiveAdminPermissions(currentUser, roles);
+  const permissions = getEffectiveAdminPermissions(currentUser);
 
   // Close mobile menu upon navigation
   useEffect(() => {
@@ -73,7 +73,13 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
   const activeNavigationItem = getActiveAdminNavigationItem(adminNavigationItems, pathname);
   const currentNavigationItem = activeNavigationItem;
   const canAccessCurrentRoute = currentNavigationItem
-    ? canAccessAdminItem(currentNavigationItem, currentUser, permissions)
+    ? canAccessAdminItem(
+        /^\/admin\/orders\/\d+\/print$/.test(pathname)
+          ? { ...currentNavigationItem, requiredPermissions: ["admin:orders:print"] }
+          : currentNavigationItem,
+        currentUser,
+        permissions,
+      )
     : true;
 
   // Format user name cleanly

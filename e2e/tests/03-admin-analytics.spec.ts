@@ -56,3 +56,24 @@ test('failed analytics hides old metrics and retries the same period', async ({ 
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   expect(consoleErrors.errors).toEqual([]);
 });
+
+test('long order numbers never overlap the status or price in the dashboard', async ({ page }, testInfo) => {
+  const number = 'LONG-ORDER-' + '1234567890'.repeat(8);
+  await page.route('**/api/admin/orders?*', async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    expect(body.items.length).toBeGreaterThan(0);
+    body.items[0].order_number = number;
+    await route.fulfill({ response, json: body });
+  });
+  await openAnalytics(page);
+  const row = page.locator('main a').filter({ hasText: number });
+  await expect(row).toBeVisible();
+  const details = await row.locator(':scope > div').boundingBox();
+  const price = await row.locator(':scope > span').boundingBox();
+  expect(details).not.toBeNull();
+  expect(price).not.toBeNull();
+  expect(details!.x + details!.width).toBeLessThanOrEqual(price!.x - 8);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.screenshot({ path: testInfo.outputPath('long-order-number.png'), fullPage: true });
+});

@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ImagePlus, Save, X } from "lucide-react";
 import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
 import { adminProductApi } from "@/entities/admin-product";
@@ -28,7 +27,6 @@ const defaultDecimal = {
 };
 
 export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormProps) => {
-  const router = useRouter();
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -76,8 +74,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
         }
 
         setSuccessMessage("Товар создан.");
-        router.replace(ROUTES.ADMIN_PRODUCT_EDIT(product.id));
-        router.refresh();
+        window.location.replace(ROUTES.ADMIN_PRODUCT_EDIT(product.id));
       } catch (error: unknown) {
         setErrorMessage(getAdminErrorMessage(error, "Не удалось создать товар. Проверьте поля и попробуйте снова."));
       }
@@ -94,6 +91,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
           </div>
           <div className="flex flex-wrap gap-3">
             <Link
+              prefetch={false}
               className="border-border hover:bg-bg-hover inline-flex h-11 items-center justify-center rounded-lg border px-4 text-sm font-bold transition"
               href={ROUTES.ADMIN_PRODUCTS}
             >
@@ -133,12 +131,14 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
               <FormField label="Slug" required>
                 <TextInput name="slug" placeholder="yabloki-gala" />
               </FormField>
-              <FormField label="Категория">
+              <FormField label="Категория" required>
                 <select
                   className="border-border focus:border-accent-primary h-11 w-full rounded-lg border bg-bg-primary px-3 text-sm outline-none transition"
                   name="category_id"
+                  defaultValue=""
+                  required
                 >
-                  <option value="">Без категории</option>
+                  <option value="" disabled>Выберите категорию</option>
                   {categories.map((category) => (
                     <option key={category.id} value={category.id}>
                       {category.name}
@@ -342,6 +342,7 @@ const buildCreatePayload = (formData: FormData): AdminProductCreateRequest => {
   const metaDescription = getOptionalString(formData, "meta_description");
 
   const payload: AdminProductCreateRequest = {
+    category_id: Number(getOptionalString(formData, "category_id")),
     is_active: formData.get("is_active") === "true",
     is_available: formData.get("is_available") === "true",
     low_stock_threshold: getRequiredString(formData, "low_stock_threshold"),
@@ -377,6 +378,7 @@ const buildCreatePayload = (formData: FormData): AdminProductCreateRequest => {
 };
 
 const validatePayload = (payload: AdminProductCreateRequest): string | null => {
+  if (!Number.isInteger(payload.category_id) || payload.category_id < 1) return "Выберите категорию товара.";
   if (payload.name.length < 2) {
     return "Введите название товара.";
   }

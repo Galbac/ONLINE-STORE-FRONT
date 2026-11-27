@@ -10,23 +10,29 @@ import {
   type AdminStaffDetailResponse,
 } from "@/entities/admin-staff";
 import { ROUTES } from "@/shared/config";
+import type { AdminMeResponse } from "@/entities/admin-auth";
 import { getAdminErrorMessage } from "@/shared/api";
 import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
 
 interface AdminStaffDetailsViewProps {
+  currentUser: AdminMeResponse;
   initialStaff: AdminStaffDetailResponse;
   roles: AdminRoleResponse[];
 }
 
 type PendingAction = "deactivate" | "delete" | "role" | "update";
 
-export const AdminStaffDetailsView = ({ initialStaff, roles }: AdminStaffDetailsViewProps) => {
+export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: AdminStaffDetailsViewProps) => {
   const router = useRouter();
   const [staff, setStaff] = useState(initialStaff);
   const [selectedRoleCode, setSelectedRoleCode] = useState<string>(initialStaff.role);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const can = (permission: string) => currentUser.role === "admin" || currentUser.permissions.includes(permission);
+  const canUpdate = can("admin:staff:update") && (staff.role !== "admin" || currentUser.role === "admin");
+  const canChangeRole = can("admin:staff:change_role") && staff.id !== currentUser.id;
+  const canDelete = can("admin:staff:delete") && staff.id !== currentUser.id;
 
   const currentRole = useMemo(() => {
     return roles.find((role) => role.code === staff.role) ?? null;
@@ -48,7 +54,7 @@ export const AdminStaffDetailsView = ({ initialStaff, roles }: AdminStaffDetails
 
     try {
       await handler();
-      router.refresh();
+      if (action !== "delete") router.refresh();
     } catch (err: unknown) {
       setError(getAdminErrorMessage(err, "Операция не выполнена. Проверьте данные или войдите заново."));
     } finally {
@@ -106,8 +112,7 @@ export const AdminStaffDetailsView = ({ initialStaff, roles }: AdminStaffDetails
 
     void runAction("delete", async () => {
       await adminStaffApi.delete(staff.id);
-      router.push(ROUTES.ADMIN_STAFF);
-      router.refresh();
+      window.location.assign(ROUTES.ADMIN_STAFF);
     });
   };
 
@@ -185,6 +190,7 @@ export const AdminStaffDetailsView = ({ initialStaff, roles }: AdminStaffDetails
         <aside className="space-y-6">
           <Card title="Редактирование">
             <form className="space-y-3" onSubmit={handleUpdate}>
+              <fieldset className="space-y-3" disabled={!canUpdate || pendingAction !== null}>
               <Input defaultValue={staff.name} label="Имя" name="name" required />
               <Input defaultValue={staff.phone} label="Телефон" name="phone" required />
               <Input defaultValue={staff.email ?? ""} label="Email" name="email" type="email" />
@@ -202,9 +208,11 @@ export const AdminStaffDetailsView = ({ initialStaff, roles }: AdminStaffDetails
               <SubmitButton disabled={pendingAction === "update"} icon={<Save size={16} />}>
                 Сохранить
               </SubmitButton>
+              </fieldset>
             </form>
           </Card>
 
+          {canChangeRole ? (
           <Card title="Смена роли">
             <form className="space-y-3" onSubmit={handleRoleChange}>
               <label className="block">
@@ -230,27 +238,28 @@ export const AdminStaffDetailsView = ({ initialStaff, roles }: AdminStaffDetails
             </form>
             <RolePreview role={selectedRole} />
           </Card>
+          ) : null}
 
           <Card title="Опасная зона">
             <div className="space-y-3">
               <button
                 className="border-border hover:bg-bg-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
-                disabled={pendingAction === "deactivate" || !staff.is_active}
+                disabled={pendingAction !== null || !staff.is_active || !canUpdate}
                 onClick={handleDeactivate}
                 type="button"
               >
                 <UserX size={16} />
                 Деактивировать
               </button>
-              <button
+              {canDelete ? <button
                 className="bg-error inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-60"
-                disabled={pendingAction === "delete"}
+                disabled={pendingAction !== null}
                 onClick={handleDelete}
                 type="button"
               >
                 <Trash2 size={16} />
                 Удалить
-              </button>
+              </button> : null}
             </div>
           </Card>
         </aside>

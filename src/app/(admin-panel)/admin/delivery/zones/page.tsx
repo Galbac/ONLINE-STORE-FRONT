@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { adminDeliveryApi, type AdminDeliveryListParams } from "@/entities/admin-delivery";
 import { ROUTES } from "@/shared/config";
 import { AdminDeliveryZonesView, type AdminDeliveryFilters } from "@/widgets/admin-delivery-zones";
+import { adminAuthApi } from "@/entities/admin-auth";
 
 interface AdminDeliveryZonesPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -23,8 +24,12 @@ export default async function Page({ searchParams }: AdminDeliveryZonesPageProps
   const filters = getFilters(await searchParams);
 
   try {
-    const zones = await adminDeliveryApi.getZones(getListParams(filters), accessToken);
-    return <AdminDeliveryZonesView filters={filters} zones={zones} />;
+    const [zones, currentUser] = await Promise.all([
+      adminDeliveryApi.getZones(getListParams(filters), accessToken),
+      adminAuthApi.getMe(accessToken),
+    ]);
+    const can = (permission: string) => currentUser.role === "admin" || currentUser.permissions.includes(permission);
+    return <AdminDeliveryZonesView canUpdate={can("admin:delivery:update")} canDelete={can("admin:delivery:delete")} filters={filters} zones={zones} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">

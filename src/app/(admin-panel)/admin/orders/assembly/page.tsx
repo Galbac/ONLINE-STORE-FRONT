@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { CheckCircle2, Play, Printer } from "lucide-react";
-import { apiClient, getStoredAdminAccessToken } from "@/shared/api";
+import { adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
 import { toPriceFormat } from "@/shared/lib/format";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
@@ -20,6 +20,7 @@ interface AssemblyOrderItem {
 }
 
 export default function AdminAssemblyPage() {
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [orders, setOrders] = useState<AssemblyOrderItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
@@ -27,13 +28,16 @@ export default function AdminAssemblyPage() {
   const loadOrders = async () => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
+    setIsLoading(true);
+    setErrorMessage(null);
     try {
-      const data = await apiClient.get<{ items: AssemblyOrderItem[] }>("/api/admin/orders/assembly", undefined, {
+      const data = await adminApiClient.get<{ items: AssemblyOrderItem[] }>("/api/admin/orders/assembly", undefined, {
         Authorization: `Bearer ${token}`,
       });
       setOrders(data.items);
-    } catch {
-      // Fallback
+    } catch (error: unknown) {
+      setOrders([]);
+      setErrorMessage(getAdminErrorMessage(error, "Не удалось загрузить очередь заказов."));
     } finally {
       setIsLoading(false);
     }
@@ -46,14 +50,15 @@ export default function AdminAssemblyPage() {
   const handleStart = (orderId: number) => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
+    setErrorMessage(null);
     startTransition(async () => {
       try {
-        await apiClient.post(`/api/admin/orders/${orderId}/start-assembly`, {}, {
+        await adminApiClient.post(`/api/admin/orders/${orderId}/start-assembly`, {}, {
           Authorization: `Bearer ${token}`,
         });
         await loadOrders();
-      } catch {
-        // Fallback
+      } catch (error: unknown) {
+        setErrorMessage(getAdminErrorMessage(error, "Не удалось изменить статус заказа."));
       }
     });
   };
@@ -61,14 +66,15 @@ export default function AdminAssemblyPage() {
   const handleComplete = (orderId: number) => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
+    setErrorMessage(null);
     startTransition(async () => {
       try {
-        await apiClient.post(`/api/admin/orders/${orderId}/complete-assembly`, {}, {
+        await adminApiClient.post(`/api/admin/orders/${orderId}/complete-assembly`, {}, {
           Authorization: `Bearer ${token}`,
         });
         await loadOrders();
-      } catch {
-        // Fallback
+      } catch (error: unknown) {
+        setErrorMessage(getAdminErrorMessage(error, "Не удалось изменить статус заказа."));
       }
     });
   };
@@ -80,10 +86,16 @@ export default function AdminAssemblyPage() {
         <p className="text-xs text-slate-500">Очередь заказов, ожидающих комплектации товаров</p>
       </div>
 
+      {errorMessage ? <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">
+        <p>{errorMessage}</p>
+        <Button variant="secondary" disabled={isLoading || isPending} onClick={() => void loadOrders()}>Повторить загрузку</Button>
+      </div> : null}
+      {isLoading ? <p role="status">Загрузка очереди…</p> : null}
+
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs divide-y divide-slate-100">
         {orders.length > 0 ? (
           orders.map((o) => (
-            <div key={o.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
+            <article key={o.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-3">
                   <span className="text-base font-extrabold text-slate-900">№{o.order_number}</span>
@@ -97,7 +109,7 @@ export default function AdminAssemblyPage() {
                     {o.status === "assembling" ? "В процессе сборки" : "Ожидает сборщика"}
                   </span>
                 </div>
-                <div className="flex items-center gap-4 text-xs text-slate-500 mt-1">
+                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 mt-1">
                   <span>Клиент: {o.customer_name}</span>
                   {o.customer_phone ? <span>Тел: {formatPhoneMask(o.customer_phone)}</span> : null}
                   <span>Сумма: {toPriceFormat(o.final_price)}</span>
@@ -106,6 +118,7 @@ export default function AdminAssemblyPage() {
 
               <div className="flex items-center gap-2">
                 <Link
+                  prefetch={false}
                   href={ROUTES.ADMIN_ORDER_PRINT(o.id)}
                   target="_blank"
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -131,11 +144,11 @@ export default function AdminAssemblyPage() {
                   </Button>
                 )}
               </div>
-            </div>
+            </article>
           ))
         ) : (
           <div className="py-12 text-center text-xs text-slate-400">
-            {isLoading ? "Загрузка очереди сборки..." : "Все заказы собраны!"}
+            {isLoading ? "Загрузка очереди сборки..." : errorMessage ? "Данные очереди недоступны" : "Все заказы собраны!"}
           </div>
         )}
       </div>

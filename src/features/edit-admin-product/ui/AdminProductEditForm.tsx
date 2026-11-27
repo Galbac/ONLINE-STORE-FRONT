@@ -113,8 +113,7 @@ export const AdminProductEditForm = ({ categories, product }: AdminProductEditFo
     startTransition(async () => {
       try {
         await adminProductApi.deleteById(product.id, getStoredAdminAccessToken());
-        router.replace(ROUTES.ADMIN_PRODUCTS);
-        router.refresh();
+        window.location.replace(ROUTES.ADMIN_PRODUCTS);
       } catch (error: unknown) {
         setErrorMessage(getAdminErrorMessage(error, "Не удалось удалить товар."));
       }

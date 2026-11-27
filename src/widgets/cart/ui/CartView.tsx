@@ -311,6 +311,7 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
               </div>
               <Link
                 href={ROUTES.CHECKOUT}
+                prefetch={false}
                 className={cn(
                   "inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition hover:bg-emerald-700 active:scale-95",
                   (isBusy || !hasAvailableItems) && "pointer-events-none opacity-50",
@@ -383,6 +384,7 @@ const CartItemCard = ({
         {/* Изображение товара */}
         <Link
           href={item.slug ? ROUTES.PRODUCT(item.slug) : ROUTES.CATALOG}
+          prefetch={false}
           aria-label={item.name}
           className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50 shadow-2xs sm:size-24"
         >
@@ -404,6 +406,7 @@ const CartItemCard = ({
         <div className="min-w-0 flex-1">
           <Link
             href={item.slug ? ROUTES.PRODUCT(item.slug) : ROUTES.CATALOG}
+            prefetch={false}
             className="line-clamp-2 text-sm leading-snug font-bold text-slate-900 transition hover:text-emerald-700 sm:text-base"
           >
             {item.name}
@@ -641,6 +644,7 @@ const OrderSummaryCard = ({ freeDeliveryThreshold, isBusy, summary }: OrderSumma
       {/* Большая кнопка оформления заказа min-h-[52px] */}
       <Link
         href={ROUTES.CHECKOUT}
+        prefetch={false}
         className={cn(
           "mt-6 hidden min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-base font-extrabold text-white shadow-md shadow-emerald-700/20 transition-all hover:scale-[1.01] hover:bg-emerald-700 active:scale-[0.98] xl:flex",
           isBusy && "pointer-events-none opacity-50",

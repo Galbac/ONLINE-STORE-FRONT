@@ -14,11 +14,15 @@ import { DeliveryTabs } from "@/widgets/admin-delivery-settings";
 import { Filters, Pagination, type AdminDeliveryFilters } from "@/widgets/admin-delivery-zones";
 
 interface AdminPickupPointsViewProps {
+  canUpdate: boolean;
+  canDelete: boolean;
   filters: AdminDeliveryFilters;
   pickupPoints: AdminPickupPointListResponse;
 }
 
 export const AdminPickupPointsView = ({
+  canUpdate,
+  canDelete,
   filters,
   pickupPoints: initialPickupPoints,
 }: AdminPickupPointsViewProps) => {
@@ -27,10 +31,12 @@ export const AdminPickupPointsView = ({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<number | "create" | null>(null);
+  const [createFormKey, setCreateFormKey] = useState(0);
 
   const handleCreate = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const formData = new FormData(form);
     setPendingId("create");
     setMessage(null);
     setError(null);
@@ -39,7 +45,8 @@ export const AdminPickupPointsView = ({
       .createPickupPoint(getPickupPointPayload(formData))
       .then((point) => {
         setPickupPoints((current) => [point, ...current]);
-        event.currentTarget.reset();
+        form.reset();
+        setCreateFormKey(value => value + 1);
         setMessage("Точка самовывоза создана.");
       })
       .catch((err: unknown) => setError(getAdminErrorMessage(err, "Не удалось создать точку самовывоза.")))
@@ -98,6 +105,7 @@ export const AdminPickupPointsView = ({
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
         <h2 className="text-text-primary text-lg font-bold">Создание точки</h2>
         <PickupPointForm
+          key={createFormKey}
           disabled={pendingId === "create"}
           onSubmit={handleCreate}
           submitText="Создать"
@@ -128,6 +136,8 @@ export const AdminPickupPointsView = ({
               <tbody>
                 {pickupPoints.map((point) => (
                   <PickupPointRow
+                    canUpdate={canUpdate}
+                    canDelete={canDelete}
                     editing={editingPointId === point.id}
                     key={point.id}
                     onCancel={() => setEditingPointId(null)}
@@ -156,6 +166,8 @@ export const AdminPickupPointsView = ({
 };
 
 const PickupPointRow = ({
+  canUpdate,
+  canDelete,
   editing,
   onCancel,
   onDelete,
@@ -164,6 +176,8 @@ const PickupPointRow = ({
   pending,
   point,
 }: {
+  canUpdate: boolean;
+  canDelete: boolean;
   editing: boolean;
   onCancel: () => void;
   onDelete: () => void;
@@ -213,14 +227,14 @@ const PickupPointRow = ({
       <TableCell>
         <div className="flex gap-2">
           <IconButton
-            disabled={pending}
+            disabled={pending || !canUpdate}
             icon={<Edit2 size={16} />}
             label="Редактировать"
             onClick={onEdit}
           />
           <IconButton
             danger
-            disabled={pending}
+            disabled={pending || !canDelete}
             icon={<Trash2 size={16} />}
             label="Удалить"
             onClick={onDelete}
@@ -397,6 +411,7 @@ const TableCell = ({ children }: { children: ReactNode }) => (
 );
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => (
   <div
+    role={tone === "error" ? "alert" : "status"}
     className={
       tone === "success"
         ? "border-border bg-bg-primary text-success rounded-lg border p-4 text-sm font-bold"

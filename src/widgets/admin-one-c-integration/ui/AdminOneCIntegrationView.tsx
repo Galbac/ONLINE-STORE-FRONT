@@ -21,6 +21,7 @@ import {
 import { getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
 
 interface AdminOneCIntegrationViewProps {
+  canSync: boolean;
   health: HealthOneCResponse | null;
   status: AdminOneCStatusResponse | null;
 }
@@ -45,6 +46,7 @@ const syncActions: Array<{
 ];
 
 export const AdminOneCIntegrationView = ({
+  canSync,
   health: initialHealth,
   status: initialStatus,
 }: AdminOneCIntegrationViewProps) => {
@@ -62,17 +64,17 @@ export const AdminOneCIntegrationView = ({
 
   const refreshState = async (): Promise<void> => {
     const accessToken = getStoredAdminAccessToken();
-    const [nextStatus, nextHealth] = await Promise.allSettled([
-      adminOneCApi.getStatus(accessToken),
-      adminOneCApi.getHealth(accessToken),
-    ]);
-
-    if (nextStatus.status === "fulfilled") {
-      setStatus(nextStatus.value);
-    }
-
-    if (nextHealth.status === "fulfilled") {
-      setHealth(nextHealth.value);
+    try {
+      const [nextStatus, nextHealth] = await Promise.all([
+        adminOneCApi.getStatus(accessToken),
+        adminOneCApi.getHealth(accessToken),
+      ]);
+      setStatus(nextStatus);
+      setHealth(nextHealth);
+    } catch (error: unknown) {
+      setStatus(null);
+      setHealth(null);
+      throw error;
     }
   };
 
@@ -81,6 +83,7 @@ export const AdminOneCIntegrationView = ({
       try {
         setPendingAction("refresh");
         setError(null);
+        setMessage(null);
         await refreshState();
         setMessage("Статус 1С обновлён.");
       } catch (err: unknown) {
@@ -184,20 +187,20 @@ export const AdminOneCIntegrationView = ({
         <SummaryCard
           label="Доступность 1С"
           tone={status?.available ? "success" : "error"}
-          value={status?.available ? "Доступна" : "Недоступна"}
+          value={status ? (status.available ? "Доступна" : "Недоступна") : "Нет данных"}
         />
         <SummaryCard
           label="Последний успешный обмен"
           value={formatDateTime(status?.last_success_sync_at)}
         />
-        <SummaryCard label="Активные задачи" value={String(status?.active_jobs_count ?? 0)} />
+        <SummaryCard label="Активные задачи" value={status ? String(status.active_jobs_count) : "Нет данных"} />
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.65fr)]">
         <article className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
           <SectionTitle icon={<Database size={18} />} title="Состояние подключения" />
           <dl className="mt-5 grid gap-4 sm:grid-cols-[210px_minmax(0,1fr)]">
-            <InfoRow label="Интеграция" value={status?.enabled ? "Включена" : "Отключена"} />
+            <InfoRow label="Интеграция" value={status ? (status.enabled ? "Включена" : "Отключена") : "Нет данных"} />
             <InfoRow
               label="API URL"
               value={status?.api_url_configured ? "Настроен" : "Не настроен"}
@@ -247,7 +250,7 @@ export const AdminOneCIntegrationView = ({
           <div className="mt-5 grid gap-3 md:grid-cols-3">
             {syncActions.map((action) => (
               <SyncButton
-                disabled={isBusy}
+                disabled={isBusy || !canSync}
                 isPending={pendingAction === action.kind}
                 key={action.kind}
                 label={action.label}
@@ -282,7 +285,7 @@ export const AdminOneCIntegrationView = ({
               Только ошибки
             </label>
             <SyncButton
-              disabled={isBusy}
+              disabled={isBusy || !canSync}
               isPending={pendingAction === "orders"}
               label="Синхронизировать заказы"
               type="submit"
@@ -400,6 +403,7 @@ const InfoRow = ({ label, value }: { label: string; value: string }) => (
 
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => (
   <div
+    role={tone === "error" ? "alert" : "status"}
     className={
       tone === "success"
         ? "border-border bg-bg-primary text-success rounded-lg border p-4 text-sm font-bold"

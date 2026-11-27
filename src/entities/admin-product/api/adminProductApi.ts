@@ -25,6 +25,19 @@ import type {
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
 export const adminProductApi = {
+  getAll: async (accessToken?: string | null): Promise<AdminProductListResponse["items"]> => {
+    const items: AdminProductListResponse["items"] = [];
+    let page = 1;
+    let pages = 1;
+    do {
+      const response = await adminProductApi.getList({ limit: "100", page: String(page) }, accessToken);
+      items.push(...response.items);
+      pages = response.pages;
+      page += 1;
+    } while (page <= pages);
+    return items;
+  },
+
   getStores: async (productId: number, accessToken?: string | null): Promise<AdminProductStoreResponse[]> => {
     return adminApiClient.get<AdminProductStoreResponse[]>(
       API_ENDPOINTS.ADMIN.PRODUCT_STORES(productId), undefined,

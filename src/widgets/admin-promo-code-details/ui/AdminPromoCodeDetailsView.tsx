@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { Edit2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { adminPromoCodeApi, type AdminPromoCodeDetailResponse } from "@/entities/admin-promo-code";
@@ -14,7 +13,6 @@ interface AdminPromoCodeDetailsViewProps {
 }
 
 export const AdminPromoCodeDetailsView = ({ promoCode }: AdminPromoCodeDetailsViewProps) => {
-  const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -32,8 +30,7 @@ export const AdminPromoCodeDetailsView = ({ promoCode }: AdminPromoCodeDetailsVi
       .delete(promoCode.id)
       .then((response) => {
         setMessage(response.message);
-        router.push(ROUTES.ADMIN_PROMO_CODES);
-        router.refresh();
+        window.location.assign(ROUTES.ADMIN_PROMO_CODES);
       })
       .catch((err: unknown) => {
         setError(getAdminErrorMessage(err, "Не удалось удалить промокод. Проверьте права доступа или войдите заново."));

@@ -83,6 +83,12 @@ export const clearStoredAdminAuth = (): void => {
   document.cookie = "admin_access_token=; path=/; max-age=0; samesite=lax";
 };
 
+const redirectToAdminLogin = (): void => {
+  const next = window.location.pathname + window.location.search;
+  clearStoredAdminAuth();
+  window.location.assign(`/admin/login?next=${encodeURIComponent(next)}`);
+};
+
 export class AdminApiError extends Error {
   readonly detail: string | null;
   readonly status: number;
@@ -132,8 +138,7 @@ class AdminApiClient {
     });
 
     if (response.status === 401 && !this.isLoginRequest(url) && typeof window !== "undefined") {
-      clearStoredAdminAuth();
-      window.location.assign("/admin/login");
+      redirectToAdminLogin();
     }
 
     if (!response.ok) {
@@ -166,8 +171,7 @@ class AdminApiClient {
     });
 
     if (response.status === 401 && !this.isLoginRequest(url) && typeof window !== "undefined") {
-      clearStoredAdminAuth();
-      window.location.assign("/admin/login");
+      redirectToAdminLogin();
     }
 
     if (!response.ok) {
@@ -200,8 +204,7 @@ class AdminApiClient {
     const response = await fetch(`${this.baseUrl}${url}`, config);
 
     if (response.status === 401 && !this.isLoginRequest(url) && typeof window !== "undefined") {
-      clearStoredAdminAuth();
-      window.location.assign("/admin/login");
+      redirectToAdminLogin();
     }
 
     if (!response.ok) {
@@ -228,8 +231,7 @@ class AdminApiClient {
     });
 
     if (response.status === 401 && !this.isLoginRequest(url) && typeof window !== "undefined") {
-      clearStoredAdminAuth();
-      window.location.assign("/admin/login");
+      redirectToAdminLogin();
     }
 
     if (!response.ok) {
@@ -257,8 +259,7 @@ class AdminApiClient {
     });
 
     if (response.status === 401 && !this.isLoginRequest(url) && typeof window !== "undefined") {
-      clearStoredAdminAuth();
-      window.location.assign("/admin/login");
+      redirectToAdminLogin();
     }
 
     if (!response.ok) {
@@ -280,14 +281,14 @@ class AdminApiClient {
     });
 
     if (response.status === 401 && !this.isLoginRequest(url) && typeof window !== "undefined") {
-      clearStoredAdminAuth();
-      window.location.assign("/admin/login");
+      redirectToAdminLogin();
     }
 
     if (!response.ok) {
       throw await this.createError(response);
     }
 
+    if (response.status === 204) return undefined as TResponse;
     return (await response.json()) as TResponse;
   }
 

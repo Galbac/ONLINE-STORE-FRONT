@@ -4,6 +4,7 @@ import { adminDeliveryApi, type AdminDeliveryListParams } from "@/entities/admin
 import { ROUTES } from "@/shared/config";
 import type { AdminDeliveryFilters } from "@/widgets/admin-delivery-zones";
 import { AdminPickupPointsView } from "@/widgets/admin-pickup-points";
+import { adminAuthApi } from "@/entities/admin-auth";
 
 interface AdminPickupPointsPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -24,11 +25,12 @@ export default async function Page({ searchParams }: AdminPickupPointsPageProps)
   const filters = getFilters(await searchParams);
 
   try {
-    const pickupPoints = await adminDeliveryApi.getPickupPoints(
-      getListParams(filters),
-      accessToken,
-    );
-    return <AdminPickupPointsView filters={filters} pickupPoints={pickupPoints} />;
+    const [pickupPoints, currentUser] = await Promise.all([
+      adminDeliveryApi.getPickupPoints(getListParams(filters), accessToken),
+      adminAuthApi.getMe(accessToken),
+    ]);
+    const can = (permission: string) => currentUser.role === "admin" || currentUser.permissions.includes(permission);
+    return <AdminPickupPointsView canUpdate={can("admin:delivery:update")} canDelete={can("admin:delivery:delete")} filters={filters} pickupPoints={pickupPoints} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">

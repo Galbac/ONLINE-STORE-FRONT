@@ -1,7 +1,7 @@
 import { AdminAutoFiltersForm } from "@/shared/ui";
 import Link from "next/link";
 import { Download, Edit, PackagePlus, Search } from "lucide-react";
-import type { AdminCategoryListResponse } from "@/entities/admin-category";
+import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
 import type { AdminLowStockResponse } from "@/entities/admin-dashboard";
 import type { AdminProductListItemResponse, AdminProductListResponse } from "@/entities/admin-product";
 import { ROUTES } from "@/shared/config";
@@ -19,7 +19,7 @@ export interface AdminProductFilters {
 }
 
 interface AdminProductsViewProps {
-  categories: AdminCategoryListResponse;
+  categories: AdminCategoryListItemResponse[];
   filters: AdminProductFilters;
   lowStock: AdminLowStockResponse;
   products: AdminProductListResponse;
@@ -63,7 +63,7 @@ export const AdminProductsView = ({
       <section className="grid gap-4 md:grid-cols-3">
         <SummaryCard label="Всего найдено" value={products.total.toLocaleString("ru-RU")} />
         <SummaryCard label="Низкий остаток" value={lowStock.total.toLocaleString("ru-RU")} />
-        <SummaryCard label="Категории" value={categories.total.toLocaleString("ru-RU")} />
+        <SummaryCard label="Категории" value={categories.length.toLocaleString("ru-RU")} />
       </section>
 
       <ProductsFilters categories={categories} filters={filters} />
@@ -147,7 +147,7 @@ const ProductsFilters = ({
   categories,
   filters,
 }: {
-  categories: AdminCategoryListResponse;
+  categories: AdminCategoryListItemResponse[];
   filters: AdminProductFilters;
 }) => {
   return (
@@ -169,7 +169,7 @@ const ProductsFilters = ({
 
         <FilterSelect defaultValue={filters.category_id} label="Категория" name="category_id">
           <option value="">Все</option>
-          {categories.items.map((category) => (
+          {categories.map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}
             </option>

@@ -31,17 +31,10 @@ export default async function Page({ params }: AdminProductEditRouteProps) {
   try {
     const [product, categories] = await Promise.all([
       adminProductApi.getById(parsedProductId, accessToken),
-      adminCategoryApi.getList(
-        {
-          include_deleted: "false",
-          limit: "100",
-          page: "1",
-        },
-        accessToken,
-      ),
+      adminCategoryApi.getAll(accessToken),
     ]);
 
-    return <AdminProductEditPage categories={categories.items} product={product} />;
+    return <AdminProductEditPage categories={categories} product={product} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">

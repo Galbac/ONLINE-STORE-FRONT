@@ -2,8 +2,8 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { Check, Phone, Truck } from "lucide-react";
-import { apiClient, getStoredAdminAccessToken } from "@/shared/api";
-import { toPriceFormat } from "@/shared/lib/format";
+import { adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
+import { formatPaymentStatus, toPriceFormat } from "@/shared/lib/format";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 import { Button } from "@/shared/ui";
 
@@ -15,9 +15,19 @@ interface CourierOrderItem {
   customer_phone: string;
   final_price: string | number;
   created_at: string;
+  payment_status?: string | null;
+  address?: {
+    city: string; street: string; house: string;
+    building?: string | null; apartment?: string | null; entrance?: string | null;
+    floor?: string | null; intercom?: string | null; comment?: string | null;
+  } | null;
+  comment?: string | null;
+  leave_at_door?: boolean;
+  dont_ring_doorbell?: boolean;
 }
 
 export default function AdminCourierPage() {
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [orders, setOrders] = useState<CourierOrderItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
@@ -25,13 +35,16 @@ export default function AdminCourierPage() {
   const loadQueue = async () => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
+    setIsLoading(true);
+    setErrorMessage(null);
     try {
-      const data = await apiClient.get<{ items: CourierOrderItem[] }>("/api/admin/orders/courier/queue", undefined, {
+      const data = await adminApiClient.get<{ items: CourierOrderItem[] }>("/api/admin/orders/courier/queue", undefined, {
         Authorization: `Bearer ${token}`,
       });
       setOrders(data.items);
-    } catch {
-      // Fallback
+    } catch (error: unknown) {
+      setOrders([]);
+      setErrorMessage(getAdminErrorMessage(error, "Не удалось загрузить очередь заказов."));
     } finally {
       setIsLoading(false);
     }
@@ -44,14 +57,15 @@ export default function AdminCourierPage() {
   const handleTake = (orderId: number) => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
+    setErrorMessage(null);
     startTransition(async () => {
       try {
-        await apiClient.post(`/api/admin/orders/${orderId}/take-delivery`, {}, {
+        await adminApiClient.post(`/api/admin/orders/${orderId}/take-delivery`, {}, {
           Authorization: `Bearer ${token}`,
         });
         await loadQueue();
-      } catch {
-        // Fallback
+      } catch (error: unknown) {
+        setErrorMessage(getAdminErrorMessage(error, "Не удалось изменить статус заказа."));
       }
     });
   };
@@ -59,14 +73,15 @@ export default function AdminCourierPage() {
   const handleDelivered = (orderId: number) => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
+    setErrorMessage(null);
     startTransition(async () => {
       try {
-        await apiClient.post(`/api/admin/orders/${orderId}/mark-delivered`, {}, {
+        await adminApiClient.post(`/api/admin/orders/${orderId}/mark-delivered`, {}, {
           Authorization: `Bearer ${token}`,
         });
         await loadQueue();
-      } catch {
-        // Fallback
+      } catch (error: unknown) {
+        setErrorMessage(getAdminErrorMessage(error, "Не удалось изменить статус заказа."));
       }
     });
   };
@@ -78,11 +93,17 @@ export default function AdminCourierPage() {
         <p className="text-xs text-slate-500">Заказы, готовые к погрузке и доставке покупателям</p>
       </div>
 
+      {errorMessage ? <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">
+        <p>{errorMessage}</p>
+        <Button variant="secondary" disabled={isLoading || isPending} onClick={() => void loadQueue()}>Повторить загрузку</Button>
+      </div> : null}
+      {isLoading ? <p role="status">Загрузка очереди…</p> : null}
+
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs divide-y divide-slate-100">
         {orders.length > 0 ? (
           orders.map((o) => (
-            <div key={o.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
-              <div>
+            <article key={o.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0 flex-1 break-words">
                 <div className="flex items-center gap-3">
                   <span className="text-base font-extrabold text-slate-900">№{o.order_number}</span>
                   <span
@@ -100,8 +121,14 @@ export default function AdminCourierPage() {
                   <a href={`tel:${o.customer_phone}`} className="flex items-center gap-1 font-bold text-slate-700 hover:text-emerald-700">
                     <Phone size={12} /> {formatPhoneMask(o.customer_phone)}
                   </a>
-                  <span>К оплате / сумма: {toPriceFormat(o.final_price)}</span>
+                  <span>Сумма заказа: {toPriceFormat(o.final_price)}</span>
+                  <span>Оплата: {formatPaymentStatus(o.payment_status)}</span>
                 </div>
+                <p className="mt-3 text-sm font-semibold">Адрес: {o.address ? [o.address.city, o.address.street, `д. ${o.address.house}`, o.address.building && `корп. ${o.address.building}`, o.address.apartment && `кв. ${o.address.apartment}`].filter(Boolean).join(", ") : "не указан"}</p>
+                {o.address ? <p className="mt-1 text-xs text-slate-600">{[o.address.entrance && `Подъезд ${o.address.entrance}`, o.address.floor && `этаж ${o.address.floor}`, o.address.intercom && `домофон ${o.address.intercom}`, o.address.comment].filter(Boolean).join(" · ")}</p> : null}
+                {o.comment ? <p className="mt-1 text-xs text-slate-600">Комментарий: {o.comment}</p> : null}
+                {o.leave_at_door ? <p className="mt-1 text-xs font-semibold">Оставить у двери</p> : null}
+                {o.dont_ring_doorbell ? <p className="mt-1 text-xs font-semibold">Не звонить в дверь</p> : null}
               </div>
 
               <div className="flex items-center gap-2">
@@ -123,11 +150,11 @@ export default function AdminCourierPage() {
                   </Button>
                 )}
               </div>
-            </div>
+            </article>
           ))
         ) : (
           <div className="py-12 text-center text-xs text-slate-400">
-            {isLoading ? "Загрузка очереди доставки..." : "Все заказы доставлены!"}
+            {isLoading ? "Загрузка очереди доставки..." : errorMessage ? "Данные очереди недоступны" : "Все заказы доставлены!"}
           </div>
         )}
       </div>

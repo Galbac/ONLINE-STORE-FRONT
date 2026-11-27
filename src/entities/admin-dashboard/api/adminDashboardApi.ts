@@ -45,11 +45,13 @@ export const adminDashboardApi = {
   getAnalytics: async (
     params: { period?: string; date_from?: string; date_to?: string },
     accessToken?: string | null,
+    signal?: AbortSignal,
   ): Promise<AdminAnalyticsResponse> => {
     return adminApiClient.get<AdminAnalyticsResponse>(
       API_ENDPOINTS.ADMIN.DASHBOARD_ANALYTICS,
       params,
       accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      signal,
     );
   },
 };

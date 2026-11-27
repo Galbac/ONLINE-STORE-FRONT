@@ -15,16 +15,9 @@ export default async function Page() {
   }
 
   try {
-    const categories = await adminCategoryApi.getList(
-      {
-        include_deleted: "false",
-        limit: "100",
-        page: "1",
-      },
-      accessToken,
-    );
+    const categories = await adminCategoryApi.getAll(accessToken);
 
-    return <AdminProductCreatePage categories={categories.items} />;
+    return <AdminProductCreatePage categories={categories} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">

@@ -15,7 +15,6 @@ interface AdminPromoCodeDetailsRouteProps {
 
 export const dynamic = "force-dynamic";
 
-const RELATED_ITEMS_LIMIT = "100";
 
 export default async function Page({ params }: AdminPromoCodeDetailsRouteProps) {
   const { promoCodeId } = await params;
@@ -35,19 +34,16 @@ export default async function Page({ params }: AdminPromoCodeDetailsRouteProps) 
   try {
     const [promoCode, productsResponse, categoriesResponse] = await Promise.all([
       adminPromoCodeApi.getById(parsedPromoCodeId, accessToken),
-      adminProductApi.getList({ limit: RELATED_ITEMS_LIMIT, page: "1" }, accessToken),
-      adminCategoryApi.getList(
-        { include_deleted: "false", limit: RELATED_ITEMS_LIMIT, page: "1" },
-        accessToken,
-      ),
+      adminProductApi.getAll(accessToken),
+      adminCategoryApi.getAll(accessToken),
     ]);
 
     return (
       <div className="space-y-8">
         <AdminPromoCodeDetailsView promoCode={promoCode} />
         <AdminPromoCodeFormView
-          categories={categoriesResponse.items}
-          products={productsResponse.items}
+          categories={categoriesResponse}
+          products={productsResponse}
           promoCode={promoCode}
         />
       </div>

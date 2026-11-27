@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { Plus, Trash2, Pencil } from "lucide-react";
-import { apiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
+import { adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
 import { Button } from "@/shared/ui";
 
 interface BannerItem {
@@ -18,6 +18,8 @@ interface BannerItem {
 }
 
 export default function AdminBannersPage() {
+  const [isLoading, setIsLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [banners, setBanners] = useState<BannerItem[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState("");
@@ -47,22 +49,31 @@ export default function AdminBannersPage() {
   
   const [isPending, startTransition] = useTransition();
 
-  const loadBanners = async () => {
+  const loadBanners = useCallback(async (signal?: AbortSignal) => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
+    setIsLoading(true);
+    setError(null);
     try {
-      const data = await apiClient.get<{ items: BannerItem[] }>("/api/admin/banners", undefined, {
+      const data = await adminApiClient.get<{ items: BannerItem[] }>("/api/admin/banners", undefined, {
         Authorization: `Bearer ${token}`,
-      });
-      setBanners(data.items);
+      }, signal);
+      if (!signal?.aborted) { setBanners(data.items); setHasLoaded(true); }
     } catch (error: unknown) {
+      if (signal?.aborted) return;
+      setBanners([]);
+      setHasLoaded(false);
       setError(getAdminErrorMessage(error, "Не удалось загрузить баннеры"));
+    } finally {
+      if (!signal?.aborted) setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    void loadBanners();
-  }, []);
+    const controller = new AbortController();
+    void loadBanners(controller.signal);
+    return () => controller.abort();
+  }, [loadBanners]);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,9 +94,9 @@ export default function AdminBannersPage() {
             image_url: imageUrl.trim() || null,
           };
         if (editingId !== null) {
-          await apiClient.patch(`/api/admin/banners/${editingId}`, payload, { Authorization: `Bearer ${token}` });
+          await adminApiClient.patch(`/api/admin/banners/${editingId}`, payload, { Authorization: `Bearer ${token}` });
         } else {
-          await apiClient.post("/api/admin/banners", payload, { Authorization: `Bearer ${token}` });
+          await adminApiClient.post("/api/admin/banners", payload, { Authorization: `Bearer ${token}` });
         }
         resetForm();
         setTitle("");
@@ -105,7 +116,7 @@ export default function AdminBannersPage() {
 
     startTransition(async () => {
       try {
-        await apiClient.delete(`/api/admin/banners/${bannerId}`, undefined, {
+        await adminApiClient.delete(`/api/admin/banners/${bannerId}`, {
           Authorization: `Bearer ${token}`,
         });
         await loadBanners();
@@ -123,13 +134,15 @@ export default function AdminBannersPage() {
           <p className="text-xs text-slate-500">Управление рекламными баннерами и акциями на главной странице</p>
         </div>
 
-        <Button onClick={() => { resetForm(); setShowCreate(!showCreate); }} className="gap-2">
+        <Button disabled={isPending} onClick={() => { resetForm(); setShowCreate(!showCreate); }} className="gap-2">
           <Plus size={16} />
           {showCreate ? "Отмена" : "Добавить баннер"}
         </Button>
       </div>
 
-      {error && <p role="alert" className="text-error">{error}</p>}
+      {error ? <div role="alert" className="space-y-3 text-error"><p>{error}</p><Button disabled={isLoading || isPending} variant="secondary" onClick={() => void loadBanners()}>Повторить загрузку</Button></div> : null}
+      {isLoading ? <p role="status">Загрузка баннеров…</p> : null}
+      {!isLoading && hasLoaded && banners.length === 0 ? <p role="status">Баннеров пока нет</p> : null}
       {showCreate && (
         <form onSubmit={handleCreate} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4 animate-in fade-in-0 duration-150">
           <h2 className="text-sm font-bold text-slate-900">{editingId === null ? "Новый баннер" : "Редактирование баннера"}</h2>

@@ -36,7 +36,7 @@ export interface AdminProductSeoPayload {
 
 export interface AdminProductCreateRequest {
   barcode?: string | null;
-  category_id?: number | null;
+  category_id: number;
   description?: string | null;
   is_active: boolean;
   is_available: boolean;
@@ -73,7 +73,9 @@ export interface AdminProductDetailResponse extends AdminProductCreateRequest {
   sync_status?: string | null;
 }
 
-export type AdminProductUpdateRequest = Partial<AdminProductCreateRequest>;
+export type AdminProductUpdateRequest = Partial<Omit<AdminProductCreateRequest, "category_id">> & {
+  category_id?: number | null;
+};
 
 export interface AdminProductUpdateResponse {
   id: number;

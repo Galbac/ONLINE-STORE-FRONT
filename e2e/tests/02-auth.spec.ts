@@ -37,9 +37,14 @@ test.describe('2. Authentication Flow', () => {
 
     const passwordInput = page.locator('input[name="password"]:visible');
     await passwordInput.fill('WrongPassword999');
+    expect((await loginInput.inputValue()).replace(/\D/g, '')).toBe('79990000003');
 
     const submitBtn = page.locator('button[type="submit"]:visible');
-    await submitBtn.click();
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/session/login'),
+      submitBtn.click(),
+    ]);
+    expect(response.status()).toBe(401);
 
     // Error alert should appear
     const alertBox = page.getByText('Неверный логин или пароль', { exact: false }).first();

@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, useMemo, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronDown, Clock, MapPin, Phone, Search, Store, X } from "lucide-react";
 import { deliveryApi, useStoreBranch, type PickupPointResponse } from "@/entities/delivery";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 
 export const StoreBranchSelector = () => {
   const router = useRouter();
+  const pathname = usePathname() || "/";
+  const isAuthPage = ["/login", "/register", "/forgot-password", "/reset-password"].includes(pathname) || pathname.startsWith("/register/");
   const [isPending, startTransition] = useTransition();
   const { selectedStore, setSelectedStore } = useStoreBranch();
   const [isOpen, setIsOpen] = useState(false);
@@ -18,22 +20,32 @@ export const StoreBranchSelector = () => {
 
   useEffect(() => {
     let isMounted = true;
-    const refreshAfterLoad = () => {
-      if (isMounted) startTransition(() => router.refresh());
+    let idleId: number | undefined;
+    let frameId: number | undefined;
+    let afterLoad: (() => void) | undefined;
+    const initializeStores = (items: PickupPointResponse[]) => {
+      if (!isMounted) return;
+      setStores(items);
+      const currentStore = useStoreBranch.getState().selectedStore;
+      if (!items.some((store) => store.id === currentStore?.id) && items[0]) {
+        setSelectedStore(items[0]);
+        if (!isAuthPage) startTransition(() => router.refresh());
+      }
+    };
+    const scheduleInitialization = (items: PickupPointResponse[]) => {
+      // The store update also rerenders the app root; defer it past hydration.
+      const initialize = () => initializeStores(items);
+      if (typeof window.requestIdleCallback === "function") idleId = window.requestIdleCallback(initialize);
+      else frameId = window.requestAnimationFrame(() => { frameId = window.requestAnimationFrame(initialize); });
     };
     const loadStores = async () => {
       try {
         setIsLoading(true);
         const res = await deliveryApi.getPickupPoints({ only_active: true });
         if (isMounted && res.items) {
-          setStores(res.items);
-          const currentStore = useStoreBranch.getState().selectedStore;
-          if (!res.items.some((store) => store.id === currentStore?.id) && res.items[0]) {
-            setSelectedStore(res.items[0]);
-            // Preserve hydration boundaries until the initial HTML stream ends.
-            if (document.readyState === "complete") refreshAfterLoad();
-            else window.addEventListener("load", refreshAfterLoad, { once: true });
-          }
+          afterLoad = () => scheduleInitialization(res.items);
+          if (document.readyState === "complete") afterLoad();
+          else window.addEventListener("load", afterLoad, { once: true });
         }
       } catch (err) {
         console.error("Failed to load pickup points:", err);
@@ -44,9 +56,11 @@ export const StoreBranchSelector = () => {
     loadStores();
     return () => {
       isMounted = false;
-      window.removeEventListener("load", refreshAfterLoad);
+      if (afterLoad) window.removeEventListener("load", afterLoad);
+      if (idleId !== undefined) window.cancelIdleCallback(idleId);
+      if (frameId !== undefined) window.cancelAnimationFrame(frameId);
     };
-  }, [setSelectedStore, router, startTransition]);
+  }, [setSelectedStore, router, startTransition, isAuthPage]);
 
   // Закрытие по клику вне контейнера
   useEffect(() => {
@@ -85,7 +99,7 @@ export const StoreBranchSelector = () => {
     setIsOpen(false);
     if (selectedStore?.id === store.id) return;
     setSelectedStore(store);
-    startTransition(() => router.refresh());
+    if (!isAuthPage) startTransition(() => router.refresh());
   };
 
   const displayText = selectedStore

@@ -114,7 +114,7 @@ export interface StatusFunnelItem {
 }
 
 export interface CategorySalesItem {
-  category_id: number;
+  category_id: number | null;
   category_name: string;
   orders_count: number;
   total_amount: string | number;
@@ -218,6 +218,7 @@ export interface DeadStockItem {
   name: string;
   stock_quantity: string | number;
   price: string | number;
+  stock_value?: string | number;
   unit: string;
 }
 

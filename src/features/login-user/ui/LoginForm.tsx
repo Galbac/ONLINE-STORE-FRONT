@@ -50,8 +50,8 @@ export const LoginForm = () => {
 
   const isLoading = status === "submitting" || status === "success";
 
-  if (hasNextPath && !authCheckComplete) {
-    return <p className="rounded-2xl bg-white p-6 text-center text-sm font-semibold text-slate-600">Открываем нужную страницу…</p>;
+  if (!authCheckComplete) {
+    return <p role="status" className="rounded-2xl bg-white p-6 text-center text-sm font-semibold text-slate-600">{hasNextPath ? "Открываем нужную страницу…" : "Загрузка формы входа…"}</p>;
   }
 
   const handleChange = (field: keyof LoginFormValues, value: string | boolean): void => {

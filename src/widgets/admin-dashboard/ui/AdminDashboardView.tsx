@@ -81,6 +81,7 @@ export const AdminDashboardView = ({
   const [hasFilteredOrders, setHasFilteredOrders] = useState<boolean>(true);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadIndex, setReloadIndex] = useState(0);
 
   // Custom date range picker popover state
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
@@ -95,6 +96,9 @@ export const AdminDashboardView = ({
     const fetchFilteredData = async () => {
       setIsLoading(true);
       setLoadError(null);
+      setAnalytics(null);
+      setSalesTimeline([]);
+      setRecentOrders([]);
       try {
         const token = getStoredAdminAccessToken();
 
@@ -102,16 +106,14 @@ export const AdminDashboardView = ({
         const res = await adminDashboardApi.getAnalytics(filters.filterParams, token);
         if (isCancelled) return;
         setAnalytics(res);
-        if (res.sales_timeline && res.sales_timeline.length > 0) {
-          setSalesTimeline(res.sales_timeline);
-        }
+        setSalesTimeline(res.sales_timeline ?? []);
 
         // 2. Fetch orders within period to sync KPI and Recent Orders list
         try {
           const ordersRes = await adminOrderApi.getList(
             {
-              date_from: filters.dateFrom,
-              date_to: filters.dateTo,
+              date_from: res.date_from,
+              date_to: res.date_to,
               limit: "10",
             },
             token,
@@ -126,12 +128,16 @@ export const AdminDashboardView = ({
           }
         } catch (error: unknown) {
           if (!isCancelled) {
-            setHasFilteredOrders(false);
+            setRecentOrders([]);
+            setHasFilteredOrders(true);
             setLoadError(extractErrorMessage(error, "Не удалось загрузить заказы за выбранный период."));
           }
         }
       } catch (error: unknown) {
-        if (!isCancelled) setLoadError(extractErrorMessage(error, "Не удалось обновить аналитику."));
+        if (!isCancelled) {
+          setAnalytics(null);
+          setLoadError(extractErrorMessage(error, "Не удалось обновить аналитику."));
+        }
       } finally {
         if (!isCancelled) setIsLoading(false);
       }
@@ -142,7 +148,7 @@ export const AdminDashboardView = ({
     return () => {
       isCancelled = true;
     };
-  }, [filters.preset, filters.dateFrom, filters.dateTo, filters.filterParams, initialAnalytics]);
+  }, [filters.preset, filters.dateFrom, filters.dateTo, filters.filterParams, initialAnalytics, reloadIndex]);
 
   const handleStartDateChange = (value: string) => setCustomStartDate(value);
   const handleEndDateChange = (value: string) => setCustomEndDate(value);
@@ -224,8 +230,8 @@ export const AdminDashboardView = ({
             <button
               type="button"
               onClick={() => {
-                setCustomStartDate(filters.dateFrom);
-                setCustomEndDate(filters.dateTo);
+                setCustomStartDate(analytics?.date_from ?? filters.dateFrom);
+                setCustomEndDate(analytics?.date_to ?? filters.dateTo);
                 setIsDatePickerOpen(!isDatePickerOpen);
               }}
               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-bold transition-all ${
@@ -289,7 +295,16 @@ export const AdminDashboardView = ({
         </div>
       </div>
 
-      {loadError ? <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{loadError}</p> : null}
+      {loadError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">
+        <p>{loadError}</p>
+        <button type="button" disabled={isLoading} onClick={() => setReloadIndex((value) => value + 1)} className="min-h-11 rounded-lg border border-rose-200 px-3 font-semibold disabled:opacity-50">Повторить загрузку</button>
+      </div> : null}
+      <p className="text-xs leading-relaxed text-slate-500">
+        Период определяется датой создания заказа. Выручка учитывает все успешные возвраты по этим заказам.
+        Средний чек, способы оплаты и товарные продажи показаны до возвратов.
+        Суммы позиций не учитывают скидки на весь заказ, списанные бонусы и доставку.
+      </p>
+      {!analytics ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">{isLoading ? "Загрузка аналитики…" : "Аналитика за выбранный период недоступна."}</p> : null}
 
       {/* Clean Navigation Tabs without raw numbering */}
       <div className="flex [scrollbar-width:none] items-center gap-2 overflow-x-auto border-b border-slate-200 pb-1 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
@@ -319,7 +334,7 @@ export const AdminDashboardView = ({
       </div>
 
       {/* 1. OVERVIEW TAB */}
-      {activeTab === "overview" && (
+      {analytics && activeTab === "overview" && (
         <div className="space-y-6">
           {/* KPI Cards */}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -327,21 +342,21 @@ export const AdminDashboardView = ({
               icon={Wallet}
               label="Выручка"
               value={toPriceFormat(fin?.net_revenue ?? revenue)}
-              subLabel={`GMV: ${toPriceFormat(fin?.gmv ?? revenue)} • Возвраты: ${toPriceFormat(fin?.refunds_amount ?? 0)}`}
+              subLabel={`Оплаты до возвратов: ${toPriceFormat(fin?.total_revenue ?? revenue)} • Возвраты: ${toPriceFormat(fin?.refunds_amount ?? 0)}`}
               gradient="from-emerald-500/10 to-teal-500/10 border-emerald-200"
               iconColor="bg-emerald-600 text-white"
             />
             <KpiCard
               icon={ShoppingBasket}
-              label="Средний чек"
+              label="Средний чек до возвратов"
               value={toPriceFormat(aov)}
-              subLabel={`Заказов: ${ordersCount} • Курьер: ${toPriceFormat(fin?.aov_delivery ?? aov)} • ПВЗ: ${toPriceFormat(fin?.aov_pickup ?? aov)}`}
+              subLabel={`Оплаченных заказов: ${fin?.paid_orders_count ?? 0} • Курьер: ${toPriceFormat(fin?.aov_delivery ?? aov)} • ПВЗ: ${toPriceFormat(fin?.aov_pickup ?? aov)}`}
               gradient="from-blue-500/10 to-cyan-500/10 border-blue-200"
               iconColor="bg-blue-600 text-white"
             />
             <KpiCard
               icon={Users}
-              label="Клиенты"
+              label="Клиентская база сейчас"
               value={(analytics?.customers.total_customers ?? dashboard.users.total).toLocaleString(
                 "ru-RU",
               )}
@@ -351,7 +366,7 @@ export const AdminDashboardView = ({
             />
             <KpiCard
               icon={PackageX}
-              label="Склад и остатки"
+              label="Склад и остатки сейчас"
               value={`${analytics?.inventory.out_of_stock_count ?? 0} OOS`}
               subLabel={analytics?.inventory.estimated_lost_revenue != null ? `Упущенная выручка: ${toPriceFormat(analytics.inventory.estimated_lost_revenue)}` : "Упущенная выручка: нет данных"}
               gradient="from-amber-500/10 to-orange-500/10 border-amber-200"
@@ -360,6 +375,7 @@ export const AdminDashboardView = ({
           </div>
 
           {/* Timeline and Funnel */}
+          <p className="text-xs text-slate-500">Создано заказов: {ordersCount}. Их общая стоимость: {toPriceFormat(fin?.gmv ?? 0)}, включая неоплаченные и отменённые.</p>
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(340px,0.8fr)]">
             <SalesTimelineChart timeline={timeline} periodLabel={filters.label} groupBy={analytics?.sales_timeline_group_by ?? "day"} />
             <StatusFunnelWidget funnel={analytics?.status_funnel || []} />
@@ -368,7 +384,7 @@ export const AdminDashboardView = ({
           {/* Donut Charts with Fallback Empty States */}
           <div className="grid gap-6 sm:grid-cols-2">
             <DonutChart
-              title="Способы оплаты"
+              title="Оплаты до возвратов"
               icon={CreditCard}
               items={paymentDonutItems}
               emptyTitle="Нет данных об оплатах"
@@ -398,7 +414,7 @@ export const AdminDashboardView = ({
             <RecentOrdersWidget
               orders={recentOrders}
               fallbackOrders={dashboard.recent_orders || []}
-              newOrdersCount={dashboard.orders.new_count}
+              newOrdersCount={analytics.status_funnel.find((item) => item.status === "new")?.count ?? 0}
               periodLabel={filters.label}
               hasFilteredOrders={hasFilteredOrders}
             />
@@ -409,7 +425,7 @@ export const AdminDashboardView = ({
 
 
       {/* 2. PRODUCTS & ABC ANALYSIS TAB */}
-      {activeTab === "products" && (
+      {analytics && activeTab === "products" && (
         <div className="space-y-6">
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(340px,0.7fr)]">
             <TopProductsTable items={analytics?.top_products || []} />
@@ -433,7 +449,7 @@ export const AdminDashboardView = ({
       )}
 
       {/* 3. CUSTOMER & OPERATIONS TAB */}
-      {activeTab === "customers_operations" && (
+      {analytics && activeTab === "customers_operations" && (
         <div className="space-y-6">
           {/* Operations & Delivery KPIs */}
           <div className="grid gap-4 sm:grid-cols-4">
@@ -534,7 +550,7 @@ function KpiCard({
           <Icon size={20} />
         </span>
       </div>
-      <p className="mt-3 truncate border-t border-slate-200/50 pt-3 text-xs font-medium text-slate-500">
+      <p className="mt-3 break-words border-t border-slate-200/50 pt-3 text-xs font-medium leading-relaxed text-slate-500">
         {subLabel}
       </p>
     </article>
@@ -551,6 +567,9 @@ function SalesTimelineChart({
   groupBy?: "day" | "month";
 }) {
   const maxAmount = Math.max(...timeline.map((i) => Number(i.amount)), 0);
+  const minAmount = Math.min(...timeline.map((i) => Number(i.amount)), 0);
+  const amountRange = maxAmount - minAmount;
+  const zeroPct = amountRange > 0 ? -minAmount / amountRange * 100 : 0;
 
   return (
     <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
@@ -571,7 +590,8 @@ function SalesTimelineChart({
         {timeline.length > 0 ? (
           timeline.map((item) => {
             const amt = Number(item.amount);
-            const heightPct = maxAmount > 0 ? Math.max((amt / maxAmount) * 100, 6) : 6;
+            const heightPct = amountRange > 0 ? Math.abs(amt) / amountRange * 100 : 0;
+            const bottomPct = amt < 0 ? zeroPct - heightPct : zeroPct;
             const dateObj = new Date(item.date);
             const shortDate = groupBy === "month" ? dateObj.toLocaleDateString("ru-RU", { month: "short", year: "numeric" }) : `${dateObj.getDate()} ${dateObj.toLocaleDateString("ru-RU", { month: "short" }).slice(0, 3)}`;
 
@@ -581,9 +601,10 @@ function SalesTimelineChart({
                 className="group flex h-full min-w-8 flex-1 flex-col items-center justify-end gap-1.5 sm:min-w-11"
               >
                 <div className="relative flex w-full flex-1 items-end justify-center">
+                  {minAmount < 0 ? <div className="absolute h-px w-full bg-slate-300" style={{ bottom: `${zeroPct}%` }} /> : null}
                   <div
-                    className="w-full cursor-pointer rounded-t-lg bg-emerald-500 shadow-xs transition-all group-hover:bg-emerald-600"
-                    style={{ height: `${heightPct}%` }}
+                    className={`absolute w-full cursor-pointer rounded-t-lg shadow-xs transition-all ${amt < 0 ? "bg-rose-500 group-hover:bg-rose-600" : "bg-emerald-500 group-hover:bg-emerald-600"}`}
+                    style={{ height: `${heightPct}%`, bottom: `${bottomPct}%` }}
                     title={`${item.date}: ${toPriceFormat(item.amount)} (${item.orders_count} зак.)`}
                   />
                 </div>
@@ -664,7 +685,7 @@ function CategorySalesWidget({ categories }: { categories: CategorySalesItem[] }
       <div className="space-y-3">
         {categories.length > 0 ? (
           categories.map((c) => (
-            <div key={c.category_id} className="space-y-1">
+            <div key={c.category_id ?? "uncategorized"} className="space-y-1">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-slate-800">{c.category_name}</span>
                 <span className="font-black text-slate-900">{toPriceFormat(c.total_amount)}</span>
@@ -707,7 +728,7 @@ function TopProductsTable({ items }: { items: TopProductItem[] }) {
               <th className="pb-2 font-medium">ABC/XYZ</th>
               <th className="pb-2 font-medium">Товар</th>
               <th className="pb-2 text-right font-medium">Продано</th>
-              <th className="pb-2 text-right font-medium">Выручка</th>
+              <th className="pb-2 text-right font-medium">Сумма позиций</th>
               <th className="pb-2 text-right font-medium">Остаток</th>
             </tr>
           </thead>
@@ -774,7 +795,8 @@ function DeadStockWidget({ items }: { items: DeadStockItem[] }) {
                 {p.stock_quantity} {p.unit}
               </span>
             </p>
-            <p className="mt-1 text-xs font-black text-rose-700">{toPriceFormat(p.price)}</p>
+            <p className="mt-1 text-[11px] text-slate-500">Цена за единицу: {toPriceFormat(p.price)}</p>
+            <p className="mt-1 text-xs font-black text-rose-700">Оценка остатка: {toPriceFormat(p.stock_value ?? Number(p.stock_quantity) * Number(p.price))}</p>
           </div>
         ))}
       </div>
@@ -1102,7 +1124,7 @@ function RfmSegmentationWidget({ rfm }: { rfm?: any }) {
           <Crown size={18} className="text-amber-500" />
           RFM-сегментация покупателей
         </h2>
-        <span className="text-xs font-medium text-slate-400">Сегменты LTV</span>
+        <span className="text-xs font-medium text-slate-400">По заказам до конца периода</span>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {segments.map((s) => (

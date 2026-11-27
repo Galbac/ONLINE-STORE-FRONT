@@ -44,7 +44,7 @@ const formatReadableDate = (isoDate: string): string => {
   const parts = isoDate.split("-");
   if (parts.length !== 3) return isoDate;
   const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-  return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+  return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" });
 };
 
 export const calculateDatesForPreset = (
@@ -87,7 +87,7 @@ export const calculateDatesForPreset = (
 
   if (preset === "all") {
     return {
-      dateFrom: "2020-01-01",
+      dateFrom: "",
       dateTo: today,
       label: "За всё время",
     };
@@ -144,8 +144,6 @@ export function useDashboardFilters(
     }
     return {
       period: preset,
-      date_from: dateFrom,
-      date_to: dateTo,
     };
   }, [preset, dateFrom, dateTo]);
 

@@ -1,7 +1,8 @@
 import { ProfileLoyaltyPage } from "@/widgets/profile-loyalty";
+import { AuthGuard } from "@/shared/ui";
 
 export const dynamic = "force-dynamic";
 
 export default function Page() {
-  return <ProfileLoyaltyPage />;
+  return <AuthGuard><ProfileLoyaltyPage /></AuthGuard>;
 }

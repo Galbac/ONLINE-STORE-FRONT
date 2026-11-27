@@ -17,6 +17,7 @@ export const StoreBranchSelector = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -78,7 +79,10 @@ export const StoreBranchSelector = () => {
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsOpen(false);
+      if (e.key === "Escape") {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -112,6 +116,7 @@ export const StoreBranchSelector = () => {
     <div className="relative inline-block min-w-0 max-w-full text-left" ref={containerRef}>
       {/* Кнопка открытия списка филиалов */}
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className="group inline-flex max-w-full items-center gap-1 px-2 py-1 rounded-full bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition-all cursor-pointer border border-slate-200/90 shadow-2xs sm:gap-1.5 sm:px-3"

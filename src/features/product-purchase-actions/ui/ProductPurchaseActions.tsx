@@ -7,6 +7,7 @@ import { extractErrorMessage } from "@/shared/api";
 import { useState, useTransition } from "react";
 import { Heart, Minus, Plus, ShoppingCart } from "lucide-react";
 import { cartApi } from "@/entities/cart";
+import { StockAlertButton } from "@/features/catalog-product-actions";
 import { useFavoritesStore, useFavoritesHydrated } from "@/entities/favorite";
 import { cn } from "@/shared/config";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
@@ -57,7 +58,7 @@ export const ProductPurchaseActions = ({
 
 
   const canDecrease = quantity - step >= min;
-  const canIncrease = stock === 0 || quantity + step <= stock;
+  const canIncrease = isAvailable && quantity + step <= stock;
 
   const handleDecrease = (): void => {
     if (canDecrease) {
@@ -138,7 +139,7 @@ export const ProductPurchaseActions = ({
         </div>
       </div>
 
-      <div>
+      {isAvailable ? <div>
         <p className="mb-2 text-xs font-bold text-slate-600 uppercase tracking-wider">Количество для заказа</p>
         <div className="grid gap-3 sm:grid-cols-[170px_minmax(180px,1fr)]">
           <div className="flex h-12 items-center justify-between overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
@@ -170,14 +171,14 @@ export const ProductPurchaseActions = ({
               isCartPending && "cursor-wait opacity-75",
             )}
             type="button"
-            disabled={!isAvailable || isCartPending}
+            disabled={quantity > stock || isCartPending}
             onClick={handleAddToCart}
           >
             <ShoppingCart size={18} />
             {isCartPending ? "Добавление..." : `В корзину • ${toPriceFormat(currentTotal)}`}
           </button>
         </div>
-      </div>
+      </div> : <StockAlertButton productId={productId} productName={productName} />}
 
       <button
         className={cn(

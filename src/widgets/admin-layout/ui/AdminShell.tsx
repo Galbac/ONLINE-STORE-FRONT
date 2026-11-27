@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { LayoutDashboard, Menu, Store, X } from "lucide-react";
 
 import type { AdminMeResponse, AdminRoleResponse } from "@/entities/admin-auth";
@@ -44,6 +45,15 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
   const rawPathname = usePathname();
   const pathname = rawPathname || "";
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isMobileScreen, setIsMobileScreen] = useState(false);
+  const navigationRef = useModalFocus<HTMLElement>(isMobileScreen && isMobileMenuOpen, () => setIsMobileMenuOpen(false));
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 1023px)");
+    const update = () => setIsMobileScreen(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const roleLabel = getAdminRoleLabel(currentUser, roles);
   const permissions = getEffectiveAdminPermissions(currentUser, roles);
 
@@ -96,6 +106,8 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
             onClick={() => setIsMobileMenuOpen((prev) => !prev)}
             className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 active:scale-95 transition cursor-pointer"
             aria-label={isMobileMenuOpen ? "Закрыть меню" : "Открыть меню навигации"}
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="admin-navigation-panel"
           >
             {isMobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
@@ -140,6 +152,13 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
       <div className="lg:flex lg:min-h-screen">
         {/* Desktop & Mobile Sidebar (на десктопе всегда зафиксирован sticky top-0 h-screen, на мобилках выезжает по кнопке) */}
         <aside
+          ref={navigationRef}
+          id="admin-navigation-panel"
+          inert={isMobileScreen && !isMobileMenuOpen}
+          role={isMobileScreen && isMobileMenuOpen ? "dialog" : undefined}
+          aria-hidden={isMobileScreen && !isMobileMenuOpen ? true : undefined}
+          aria-modal={isMobileScreen && isMobileMenuOpen ? true : undefined}
+          aria-label="Навигация админки"
           className={cn(
             "border-border bg-white border-r flex flex-col z-50 transition-transform duration-200 ease-in-out",
             // Desktop: Permanently fixed on the left

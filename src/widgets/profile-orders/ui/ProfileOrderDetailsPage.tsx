@@ -5,12 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { orderApi, type OrderDetailResponse, type OrderStatusResponse } from "@/entities/order";
 import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { isApiErrorStatus } from "@/shared/api";
+import { ensureAccessToken } from "@/shared/api/client";
 import {
   AuthGuard,
   clearStoredAuth,
   Container,
   getLoginRedirectHref,
-  getStoredAccessToken,
 } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
 import { ProfileOrderDetailsView } from "./ProfileOrderDetailsView";
@@ -37,16 +37,12 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
   });
 
   useEffect(() => {
-    const accessToken = getStoredAccessToken();
-
-    if (!accessToken) {
-      return;
-    }
-
     let isActive = true;
 
     const loadOrder = async (): Promise<void> => {
       try {
+        const accessToken = await ensureAccessToken();
+        if (!accessToken || !isActive) return;
         const [order, status] = await Promise.all([
           orderApi.getById(orderId, accessToken),
           orderApi.getStatus(orderId, accessToken),

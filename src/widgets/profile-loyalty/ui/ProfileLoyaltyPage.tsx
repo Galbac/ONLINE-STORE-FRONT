@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Copy, Send, Share2, Sparkles } from "lucide-react";
 import { apiClient, extractErrorMessage } from "@/shared/api";
+import { ensureAccessToken } from "@/shared/api/client";
 import { ROUTES } from "@/shared/config";
 import { Button, Container, getStoredAccessToken } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
@@ -38,10 +39,10 @@ export const ProfileLoyaltyPage = () => {
   const [isPending, startTransition] = useTransition();
 
   const loadData = async () => {
-    const token = getStoredAccessToken();
-    if (!token) return;
-
+    setErrorMessage(null);
     try {
+      const token = await ensureAccessToken();
+      if (!token) return;
       const [loyaltyData, tgStatus, refData] = await Promise.all([
         apiClient.get<LoyaltyResponse>("/api/profile/loyalty", undefined, {
           Authorization: `Bearer ${token}`,
@@ -58,8 +59,8 @@ export const ProfileLoyaltyPage = () => {
       if (refData) {
         setReferral(refData);
       }
-    } catch {
-      // Fallback
+    } catch (error: unknown) {
+      setErrorMessage(extractErrorMessage(error, "Не удалось загрузить бонусный счёт."));
     }
   };
 
@@ -87,6 +88,15 @@ export const ProfileLoyaltyPage = () => {
     });
   };
 
+  if (!loyalty) {
+    return <main className="min-h-[70vh] py-10"><Container>
+      <h1 className="text-2xl font-bold">Бонусная программа</h1>
+      {errorMessage ? <><p role="alert" className="mt-4 text-error">{errorMessage}</p>
+        <Button className="mt-4" onClick={() => void loadData()}>Повторить загрузку</Button></>
+        : <p role="status" className="mt-4">Загружаем бонусный счёт…</p>}
+    </Container></main>;
+  }
+
   return (
     <>
       <main className="min-h-[70vh] py-8 bg-slate-50/50">
@@ -95,6 +105,7 @@ export const ProfileLoyaltyPage = () => {
           <div className="flex items-center gap-4">
             <Link
               href={ROUTES.PROFILE}
+              aria-label="Вернуться в профиль"
               className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-emerald-700 shadow-xs"
             >
               <ArrowLeft size={18} />

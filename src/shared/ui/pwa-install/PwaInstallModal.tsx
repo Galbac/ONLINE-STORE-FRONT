@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 import Image from "next/image";
 import {
   CheckCircle2,
@@ -24,6 +25,7 @@ import { Button } from "../button/Button";
 
 export const PwaInstallModal = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const dialogRef = useModalFocus<HTMLDivElement>(isOpen, () => setIsOpen(false));
   const [isIos, setIsIos] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
   const [hasPrompt, setHasPrompt] = useState(false);
@@ -69,6 +71,7 @@ export const PwaInstallModal = () => {
     <div
       className="animate-in fade-in fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm duration-200 sm:items-center sm:p-4"
       onClick={() => setIsOpen(false)}
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="pwa-modal-title"

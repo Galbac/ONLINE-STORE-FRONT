@@ -442,7 +442,7 @@ const PageLink = ({
   href: string;
 }) =>
   disabled ? (
-    <span className="border-border text-text-muted rounded-lg border px-3 py-2 text-sm font-bold opacity-60">
+    <span aria-disabled="true" className="border-border text-text-muted rounded-lg border px-3 py-2 text-sm font-bold opacity-60">
       {children}
     </span>
   ) : (

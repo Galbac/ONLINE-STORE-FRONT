@@ -32,7 +32,7 @@ import { paymentApi, type PaymentCreateResponse } from "@/entities/payment";
 import type { AddressListResponse, AddressResponse } from "@/entities/profile";
 import { useDynamicStoreInfo } from "@/entities/settings";
 import { userApi, type UserMeResponse } from "@/entities/user";
-import { apiClient, extractErrorMessage } from "@/shared/api";
+import { ApiError, apiClient, extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
@@ -98,6 +98,7 @@ export const CheckoutView = ({
     phone: currentUser?.phone ? formatPhoneMask(currentUser.phone) : "",
     email: currentUser?.email || "",
   });
+  const verificationTriggerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (currentUser) {
@@ -318,6 +319,7 @@ export const CheckoutView = ({
 
   const handleCreateOrder = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    verificationTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setIsSubmitted(true);
     if (Object.values(contactErrors).some(Boolean) || locationError || timeError) {
       setErrorMessage("Заполните обязательные поля, выделенные красным.");
@@ -465,7 +467,7 @@ export const CheckoutView = ({
         }
         router.push(`${ROUTES.CHECKOUT_SUCCESS}?${successParams.toString()}`);
       } catch (err: any) {
-        if (err?.message?.includes("PHONE_VERIFICATION_REQUIRED") || err?.status === 403) {
+        if (err instanceof ApiError && err.status === 403 && err.data?.code === "PHONE_VERIFICATION_REQUIRED") {
           setIsVerifyModalOpen(true);
           setErrorMessage("Необходимо подтвердить номер телефона по SMS перед созданием заказа.");
         } else if (err?.data?.items && Array.isArray(err.data.items)) {
@@ -708,6 +710,7 @@ export const CheckoutView = ({
           </aside>
         </form>
         <PhoneVerificationModal
+          returnFocusRef={verificationTriggerRef}
           isOpen={isVerifyModalOpen}
           phone={contact.phone || currentUser?.phone || ""}
           onClose={() => setIsVerifyModalOpen(false)}

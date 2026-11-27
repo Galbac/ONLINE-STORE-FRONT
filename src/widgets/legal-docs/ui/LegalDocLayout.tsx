@@ -199,7 +199,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                         className={cn(
                           "rounded-md px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider",
                           isActive
-                            ? "bg-white/20 text-white"
+                            ? "bg-black/10 text-white"
                             : "bg-slate-100 text-slate-600",
                         )}
                       >

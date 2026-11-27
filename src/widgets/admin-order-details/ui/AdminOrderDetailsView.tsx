@@ -286,7 +286,7 @@ export const AdminOrderDetailsView = ({
           </Card>
 
           <Card title="Товары">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} aria-label="Товары заказа: горизонтальная прокрутка">
               <table className="w-full min-w-[720px] border-collapse text-left">
                 <thead className="text-text-muted bg-bg-secondary text-xs uppercase">
                   <tr>

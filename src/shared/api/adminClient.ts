@@ -112,6 +112,7 @@ class AdminApiClient {
     url: string,
     params?: Record<string, string | number | boolean | null | undefined>,
     headers?: HeadersInit,
+    signal?: AbortSignal,
   ): Promise<TResponse> {
     const requestUrl = this.createRequestUrl(url);
 
@@ -127,7 +128,7 @@ class AdminApiClient {
         ...getBrowserAdminAuthHeaders(),
         ...headers,
       },
-      signal: AbortSignal.timeout(DEFAULT_ADMIN_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(DEFAULT_ADMIN_TIMEOUT_MS)]) : AbortSignal.timeout(DEFAULT_ADMIN_TIMEOUT_MS),
     });
 
     if (response.status === 401 && !this.isLoginRequest(url) && typeof window !== "undefined") {

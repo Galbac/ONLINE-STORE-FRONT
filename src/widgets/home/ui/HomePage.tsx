@@ -216,7 +216,7 @@ const Hero = ({ totalProducts }: { totalProducts: number }) => {
 
         <div className="mt-5 flex flex-wrap items-center gap-2 sm:mt-8 sm:gap-4">
           <Link
-            className="inline-flex h-12 items-center gap-2.5 rounded-xl bg-emerald-500 px-5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition-all duration-200 hover:scale-105 hover:bg-emerald-400 active:scale-95 sm:px-7"
+            className="inline-flex h-12 items-center gap-2.5 rounded-xl bg-emerald-500 px-5 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 transition-all duration-200 hover:scale-105 hover:bg-emerald-400 active:scale-95 sm:px-7"
             href={ROUTES.CATALOG}
           >
             Перейти в каталог

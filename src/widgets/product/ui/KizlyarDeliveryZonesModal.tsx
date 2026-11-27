@@ -1,6 +1,7 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { createPortal } from "react-dom";
 import { Info, X } from "lucide-react";
 import { deliveryApi, type DeliveryCalculateResponse, type DeliveryOptionsResponse } from "@/entities/delivery";
@@ -21,33 +22,7 @@ export const KizlyarDeliveryZonesModal = ({ options, initialCity }: DeliveryDeta
   const [result, setResult] = useState<DeliveryCalculateResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    dialogRef.current?.querySelector<HTMLInputElement>("input")?.focus();
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsOpen(false);
-      if (event.key !== "Tab") return;
-      const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]') ?? []);
-      const first = controls[0];
-      const last = controls[controls.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault(); last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault(); first?.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("keydown", handleKey);
-      document.body.style.overflow = previousOverflow;
-      previousFocus?.focus();
-    };
-  }, [isOpen]);
+  const dialogRef = useModalFocus<HTMLDivElement>(isOpen, () => setIsOpen(false));
 
   const calculate = async (event: FormEvent) => {
     event.preventDefault();

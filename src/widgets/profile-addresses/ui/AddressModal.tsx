@@ -2,7 +2,8 @@
 
 import { createPortal } from "react-dom";
 
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { MapPin, X } from "lucide-react";
 import type { Address } from "../types";
 
@@ -43,7 +44,7 @@ export const AddressModal = ({
   errorMessage = null,
 }: AddressModalProps) => {
   const formId = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useModalFocus<HTMLDivElement>(isOpen, onClose, !isSubmitting);
   const [formData, setFormData] = useState<FormState>({
     city: DEFAULT_CITY,
     street: "",
@@ -88,36 +89,6 @@ export const AddressModal = ({
       setErrors({});
     }
   }, [isOpen, initialData]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    dialogRef.current?.querySelector<HTMLInputElement>("input")?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-      if (event.key !== "Tab") return;
-      const elements = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
-      ) ?? []);
-      const first = elements[0];
-      const last = elements[elements.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-      previousFocus?.focus();
-    };
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -180,6 +151,7 @@ export const AddressModal = ({
             type="button"
             onClick={onClose}
             aria-label="Закрыть"
+            disabled={isSubmitting}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <X size={20} />

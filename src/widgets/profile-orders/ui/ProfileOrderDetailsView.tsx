@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -48,6 +49,8 @@ export const ProfileOrderDetailsView = ({
   const [message, setMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<OrderReceiptResponse | null>(null);
+  const receiptTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const receiptDialogRef = useModalFocus<HTMLElement>(receipt !== null, () => setReceipt(null), true, receiptTriggerRef);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<
     "cancel-order" | "cancel-payment" | "create-payment" | "receipt" | "repeat" | null
@@ -266,7 +269,10 @@ export const ProfileOrderDetailsView = ({
             <Button
               type="button"
               disabled={isPending}
-              onClick={handleOpenReceipt}
+              onClick={(event) => {
+                receiptTriggerRef.current = event.currentTarget;
+                handleOpenReceipt();
+              }}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-50 active:scale-95"
             >
               <Receipt size={16} className="text-emerald-600" />
@@ -476,6 +482,7 @@ export const ProfileOrderDetailsView = ({
             onClick={() => setReceipt(null)}
           >
             <section
+              ref={receiptDialogRef}
               aria-labelledby="order-receipt-title"
               aria-modal="true"
               className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-7"

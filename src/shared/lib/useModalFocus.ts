@@ -1,0 +1,72 @@
+"use client";
+
+import { useEffect, useRef, type RefObject } from "react";
+
+const dialogs: HTMLElement[] = [];
+let previousBodyOverflow = "";
+
+export const useModalFocus = <T extends HTMLElement>(
+  isOpen: boolean,
+  onClose: () => void,
+  canClose = true,
+  returnFocusRef?: RefObject<HTMLElement | null>,
+) => {
+  const ref = useRef<T>(null);
+  const actions = useRef({ onClose, canClose });
+  actions.current = { onClose, canClose };
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!isOpen || !dialog) return;
+    const previousFocus = returnFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    if (dialogs.length === 0) {
+      previousBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    dialogs.push(dialog);
+    if (!dialog.hasAttribute("tabindex")) dialog.tabIndex = -1;
+    const controls = () => Array.from(dialog.querySelectorAll<HTMLElement>(
+      'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]',
+    )).filter(element => element.tabIndex >= 0 && !element.matches(":disabled") &&
+      !element.closest("[inert]") && element.getClientRects().length > 0 &&
+      getComputedStyle(element).visibility !== "hidden");
+    const focusFirst = () => (controls()[0] ?? dialog).focus();
+    focusFirst();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (dialogs.at(-1) !== dialog) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (actions.current.canClose) actions.current.onClose();
+      }
+      if (event.key !== "Tab") return;
+      const elements = controls();
+      event.preventDefault();
+      const index = elements.findIndex(element => element === document.activeElement);
+      const nextIndex = event.shiftKey
+        ? (index <= 0 ? elements.length - 1 : index - 1)
+        : (index + 1) % elements.length;
+      (elements[nextIndex] ?? dialog).focus();
+    };
+    const handleFocus = (event: FocusEvent) => {
+      if (dialogs.at(-1) === dialog && event.target instanceof Node && !dialog.contains(event.target)) focusFirst();
+    };
+    document.addEventListener("keydown", handleKeyDown, true);
+    document.addEventListener("focusin", handleFocus);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown, true);
+      document.removeEventListener("focusin", handleFocus);
+      const index = dialogs.indexOf(dialog);
+      if (index !== -1) dialogs.splice(index, 1);
+      if (dialogs.length === 0) document.body.style.overflow = previousBodyOverflow;
+      const top = dialogs.at(-1);
+      if (previousFocus?.isConnected && previousFocus.getClientRects().length && (!top || top.contains(previousFocus))) {
+        previousFocus.focus();
+      } else {
+        top?.focus();
+      }
+    };
+  }, [isOpen, returnFocusRef]);
+
+  return ref;
+};

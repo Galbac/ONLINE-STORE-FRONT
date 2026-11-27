@@ -1,5 +1,7 @@
 "use client";
 
+import { useModalFocus } from "@/shared/lib/useModalFocus";
+
 import { useStoreBranch } from "@/entities/delivery";
 
 import { toast } from "sonner";
@@ -19,19 +21,21 @@ import { isAccessTokenValid } from "@/shared/lib/auth-token";
 
 export const CART_DRAWER_EVENT = "grocerystore:cart-drawer";
 
-export const openCartDrawer = () => {
+export const openCartDrawer = (trigger?: HTMLElement) => {
   if (typeof window !== "undefined") {
     const token = window.localStorage.getItem("access_token") ?? window.sessionStorage.getItem("access_token");
     if (!token || !isAccessTokenValid(token)) {
       return;
     }
-    window.dispatchEvent(new CustomEvent(CART_DRAWER_EVENT, { detail: { open: true } }));
+    window.dispatchEvent(new CustomEvent(CART_DRAWER_EVENT, { detail: { open: true, trigger } }));
   }
 };
 
 export const CartDrawer = () => {
   const selectedStoreId = useStoreBranch((state) => state.selectedStore?.id);
   const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const dialogRef = useModalFocus<HTMLElement>(isOpen, () => setIsOpen(false), true, triggerRef);
   const isOpenRef = useRef(isOpen);
   isOpenRef.current = isOpen;
   const [cart, setCart] = useState<CartResponse | null>(null);
@@ -58,7 +62,10 @@ export const CartDrawer = () => {
         window.location.assign(`/login?next=${encodeURIComponent(ROUTES.CART)}`);
         return;
       }
-      const detail = (e as CustomEvent<{ open?: boolean }>).detail;
+      const detail = (e as CustomEvent<{ open?: boolean; trigger?: HTMLElement }>).detail;
+      if (detail?.open !== false) {
+        triggerRef.current = detail?.trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      }
       setIsOpen(detail?.open ?? true);
       if (detail?.open !== false) {
         void loadCart();
@@ -172,7 +179,7 @@ export const CartDrawer = () => {
         aria-hidden="true"
       />
 
-      <aside className="relative flex h-full w-full max-w-md flex-col bg-white shadow-2xl animate-in slide-in-from-right duration-250">
+      <aside ref={dialogRef} role="dialog" aria-modal="true" aria-label="Корзина" className="relative flex h-full w-full max-w-md flex-col bg-white shadow-2xl animate-in slide-in-from-right duration-250">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 p-5">
           <div className="flex items-center gap-2">
@@ -186,6 +193,7 @@ export const CartDrawer = () => {
             type="button"
             onClick={() => setIsOpen(false)}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+            aria-label="Закрыть корзину"
           >
             <X size={20} />
           </button>
@@ -291,6 +299,7 @@ export const CartDrawer = () => {
                     <div className="flex h-7 items-center rounded-lg bg-slate-100 px-1 select-none">
                       <button
                         type="button"
+                        aria-label={`Уменьшить количество: ${item.name}`}
                         disabled={isPending || !item.is_available}
                         onClick={() => {
                           const step = item.quantity_step ? Number(item.quantity_step) : 1;
@@ -307,6 +316,7 @@ export const CartDrawer = () => {
                       </span>
                       <button
                         type="button"
+                        aria-label={`Увеличить количество: ${item.name}`}
                         disabled={isPending || !item.is_available}
                         onClick={() => {
                           const step = item.quantity_step ? Number(item.quantity_step) : 1;
@@ -322,6 +332,7 @@ export const CartDrawer = () => {
 
                     <button
                       type="button"
+                      aria-label={`Удалить из корзины: ${item.name}`}
                       disabled={isPending}
                       onClick={() => handleRemove(item.id)}
                       className="text-slate-400 hover:text-rose-600 transition p-1"

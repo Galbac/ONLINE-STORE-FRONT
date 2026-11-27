@@ -422,6 +422,7 @@ const RecommendedSection = ({
               <Link
                 href={ROUTES.PRODUCT(product.slug)}
                 className="mb-3 flex h-36 w-full items-center justify-center overflow-hidden rounded-xl border border-slate-100 bg-slate-50 shadow-2xs"
+                aria-label={`Открыть товар ${product.name}`}
               >
                 {product.preview_image_url ? (
                   <Image

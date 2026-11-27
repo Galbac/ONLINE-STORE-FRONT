@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
@@ -14,6 +15,7 @@ import {
 } from "@/entities/product";
 import { CatalogCartButton, StockAlertButton } from "@/features/catalog-product-actions";
 import { cn, ROUTES } from "@/shared/config";
+import { extractErrorMessage } from "@/shared/api";
 import { CART_CHANGED_EVENT } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
 import { getStoredAccessToken } from "@/shared/ui/auth-guard";
@@ -32,9 +34,12 @@ export const QuickViewModal = ({
   initialInCart = false,
 }: QuickViewModalProps) => {
   const [mounted, setMounted] = useState(false);
+  const dialogRef = useModalFocus<HTMLDivElement>(isOpen && mounted, onClose);
   const [selectedImageId, setSelectedImageId] = useState<number | string | null>(null);
   const [productDetail, setProductDetail] = useState<ProductDetailResponse | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailRetry, setDetailRetry] = useState(0);
   const [isInCart, setIsInCart] = useState(initialInCart);
   const [reviewSummary, setReviewSummary] = useState<ProductReviewSummaryResponse | null>(null);
 
@@ -102,11 +107,13 @@ export const QuickViewModal = ({
     if (!isOpen) {
       setSelectedImageId(null);
       setProductDetail(null);
+      setDetailError(null);
       return;
     }
 
     let isSubscribed = true;
     setIsLoadingDetail(true);
+    setDetailError(null);
 
     productApi
       .getBySlug(product.slug, { with_breadcrumbs: false, with_similar: false })
@@ -114,7 +121,9 @@ export const QuickViewModal = ({
         if (!isSubscribed) return;
         setProductDetail(detail);
       })
-      .catch(() => {})
+      .catch((error: unknown) => {
+        if (isSubscribed) setDetailError(extractErrorMessage(error, "Не удалось загрузить актуальные данные товара."));
+      })
       .finally(() => {
         if (isSubscribed) setIsLoadingDetail(false);
       });
@@ -122,58 +131,41 @@ export const QuickViewModal = ({
     return () => {
       isSubscribed = false;
     };
-  }, [isOpen, product.slug]);
-
-  // Handle body scroll lock & Escape key
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.body.style.overflow = originalOverflow;
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isOpen, onClose]);
+  }, [isOpen, product.slug, detailRetry]);
 
   if (!isOpen || !mounted) return null;
 
-  const allImages = productDetail?.images?.length
+  const currentProduct = productDetail ? { ...product, ...productDetail } : product;
+
+  const allImages = productDetail
     ? productDetail.images
-    : product.preview_image_url
-      ? [{ id: 0, url: product.preview_image_url, sort_order: 0 }]
+    : currentProduct.preview_image_url
+      ? [{ id: 0, url: currentProduct.preview_image_url, sort_order: 0 }]
       : [];
   const selectedImage =
     selectedImageId === null
       ? undefined
       : allImages.find((image) => (image.id || image.url) === selectedImageId);
-  const activeImageUrl = selectedImage?.url ?? product.preview_image_url;
-  const initialImageIndex = allImages.findIndex((image) => image.url === product.preview_image_url);
+  const activeImageUrl = selectedImage?.url ?? allImages.find(image => image.url === currentProduct.preview_image_url)?.url ?? allImages[0]?.url;
+  const initialImageIndex = Math.max(0, allImages.findIndex((image) => image.url === currentProduct.preview_image_url));
 
-  const categoryName = product.category?.name ?? "Каталог";
-  const categoryLink = product.category?.slug
-    ? ROUTES.CATEGORY(product.category.slug)
+  const categoryName = currentProduct.category?.name ?? "Каталог";
+  const categoryLink = currentProduct.category?.slug
+    ? ROUTES.CATEGORY(currentProduct.category.slug)
     : ROUTES.CATALOG;
   const stockQuantity = Number(productDetail?.stock_quantity);
   const hasLowStock =
-    product.is_available &&
+    currentProduct.is_available &&
     Number.isFinite(stockQuantity) &&
     stockQuantity > 0 &&
     stockQuantity <= 6;
 
   const modalContent = (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-labelledby={`quick-view-title-${product.id}`}
+      aria-labelledby={`quick-view-title-${currentProduct.id}`}
       className="animate-in fade-in fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm duration-200 sm:p-6"
       onClick={onClose}
     >
@@ -194,9 +186,9 @@ export const QuickViewModal = ({
         {/* Left column: Image & Gallery */}
         <div className="relative flex shrink-0 flex-col items-center justify-center border-b border-slate-100 bg-gradient-to-b from-slate-50 via-slate-50/80 to-slate-100/60 p-3 sm:p-8 md:w-1/2 md:border-r md:border-b-0">
           {/* Discount badge */}
-          {product.discount_percent ? (
+          {currentProduct.discount_percent ? (
             <span className="absolute top-4 left-4 z-20 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 px-3 py-1 text-xs font-black text-white shadow-sm shadow-rose-500/20">
-              -{product.discount_percent}%
+              -{currentProduct.discount_percent}%
             </span>
           ) : null}
 
@@ -205,7 +197,7 @@ export const QuickViewModal = ({
             {activeImageUrl ? (
               <Image
                 src={activeImageUrl}
-                alt={product.name}
+                alt={currentProduct.name}
                 width={320}
                 height={320}
                 priority
@@ -242,7 +234,7 @@ export const QuickViewModal = ({
                   >
                     <Image
                       src={img.url}
-                      alt={product.name}
+                      alt={currentProduct.name}
                       width={48}
                       height={48}
                       className="size-full object-contain p-1"
@@ -255,7 +247,7 @@ export const QuickViewModal = ({
 
           {/* Product Type chip */}
           <div className="absolute bottom-4 left-4 z-20 rounded-lg border border-slate-200/80 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs backdrop-blur-sm">
-            {product.product_type === "weight" ? "Весовой товар" : "Штучный товар"}
+            {currentProduct.product_type === "weight" ? "Весовой товар" : "Штучный товар"}
           </div>
         </div>
 
@@ -287,7 +279,7 @@ export const QuickViewModal = ({
                   ) : null}
                   {reviewSummary.total > 0 ? (
                     <Link
-                      href={`${ROUTES.PRODUCT(product.slug)}#reviews`}
+                      href={`${ROUTES.PRODUCT(currentProduct.slug)}#reviews`}
                       onClick={onClose}
                       className="text-xs font-semibold text-slate-500 underline-offset-2 hover:text-emerald-700 hover:underline"
                     >
@@ -296,7 +288,7 @@ export const QuickViewModal = ({
                   ) : null}
                   {reviewSummary.total === 0 ? (
                     <Link
-                      href={`${ROUTES.PRODUCT(product.slug)}#reviews`}
+                      href={`${ROUTES.PRODUCT(currentProduct.slug)}#reviews`}
                       onClick={onClose}
                       className="text-xs font-semibold text-slate-500 underline-offset-2 hover:text-emerald-700 hover:underline"
                     >
@@ -311,14 +303,14 @@ export const QuickViewModal = ({
                     "size-2 rounded-full",
                     hasLowStock
                       ? "bg-rose-500 ring-4 ring-rose-50"
-                      : product.is_available
+                      : currentProduct.is_available
                         ? "bg-emerald-500 ring-4 ring-emerald-50"
                         : "bg-rose-500 ring-4 ring-rose-50",
                   )}
                 />
-                {product.stock_display}
+                {currentProduct.stock_display}
               </span>
-              {product.is_available &&
+              {currentProduct.is_available &&
               productDetail?.stock_quantity &&
               Number(productDetail.stock_quantity) > 0 ? (
                 <span
@@ -327,29 +319,29 @@ export const QuickViewModal = ({
                     hasLowStock ? "text-rose-600" : "text-emerald-700",
                   )}
                 >
-                  Осталось {formatStock(productDetail.stock_quantity)} {product.unit}
+                  Осталось {formatStock(productDetail.stock_quantity)} {currentProduct.unit}
                 </span>
               ) : null}
             </div>
 
             {/* Product Title */}
             <h2
-              id={`quick-view-title-${product.id}`}
+              id={`quick-view-title-${currentProduct.id}`}
               className="mt-3 text-lg leading-snug font-black tracking-tight text-slate-900 transition hover:text-emerald-700 sm:text-2xl"
             >
-              <Link href={ROUTES.PRODUCT(product.slug)} onClick={onClose}>
-                {product.name}
+              <Link href={ROUTES.PRODUCT(currentProduct.slug)} onClick={onClose}>
+                {currentProduct.name}
               </Link>
             </h2>
 
             {/* Measurement & Step */}
             <p className="mt-1 text-xs text-slate-500">
               Единица измерения:{" "}
-              <span className="font-semibold text-slate-700">{product.unit}</span>
-              {product.product_type === "weight" ? " (На развес)" : " (Штучный)"}
-              {product.quantity_step ? (
+              <span className="font-semibold text-slate-700">{currentProduct.unit}</span>
+              {currentProduct.product_type === "weight" ? " (На развес)" : " (Штучный)"}
+              {currentProduct.quantity_step ? (
                 <span className="ml-1.5 text-slate-400">
-                  • Шаг: {product.quantity_step} {product.unit}
+                  • Шаг: {currentProduct.quantity_step} {currentProduct.unit}
                 </span>
               ) : null}
             </p>
@@ -357,19 +349,19 @@ export const QuickViewModal = ({
             {/* Price section */}
             <div className="mt-3.5 flex flex-wrap items-baseline gap-2.5 sm:mt-4">
               <span className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
-                {toPriceFormat(product.price)}
+                {toPriceFormat(currentProduct.price)}
               </span>
               <span className="text-xs font-semibold text-slate-400 sm:text-sm">
-                /{product.unit}
+                /{currentProduct.unit}
               </span>
-              {product.old_price ? (
+              {currentProduct.old_price ? (
                 <span className="text-sm font-medium text-slate-400 line-through sm:text-base">
-                  {toPriceFormat(product.old_price)}
+                  {toPriceFormat(currentProduct.old_price)}
                 </span>
               ) : null}
-              {product.discount_percent ? (
+              {currentProduct.discount_percent ? (
                 <span className="rounded-lg border border-rose-200/50 bg-rose-50 px-2 py-0.5 text-xs font-bold text-rose-600">
-                  Скидка {product.discount_percent}%
+                  Скидка {currentProduct.discount_percent}%
                 </span>
               ) : null}
             </div>
@@ -394,31 +386,43 @@ export const QuickViewModal = ({
 
           {/* Bottom Actions */}
           <div className="mt-5 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:mt-6 sm:pt-5">
-            {!product.is_available ? (
-              <StockAlertButton productId={product.id} productName={product.name} />
+            {detailError ? (
+              <div>
+                <p role="alert" className="text-sm text-rose-700">{detailError}</p>
+                <button type="button" onClick={() => {
+                  dialogRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+                  setDetailRetry(value => value + 1);
+                }} className="mt-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700">
+                  Повторить загрузку
+                </button>
+              </div>
+            ) : !productDetail || isLoadingDetail ? (
+              <p role="status" className="text-sm text-slate-600">Проверяем цену и наличие…</p>
+            ) : !currentProduct.is_available ? (
+              <StockAlertButton productId={currentProduct.id} productName={currentProduct.name} />
             ) : (
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div className="flex-1">
                   <CatalogCartButton
                     initialInCart={isInCart}
-                    productId={product.id}
-                    productName={product.name}
-                    minQuantity={product.min_quantity}
-                    quantityStep={product.quantity_step}
+                    productId={currentProduct.id}
+                    productName={currentProduct.name}
+                    minQuantity={currentProduct.min_quantity}
+                    quantityStep={currentProduct.quantity_step}
                     showText={true}
                     className="h-11 w-full justify-center text-sm font-bold shadow-md sm:h-12"
                   />
                 </div>
-                {product.min_quantity ? (
+                {currentProduct.min_quantity ? (
                   <span className="text-xs font-medium text-slate-500">
-                    Мин. заказ: {product.min_quantity} {product.unit}
+                    Мин. заказ: {currentProduct.min_quantity} {currentProduct.unit}
                   </span>
                 ) : null}
               </div>
             )}
 
             <Link
-              href={ROUTES.PRODUCT(product.slug)}
+              href={ROUTES.PRODUCT(currentProduct.slug)}
               onClick={onClose}
               className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:border-emerald-200/80 hover:bg-emerald-50 hover:text-emerald-800 active:scale-[0.99]"
             >

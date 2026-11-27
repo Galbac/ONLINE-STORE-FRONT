@@ -1,6 +1,24 @@
 import { test, expect } from '../helpers/test-base';
 import type { Page } from '@playwright/test';
 
+// These tests compare UI rows with direct API responses. PWA lifecycle is tested separately.
+test.use({ serviceWorkers: 'block' });
+
+test('admin exports accept the browser session and preserve explicit authorization', async ({ page }) => {
+  await page.goto('/admin/login');
+  await page.locator('[name=login]:visible').fill('+79990000001');
+  await page.locator('[name=password]:visible').fill('StrongPassword123');
+  await page.locator('[type=submit]:visible').click();
+  await page.waitForURL(url => url.pathname === '/admin/dashboard');
+  for (const path of ['/api/admin/products/export', '/api/admin/orders/export']) {
+    const download = await page.request.get(path);
+    expect(download.status()).toBe(200);
+    expect((await download.body()).length).toBeGreaterThan(0);
+    const rejected = await page.request.get(path, { headers: { Authorization: 'Bearer invalid-audit-token' } });
+    expect(rejected.status()).toBe(401);
+  }
+});
+
 async function expectRowsMatchApi(page: Page, path: string) {
   const token = (await page.context().cookies()).find(cookie => cookie.name === 'admin_access_token')?.value;
   expect(token).toBeTruthy();

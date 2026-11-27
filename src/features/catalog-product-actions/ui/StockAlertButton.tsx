@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Bell, Check, Loader2, X } from "lucide-react";
@@ -29,6 +30,14 @@ export const StockAlertButton = ({
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const formId = useId();
+  const closeModal = () => { setIsOpen(false); setIsSuccess(false); };
+  const dialogRef = useModalFocus<HTMLDivElement>(isOpen && mounted, closeModal, !isPending);
+  useEffect(() => {
+    if (!isSuccess) return;
+    const timer = window.setTimeout(() => { setIsOpen(false); setIsSuccess(false); setContact(""); }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [isSuccess]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,11 +56,7 @@ export const StockAlertButton = ({
           phone: isEmail ? null : normalizePhoneNumber(trimmed),
         });
         setIsSuccess(true);
-        setTimeout(() => {
-          setIsOpen(false);
-          setIsSuccess(false);
-          setContact("");
-        }, 2200);
+
       } catch (error: unknown) {
         setErrorMessage(extractErrorMessage(error, "Не удалось оформить подписку. Попробуйте позже."));
       }
@@ -71,11 +76,13 @@ export const StockAlertButton = ({
       </button>
 
       {mounted && isOpen ? createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="relative w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl animate-in fade-in-0 zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={`${formId}-title`} className="relative w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl animate-in fade-in-0 zoom-in-95 duration-150">
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
+              onClick={closeModal}
+              aria-label="Закрыть подписку на товар"
+              disabled={isPending}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1"
             >
               <X size={18} />
@@ -85,7 +92,7 @@ export const StockAlertButton = ({
               <Bell size={22} />
             </div>
 
-            <h3 className="text-lg font-bold text-slate-900">
+            <h3 id={`${formId}-title`} className="text-lg font-bold text-slate-900">
               Уведомить о поступлении
             </h3>
             <p className="mt-1 text-xs text-slate-500">
@@ -100,10 +107,13 @@ export const StockAlertButton = ({
             ) : (
               <form onSubmit={handleSubmit} className="mt-5 space-y-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                  <label htmlFor={`${formId}-contact`} className="block text-xs font-bold text-slate-600 mb-1">
                     Email или телефон:
                   </label>
                   <input
+                    id={`${formId}-contact`}
+                    aria-invalid={Boolean(errorMessage)}
+                    aria-describedby={errorMessage ? `${formId}-error` : undefined}
                     type="text"
                     required
                     placeholder="ivan@mail.ru или +7 (___) ___-__-__"
@@ -119,7 +129,7 @@ export const StockAlertButton = ({
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
                   />
                   {errorMessage && (
-                    <p className="mt-1 text-xs text-rose-600">{errorMessage}</p>
+                    <p id={`${formId}-error`} role="alert" className="mt-1 text-xs text-rose-600">{errorMessage}</p>
                   )}
                 </div>
 
@@ -134,13 +144,14 @@ export const StockAlertButton = ({
                   <Button
                     type="button"
                     variant="secondary"
-                    onClick={() => setIsOpen(false)}
+                    onClick={closeModal}
                     className="h-10 text-xs"
                   >
                     Отмена
                   </Button>
                   <Button
                     type="submit"
+                    aria-label={isPending ? "Оформляем подписку" : "Подписаться"}
                     disabled={isPending}
                     className="h-10 text-xs font-bold"
                   >

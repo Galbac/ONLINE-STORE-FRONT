@@ -14,6 +14,7 @@ import {
 import { profileApi, type AddressListResponse } from "@/entities/profile";
 import { userApi, type UserMeResponse } from "@/entities/user";
 import { isApiErrorStatus } from "@/shared/api";
+import { ensureAccessToken } from "@/shared/api/client";
 import {
   AuthGuard,
   clearStoredAuth,
@@ -54,17 +55,13 @@ export const CheckoutPage = () => {
   });
 
   useEffect(() => {
-    const accessToken = getStoredAccessToken();
-
-    if (!accessToken) {
-      return;
-    }
-
     let isActive = true;
     setIsRepricing(true);
 
     const loadCheckout = async (): Promise<void> => {
       try {
+        const accessToken = await ensureAccessToken();
+        if (!accessToken || !isActive) return;
         const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
         const [cart, summary, addresses, deliveryOptions, pickupPoints, userMe] = await Promise.all([
           cartApi.get(),

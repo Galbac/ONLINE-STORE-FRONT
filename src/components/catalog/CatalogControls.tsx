@@ -1,8 +1,9 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { Check, ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import type { CategoryShortResponse } from "@/entities/category";
 import { buildCatalogHref, type CatalogUrlParams } from "@/widgets/catalog/lib/catalogUrl";
@@ -53,7 +54,20 @@ export const CatalogControls = ({
 }: CatalogControlsProps) => {
   const router = useRouter();
   const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const filterDialogRef = useModalFocus<HTMLDivElement>(isSheetOpen, () => setIsSheetOpen(false));
   const [isSortOpen, setIsSortOpen] = useState(false);
+  const sortId = useId();
+  const sortTrigger = useRef<HTMLButtonElement>(null);
+  const sortContainer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isSortOpen) return;
+    sortContainer.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();
+    const closeOutside = (event: MouseEvent) => {
+      if (event.target instanceof Node && !sortContainer.current?.contains(event.target)) setIsSortOpen(false);
+    };
+    document.addEventListener("mousedown", closeOutside);
+    return () => document.removeEventListener("mousedown", closeOutside);
+  }, [isSortOpen]);
   const selectedSortLabel = SORT_OPTIONS.find((option) => option.value === currentSort)?.label ?? "Сортировка";
 
   // Подсчет активных фильтров (наличие исключено, так как всегда в наличии)
@@ -63,17 +77,12 @@ export const CatalogControls = ({
   if (isHalal || currentParams.tag === "halal") activeFiltersCount++;
   if (minPrice || maxPrice) activeFiltersCount++;
 
-  // Блокировка скролла при открытом Bottom Sheet
   useEffect(() => {
-    if (isSheetOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [isSheetOpen]);
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => { if (desktop.matches) setIsSheetOpen(false); };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
 
   const handleSortChange = (newSort: string) => {
     const nextHref = buildCatalogHref({
@@ -105,12 +114,30 @@ export const CatalogControls = ({
           </button>
 
           {/* Быстрый селект сортировки */}
-          <div className="relative flex-1">
+          <div className="relative flex-1" ref={sortContainer}
+            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setIsSortOpen(false); }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" || event.key === "Tab") {
+                if (isSortOpen) { sortTrigger.current?.focus(); setIsSortOpen(false); }
+                if (event.key === "Escape") event.preventDefault();
+                return;
+              }
+              if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+              event.preventDefault();
+              if (!isSortOpen) { setIsSortOpen(true); return; }
+              const options = Array.from(sortContainer.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? []);
+              const current = options.indexOf(document.activeElement as HTMLButtonElement);
+              const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+                : (current + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+              options[next]?.focus();
+            }}>
             <button
+              ref={sortTrigger}
               type="button"
               aria-label="Сортировка товаров"
               aria-expanded={isSortOpen}
               aria-haspopup="listbox"
+              aria-controls={isSortOpen ? sortId : undefined}
               onClick={() => setIsSortOpen(!isSortOpen)}
               className="flex h-10 w-full items-center justify-between gap-1 rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 text-[13px] font-bold text-slate-800 transition outline-none cursor-pointer focus:border-emerald-500"
             >
@@ -119,18 +146,20 @@ export const CatalogControls = ({
             </button>
             {isSortOpen ? (
               <ul
+                id={sortId}
                 role="listbox"
                 aria-label="Варианты сортировки"
                 className="absolute right-0 top-[calc(100%+6px)] z-40 w-full min-w-[176px] overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 text-sm shadow-xl"
               >
                 {SORT_OPTIONS.map((option) => (
-                  <li key={option.value}>
+                  <li key={option.value} role="presentation">
                     <button
                       type="button"
                       role="option"
                       aria-selected={option.value === currentSort}
                       onClick={() => {
                         setIsSortOpen(false);
+                        sortTrigger.current?.focus();
                         handleSortChange(option.value);
                       }}
                       className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] ${
@@ -161,12 +190,12 @@ export const CatalogControls = ({
           />
 
           {/* Drawer content */}
-          <div className="relative z-10 flex max-h-[85dvh] flex-col rounded-t-3xl border-t border-slate-200 bg-white p-4 pb-[max(16px,var(--sab,0px))] sm:p-5 shadow-2xl animate-in slide-in-from-bottom duration-250">
+          <div ref={filterDialogRef} role="dialog" aria-modal="true" aria-labelledby="catalog-filters-title" className="relative z-10 flex max-h-[85dvh] flex-col rounded-t-3xl border-t border-slate-200 bg-white p-4 pb-[max(16px,var(--sab,0px))] sm:p-5 shadow-2xl animate-in slide-in-from-bottom duration-250">
             {/* Drawer Header */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal size={18} className="text-emerald-700" />
-                <h3 className="text-base font-extrabold text-slate-900">Фильтры каталога</h3>
+                <h3 id="catalog-filters-title" className="text-base font-extrabold text-slate-900">Фильтры каталога</h3>
               </div>
               <button
                 type="button"

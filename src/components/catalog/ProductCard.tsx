@@ -138,7 +138,7 @@ export const ProductCard = ({
                 e.stopPropagation();
                 setIsQuickViewOpen(true);
               }}
-              className="absolute bottom-2 inset-x-2 z-20 hidden sm:flex items-center justify-center gap-1.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[11px] font-bold py-1.5 px-2.5 shadow-md backdrop-blur-sm border border-slate-200/60 opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-200 active:scale-98 cursor-pointer"
+              className="absolute bottom-2 inset-x-2 z-20 hidden sm:flex items-center justify-center gap-1.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[11px] font-bold py-1.5 px-2.5 shadow-md backdrop-blur-sm border border-slate-200/60 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:translate-y-0 translate-y-2 group-hover:translate-y-0 transition-all duration-200 active:scale-98 cursor-pointer"
             >
               <Eye size={13} className="text-emerald-600" />
               <span>Быстрый просмотр</span>
@@ -276,7 +276,7 @@ export const ProductCard = ({
               e.stopPropagation();
               setIsQuickViewOpen(true);
             }}
-            className="absolute bottom-2.5 inset-x-2.5 z-20 hidden sm:flex items-center justify-center gap-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-800 text-xs font-bold py-2 px-3 shadow-md backdrop-blur-sm border border-slate-200/60 opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-200 active:scale-98 cursor-pointer"
+            className="absolute bottom-2.5 inset-x-2.5 z-20 hidden sm:flex items-center justify-center gap-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-800 text-xs font-bold py-2 px-3 shadow-md backdrop-blur-sm border border-slate-200/60 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:translate-y-0 translate-y-2 group-hover:translate-y-0 transition-all duration-200 active:scale-98 cursor-pointer"
           >
             <Eye size={14} className="text-emerald-600" />
             <span>Быстрый просмотр</span>

@@ -1,6 +1,8 @@
 "use client";
 
 import { createPortal } from "react-dom";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
+import type { RefObject } from "react";
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { AlertCircle, Loader2, ShieldCheck, X } from "lucide-react";
@@ -9,6 +11,7 @@ import { extractErrorMessage } from "@/shared/api";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 
 interface PhoneVerificationModalProps {
+  returnFocusRef?: RefObject<HTMLElement | null>;
   isOpen: boolean;
   phone: string;
   onClose: () => void;
@@ -20,12 +23,14 @@ export const PhoneVerificationModal = ({
   phone,
   onClose,
   onSuccess,
+  returnFocusRef,
 }: PhoneVerificationModalProps) => {
   const [code, setCode] = useState("");
   const [countdown, setCountdown] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [isSending, startSending] = useTransition();
   const [isVerifying, startVerifying] = useTransition();
+  const dialogRef = useModalFocus<HTMLDivElement>(isOpen, onClose, !isVerifying, returnFocusRef);
 
   const handleSendOtp = useCallback(() => {
     setError(null);
@@ -81,10 +86,12 @@ export const PhoneVerificationModal = ({
   if (typeof document === "undefined") return null;
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in-0 duration-150">
-      <div className="relative max-h-[calc(100dvh-32px)] overflow-y-auto w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-2xl animate-in zoom-in-95 duration-150">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="phone-verification-title" className="relative max-h-[calc(100dvh-32px)] overflow-y-auto w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-2xl animate-in zoom-in-95 duration-150">
         <button
           type="button"
           onClick={onClose}
+          aria-label="Закрыть подтверждение телефона"
+          disabled={isVerifying}
           className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 transition"
         >
           <X size={18} />
@@ -94,13 +101,13 @@ export const PhoneVerificationModal = ({
           <ShieldCheck size={26} />
         </div>
 
-        <h3 className="text-lg font-bold text-slate-900">Подтверждение номера телефона</h3>
+        <h3 id="phone-verification-title" className="text-lg font-bold text-slate-900">Подтверждение номера телефона</h3>
         <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-          Мы отправили 4-значный SMS-код на ваш номер <span className="font-bold text-slate-800">{formatPhoneMask(phone)}</span>.
+          {isSending ? "Отправляем SMS-код на номер" : countdown > 0 ? "Мы отправили 4-значный SMS-код на номер" : "Запросите 4-значный SMS-код для номера"} <span className="font-bold text-slate-800">{formatPhoneMask(phone)}</span>.
         </p>
 
         {error ? (
-          <div className="mt-4 flex items-center gap-2 rounded-xl bg-rose-50 border border-rose-200/80 p-3 text-xs font-semibold text-rose-800">
+          <div role="alert" className="mt-4 flex items-center gap-2 rounded-xl bg-rose-50 border border-rose-200/80 p-3 text-xs font-semibold text-rose-800">
             <AlertCircle size={16} className="shrink-0 text-rose-600" />
             <span>{error}</span>
           </div>
@@ -108,14 +115,15 @@ export const PhoneVerificationModal = ({
 
         <form onSubmit={handleVerify} className="mt-5 space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+            <label htmlFor="phone-verification-code" className="block text-xs font-bold text-slate-700 mb-1.5">
               Код из SMS:
             </label>
             <input
               type="text"
               inputMode="numeric"
-              maxLength={6}
-              autoFocus
+              id="phone-verification-code"
+              autoComplete="one-time-code"
+              maxLength={4}
               required
               placeholder="Например, 1234"
               value={code}

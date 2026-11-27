@@ -9,14 +9,21 @@
   --color-border-subtle: #f1f5f9;
   --color-text-primary: #0f172a;
   --color-text-secondary: #475569;
-  --color-text-muted: #94a3b8;
-  --color-accent-primary: #059669;
-  --color-accent-hover: #047857;
+  --color-text-muted: #596980;
+  --color-accent-primary: #047857;
+  --color-accent-hover: #065f46;
   --color-accent-light: #ecfdf5;
   --color-accent-contrast: #ffffff;
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-error: #ef4444;
+  --color-success: #047857;
+  --color-warning: #92400e;
+  --color-error: #b91c1c;
+  --color-slate-400: #596980;
+  --color-slate-500: #526176;
+  --color-emerald-500: #00815a;
+  --color-emerald-600: #047857;
+  --color-emerald-700: #065f46;
+  --color-rose-500: #be123c;
+  --color-rose-600: #9f1239;
 }
 
 :root {
@@ -25,6 +32,11 @@
 
 * {
   box-sizing: border-box;
+}
+
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent-primary);
+  outline-offset: 3px;
 }
 
 html {

@@ -1,6 +1,7 @@
 "use client";
 
 import { createPortal } from "react-dom";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -21,6 +22,7 @@ export const DeleteAccountModal = ({ isOpen, onClose }: DeleteAccountModalProps)
   const [error, setError] = useState<string | null>(null);
   const [isDeleting, startDeleting] = useTransition();
   const router = useRouter();
+  const dialogRef = useModalFocus<HTMLDivElement>(isOpen, onClose, !isDeleting);
 
   if (!isOpen) return null;
 
@@ -53,10 +55,12 @@ export const DeleteAccountModal = ({ isOpen, onClose }: DeleteAccountModalProps)
   if (typeof document === "undefined") return null;
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in-0 duration-150">
-      <div className="relative max-h-[calc(100dvh-32px)] overflow-y-auto w-full max-w-md rounded-3xl border border-rose-200 bg-white p-6 sm:p-7 shadow-2xl animate-in zoom-in-95 duration-150">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="delete-account-title" className="relative max-h-[calc(100dvh-32px)] overflow-y-auto w-full max-w-md rounded-3xl border border-rose-200 bg-white p-6 sm:p-7 shadow-2xl animate-in zoom-in-95 duration-150">
         <button
           type="button"
           onClick={onClose}
+          aria-label="Закрыть удаление аккаунта"
+          disabled={isDeleting}
           className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 transition"
         >
           <X size={18} />
@@ -66,26 +70,27 @@ export const DeleteAccountModal = ({ isOpen, onClose }: DeleteAccountModalProps)
           <AlertTriangle size={26} />
         </div>
 
-        <h3 className="text-lg font-bold text-slate-900">Удаление аккаунта</h3>
+        <h3 id="delete-account-title" className="text-lg font-bold text-slate-900">Удаление аккаунта</h3>
         <p className="mt-1 text-xs text-slate-500 leading-relaxed">
           Вы уверены, что хотите удалить свой аккаунт? Профиль будет деактивирован, и доступ к аккаунту будет закрыт.
         </p>
 
         {error ? (
-          <div className="mt-4 rounded-xl bg-rose-50 border border-rose-200/80 p-3 text-xs font-semibold text-rose-800">
+          <div role="alert" className="mt-4 rounded-xl bg-rose-50 border border-rose-200/80 p-3 text-xs font-semibold text-rose-800">
             {error}
           </div>
         ) : null}
 
         <form onSubmit={handleDelete} className="mt-5 space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+            <label htmlFor="delete-account-password" className="block text-xs font-bold text-slate-700 mb-1.5">
               Пароль от аккаунта для подтверждения:
             </label>
             <input
+              id="delete-account-password"
+              autoComplete="current-password"
               type="password"
               required
-              autoFocus
               placeholder="Введите ваш текущий пароль"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

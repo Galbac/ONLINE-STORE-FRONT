@@ -28,7 +28,8 @@ export const QuickRepeatOrderBanner = () => {
 
   if (!lastOrder) return null;
 
-  const handleRepeat = () => {
+  const handleRepeat = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const trigger = event.currentTarget;
     const token = getStoredAccessToken();
     if (!token) return;
 
@@ -42,7 +43,7 @@ export const QuickRepeatOrderBanner = () => {
       try {
         const response = await orderApi.repeatProfile(lastOrder.id, { replace_cart: false }, token);
         notifyCartChanged({ itemsCount: response.cart.items.length });
-        openCartDrawer();
+        openCartDrawer(trigger);
       } catch {
         // silent
       }

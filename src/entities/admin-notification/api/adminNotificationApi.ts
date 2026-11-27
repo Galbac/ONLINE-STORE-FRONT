@@ -8,11 +8,12 @@ import type {
 } from "../types";
 
 export const adminNotificationApi = {
-  getSettings: async (accessToken?: string | null): Promise<AdminNotificationSettingsResponse> => {
+  getSettings: async (accessToken?: string | null, signal?: AbortSignal): Promise<AdminNotificationSettingsResponse> => {
     return adminApiClient.get<AdminNotificationSettingsResponse>(
       API_ENDPOINTS.ADMIN.NOTIFICATION_SETTINGS,
       undefined,
       getAuthHeaders(accessToken),
+      signal,
     );
   },
 

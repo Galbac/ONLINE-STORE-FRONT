@@ -41,12 +41,11 @@ export const openPwaInstallModal = (): void => {
 
 export const triggerInstallPrompt = async (): Promise<"accepted" | "dismissed" | "unsupported"> => {
   if (globalDeferredPrompt) {
+    const prompt = globalDeferredPrompt;
+    globalDeferredPrompt = null;
     try {
-      await globalDeferredPrompt.prompt();
-      const { outcome } = await globalDeferredPrompt.userChoice;
-      if (outcome === "accepted") {
-        globalDeferredPrompt = null;
-      }
+      await prompt.prompt();
+      const { outcome } = await prompt.userChoice;
       return outcome;
     } catch {
       return "unsupported";

@@ -1,6 +1,7 @@
 // Service Worker for GroceryStore PWA & Web Push
-const CACHE_NAME = "grocery-store-cache-v4";
+const CACHE_NAME = "grocery-store-cache-v5";
 const STATIC_ASSETS = [
+  "/offline.html",
   "/favicon.svg",
   "/apple-touch-icon.png",
   "/icons/icon-192x192.png",
@@ -9,13 +10,10 @@ const STATIC_ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS).catch((err) => {
-        console.warn("Failed caching some static assets:", err);
-      });
-    })
+      return cache.addAll(STATIC_ASSETS);
+    }).then(() => self.skipWaiting())
   );
 });
 
@@ -33,18 +31,12 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Fetch handler: DO NOT intercept on localhost or for Next.js internal chunks
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // 1. Never cache or intercept on localhost or 127.0.0.1
-  if (url.hostname === "localhost" || url.hostname === "127.0.0.1") {
-    return;
-  }
-
-  // 2. Never cache API, admin, or Next.js static/chunk bundles
   if (
+    url.origin !== self.location.origin ||
     request.method !== "GET" ||
     url.pathname.startsWith("/api") ||
     url.pathname.startsWith("/admin") ||
@@ -54,19 +46,19 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. Static image assets only (icons, png, svg)
-  if (
-    url.pathname.startsWith("/icons/") ||
-    url.pathname.endsWith(".png") ||
-    url.pathname.endsWith(".svg")
-  ) {
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request).catch(() => caches.match("/offline.html")));
+    return;
+  }
+
+  if (STATIC_ASSETS.includes(url.pathname) && !url.search) {
     event.respondWith(
       caches.match(request).then((cachedResponse) => {
         if (cachedResponse) return cachedResponse;
         return fetch(request).then((networkResponse) => {
-          if (networkResponse.status === 200) {
+          if (networkResponse.status === 200 && networkResponse.type === "basic") {
             const copy = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)));
           }
           return networkResponse;
         });
@@ -116,20 +108,26 @@ self.addEventListener("notificationclick", (event) => {
     return;
   }
 
-  const targetUrl = (event.notification.data && event.notification.data.url) || "/";
+  let targetUrl = new URL("/", self.location.origin);
+  try {
+    const requestedUrl = new URL(event.notification.data?.url || "/", self.location.origin);
+    if (requestedUrl.origin === self.location.origin) targetUrl = requestedUrl;
+  } catch {
+    // Invalid notification links open the storefront.
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ("focus" in client) {
-          if (client.url.includes(self.location.origin)) {
-            client.navigate(targetUrl);
+          if (new URL(client.url).origin === self.location.origin) {
+            client.navigate(targetUrl.href);
             return client.focus();
           }
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
+        return self.clients.openWindow(targetUrl.href);
       }
     })
   );

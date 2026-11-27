@@ -43,7 +43,7 @@ const ViewModeLink = ({ active, ariaLabel, href, icon }: ViewModeLinkProps) => {
     <Link
       scroll={false}
       aria-label={ariaLabel}
-      aria-pressed={active}
+      aria-current={active ? "page" : undefined}
       className={cn(
         "grid size-10 place-items-center rounded-md transition",
         active

@@ -1,5 +1,7 @@
 "use client";
 
+import { getSafeInternalPath } from "@/shared/lib/safe-redirect";
+
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -294,10 +296,7 @@ export const LoginForm = () => {
 };
 
 const getSafeNextPath = (nextPath: string | null): string => {
-  if (!nextPath || !nextPath.startsWith("/") || nextPath.startsWith("//")) {
-    return ROUTES.PROFILE;
-  }
-  return nextPath;
+  return getSafeInternalPath(nextPath, ROUTES.PROFILE);
 };
 
 const validateForm = (values: LoginFormValues): string | null => {

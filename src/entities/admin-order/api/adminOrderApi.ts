@@ -52,11 +52,13 @@ export const adminOrderApi = {
   getList: async (
     params: AdminOrderListParams,
     accessToken?: string | null,
+    signal?: AbortSignal,
   ): Promise<AdminOrderListResponse> => {
     return adminApiClient.get<AdminOrderListResponse>(
       API_ENDPOINTS.ADMIN.ORDERS,
       toQueryParams(params),
       getAuthHeaders(accessToken),
+      signal,
     );
   },
 

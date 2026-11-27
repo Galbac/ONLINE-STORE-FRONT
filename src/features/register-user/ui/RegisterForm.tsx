@@ -269,6 +269,7 @@ export const RegisterForm = () => {
               <button
                 type="button"
                 onClick={() => setShowPassword((p) => !p)}
+                aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
                 className="text-slate-400 hover:text-slate-600 p-1 shrink-0 cursor-pointer"
               >
                 {showPassword ? <Eye size={16} /> : <EyeOff size={16} />}
@@ -300,6 +301,7 @@ export const RegisterForm = () => {
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword((p) => !p)}
+                aria-label={showConfirmPassword ? "Скрыть повтор пароля" : "Показать повтор пароля"}
                 className="text-slate-400 hover:text-slate-600 p-1 shrink-0 cursor-pointer"
               >
                 {showConfirmPassword ? <Eye size={16} /> : <EyeOff size={16} />}

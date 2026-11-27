@@ -20,10 +20,11 @@ export const AdminOrderSoundMonitor = () => {
     let latestOrderId: number | null = null;
     let soundSettings = DEFAULT_SETTINGS;
     let soundSettingsLoadedAt = 0;
+    let controller = new AbortController();
 
     const loadSoundSettings = async (token: string) => {
       try {
-        const settings = await adminNotificationApi.getSettings(token);
+        const settings = await adminNotificationApi.getSettings(token, controller.signal);
         if (active) {
           soundSettings = {
             enabled: settings.admin_order_sound_enabled,
@@ -53,7 +54,7 @@ export const AdminOrderSoundMonitor = () => {
           await loadSoundSettings(token);
         }
         if (!active) return;
-        const response = await adminOrderApi.getList({ page: "1", limit: "1" }, token);
+        const response = await adminOrderApi.getList({ page: "1", limit: "1" }, token, controller.signal);
         if (!active) return;
         const newestOrderId = response.items[0]?.id;
         if (newestOrderId === undefined) return;
@@ -78,6 +79,14 @@ export const AdminOrderSoundMonitor = () => {
     };
 
     void checkForNewOrders();
+    const handlePageHide = () => controller.abort();
+    const handlePageShow = () => {
+      if (controller.signal.aborted) controller = new AbortController();
+      void checkForNewOrders();
+    };
+    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("beforeunload", handlePageHide);
+    window.addEventListener("pageshow", handlePageShow);
     const interval = window.setInterval(checkForNewOrders, 15_000);
     window.addEventListener("focus", checkForNewOrders);
     document.addEventListener("visibilitychange", checkForNewOrders);
@@ -85,6 +94,10 @@ export const AdminOrderSoundMonitor = () => {
 
     return () => {
       active = false;
+      controller.abort();
+      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("beforeunload", handlePageHide);
+      window.removeEventListener("pageshow", handlePageShow);
       window.clearInterval(interval);
       window.removeEventListener("focus", checkForNewOrders);
       document.removeEventListener("visibilitychange", checkForNewOrders);

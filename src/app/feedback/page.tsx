@@ -785,7 +785,7 @@ export default function FeedbackPage() {
 
                 <a
                   href={storePhoneHref}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700 active:scale-95"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-700 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700 active:scale-95"
                 >
                   <Phone size={14} />
                   <span>Позвонить диспетчеру: {storePhone}</span>

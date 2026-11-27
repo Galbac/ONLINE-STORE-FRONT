@@ -5,6 +5,7 @@ import { AlertCircle, Eye, EyeOff, Loader2, LockKeyhole, ShieldCheck, UserRound 
 import { adminAuthApi } from "@/entities/admin-auth";
 import { AdminApiError, storeAdminAuthTokens } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
+import { getSafeInternalPath } from "@/shared/lib/safe-redirect";
 import { handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
 
 interface AdminLoginFormValues {
@@ -78,7 +79,11 @@ export const AdminLoginForm = () => {
         });
 
         await adminAuthApi.getMe(response.access_token);
-        window.location.assign(ROUTES.ADMIN_DASHBOARD);
+        const nextPath = getSafeInternalPath(new URLSearchParams(window.location.search).get("next"), ROUTES.ADMIN_DASHBOARD);
+        const pathname = new URL(nextPath, window.location.origin).pathname;
+        const destination = (pathname === "/admin" || pathname.startsWith("/admin/")) && pathname !== ROUTES.ADMIN_LOGIN
+          ? nextPath : ROUTES.ADMIN_DASHBOARD;
+        window.location.assign(destination);
       } catch (error) {
           setErrorMessage(getAuthErrorMessage(error));
       }

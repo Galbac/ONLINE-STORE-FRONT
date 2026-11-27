@@ -119,10 +119,9 @@ export const HeaderSearch = ({
         inputRef.current?.focus();
         setIsOpen(true);
       }
-      // Escape: закрываем дропдаун и снимаем фокус
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && containerRef.current?.contains(document.activeElement)) {
+        inputRef.current?.focus();
         setIsOpen(false);
-        inputRef.current?.blur();
       }
     };
 

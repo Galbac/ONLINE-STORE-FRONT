@@ -18,6 +18,17 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
   ) {
     return NextResponse.json({ detail: "Запрос с другого сайта запрещён" }, { status: 403 });
   }
+  const secure =
+    request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
+  const finalizeResponse = (response: NextResponse, clearSession = false) => {
+    if (action === "logout" || clearSession) {
+      response.cookies.set(cookieName, "", {
+        httpOnly: true, secure, sameSite: "strict", path: "/api/session", maxAge: 0,
+      });
+      response.cookies.set("grocery_session", "", { path: "/", maxAge: 0 });
+    }
+    return response;
+  };
   try {
     const body = await request.json();
     const remember = action === "refresh"
@@ -27,7 +38,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     if (action === "refresh" || action === "logout") {
       const token = request.cookies.get(cookieName)?.value || body.refresh_token;
       if (!token || token === "__cookie__")
-        return NextResponse.json({ detail: "Сессия завершена" }, { status: 401 });
+        return finalizeResponse(NextResponse.json({ detail: "Сессия завершена" }, { status: 401 }));
       body.refresh_token = token;
     }
     const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -47,8 +58,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
       status: upstream.status,
       headers: { "Cache-Control": "no-store" },
     });
-    const secure =
-      request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
     if (refreshToken) {
       response.cookies.set(cookieName, refreshToken, {
         httpOnly: true,
@@ -65,24 +74,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
       });
       response.cookies.set("refresh_token", "", { path: "/", maxAge: 0 });
     }
-    if (
-      (action === "logout" && upstream.ok) ||
-      (action === "refresh" && [401, 403, 404].includes(upstream.status))
-    ) {
-      response.cookies.set(cookieName, "", {
-        httpOnly: true,
-        secure,
-        sameSite: "strict",
-        path: "/api/session",
-        maxAge: 0,
-      });
-      response.cookies.set("grocery_session", "", { path: "/", maxAge: 0 });
-    }
-    return response;
+    return finalizeResponse(response, action === "refresh" && [401, 403, 404].includes(upstream.status));
   } catch {
-    return NextResponse.json(
+    return finalizeResponse(NextResponse.json(
       { detail: "Сервер временно недоступен. Попробуйте ещё раз." },
       { status: 503 },
-    );
+    ));
   }
 }

@@ -4,10 +4,10 @@ import { createPortal } from "react-dom";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { AlertTriangle, Loader2, Trash2, X } from "lucide-react";
 import { userApi } from "@/entities/user";
-import { clearStoredAuth } from "@/shared/ui";
+import { authApi } from "@/entities/auth";
+import { clearStoredAuth, getStoredRefreshToken } from "@/shared/ui";
 import { extractErrorMessage } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
 
@@ -21,7 +21,6 @@ export const DeleteAccountModal = ({ isOpen, onClose }: DeleteAccountModalProps)
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDeleting, startDeleting] = useTransition();
-  const router = useRouter();
   const dialogRef = useModalFocus<HTMLDivElement>(isOpen, onClose, !isDeleting);
 
   if (!isOpen) return null;
@@ -41,11 +40,14 @@ export const DeleteAccountModal = ({ isOpen, onClose }: DeleteAccountModalProps)
     startDeleting(async () => {
       try {
         await userApi.deleteMe({ password: password.trim(), confirm: true });
+        try {
+          await authApi.logout({ refresh_token: getStoredRefreshToken() ?? "__cookie__" });
+        } catch {
+          // Аккаунт уже удалён; BFF очищает cookies и при отказе API в выходе.
+        }
         clearStoredAuth();
-        
         onClose();
-        router.push(ROUTES.HOME);
-        router.refresh();
+        window.location.href = ROUTES.HOME;
       } catch (err: unknown) {
         setError(extractErrorMessage(err, "Не удалось удалить аккаунт. Проверьте пароль или завершите активные заказы."));
       }

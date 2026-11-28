@@ -370,10 +370,11 @@ class ApiClient {
   private isAuthOrGuestRequest(input: RequestInfo | URL): boolean {
     const url = String(input);
     return (
-      /\/api\/session\/(?:login|register|refresh)$/.test(url) ||
+      /\/api\/session\/(?:login|register|refresh|logout)$/.test(url) ||
       url.endsWith(API_ENDPOINTS.AUTH.REFRESH) ||
       url.endsWith(API_ENDPOINTS.AUTH.LOGIN) ||
       url.endsWith(API_ENDPOINTS.AUTH.REGISTER) ||
+      url.endsWith(API_ENDPOINTS.AUTH.LOGOUT) ||
       url.includes("/auth/register") ||
       url.includes("/auth/forgot-password") ||
       url.includes("/auth/reset-password")

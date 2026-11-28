@@ -83,3 +83,16 @@ test('loyalty API failure shows an error and retry instead of an invented balanc
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Повторить загрузку', exact: true })).toHaveCount(0);
 });
+
+test('console tracking keeps genuine CORS failures and only classifies matching cancelled navigation requests', async () => {
+  const { isWebKitNavigationCancellation } = await import('../helpers/console-errors');
+  const event = { text: '/localhost:3305/api/admin/orders?limit=1&page=1 due to access control checks.', at: 1000 };
+  const cancelled = { url: 'http://localhost:3305/api/admin/orders?limit=1&page=1', error: 'cancelled', at: 1001 };
+  expect(isWebKitNavigationCancellation(event, [cancelled], [950])).toBe(true);
+  expect(isWebKitNavigationCancellation(event, [{ ...cancelled, error: 'access control checks failed' }], [950])).toBe(false);
+  expect(isWebKitNavigationCancellation(event, [cancelled], [])).toBe(false);
+  expect(isWebKitNavigationCancellation(event, [{ ...cancelled, url: 'http://localhost:3305/api/admin/other' }], [950])).toBe(false);
+  expect(isWebKitNavigationCancellation(event, [cancelled], [0])).toBe(true);
+  expect(isWebKitNavigationCancellation(event, [cancelled], [2001])).toBe(false);
+  expect(isWebKitNavigationCancellation(event, [cancelled, { ...cancelled, error: 'CORS policy blocked' }], [950])).toBe(false);
+});

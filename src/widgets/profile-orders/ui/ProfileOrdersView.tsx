@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Banknote,
   ChevronRight,
@@ -18,11 +19,11 @@ import {
   X,
 } from "lucide-react";
 import { authApi } from "@/entities/auth";
-import { orderApi, type OrderShortResponse } from "@/entities/order";
+import { orderApi, type OrderShortResponse, type ProfileOrderListParams } from "@/entities/order";
 import { isApiErrorStatus, extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
-import { toPriceFormat, formatPaymentStatus } from "@/shared/lib/format";
+import { toPriceFormat, formatPaymentStatus, formatPaymentMethod, formatDeliveryType } from "@/shared/lib/format";
 import {
   Container,
   getStoredAccessToken,
@@ -57,9 +58,48 @@ const filterOptions: FilterOption[] = [
 export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => {
   const [orders, setOrders] = useState<OrderShortResponse[]>(initialOrders.items);
   const [isLoading, setIsLoading] = useState<boolean>(initialOrders.items.length === 0);
-  const [activeFilter, setActiveFilter] = useState<OrderFilter>("all");
-  const [searchNumber, setSearchNumber] = useState<string>("");
-  const [datePeriod, setDatePeriod] = useState<string>("all");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const queryString = searchParams.toString();
+  const activeFilter = filterOptions.find(option => option.value === searchParams.get("status"))?.value ?? "all";
+  const rawSearch = searchParams.get("q") ?? "";
+  const [searchNumber, setSearchNumber] = useState(rawSearch);
+  const requestedPeriod = searchParams.get("period") ?? "all";
+  const datePeriod = ["month", "3months", "year"].includes(requestedPeriod) ? requestedPeriod : "all";
+  const requestedPage = Number(searchParams.get("page") || 1);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 100000000 ? requestedPage : 1;
+  const [total, setTotal] = useState(0);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
+  const [reloadKey, setReloadKey] = useState(0);
+  const pages = Math.ceil(total / 20);
+  const updateQuery = useCallback((changes: Record<string, string | null>, replace = false): void => {
+    const params = new URLSearchParams(queryString);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) params.set(key, value);
+      else params.delete(key);
+    }
+    const url = `/profile/orders${params.size ? `?${params}` : ""}`;
+    if (replace) router.replace(url, { scroll: false });
+    else router.push(url, { scroll: false });
+  }, [queryString, router]);
+  const setActiveFilter = (filter: OrderFilter): void => updateQuery({ status: filter === "all" ? null : filter, page: null });
+  const setDatePeriod = (period: string): void => updateQuery({ period: period === "all" ? null : period, page: null });
+  useEffect(() => setSearchNumber(rawSearch), [rawSearch]);
+  useEffect(() => {
+    if (searchNumber === rawSearch) return;
+    const timer = window.setTimeout(() => updateQuery({ q: searchNumber.trim() || null, page: null }), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchNumber, rawSearch, updateQuery]);
+  const requestParams = useMemo<ProfileOrderListParams>(() => {
+    const days = datePeriod === "month" ? 30 : datePeriod === "3months" ? 90 : 365;
+    return {
+      limit: 20,
+      offset: (page - 1) * 20,
+      q: rawSearch || null,
+      status_group: activeFilter === "all" ? null : activeFilter,
+      date_from: datePeriod === "all" ? null : new Date(Date.now() - days * 86400000).toISOString().slice(0, 10),
+    };
+  }, [activeFilter, datePeriod, page, rawSearch]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingOrderId, setPendingOrderId] = useState<number | null>(null);
@@ -70,6 +110,8 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
     let isMounted = true;
 
     const loadOrders = async (): Promise<void> => {
+      setIsLoading(true);
+      setErrorMessage(null);
       let accessToken = getStoredAccessToken();
 
       // Автоматическое обновление токена, если access_token истек
@@ -99,10 +141,13 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
       }
 
       try {
-        const response = await orderApi.getProfileOrders({ offset: 0, limit: 100 }, accessToken);
+        const response = await orderApi.getProfileOrders(requestParams, accessToken);
 
         if (isMounted) {
           setOrders(response.items);
+          setTotal(response.total);
+          setStatusCounts(response.status_counts ?? {});
+          if (response.total > 0 && (page - 1) * 20 >= response.total) updateQuery({ page: String(Math.ceil(response.total / 20)) }, true);
           setIsLoading(false);
         }
       } catch (err: unknown) {
@@ -122,11 +167,13 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
                   refreshToken: refreshRes.refresh_token,
                 });
                 const retryResponse = await orderApi.getProfileOrders(
-                  { offset: 0, limit: 100 },
+                  requestParams,
                   refreshRes.access_token,
                 );
                 if (isMounted) {
                   setOrders(retryResponse.items);
+                  setTotal(retryResponse.total);
+                  setStatusCounts(retryResponse.status_counts ?? {});
                   setIsLoading(false);
                   return;
                 }
@@ -138,6 +185,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
         }
 
         if (isMounted) {
+          setOrders([]);
           setErrorMessage(extractErrorMessage(err, "Не удалось загрузить заказы."));
           setIsLoading(false);
         }
@@ -149,42 +197,14 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [requestParams, reloadKey, page, updateQuery]);
 
   // Динамические счетчики для каждого таба
-  const counts = useMemo(() => {
-    return {
-      all: orders.length,
-      pending_payment: orders.filter((o) => matchesFilter(o.status, "pending_payment")).length,
-      new: orders.filter((o) => matchesFilter(o.status, "new")).length,
-      processing: orders.filter((o) => matchesFilter(o.status, "processing")).length,
-      completed: orders.filter((o) => matchesFilter(o.status, "completed")).length,
-      cancelled: orders.filter((o) => matchesFilter(o.status, "cancelled")).length,
-    };
-  }, [orders]);
-
-  const visibleOrders = useMemo(() => {
-    return orders.filter((order) => {
-      if (!matchesFilter(order.status, activeFilter)) {
-        return false;
-      }
-      if (searchNumber.trim()) {
-        const query = searchNumber.trim().toLowerCase().replace("#", "");
-        const matchesId = String(order.id).includes(query);
-        const matchesNumber = order.order_number?.toLowerCase().includes(query) ?? false;
-        if (!matchesId && !matchesNumber) return false;
-      }
-      if (datePeriod !== "all") {
-        const orderDate = new Date(order.created_at).getTime();
-        const now = Date.now();
-        const days = datePeriod === "month" ? 30 : datePeriod === "3months" ? 90 : 365;
-        if (now - orderDate > days * 24 * 60 * 60 * 1000) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [activeFilter, datePeriod, orders, searchNumber]);
+  const counts = useMemo(() => Object.fromEntries(filterOptions.map(option => [
+    option.value,
+    Object.entries(statusCounts).reduce((count, [status, total]) => count + (matchesFilter(status, option.value) ? total : 0), 0),
+  ])) as Record<OrderFilter, number>, [statusCounts]);
+  const visibleOrders = orders;
 
   const handleRepeatOrder = (order: OrderShortResponse): void => {
     const accessToken = getStoredAccessToken();
@@ -242,6 +262,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
           ),
         );
         setStatusMessage(response.message);
+        setReloadKey(current => current + 1);
         setOrderToCancel(null);
       } catch (err: unknown) {
         setErrorMessage(
@@ -258,9 +279,8 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
   };
 
   const handleResetFilters = (): void => {
-    setActiveFilter("all");
     setSearchNumber("");
-    setDatePeriod("all");
+    router.push("/profile/orders", { scroll: false });
   };
 
   return (
@@ -373,7 +393,10 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
         </div>
 
         {errorMessage ? (
-          <StatusPanel tone="error" text={errorMessage} />
+          <div>
+            <StatusPanel tone="error" text={errorMessage} />
+            <button type="button" className="mb-5 min-h-11 rounded-xl border px-4 text-sm font-semibold" aria-label="Повторить загрузку заказов" onClick={() => setReloadKey(current => current + 1)}>Повторить</button>
+          </div>
         ) : statusMessage ? (
           <StatusPanel tone="success" text={statusMessage} />
         ) : null}
@@ -392,10 +415,17 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
                 onRepeat={handleRepeatOrder}
               />
             ))
-          ) : orders.length === 0 ? (
+          ) : errorMessage ? null : counts.all === 0 ? (
             <EmptyOrdersFirstTime />
           ) : (
             <EmptyOrdersFiltered onReset={handleResetFilters} />
+          )}
+          {!isLoading && !errorMessage && pages > 1 && (
+            <nav aria-label="Страницы заказов" className="flex flex-wrap items-center justify-between gap-3 pt-4 text-sm">
+              <button type="button" disabled={page <= 1} aria-label="Предыдущая страница заказов" className="min-h-11 rounded-xl border px-4 disabled:opacity-50" onClick={() => updateQuery({ page: page === 2 ? null : String(page - 1) })}>Назад</button>
+              <p role="status">Страница {page} из {pages} · Всего {total}</p>
+              <button type="button" disabled={page >= pages} aria-label="Следующая страница заказов" className="min-h-11 rounded-xl border px-4 disabled:opacity-50" onClick={() => updateQuery({ page: String(page + 1) })}>Далее</button>
+            </nav>
           )}
         </section>
 
@@ -718,6 +748,7 @@ interface StatusPanelProps {
 const StatusPanel = ({ text, tone }: StatusPanelProps) => {
   return (
     <div
+      role={tone === "error" ? "alert" : "status"}
       className={cn(
         "mb-5 rounded-2xl border px-4.5 py-3.5 text-xs font-bold shadow-2xs",
         tone === "error" && "border-rose-200 bg-rose-50 text-rose-700",
@@ -859,18 +890,6 @@ const getStatusMeta = (status: string): { className: string; label: string } => 
     className: "bg-amber-100 text-amber-800",
     label: "Новый",
   };
-};
-
-const formatDeliveryType = (deliveryType?: string | null): string => {
-  return deliveryType === "pickup" ? "Самовывоз" : "Доставка курьером";
-};
-
-const formatPaymentMethod = (paymentMethod?: string | null): string => {
-  if (paymentMethod === "cash" || paymentMethod === "on_delivery") {
-    return "При получении";
-  }
-
-  return "Банковской картой";
 };
 
 const formatItemsCount = (itemsCount?: number): string => {

@@ -1,0 +1,50 @@
+import { test, expect } from '../helpers/test-base';
+
+test.use({ serviceWorkers: 'block' });
+const orders = Array.from({ length: 121 }, (_, index) => ({ id: 71000 + index, order_number: `HISTORY-${String(index + 1).padStart(3, '0')}`, status: index === 120 ? 'delivered' : 'cancelled', payment_method: index === 0 ? null : index === 1 ? 'sbp' : 'on_delivery', payment_status: 'unpaid', delivery_type: 'pickup', final_price: '125.25', items_count: 1, created_at: '2026-11-28T12:00:00+03:00' }));
+
+test('customer history searches beyond the first hundred orders and uses whole-history counters with bounded pages', async ({ page, context, baseURL }, testInfo) => {
+  const auth = await page.request.post('/api/auth/login', { data: { login: '+79990000003', password: 'StrongPassword123' } });
+  expect(auth.status()).toBe(200);
+  const token = (await auth.json()).access_token;
+  await context.addCookies([{ name: 'access_token', value: token, url: new URL(baseURL!).origin }]);
+  await context.addInitScript(token => { if (top === window) { localStorage.setItem('access_token', token); localStorage.setItem('pobeda_cookie_consent', 'accepted'); localStorage.setItem('pwa_dismissed', String(Date.now())); } }, token);
+  let failed = false;
+  await context.route('**/api/profile/orders?*', route => {
+    if (failed) return route.fulfill({ status: 503, json: { detail: 'Audit order history unavailable' } });
+    const params = new URL(route.request().url()).searchParams;
+    const limit = Number(params.get('limit') || 20), offset = Number(params.get('offset') || 0);
+    const q = (params.get('q') || '').replace('#', '').toLowerCase();
+    const filtered = orders.filter(order => (!q || order.order_number.toLowerCase().includes(q) || String(order.id).includes(q)) && (!params.get('status_group') || (params.get('status_group') === 'completed' ? order.status === 'delivered' : params.get('status_group') === order.status)));
+    return route.fulfill({ json: { items: filtered.slice(offset, offset + limit), total: filtered.length, limit, offset, status_counts: { cancelled: 120, delivered: 1 } } });
+  });
+  await page.goto('/profile/orders');
+  await expect(page.getByRole('button', { name: /Все заказы/ })).toContainText('121');
+  await expect(page.getByRole('button', { name: /Выполненные/ })).toContainText('1');
+  await expect(page.locator('main article').first().getByText('—', { exact: true })).toBeVisible();
+  await expect(page.getByText('СБП (в 1 клик)', { exact: true })).toBeVisible();
+  await expect(page.getByText('Банковской картой', { exact: true })).toHaveCount(0);
+  await expect(page.locator('main article').filter({ hasText: 'HISTORY-' })).toHaveCount(20);
+  await page.getByRole('button', { name: 'Следующая страница заказов', exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get('page') === '2');
+  await expect(page.getByText('HISTORY-021', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('HISTORY-021', { exact: true })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Поиск по номеру заказа', exact: true }).fill('HISTORY-121');
+  await page.waitForURL(url => url.searchParams.get('q') === 'HISTORY-121' && !url.searchParams.has('page'));
+  await expect(page.getByText('HISTORY-121', { exact: true })).toBeVisible();
+  await expect(page.locator('main article').filter({ hasText: 'HISTORY-' })).toHaveCount(1);
+  await page.goBack();
+  await expect(page.getByText('HISTORY-021', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Выполненные/ }).click();
+  await expect(page.getByText('HISTORY-121', { exact: true })).toBeVisible();
+  failed = true;
+  await page.getByRole('button', { name: /Отмененные/ }).click();
+  await expect(page.locator('main').getByRole('alert')).toContainText('Audit order history unavailable');
+  await expect(page.locator('main article')).toHaveCount(0);
+  await expect(page.getByText('У вас пока нет заказов', { exact: true })).toHaveCount(0);
+  failed = false;
+  await page.getByRole('button', { name: 'Повторить загрузку заказов', exact: true }).click();
+  await expect(page.getByText('HISTORY-001', { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('whole-order-history.png'), fullPage: true });
+});

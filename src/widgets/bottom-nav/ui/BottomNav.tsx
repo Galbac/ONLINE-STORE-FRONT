@@ -41,7 +41,12 @@ export const BottomNav = () => {
         let count = 0;
         let offset = 0;
         while (!cancelled) {
-          const response = await orderApi.getProfileOrders({ limit: 100, offset }, token);
+          const response = await orderApi.getProfileOrders({ limit: offset === 0 ? 1 : 100, offset }, token);
+          if (response.status_counts) {
+            count = Object.entries(response.status_counts).reduce((total, [status, amount]) =>
+              total + (!["delivered", "completed", "done", "cancelled", "canceled"].includes(status.toLowerCase()) ? amount : 0), 0);
+            break;
+          }
           count += response.items.filter(
             (order) => !["delivered", "completed", "done", "cancelled", "canceled"].includes(
               order.status.toLowerCase(),

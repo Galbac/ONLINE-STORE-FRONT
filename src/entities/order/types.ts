@@ -11,6 +11,8 @@ export interface OrderListParams {
 }
 
 export interface ProfileOrderListParams {
+  q?: string | null;
+  status_group?: string | null;
   status?: string | null;
   payment_status?: string | null;
   delivery_type?: "delivery" | "pickup" | null;
@@ -141,6 +143,7 @@ export interface OrderMyListResponse {
 
 export interface ProfileOrderListResponse {
   items: OrderShortResponse[];
+  status_counts: Record<string, number>;
   total: number;
   limit: number;
   offset: number;

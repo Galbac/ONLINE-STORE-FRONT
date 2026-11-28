@@ -46,6 +46,8 @@ const toProfileOrderListQuery = (
   }
 
   return {
+    q: params.q,
+    status_group: params.status_group,
     date_from: params.date_from,
     date_to: params.date_to,
     delivery_type: params.delivery_type,

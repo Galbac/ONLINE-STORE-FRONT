@@ -9,6 +9,7 @@ interface ApiClientConfig {
 const DEFAULT_API_TIMEOUT_MS = 10000;
 const UPLOAD_API_TIMEOUT_MS = 60000;
 let ongoingRefreshPromise: Promise<TokenPairResponse | null> | null = null;
+let loginRedirectPending = false;
 const AUTH_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
 interface StoredRefreshToken {
@@ -101,11 +102,12 @@ const clearBrowserAuth = (): void => {
   window.dispatchEvent(new Event("grocery-auth-changed"));
 };
 
-const redirectToLogin = (): void => {
-  if (typeof window === "undefined") {
+export const redirectToLogin = (): void => {
+  if (typeof window === "undefined" || loginRedirectPending) {
     return;
   }
 
+  loginRedirectPending = true;
   const nextPath = `${window.location.pathname}${window.location.search}`;
   window.location.assign(`/login?mode=form&next=${encodeURIComponent(nextPath)}`);
 };
@@ -346,7 +348,8 @@ class ApiClient {
 
     let tokens: TokenPairResponse | null;
     try {
-      tokens = await this.refreshBrowserTokens();
+      const rejectedToken = new Headers(init.headers).get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] ?? null;
+      tokens = await this.refreshBrowserTokens(rejectedToken);
     } catch (error) {
       if (error instanceof ApiError && [401, 403, 404].includes(error.status)) redirectToLogin();
       throw error;
@@ -380,13 +383,14 @@ class ApiClient {
     );
   }
 
-  async refreshBrowserTokens(): Promise<TokenPairResponse | null> {
+  async refreshBrowserTokens(rejectedAccessToken?: string | null): Promise<TokenPairResponse | null> {
     if (typeof window === "undefined") return null;
     if (ongoingRefreshPromise) return ongoingRefreshPromise;
-    const previousToken = getBrowserCookieValue("access_token");
+    const previousToken = rejectedAccessToken === undefined ? getBrowserCookieValue("access_token") : rejectedAccessToken;
     const refresh = async (): Promise<TokenPairResponse | null> => {
       const currentToken = getBrowserCookieValue("access_token");
       if (currentToken && currentToken !== previousToken && isAccessTokenValid(currentToken)) {
+        storeBrowserAuthTokens({ accessToken: currentToken, refreshToken: "", remember: getBrowserCookieValue("grocery_remember") !== "0" });
         return { access_token: currentToken, refresh_token: "" };
       }
       const storedRefreshToken = getStoredRefreshToken();
@@ -476,5 +480,5 @@ export const ensureAccessToken = async (): Promise<string | null> => {
   const token =
     window.localStorage.getItem("access_token") ?? getBrowserCookieValue("access_token");
   if (token && isAccessTokenValid(token)) return token;
-  return (await apiClient.refreshBrowserTokens())?.access_token ?? null;
+  return (await apiClient.refreshBrowserTokens(token ?? null))?.access_token ?? null;
 };

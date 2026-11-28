@@ -2,7 +2,8 @@ import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
 
-test('two tabs recover invalid access tokens through one cookie refresh and persist both UI actions', async ({ page, context, baseURL, consoleErrors }, testInfo) => {
+for (const delayedUnauthorized of [false, true]) {
+test(`${delayedUnauthorized ? 'late unauthorized response: ' : ''}two tabs recover invalid access tokens through one cookie refresh and persist both UI actions`, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
   test.setTimeout(90_000);
   const login = await page.request.post('/api/session/login', { data: { login: '+79990000003', password: 'StrongPassword123' } });
   expect(login.status()).toBe(200);
@@ -41,10 +42,14 @@ test('two tabs recover invalid access tokens through one cookie refresh and pers
       }
       const invalid = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjB9.audit';
       await page.evaluate(token => { localStorage.setItem('access_token', token); }, invalid);
+      await context.addCookies([{ name: 'access_token', value: invalid, url: new URL(baseURL!).origin }]);
       let initialRequests = 0, refreshes = 0;
       const successfulWrites: number[] = [];
       let release!: () => void;
       const bothActions = new Promise<void>(resolve => { release = resolve; });
+      let releaseDelayed!: () => void;
+      const firstWrite = new Promise<void>(resolve => { releaseDelayed = resolve; });
+      let invalidRoutes = 0;
       const onRequest = (request: import('@playwright/test').Request) => {
         if (new URL(request.url()).pathname === '/api/users/marketing-consent' && request.method()==='PATCH' && request.headers().authorization === 'Bearer '+invalid) {
           initialRequests++;
@@ -52,10 +57,22 @@ test('two tabs recover invalid access tokens through one cookie refresh and pers
         }
       };
       const onResponse = (response: import('@playwright/test').Response) => {
-        if (new URL(response.url()).pathname === '/api/users/marketing-consent' && response.request().method()==='PATCH' && response.status()===200) successfulWrites.push(response.status());
+        if (new URL(response.url()).pathname === '/api/users/marketing-consent' && response.request().method()==='PATCH' && response.status()===200) {
+          successfulWrites.push(response.status());
+          releaseDelayed();
+        }
       };
       context.on('request', onRequest);context.on('response', onResponse);
       await context.route('**/api/session/refresh', async route => { refreshes++; await bothActions; await route.continue(); });
+      if (delayedUnauthorized) await context.route('**/api/users/marketing-consent', async route => {
+        if (route.request().method() === 'PATCH' && route.request().headers().authorization === 'Bearer ' + invalid) {
+          const delayed = ++invalidRoutes === 2;
+          const response = await route.fetch();
+          if (delayed) await firstWrite;
+          return route.fulfill({ response });
+        }
+        return route.continue();
+      });
       try {
         await Promise.all([page, second].map(tab => tab.locator('main:visible input[type=checkbox]').click()));
         await expect.poll(() => successfulWrites.length).toBe(2);
@@ -71,9 +88,11 @@ test('two tabs recover invalid access tokens through one cookie refresh and pers
         }
         const actual = await page.request.get('/api/users/me', { headers });
         expect(actual.status()).toBe(200);expect((await actual.json()).marketing_consent).toBe(!baseline);
-        outcomes.push({ width, tabs: 2, invalid_access_requests: initialRequests, refresh_requests: refreshes, successful_writes: successfulWrites.length, UI_and_API_persistence: true });
+        outcomes.push({ width, tabs: 2, delayed_unauthorized: delayedUnauthorized, invalid_access_requests: initialRequests, refresh_requests: refreshes, successful_writes: successfulWrites.length, UI_and_API_persistence: true });
       } finally {
-        release();await context.unroute('**/api/session/refresh');context.off('request', onRequest);context.off('response', onResponse);
+        release();releaseDelayed();await context.unroute('**/api/session/refresh');
+        if (delayedUnauthorized) await context.unroute('**/api/users/marketing-consent');
+        context.off('request', onRequest);context.off('response', onResponse);
       }
     }
     expect(consoleErrors.errors).toEqual([]);expect(secondaryErrors).toEqual([]);
@@ -86,3 +105,4 @@ test('two tabs recover invalid access tokens through one cookie refresh and pers
     if (complete) expect(logout.status()).toBe(200);
   }
 });
+}

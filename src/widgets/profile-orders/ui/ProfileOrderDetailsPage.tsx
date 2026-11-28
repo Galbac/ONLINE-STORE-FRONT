@@ -1,16 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { orderApi, type OrderDetailResponse, type OrderStatusResponse } from "@/entities/order";
 import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { isApiErrorStatus } from "@/shared/api";
-import { ensureAccessToken } from "@/shared/api/client";
+import { ensureAccessToken, redirectToLogin } from "@/shared/api/client";
 import {
   AuthGuard,
   clearStoredAuth,
   Container,
-  getLoginRedirectHref,
 } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
 import { ProfileOrderDetailsView } from "./ProfileOrderDetailsView";
@@ -22,16 +21,17 @@ interface ProfileOrderDetailsPageProps {
 interface ProfileOrderDetailsPageState {
   order: OrderDetailResponse | null;
   payment: PaymentDetailResponse | null;
+  paymentUnavailable: boolean;
   status: OrderStatusResponse | null;
   viewStatus: "loading" | "ready" | "error";
 }
 
 export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProps) => {
   const pathname = usePathname();
-  const router = useRouter();
   const [state, setState] = useState<ProfileOrderDetailsPageState>({
     order: null,
     payment: null,
+    paymentUnavailable: false,
     status: null,
     viewStatus: "loading",
   });
@@ -47,12 +47,19 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
           orderApi.getById(orderId, accessToken),
           orderApi.getStatus(orderId, accessToken),
         ]);
-        const payment = order.payment
-          ? await paymentApi.getById(order.payment.id, accessToken)
-          : null;
+        let payment: PaymentDetailResponse | null = null;
+        let paymentUnavailable = false;
+        if (order.payment) {
+          try {
+            payment = await paymentApi.getById(order.payment.id, accessToken);
+          } catch (error) {
+            if (isApiErrorStatus(error, 401)) throw error;
+            paymentUnavailable = true;
+          }
+        }
 
         if (isActive) {
-          setState({ order, payment, status, viewStatus: "ready" });
+          setState({ order, payment, paymentUnavailable, status, viewStatus: "ready" });
         }
       } catch (error) {
         if (!isActive) {
@@ -61,7 +68,7 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
 
         if (isApiErrorStatus(error, 401)) {
           clearStoredAuth();
-          router.replace(getLoginRedirectHref(pathname || `/profile/orders/${orderId}`));
+          redirectToLogin();
           return;
         }
 
@@ -74,13 +81,14 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
     return () => {
       isActive = false;
     };
-  }, [orderId, pathname, router]);
+  }, [orderId, pathname]);
 
   const content =
     state.viewStatus === "ready" && state.order && state.status ? (
       <ProfileOrderDetailsView
         initialOrder={state.order}
         initialPayment={state.payment}
+        initialPaymentUnavailable={state.paymentUnavailable}
         initialStatus={state.status}
       />
     ) : (

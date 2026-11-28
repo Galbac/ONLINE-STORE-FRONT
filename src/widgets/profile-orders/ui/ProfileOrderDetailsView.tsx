@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 import Image from "next/image";
 import Link from "next/link";
@@ -36,17 +36,22 @@ import { CancelOrderModal } from "./CancelOrderModal";
 interface ProfileOrderDetailsViewProps {
   initialOrder: OrderDetailResponse;
   initialPayment: PaymentDetailResponse | null;
+  initialPaymentUnavailable?: boolean;
   initialStatus: OrderStatusResponse;
 }
 
 export const ProfileOrderDetailsView = ({
   initialOrder,
   initialPayment,
+  initialPaymentUnavailable = false,
   initialStatus,
 }: ProfileOrderDetailsViewProps) => {
   const [order, setOrder] = useState<OrderDetailResponse>(initialOrder);
   const [orderStatus, setOrderStatus] = useState<OrderStatusResponse>(initialStatus);
   const [payment, setPayment] = useState<PaymentDetailResponse | null>(initialPayment);
+  const [paymentUnavailable, setPaymentUnavailable] = useState(initialPaymentUnavailable);
+  const paymentInfoRef = useRef<HTMLDivElement>(null);
+  const paymentRetried = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<OrderReceiptResponse | null>(null);
@@ -54,7 +59,7 @@ export const ProfileOrderDetailsView = ({
   const receiptDialogRef = useModalFocus<HTMLElement>(receipt !== null, () => setReceipt(null), true, receiptTriggerRef);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<
-    "cancel-order" | "cancel-payment" | "create-payment" | "receipt" | "repeat" | null
+    "cancel-order" | "cancel-payment" | "create-payment" | "load-payment" | "receipt" | "repeat" | null
   >(null);
   const [isPending, startTransition] = useTransition();
   const statusMeta = getStatusMeta(orderStatus.status || order.status);
@@ -62,13 +67,47 @@ export const ProfileOrderDetailsView = ({
     ? order.payment_status
     : payment?.status ?? order.payment_status ?? order.payment?.status ?? null;
   const canCancelOrder =
+    !paymentUnavailable &&
     isOrderCancelable(orderStatus.status || order.status) &&
-    !["paid", "succeeded", "success", "partial_refunded"].includes((paymentStatus ?? "").toLowerCase());
+    !["paid", "succeeded", "success", "partial_refunded", "authorized", "waiting_for_capture"].includes((paymentStatus ?? "").toLowerCase());
   const canCancelPayment = payment ? isPaymentCancelable(payment.status) : false;
   const canPayOrder =
+    !paymentUnavailable &&
     ["online", "sbp"].includes((order.payment_method ?? "").toLowerCase()) &&
     ["pending_payment", "new"].includes((orderStatus.status || order.status).toLowerCase()) &&
-    !["paid", "succeeded", "success", "refunded", "partial_refunded"].includes((paymentStatus ?? "").toLowerCase());
+    !["paid", "succeeded", "success", "refunded", "partial_refunded", "authorized", "waiting_for_capture"].includes((paymentStatus ?? "").toLowerCase());
+
+  useEffect(() => {
+    if (!paymentUnavailable && paymentRetried.current) {
+      paymentInfoRef.current?.focus();
+      paymentRetried.current = false;
+    }
+  }, [paymentUnavailable]);
+
+  const handleReloadPayment = (): void => {
+    const paymentId = order.payment?.id ?? payment?.id;
+    if (!paymentId || isPending) return;
+    paymentRetried.current = true;
+    startTransition(async () => {
+      setPendingAction("load-payment");
+      try {
+        const accessToken = getAccessToken();
+        const currentPayment = await paymentApi.getById(paymentId, accessToken);
+        const [currentOrder, currentStatus] = await Promise.all([
+          orderApi.getById(order.id, accessToken),
+          orderApi.getStatus(order.id, accessToken),
+        ]);
+        setPayment(currentPayment);
+        setOrder(currentOrder);
+        setOrderStatus(currentStatus);
+        setPaymentUnavailable(false);
+      } catch {
+        setPaymentUnavailable(true);
+      } finally {
+        setPendingAction(null);
+      }
+    });
+  };
 
   const handlePayOrder = (): void => {
     startTransition(async () => {
@@ -379,7 +418,20 @@ export const ProfileOrderDetailsView = ({
             </InfoCard>
 
             <InfoCard icon={CreditCard} title="Оплата">
-              <div className="space-y-4">
+              <div ref={paymentInfoRef} tabIndex={-1} aria-label="Сведения об оплате" className="space-y-4">
+                {paymentUnavailable ? (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+                    <p>Не удалось загрузить сведения об оплате. Показано сохранённое состояние заказа.</p>
+                    <Button
+                      className="mt-3"
+                      disabled={isPending}
+                      onClick={handleReloadPayment}
+                      variant="secondary"
+                    >
+                      {pendingAction === "load-payment" ? "Загружаем…" : "Повторить загрузку оплаты"}
+                    </Button>
+                  </div>
+                ) : null}
                 <div className="flex items-start justify-between gap-3">
                   <span>
                     <span className="text-text-primary block font-semibold">
@@ -751,7 +803,7 @@ const isOrderCancelable = (status: string): boolean => {
 };
 
 const isPaymentCancelable = (status: string): boolean => {
-  return ["new", "pending", "created", "processing"].includes(status.toLowerCase());
+  return ["pending", "waiting_for_capture", "authorized"].includes(status.toLowerCase());
 };
 
 const getStatusMeta = (status: string): { className: string; label: string } => {
@@ -846,9 +898,10 @@ const formatPaymentProvider = (provider: string): string => {
 };
 
 const formatPaymentStatus = (paymentStatus?: string | null): string => {
+  if (paymentStatus === "authorized" || paymentStatus === "waiting_for_capture") return "Средства зарезервированы";
   if (paymentStatus === "refunded") return "Возвращён";
   if (paymentStatus === "partial_refunded") return "Частичный возврат";
-  if (paymentStatus === "paid" || paymentStatus === "success") {
+  if (paymentStatus === "paid" || paymentStatus === "success" || paymentStatus === "succeeded") {
     return "Оплачено";
   }
 

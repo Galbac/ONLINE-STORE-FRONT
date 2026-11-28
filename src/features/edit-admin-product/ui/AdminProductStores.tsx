@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { adminProductApi, type AdminProductStoreResponse } from "@/entities/admin-product";
 import { getAdminErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
 
-export const AdminProductStores = ({ productId }: { productId: number }) => {
+export const AdminProductStores = ({ canUpdate, productId }: { canUpdate: boolean; productId: number }) => {
   const [stores, setStores] = useState<AdminProductStoreResponse[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -34,14 +34,14 @@ export const AdminProductStores = ({ productId }: { productId: number }) => {
         <p className="text-text-secondary mt-4 text-sm">Добавьте действующий магазин в настройках доставки.</p>
       ) : (
         <div className="mt-5 space-y-4">
-          {stores.map((store) => <StoreForm key={store.store_id} productId={productId} store={store} />)}
+          {stores.map((store) => <StoreForm canUpdate={canUpdate} key={store.store_id} productId={productId} store={store} />)}
         </div>
       )}
     </section>
   );
 };
 
-const StoreForm = ({ productId, store }: { productId: number; store: AdminProductStoreResponse }) => {
+const StoreForm = ({ canUpdate, productId, store }: { canUpdate: boolean; productId: number; store: AdminProductStoreResponse }) => {
   const [savedStore, setSavedStore] = useState(store);
   const [useBasePrice, setUseBasePrice] = useState(store.uses_base_price);
   const [isSaving, setIsSaving] = useState(false);
@@ -75,7 +75,7 @@ const StoreForm = ({ productId, store }: { productId: number; store: AdminProduc
     <form className="border-border rounded-lg border p-4" onSubmit={(event) => { void save(event); }}>
       <h3 className="font-semibold">{store.store_name}</h3>
       <p className="text-text-secondary mt-1 text-sm">{store.address}</p>
-      <fieldset disabled={isSaving} className="mt-4">
+      <fieldset disabled={isSaving || !canUpdate} className="mt-4">
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={useBasePrice} onChange={(event) => setUseBasePrice(event.target.checked)} />
           Использовать общую цену

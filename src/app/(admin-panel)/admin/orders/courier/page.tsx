@@ -102,10 +102,10 @@ export default function AdminCourierPage() {
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs divide-y divide-slate-100">
         {orders.length > 0 ? (
           orders.map((o) => (
-            <article key={o.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
+            <article key={o.id} className="flex flex-col items-stretch gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 flex-1 break-words">
-                <div className="flex items-center gap-3">
-                  <span className="text-base font-extrabold text-slate-900">№{o.order_number}</span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="max-w-full break-all text-base font-extrabold text-slate-900">№{o.order_number}</span>
                   <span
                     className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
                       ["in_delivery", "delivering"].includes(o.status)
@@ -131,12 +131,12 @@ export default function AdminCourierPage() {
                 {o.dont_ring_doorbell ? <p className="mt-1 text-xs font-semibold">Не звонить в дверь</p> : null}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
                 {!["in_delivery", "delivering"].includes(o.status) ? (
                   <Button
                     onClick={() => handleTake(o.id)}
                     disabled={isPending}
-                    className="h-9 px-4 text-xs gap-1.5"
+                    className="h-11 w-full gap-1.5 px-4 text-xs sm:h-9 sm:w-auto"
                   >
                     <Truck size={14} /> Забрать заказ
                   </Button>
@@ -144,7 +144,7 @@ export default function AdminCourierPage() {
                   <Button
                     onClick={() => handleDelivered(o.id)}
                     disabled={isPending}
-                    className="h-9 px-4 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700"
+                    className="h-11 w-full gap-1.5 bg-emerald-600 px-4 text-xs hover:bg-emerald-700 sm:h-9 sm:w-auto"
                   >
                     <Check size={14} /> Вручено покупателю
                   </Button>

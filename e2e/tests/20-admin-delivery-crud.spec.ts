@@ -36,6 +36,9 @@ for (const resource of ['zones', 'pickup-points']) {
       await expect(form.locator('[name=name]')).toHaveValue('');
       await expect(page.locator('main').getByText(resource === 'zones' ? 'Зона доставки создана.' : 'Точка самовывоза создана.', { exact: true })).toBeVisible();
       await expect(page.locator('main').getByText(/Cannot read|не удалось создать/i)).toHaveCount(0);
+      const list = page.locator('section').filter({ has: page.getByRole('heading', { name: resource === 'zones' ? 'Список зон' : 'Список точек', exact: true }) });
+      const listing = await (await page.request.get('/api' + route + '?limit=20&page=1', { headers })).json();
+      await expect(list).toContainText(`${listing.items.length} из ${listing.total}`);
       const row = page.getByRole('row').filter({ hasText: name });
       await expect(row).toBeVisible();
       await row.getByRole('button', { name: 'Редактировать', exact: true }).click();
@@ -67,6 +70,50 @@ for (const resource of ['zones', 'pickup-points']) {
       id = undefined;
     } finally {
       if (id !== undefined) await page.request.delete(`/api${route}/${id}`, { headers });
+    }
+  });
+
+  test(`${resource}: creating outside the selected city preserves the filtered rows and counts`, async ({ page, context }) => {
+    await context.addInitScript(() => { if (window.top === window) localStorage.setItem('pobeda_cookie_consent', 'accepted'); });
+    const suffix = Date.now().toString();
+    const route = '/admin/delivery/' + resource;
+    const selectedCity = 'Отдельный фильтр ' + suffix;
+    await page.goto('/admin/login?next=' + encodeURIComponent(route + '?city=' + encodeURIComponent(selectedCity)));
+    await page.locator('[name=login]:visible').fill('+79990000001');
+    await page.locator('[name=password]:visible').fill('StrongPassword123');
+    await page.locator('[type=submit]:visible').click();
+    await page.waitForURL(url => url.pathname === route);
+    const token = await page.evaluate(() => localStorage.getItem('admin_access_token') || sessionStorage.getItem('admin_access_token'));
+    const headers = { Authorization: `Bearer ${token}` };
+    const form = page.locator('main form').filter({ has: page.locator('[name=name]') }).first();
+    const name = 'Outside filter ' + suffix;
+    await form.locator('[name=name]').fill(name);
+    await form.locator('[name=city]').fill('Кизляр');
+    if (resource === 'zones') {
+      await form.locator('[name=delivery_price]').fill('10');
+      await form.locator('[name=min_order_amount]').fill('0');
+    } else {
+      await form.locator('[name=address]').fill('Контрольная улица, 9');
+      await form.locator('[name=external_1c_id]').fill('outside-filter-' + suffix);
+    }
+    let id: number | undefined;
+    try {
+      const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api' + route);
+      await form.getByRole('button', { name: 'Создать', exact: true }).click();
+      const response = await created;
+      expect(response.status()).toBe(201);
+      id = (await response.json()).id;
+      await expect(form.locator('[name=name]')).toHaveValue('');
+      await expect(page.getByRole('row').filter({ hasText: name })).toHaveCount(0);
+      const list = page.locator('section').filter({ has: page.getByRole('heading', { name: resource === 'zones' ? 'Список зон' : 'Список точек', exact: true }) });
+      await expect(list).toContainText('0 из 0');
+      const saved = await (await page.request.get('/api' + route + '?q=' + suffix, { headers })).json();
+      expect(saved.items.some((item: { id: number }) => item.id === id)).toBe(true);
+      await page.reload();
+      await expect(list).toContainText('0 из 0');
+      expect(new URL(page.url()).searchParams.get('city')).toBe(selectedCity);
+    } finally {
+      if (id !== undefined) expect((await page.request.delete(`/api${route}/${id}`, { headers })).status()).toBe(200);
     }
   });
 }

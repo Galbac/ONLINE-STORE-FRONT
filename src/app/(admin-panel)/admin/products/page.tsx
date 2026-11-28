@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { adminCategoryApi } from "@/entities/admin-category";
 import { adminDashboardApi } from "@/entities/admin-dashboard";
 import { adminProductApi } from "@/entities/admin-product";
+import { adminAuthApi } from "@/entities/admin-auth";
 import type { AdminProductListParams } from "@/entities/admin-product";
 import { ROUTES } from "@/shared/config";
 import { AdminProductsView, type AdminProductFilters } from "@/widgets/admin-products";
@@ -38,14 +39,16 @@ export default async function Page({ searchParams }: AdminProductsPageProps) {
         };
 
   try {
-    const [products, categories, lowStock] = await Promise.all([
+    const [products, categories, lowStock, currentUser] = await Promise.all([
       adminProductApi.getList(getProductListParams(filters), accessToken),
       adminCategoryApi.getAll(accessToken),
       adminDashboardApi.getLowStock(lowStockParams, accessToken),
+      adminAuthApi.getMe(accessToken),
     ]);
 
     return (
       <AdminProductsView
+        canCreate={currentUser.role === "admin" || currentUser.permissions.includes("admin:products:create")}
         categories={categories}
         filters={filters}
         lowStock={lowStock}

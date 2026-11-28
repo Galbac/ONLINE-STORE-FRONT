@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ImagePlus, Save, Trash2, X } from "lucide-react";
 import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
 import { adminProductApi } from "@/entities/admin-product";
@@ -11,11 +10,15 @@ import type {
   AdminProductImageResponse,
   AdminProductUpdateRequest,
 } from "@/entities/admin-product";
-import { getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
+import { AdminApiError, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { formatSyncStatus } from "@/shared/lib/format";
+import { useIsHydrated } from "@/shared/lib/hooks";
 
 interface AdminProductEditFormProps {
+  canUpdate: boolean;
+  canDelete: boolean;
+  onSaved: () => Promise<void>;
   categories: AdminCategoryListItemResponse[];
   product: AdminProductDetailResponse;
 }
@@ -26,8 +29,8 @@ interface FormFieldProps {
   required?: boolean;
 }
 
-export const AdminProductEditForm = ({ categories, product }: AdminProductEditFormProps) => {
-  const router = useRouter();
+export const AdminProductEditForm = ({ canUpdate, canDelete, categories, onSaved, product }: AdminProductEditFormProps) => {
+  const isHydrated = useIsHydrated();
   const [images, setImages] = useState<AdminProductImageResponse[]>(sortImages(product.images ?? []));
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -97,8 +100,8 @@ export const AdminProductEditForm = ({ categories, product }: AdminProductEditFo
           setSelectedFiles([]);
         }
 
+        await onSaved();
         setSuccessMessage("Товар обновлен.");
-        router.refresh();
       } catch (error: unknown) {
         setErrorMessage(getAdminErrorMessage(error, "Не удалось сохранить товар. Проверьте поля и попробуйте снова."));
       }
@@ -122,17 +125,26 @@ export const AdminProductEditForm = ({ categories, product }: AdminProductEditFo
 
   const handleDeleteImage = (image: AdminProductImageResponse): void => {
     startTransition(async () => {
+      setErrorMessage(null);
+      setSuccessMessage(null);
       try {
         const accessToken = getStoredAdminAccessToken();
 
         await adminProductApi.deleteImage(product.id, image.id, accessToken);
+        setImages((currentImages) => normalizeImageSort(currentImages.filter((item) => item.id !== image.id)));
+        setSuccessMessage("Изображение удалено.");
 
         if (image.file_id) {
-          await adminProductApi.deleteUpload(image.file_id, accessToken).catch(() => undefined);
+          try {
+            await adminProductApi.deleteUpload(image.file_id, accessToken);
+          } catch (reason: unknown) {
+            if (reason instanceof AdminApiError && reason.status === 409) {
+              setSuccessMessage("Изображение удалено. Файл сохранён, поскольку используется в других разделах.");
+            } else if (!(reason instanceof AdminApiError && reason.status === 404)) {
+              setErrorMessage(`Изображение удалено, но не удалось удалить файл #${image.file_id}: ${getAdminErrorMessage(reason, "Попробуйте удалить его в разделе файлов.")}`);
+            }
+          }
         }
-
-        setImages((currentImages) => normalizeImageSort(currentImages.filter((item) => item.id !== image.id)));
-        router.refresh();
       } catch (error: unknown) {
         setErrorMessage(getAdminErrorMessage(error, "Не удалось удалить изображение."));
       }
@@ -158,15 +170,16 @@ export const AdminProductEditForm = ({ categories, product }: AdminProductEditFo
     reorderedImages[currentIndex] = targetImage;
     reorderedImages[targetIndex] = currentImage;
     const normalizedImages = normalizeImageSort(reorderedImages);
-    setImages(normalizedImages);
 
     startTransition(async () => {
+      setErrorMessage(null);
+      setSuccessMessage(null);
       try {
         const response = await adminProductApi.sortImages(
           product.id,
           {
-            items: normalizedImages.map((image) => ({
-              id: image.id,
+            images: normalizedImages.map((image) => ({
+              image_id: image.id,
               is_main: image.is_main ?? false,
               sort_order: image.sort_order,
             })),
@@ -175,7 +188,6 @@ export const AdminProductEditForm = ({ categories, product }: AdminProductEditFo
         );
 
         setImages(sortImages(response.items));
-        router.refresh();
       } catch (error: unknown) {
         setErrorMessage(getAdminErrorMessage(error, "Не удалось отсортировать изображения."));
       }
@@ -184,6 +196,7 @@ export const AdminProductEditForm = ({ categories, product }: AdminProductEditFo
 
   return (
     <form className="space-y-6" onSubmit={handleSubmit}>
+      <fieldset className="min-w-0 space-y-6" disabled={!canUpdate || !isHydrated || isPending}>
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -201,7 +214,7 @@ export const AdminProductEditForm = ({ categories, product }: AdminProductEditFo
             >
               К списку
             </Link>
-            <button
+            {canDelete ? <button
               className="border-border text-error hover:bg-red-50 inline-flex h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-65"
               type="button"
               disabled={isPending}
@@ -209,7 +222,7 @@ export const AdminProductEditForm = ({ categories, product }: AdminProductEditFo
             >
               <Trash2 size={18} />
               Удалить
-            </button>
+            </button> : null}
             <button
               className={cn(
                 "bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-65",
@@ -225,10 +238,10 @@ export const AdminProductEditForm = ({ categories, product }: AdminProductEditFo
         </div>
 
         {errorMessage ? (
-          <p className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-error">{errorMessage}</p>
+          <p role="alert" className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-error">{errorMessage}</p>
         ) : null}
         {successMessage ? (
-          <p className="mt-5 rounded-lg bg-green-50 px-4 py-3 text-sm text-success">
+          <p role="status" className="mt-5 rounded-lg bg-green-50 px-4 py-3 text-sm text-success">
             {successMessage}
           </p>
         ) : null}
@@ -424,6 +437,7 @@ export const AdminProductEditForm = ({ categories, product }: AdminProductEditFo
           </FormSection>
         </aside>
       </section>
+      </fieldset>
     </form>
   );
 };
@@ -596,7 +610,7 @@ const normalizeImageSort = (images: AdminProductImageResponse[]): AdminProductIm
   return images.map((image, index) => ({
     ...image,
     is_main: index === 0,
-    sort_order: index,
+    sort_order: index + 1,
   }));
 };
 

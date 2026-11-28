@@ -10,6 +10,7 @@ import { ROUTES } from "@/shared/config";
 import { OrderStatusBadge, PaymentStatusBadge, SyncStatusBadge } from "@/shared/ui";
 import { toPriceFormat, formatOrderStatus, formatPaymentStatus, formatSyncStatus, formatDeliveryType, formatUnit, ORDER_STATUS_LABELS } from "@/shared/lib/format";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
+import { useIsHydrated } from "@/shared/lib/hooks";
 
 interface AdminOrderDetailsViewProps {
   initialOrder: AdminOrderDetailResponse;
@@ -43,7 +44,10 @@ export const AdminOrderDetailsView = ({
   initialOrder,
   initialPayment,
 }: AdminOrderDetailsViewProps) => {
+  const isHydrated = useIsHydrated();
   const [order, setOrder] = useState(initialOrder);
+  const [commentDraft, setCommentDraft] = useState(initialOrder.comment ?? "");
+  const [internalCommentDraft, setInternalCommentDraft] = useState(initialOrder.internal_comment ?? "");
   const [payment, setPayment] = useState(initialPayment);
   const [pendingAction, setPendingAction] = useState<ActionName | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -59,7 +63,12 @@ export const AdminOrderDetailsView = ({
     try {
       await handler();
       try {
-        setOrder(await adminOrderApi.getById(order.id, getStoredAdminAccessToken()));
+        const updatedOrder = await adminOrderApi.getById(order.id, getStoredAdminAccessToken());
+        setOrder(updatedOrder);
+        if (action === "comment") {
+          setCommentDraft(updatedOrder.comment ?? "");
+          setInternalCommentDraft(updatedOrder.internal_comment ?? "");
+        }
         setPayment(null);
       } catch {
         setError("Действие выполнено, но обновить данные заказа не удалось. Обновите страницу.");
@@ -213,6 +222,7 @@ export const AdminOrderDetailsView = ({
 
   return (
     <div className="space-y-6">
+      <fieldset className="min-w-0 space-y-6" disabled={!isHydrated || pendingAction !== null}>
       <section className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link
@@ -364,11 +374,12 @@ export const AdminOrderDetailsView = ({
           <Card title="Комментарии">
             <form className="space-y-3" onSubmit={handleUpdateComment}>
               <Textarea
-                defaultValue={order.comment ?? ""}
+                value={commentDraft}
+                onChange={setCommentDraft}
                 label="Комментарий клиента"
                 name="comment"
               />
-              <Textarea label="Внутренний комментарий" name="internal_comment" />
+              <Textarea label="Внутренний комментарий" name="internal_comment" value={internalCommentDraft} onChange={setInternalCommentDraft} />
               <SubmitButton disabled={pendingAction === "comment"} icon={<Save size={16} />}>
                 Сохранить
               </SubmitButton>
@@ -475,6 +486,7 @@ export const AdminOrderDetailsView = ({
           </Card>
         </aside>
       </section>
+      </fieldset>
     </div>
   );
 };
@@ -552,10 +564,14 @@ const Textarea = ({
   defaultValue,
   label,
   name,
+  value,
+  onChange,
 }: {
   defaultValue?: string;
   label: string;
   name: string;
+  value?: string;
+  onChange?: (value: string) => void;
 }) => {
   return (
     <label className="block">
@@ -564,6 +580,8 @@ const Textarea = ({
         className="border-border focus:border-accent-primary placeholder:text-text-muted min-h-24 w-full resize-y rounded-lg border bg-transparent px-3 py-2 text-sm transition outline-none"
         defaultValue={defaultValue}
         name={name}
+        value={value}
+        onChange={onChange ? event => onChange(event.target.value) : undefined}
       />
     </label>
   );
@@ -602,6 +620,7 @@ const SubmitButton = ({
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => {
   return (
     <div
+      role={tone === "error" ? "alert" : "status"}
       className={
         tone === "error"
           ? "border-error text-error rounded-lg border bg-red-50 p-4 text-sm font-bold"

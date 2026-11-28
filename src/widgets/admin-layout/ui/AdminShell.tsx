@@ -72,10 +72,19 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
 
   const activeNavigationItem = getActiveAdminNavigationItem(adminNavigationItems, pathname);
   const currentNavigationItem = activeNavigationItem;
+  const createPermissions: Record<string, string> = {
+    [ROUTES.ADMIN_PRODUCT_CREATE]: "admin:products:create",
+    [ROUTES.ADMIN_DISCOUNT_CREATE]: "admin:discounts:create",
+    [ROUTES.ADMIN_PROMO_CODE_CREATE]: "admin:promo_codes:create",
+    [ROUTES.ADMIN_STAFF_CREATE]: "admin:staff:create",
+  };
+  const routePermission = /^\/admin\/orders\/\d+\/print$/.test(pathname)
+    ? "admin:orders:print"
+    : createPermissions[pathname];
   const canAccessCurrentRoute = currentNavigationItem
     ? canAccessAdminItem(
-        /^\/admin\/orders\/\d+\/print$/.test(pathname)
-          ? { ...currentNavigationItem, requiredPermissions: ["admin:orders:print"] }
+        routePermission
+          ? { ...currentNavigationItem, requiredPermissions: [routePermission] }
           : currentNavigationItem,
         currentUser,
         permissions,

@@ -98,6 +98,17 @@ test('content manager can upload and inspect images but cannot delete them', asy
     const token = await page.evaluate(() => localStorage.getItem('admin_access_token') || sessionStorage.getItem('admin_access_token'));
     expect((await page.request.delete(`/api/admin/uploads/${id}`, { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(403);
     expect((await page.request.get(`/api/uploads/${id}`, { headers })).status()).toBe(200);
+    const products = await (await page.request.get('/api/admin/products?limit=1', { headers })).json();
+    const productId = products.items[0].id;
+    await page.goto('/admin/products');
+    await expect(page.getByRole('link', { name: 'Создать товар', exact: true })).toHaveCount(0);
+    await page.goto('/admin/products/' + productId);
+    await expect(page.locator('main [name=name]')).toBeDisabled();
+    await expect(page.locator('main').getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+    await expect(page.locator('main').getByRole('button', { name: 'Удалить', exact: true })).toHaveCount(0);
+    await expect(page.locator('main').getByRole('button', { name: 'Сохранить магазин', exact: true }).first()).toBeDisabled();
+    await page.goto('/admin/products/create');
+    await expect(page.getByRole('heading', { name: 'Недостаточно прав', exact: true })).toBeVisible();
   } finally {
     if (id !== undefined) expect((await page.request.delete(`/api/admin/uploads/${id}`, { headers })).status()).toBe(200);
     expect((await page.request.delete(`/api/admin/staff/${staff.id}`, { headers })).status()).toBe(200);

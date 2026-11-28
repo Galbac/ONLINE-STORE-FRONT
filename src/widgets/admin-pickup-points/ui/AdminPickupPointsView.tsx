@@ -26,12 +26,35 @@ export const AdminPickupPointsView = ({
   filters,
   pickupPoints: initialPickupPoints,
 }: AdminPickupPointsViewProps) => {
-  const [pickupPoints, setPickupPoints] = useState(initialPickupPoints.items);
+  const [listing, setListing] = useState(initialPickupPoints);
+  const pickupPoints = listing.items;
   const [editingPointId, setEditingPointId] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<number | "create" | null>(null);
   const [createFormKey, setCreateFormKey] = useState(0);
+
+  const refreshList = async (): Promise<void> => {
+    try {
+      const response = await adminDeliveryApi.getPickupPoints({
+        ...(filters.city ? { city: filters.city } : {}),
+        ...(filters.is_active ? { is_active: filters.is_active } : {}),
+        ...(filters.q ? { q: filters.q } : {}),
+        page: String(listing.page),
+        limit: String(listing.limit),
+        include_deleted: "false",
+      });
+      if (response.page > Math.max(1, response.pages)) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("page", String(Math.max(1, response.pages)));
+        window.location.assign(url.toString());
+        return;
+      }
+      setListing(response);
+    } catch (reason: unknown) {
+      setError(`Изменения сохранены, но список не обновлён: ${getAdminErrorMessage(reason, "Обновите страницу.")}`);
+    }
+  };
 
   const handleCreate = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -43,10 +66,10 @@ export const AdminPickupPointsView = ({
 
     void adminDeliveryApi
       .createPickupPoint(getPickupPointPayload(formData))
-      .then((point) => {
-        setPickupPoints((current) => [point, ...current]);
+      .then(async () => {
         form.reset();
         setCreateFormKey(value => value + 1);
+        await refreshList();
         setMessage("Точка самовывоза создана.");
       })
       .catch((err: unknown) => setError(getAdminErrorMessage(err, "Не удалось создать точку самовывоза.")))
@@ -62,8 +85,8 @@ export const AdminPickupPointsView = ({
 
     void adminDeliveryApi
       .updatePickupPoint(pointId, getPickupPointPayload(formData))
-      .then((point) => {
-        setPickupPoints((current) => current.map((item) => (item.id === point.id ? point : item)));
+      .then(async () => {
+        await refreshList();
         setEditingPointId(null);
         setMessage("Точка самовывоза сохранена.");
       })
@@ -79,8 +102,8 @@ export const AdminPickupPointsView = ({
 
     void adminDeliveryApi
       .deletePickupPoint(pointId)
-      .then((response) => {
-        setPickupPoints((current) => current.filter((point) => point.id !== pointId));
+      .then(async (response) => {
+        await refreshList();
         setMessage(response.message);
       })
       .catch((err: unknown) => setError(getAdminErrorMessage(err, "Не удалось удалить точку самовывоза.")))
@@ -116,7 +139,7 @@ export const AdminPickupPointsView = ({
         <div className="border-border flex flex-wrap items-center justify-between gap-3 border-b p-4">
           <h2 className="text-text-primary font-bold">Список точек</h2>
           <span className="text-text-secondary text-sm">
-            {pickupPoints.length} из {initialPickupPoints.total}
+            {pickupPoints.length} из {listing.total}
           </span>
         </div>
         {pickupPoints.length > 0 ? (
@@ -156,8 +179,8 @@ export const AdminPickupPointsView = ({
         )}
         <Pagination
           filters={filters}
-          page={initialPickupPoints.page}
-          pages={initialPickupPoints.pages}
+          page={listing.page}
+          pages={listing.pages}
           route={ROUTES.ADMIN_DELIVERY_PICKUP_POINTS}
         />
       </section>

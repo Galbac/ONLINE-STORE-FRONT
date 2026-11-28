@@ -95,6 +95,12 @@ test('picker can print and assemble; courier sees delivery instructions and comp
     await expect(delivery).toContainText('Оставить у двери');
     await expect(delivery).toContainText('Сумма заказа:');
     await expect(delivery).toContainText('Оплата:');
+    if (page.viewportSize()!.width < 640) {
+      const card = await delivery.boundingBox();
+      const address = await delivery.getByText(/^Адрес:/).boundingBox();
+      expect(address!.width).toBeGreaterThan(card!.width - 48);
+    }
+    await delivery.screenshot({ path: testInfo.outputPath('courier-readable-address.png') });
     await delivery.getByRole('button', { name: 'Забрать заказ', exact: true }).click();
     await expect(delivery.getByRole('button', { name: 'Вручено покупателю', exact: true })).toBeVisible();
     await page.reload();

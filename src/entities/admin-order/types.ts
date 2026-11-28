@@ -68,6 +68,7 @@ export interface AdminOrderDetailResponse {
   address?: AdminOrderAddressResponse | null;
   cancel_reason?: string | null;
   comment?: string | null;
+  internal_comment?: string | null;
   created_at: string;
   customer: AdminOrderCustomerResponse;
   delivery_price: string;

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { adminCategoryApi } from "@/entities/admin-category";
 import { adminProductApi } from "@/entities/admin-product";
+import { adminAuthApi } from "@/entities/admin-auth";
 import { ROUTES } from "@/shared/config";
 import { AdminProductEditPage } from "@/widgets/admin-product-edit";
 
@@ -29,12 +30,14 @@ export default async function Page({ params }: AdminProductEditRouteProps) {
   }
 
   try {
-    const [product, categories] = await Promise.all([
+    const [product, categories, currentUser] = await Promise.all([
       adminProductApi.getById(parsedProductId, accessToken),
       adminCategoryApi.getAll(accessToken),
+      adminAuthApi.getMe(accessToken),
     ]);
 
-    return <AdminProductEditPage categories={categories} product={product} />;
+    const can = (permission: string) => currentUser.role === "admin" || currentUser.permissions.includes(permission);
+    return <AdminProductEditPage canUpdate={can("admin:products:update") && can("admin:products:stock:update")} canDelete={can("admin:products:delete")} categories={categories} product={product} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">

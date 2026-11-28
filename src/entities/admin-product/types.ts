@@ -112,13 +112,13 @@ export interface ProductAvailabilityResponse {
 }
 
 export interface AdminProductImagesSortItem {
-  id: number;
+  image_id: number;
   is_main?: boolean;
   sort_order: number;
 }
 
 export interface AdminProductImagesSortRequest {
-  items: AdminProductImagesSortItem[];
+  images: AdminProductImagesSortItem[];
 }
 
 export interface AdminProductImagesSortResponse {

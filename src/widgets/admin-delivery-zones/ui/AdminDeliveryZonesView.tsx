@@ -34,11 +34,34 @@ export const AdminDeliveryZonesView = ({
   filters,
   zones: initialZones,
 }: AdminDeliveryZonesViewProps) => {
-  const [zones, setZones] = useState(initialZones.items);
+  const [listing, setListing] = useState(initialZones);
+  const zones = listing.items;
   const [editingZoneId, setEditingZoneId] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<number | "create" | null>(null);
+
+  const refreshList = async (): Promise<void> => {
+    try {
+      const response = await adminDeliveryApi.getZones({
+        ...(filters.city ? { city: filters.city } : {}),
+        ...(filters.is_active ? { is_active: filters.is_active } : {}),
+        ...(filters.q ? { q: filters.q } : {}),
+        page: String(listing.page),
+        limit: String(listing.limit),
+        include_deleted: "false",
+      });
+      if (response.page > Math.max(1, response.pages)) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("page", String(Math.max(1, response.pages)));
+        window.location.assign(url.toString());
+        return;
+      }
+      setListing(response);
+    } catch (reason: unknown) {
+      setError(`Изменения сохранены, но список не обновлён: ${getAdminErrorMessage(reason, "Обновите страницу.")}`);
+    }
+  };
 
   const handleCreate = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -50,9 +73,9 @@ export const AdminDeliveryZonesView = ({
 
     void adminDeliveryApi
       .createZone(getZonePayload(formData))
-      .then((zone) => {
-        setZones((current) => [zone, ...current]);
+      .then(async () => {
         form.reset();
+        await refreshList();
         setMessage("Зона доставки создана.");
       })
       .catch((err: unknown) => setError(getAdminErrorMessage(err, "Не удалось создать зону.")))
@@ -68,8 +91,8 @@ export const AdminDeliveryZonesView = ({
 
     void adminDeliveryApi
       .updateZone(zoneId, getZonePayload(formData))
-      .then((zone) => {
-        setZones((current) => current.map((item) => (item.id === zone.id ? zone : item)));
+      .then(async () => {
+        await refreshList();
         setEditingZoneId(null);
         setMessage("Зона доставки сохранена.");
       })
@@ -85,8 +108,8 @@ export const AdminDeliveryZonesView = ({
 
     void adminDeliveryApi
       .deleteZone(zoneId)
-      .then((response) => {
-        setZones((current) => current.filter((zone) => zone.id !== zoneId));
+      .then(async (response) => {
+        await refreshList();
         setMessage(response.message);
       })
       .catch((err: unknown) => setError(getAdminErrorMessage(err, "Не удалось удалить зону.")))
@@ -117,7 +140,7 @@ export const AdminDeliveryZonesView = ({
         <div className="border-border flex flex-wrap items-center justify-between gap-3 border-b p-4">
           <h2 className="text-text-primary font-bold">Список зон</h2>
           <span className="text-text-secondary text-sm">
-            {zones.length} из {initialZones.total}
+            {zones.length} из {listing.total}
           </span>
         </div>
         {zones.length > 0 ? (
@@ -157,8 +180,8 @@ export const AdminDeliveryZonesView = ({
         )}
         <Pagination
           filters={filters}
-          page={initialZones.page}
-          pages={initialZones.pages}
+          page={listing.page}
+          pages={listing.pages}
           route={ROUTES.ADMIN_DELIVERY_ZONES}
         />
       </section>

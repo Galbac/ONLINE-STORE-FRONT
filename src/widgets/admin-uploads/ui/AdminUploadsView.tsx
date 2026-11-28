@@ -168,7 +168,7 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
         >
           <SectionTitle icon={<Upload size={18} />} title="Загрузить изображение" />
 
-          <div className="mt-5 grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
+          <div className="mt-5 grid gap-4 sm:grid-cols-[180px_minmax(0,1fr)] lg:grid-cols-[220px_minmax(0,1fr)]">
             <PreviewPanel
               alt={selectedFile?.name ?? currentFile?.original_filename ?? "Preview"}
               previewUrl={visiblePreviewUrl}
@@ -250,7 +250,7 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
         <SectionTitle icon={<Info size={18} />} title="Информация о файле" />
 
         {currentFile ? (
-          <div className="mt-5 grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
+          <div className="mt-5 grid gap-5 sm:grid-cols-[180px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)]">
             <PreviewPanel alt={currentFile.original_filename} previewUrl={currentFile.url} />
             <div className="min-w-0">
               <dl className="grid gap-4 sm:grid-cols-[170px_minmax(0,1fr)]">

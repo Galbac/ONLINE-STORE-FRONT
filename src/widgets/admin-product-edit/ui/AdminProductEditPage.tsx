@@ -1,17 +1,30 @@
+"use client";
+
+import { useState } from "react";
 import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
-import type { AdminProductDetailResponse } from "@/entities/admin-product";
+import { adminProductApi, type AdminProductDetailResponse } from "@/entities/admin-product";
+import { getStoredAdminAccessToken } from "@/shared/api";
 import { AdminProductEditForm, AdminProductStores } from "@/features/edit-admin-product";
 
 interface AdminProductEditPageProps {
+  canUpdate: boolean;
+  canDelete: boolean;
   categories: AdminCategoryListItemResponse[];
   product: AdminProductDetailResponse;
 }
 
-export const AdminProductEditPage = ({ categories, product }: AdminProductEditPageProps) => {
+export const AdminProductEditPage = ({ canUpdate, canDelete, categories, product }: AdminProductEditPageProps) => {
+  const [currentProduct, setCurrentProduct] = useState(product);
+  const [storesRevision, setStoresRevision] = useState(0);
+  const handleSaved = async (): Promise<void> => {
+    const saved = await adminProductApi.getById(product.id, getStoredAdminAccessToken());
+    setCurrentProduct(saved);
+    setStoresRevision(value => value + 1);
+  };
   return (
     <div className="space-y-6">
-      <AdminProductEditForm categories={categories} product={product} />
-      <AdminProductStores productId={product.id} />
+      <AdminProductEditForm canUpdate={canUpdate} canDelete={canDelete} categories={categories} onSaved={handleSaved} product={currentProduct} />
+      <AdminProductStores key={storesRevision} canUpdate={canUpdate} productId={product.id} />
     </div>
   );
 };

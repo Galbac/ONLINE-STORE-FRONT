@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Bell,
   BellOff,
@@ -57,7 +58,23 @@ export const ProfileNotificationsView = () => {
   const [isMounted, setIsMounted] = useState(false);
   const [notifications, setNotifications] = useState<NotificationResponse[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [activeFilter, setActiveFilter] = useState<NotificationFilter>("all");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeFilter = filterOptions.find(option => option.value === searchParams.get("filter"))?.value ?? "all";
+  const requestedPage = Number(searchParams.get("page") || 1);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const [pages, setPages] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [retryCount, setRetryCount] = useState(0);
+  const changePage = (nextPage: number, filter = activeFilter): void => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (filter === "all") params.delete("filter");
+    else params.set("filter", filter);
+    if (nextPage === 1) params.delete("page");
+    else params.set("page", String(nextPage));
+    router.push(`/profile/notifications${params.size ? `?${params}` : ""}`, { scroll: false });
+  };
+  const setActiveFilter = (filter: NotificationFilter): void => changePage(1, filter);
   const [pendingNotificationId, setPendingNotificationId] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -99,11 +116,13 @@ export const ProfileNotificationsView = () => {
           await notificationApi.markAllAsRead(accessToken);
           window.dispatchEvent(new CustomEvent("customer-notifications-read"));
         }
-        const response = await notificationApi.getList(toNotificationParams(activeFilter), accessToken);
+        const response = await notificationApi.getList({ ...toNotificationParams(activeFilter), page }, accessToken);
 
         if (active) {
           setNotifications(response.items);
           setUnreadCount(response.unread_count);
+          setPages(response.pages);
+          setTotal(response.total);
         }
       } catch (err: unknown) {
         if (active) {
@@ -123,7 +142,7 @@ export const ProfileNotificationsView = () => {
     return () => {
       active = false;
     };
-  }, [activeFilter]);
+  }, [activeFilter, page, retryCount]);
 
   const handleMarkAsRead = (notification: NotificationResponse): void => {
     const accessToken = getStoredAccessToken();
@@ -323,6 +342,20 @@ export const ProfileNotificationsView = () => {
                   aria-controls={`tabpanel-${option.value}`}
                   tabIndex={isActive ? 0 : -1}
                   onClick={() => setActiveFilter(option.value)}
+                  onKeyDown={(event) => {
+                    const index = filterOptions.findIndex(item => item.value === option.value);
+                    let nextIndex: number;
+                    if (event.key === "ArrowRight") nextIndex = (index + 1) % filterOptions.length;
+                    else if (event.key === "ArrowLeft") nextIndex = (index + filterOptions.length - 1) % filterOptions.length;
+                    else if (event.key === "Home") nextIndex = 0;
+                    else if (event.key === "End") nextIndex = filterOptions.length - 1;
+                    else return;
+                    event.preventDefault();
+                    const next = filterOptions[nextIndex];
+                    if (!next) return;
+                    setActiveFilter(next.value);
+                    document.getElementById(`tab-${next.value}`)?.focus();
+                  }}
                   className={cn(
                     "min-h-[44px] px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 whitespace-nowrap transition-all duration-200 active:scale-[0.98] border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500",
                     isActive
@@ -353,9 +386,12 @@ export const ProfileNotificationsView = () => {
         </div>
 
         {errorMessage && (
-          <p className="text-error mb-4 rounded-xl bg-red-50 p-4 text-sm border border-red-200">
-            {errorMessage}
-          </p>
+          <div role="alert" className="text-error mb-4 rounded-xl bg-red-50 p-4 text-sm border border-red-200">
+            <p>{errorMessage}</p>
+            <button type="button" className="mt-3 min-h-11 rounded-lg border px-4 font-semibold" aria-label="Повторить загрузку уведомлений" onClick={() => setRetryCount(current => current + 1)}>
+              Повторить
+            </button>
+          </div>
         )}
 
         {/* Панель таба (ARIA tabpanel) */}
@@ -395,7 +431,7 @@ export const ProfileNotificationsView = () => {
                 />
               ))}
             </ul>
-          ) : (
+          ) : !errorMessage ? (
             /* Конверсионный Empty State с 2 кнопками */
             <div className="rounded-3xl border border-dashed border-slate-300 bg-white/70 p-8 sm:p-12 text-center flex flex-col items-center justify-center space-y-4 shadow-sm">
               <div className="size-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-2">
@@ -434,6 +470,13 @@ export const ProfileNotificationsView = () => {
                 </Link>
               </div>
             </div>
+          ) : null}
+          {!isLoading && !errorMessage && pages > 1 && (
+            <nav aria-label="Страницы уведомлений" className="flex flex-wrap items-center justify-between gap-3 pt-4">
+              <Button variant="secondary" disabled={page <= 1} aria-label="Предыдущая страница уведомлений" onClick={() => changePage(page - 1)}>Назад</Button>
+              <p role="status" className="text-sm text-text-secondary">Страница {page} из {pages} · Всего {total}</p>
+              <Button variant="secondary" disabled={page >= pages} aria-label="Следующая страница уведомлений" onClick={() => changePage(page + 1)}>Далее</Button>
+            </nav>
           )}
         </section>
 

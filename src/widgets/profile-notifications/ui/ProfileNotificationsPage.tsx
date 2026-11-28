@@ -1,5 +1,7 @@
 "use client";
 
+import { Suspense } from "react";
+
 import { AuthGuard, Container } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
 import { ProfileNotificationsView } from "./ProfileNotificationsView";
@@ -7,9 +9,11 @@ import { ProfileNotificationsView } from "./ProfileNotificationsView";
 export const ProfileNotificationsPage = () => {
   return (
     <>
-      <AuthGuard fallback={<NotificationsAccessSkeleton />}>
-        <ProfileNotificationsView />
-      </AuthGuard>
+      <Suspense fallback={<NotificationsAccessSkeleton />}>
+        <AuthGuard fallback={<NotificationsAccessSkeleton />}>
+          <ProfileNotificationsView />
+        </AuthGuard>
+      </Suspense>
       <Footer />
     </>
   );

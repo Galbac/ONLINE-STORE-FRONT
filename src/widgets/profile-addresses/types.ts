@@ -3,6 +3,7 @@ export interface Address {
   city: string; // по умолчанию "г. Кизляр"
   street: string;
   house: string;
+  building?: string | undefined;
   apartment?: string | undefined;
   entrance?: string | undefined;
   floor?: string | undefined;

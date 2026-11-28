@@ -20,6 +20,7 @@ interface FormState {
   city: string;
   street: string;
   house: string;
+  building: string;
   apartment: string;
   entrance: string;
   floor: string;
@@ -49,6 +50,7 @@ export const AddressModal = ({
     city: DEFAULT_CITY,
     street: "",
     house: "",
+    building: "",
     apartment: "",
     entrance: "",
     floor: "",
@@ -66,6 +68,7 @@ export const AddressModal = ({
           city: initialData.city || DEFAULT_CITY,
           street: initialData.street || "",
           house: initialData.house || "",
+          building: initialData.building || "",
           apartment: initialData.apartment || "",
           entrance: initialData.entrance || "",
           floor: initialData.floor || "",
@@ -78,6 +81,7 @@ export const AddressModal = ({
           city: DEFAULT_CITY,
           street: "",
           house: "",
+          building: "",
           apartment: "",
           entrance: "",
           floor: "",
@@ -113,6 +117,7 @@ export const AddressModal = ({
         city: formData.city.trim() || DEFAULT_CITY,
         street: formData.street.trim(),
         house: formData.house.trim(),
+        building: formData.building.trim() || undefined,
         apartment: formData.apartment.trim() || undefined,
         entrance: formData.entrance.trim() || undefined,
         floor: formData.floor.trim() || undefined,
@@ -233,6 +238,21 @@ export const AddressModal = ({
                 <span className="mt-1 block text-xs text-rose-500">{errors.house}</span>
               )}
             </div>
+          </div>
+
+          <div>
+            <label htmlFor={`${formId}-building`} className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Корпус
+            </label>
+            <input
+              type="text"
+              id={`${formId}-building`}
+              value={formData.building}
+              maxLength={50}
+              onChange={(e) => setFormData({ ...formData, building: e.target.value })}
+              className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all outline-hidden"
+              placeholder="Корпус или строение"
+            />
           </div>
 
           {/* Apartment, Entrance, Floor, Intercom */}

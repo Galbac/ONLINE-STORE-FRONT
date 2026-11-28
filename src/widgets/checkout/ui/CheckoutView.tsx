@@ -1566,9 +1566,10 @@ const ProductThumb = ({ item, size = 56 }: ProductThumbProps) => {
 };
 
 const formatAddressTitle = (address: AddressResponse): string => {
+  const building = address.building ? `, к. ${address.building}` : "";
   const apartment = address.apartment ? `, кв. ${address.apartment}` : "";
 
-  return `ул. ${address.street}, д. ${address.house}${apartment}`;
+  return `ул. ${address.street}, д. ${address.house}${building}${apartment}`;
 };
 
 const formatQuantity = (value: number | string): string => {

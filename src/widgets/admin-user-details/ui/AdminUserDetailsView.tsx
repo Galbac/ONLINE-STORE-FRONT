@@ -291,7 +291,7 @@ const DetailRow = ({ label, value }: { label: string; value: string }) => {
 
 const AddressCard = ({ address }: { address: AdminUserAddressResponse }) => {
   return (
-    <article className="border-border rounded-lg border p-4">
+    <article className="border-border min-w-0 rounded-lg border p-4 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-text-primary font-bold">{address.title ?? `Адрес ${address.id}`}</p>
         {address.is_default ? (
@@ -564,6 +564,7 @@ const formatAddress = (address: AdminUserAddressResponse): string => {
     address.apartment ? `кв. ${address.apartment}` : null,
     address.entrance ? `подъезд ${address.entrance}` : null,
     address.floor ? `этаж ${address.floor}` : null,
+    address.intercom ? `домофон ${address.intercom}` : null,
   ]
     .filter(Boolean)
     .join(", ");

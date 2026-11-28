@@ -1,0 +1,122 @@
+import { test, expect } from '../helpers/test-base';
+
+test.use({ serviceWorkers: 'block' });
+
+test('address UI preserves the building and updates warmed admin details after each mutation', async ({ page, context, baseURL }) => {
+  test.setTimeout(180_000);
+  const login = async (phone: string) => {
+    const response = await page.request.post('/api/auth/login', { data: { login: phone, password: 'StrongPassword123' } });
+    expect(response.status()).toBe(200);
+    return (await response.json()).access_token as string;
+  };
+  const customer = await login('+79990000003');
+  const admin = await login('+79990000001');
+  const headers = { Authorization: `Bearer ${customer}` };
+  const adminHeaders = { Authorization: `Bearer ${admin}` };
+  await context.addCookies([
+    { name: 'access_token', value: customer, url: new URL(baseURL!).origin },
+    { name: 'admin_access_token', value: admin, url: new URL(baseURL!).origin },
+  ]);
+  await context.addInitScript(({ customer, admin }) => {
+    localStorage.setItem('access_token', customer);
+    sessionStorage.setItem('admin_access_token', admin);
+    localStorage.setItem('pobeda_cookie_consent', 'accepted');
+    localStorage.setItem('pwa_dismissed', String(Date.now()));
+  }, { customer, admin });
+  const original = (await (await page.request.get('/api/profile/addresses', { headers })).json()).items;
+  const originalDefault = original.find((address: { is_default: boolean }) => address.is_default)?.id;
+  const owned: number[] = [];
+  const adminPage = await context.newPage();
+  const warm = async () => expect((await page.request.get('/api/admin/users/3', { headers: adminHeaders })).status()).toBe(200);
+  const verify = async () => {
+    const client = (await (await page.request.get('/api/profile/addresses', { headers })).json()).items;
+    const detail = await page.request.get('/api/admin/users/3', { headers: adminHeaders });
+    expect(detail.status()).toBe(200);
+    const addresses = (await detail.json()).addresses;
+    expect(addresses.map((a: { id: number }) => a.id).sort()).toEqual(client.map((a: { id: number }) => a.id).sort());
+    for (const address of client) {
+      expect(addresses.find((a: { id: number }) => a.id === address.id)).toMatchObject({
+        street: address.street, house: address.house, building: address.building,
+        intercom: address.intercom, is_default: address.is_default,
+      });
+    }
+    await adminPage.goto('/admin/users/3');
+    const section = adminPage.getByRole('heading', { name: 'Адреса', exact: true }).locator('..');
+    await expect(section.locator('article')).toHaveCount(client.length);
+    for (const id of owned) {
+      const address = client.find((a: { id: number }) => a.id === id);
+      if (!address) continue;
+      const card = section.locator('article').filter({ hasText: address.street });
+      if (address.building) await expect(card).toContainText(`к. ${address.building}`);
+      await expect(card).toContainText(`домофон ${address.intercom}`);
+      await expect(card.getByText('По умолчанию', { exact: true })).toHaveCount(address.is_default ? 1 : 0);
+    }
+    const count = adminPage.locator('article').filter({ has: adminPage.getByText('Адресов', { exact: true }) });
+    await expect(count).toContainText(String(client.length));
+  };
+  try {
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await adminPage.setViewportSize({ width, height: 1000 });
+      const street = `Проверка корпуса ${width} ${Date.now()}`;
+      await page.goto('/profile/addresses');
+      await page.getByRole('button', { name: 'Добавить адрес', exact: true }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Добавить адрес', exact: true }).click();
+      await expect(dialog.getByText('Укажите улицу', { exact: true })).toBeVisible();
+      await expect(dialog.getByText('Укажите номер дома', { exact: true })).toBeVisible();
+      await dialog.getByLabel('Улица').fill(street);
+      await dialog.getByLabel(/^Дом\s*\*/).fill('17');
+      await expect(dialog.getByLabel('Корпус', { exact: true })).toBeVisible();
+      await dialog.getByLabel('Корпус', { exact: true }).fill('Б');
+      await dialog.getByLabel('Домофон', { exact: true }).fill('51');
+      await warm();
+      const created = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/profile/addresses');
+      await dialog.getByRole('button', { name: 'Добавить адрес', exact: true }).click();
+      const response = await created;
+      expect(response.status()).toBe(201);
+      const id = (await response.json()).id as number;
+      owned.push(id);
+      await expect(dialog).toHaveCount(0);
+      const card = page.locator('main article').filter({ hasText: street });
+      await expect(card).toContainText('к. Б');
+      await verify();
+      await page.reload();
+      await expect(card).toContainText('к. Б');
+      await card.getByRole('button', { name: 'Редактировать', exact: true }).click();
+      await expect(dialog.getByLabel('Корпус', { exact: true })).toHaveValue('Б');
+      await dialog.getByLabel('Корпус', { exact: true }).fill('В');
+      await warm();
+      const updated = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/profile/addresses/${id}`);
+      await dialog.getByRole('button', { name: 'Сохранить изменения', exact: true }).click();
+      expect((await updated).status()).toBe(200);
+      await expect(dialog).toHaveCount(0);
+      await expect(card).toContainText('к. В');
+      await verify();
+      await card.getByRole('button', { name: 'Редактировать', exact: true }).click();
+      await expect(dialog.getByLabel('Корпус', { exact: true })).toHaveValue('В');
+      await dialog.getByLabel('Корпус', { exact: true }).fill('');
+      await dialog.getByRole('checkbox', { name: 'Сделать основным адресом доставки' }).check();
+      await warm();
+      const cleared = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/profile/addresses/${id}`);
+      await dialog.getByRole('button', { name: 'Сохранить изменения', exact: true }).click();
+      const clearedResponse = await cleared;
+      expect(clearedResponse.status()).toBe(200);
+      expect((await clearedResponse.json()).building).toBeNull();
+      await expect(dialog).toHaveCount(0);
+      await expect(card).not.toContainText('к. В');
+      await expect(card.getByText('Основной адрес', { exact: true })).toBeVisible();
+      await verify();
+      await warm();
+      const removed = page.waitForResponse(r => r.request().method() === 'DELETE' && new URL(r.url()).pathname === `/api/profile/addresses/${id}`);
+      await card.getByRole('button', { name: 'Удалить', exact: true }).click();
+      expect((await removed).status()).toBe(200);
+      await expect(card).toHaveCount(0);
+      await verify();
+    }
+  } finally {
+    for (const id of owned) await page.request.delete(`/api/profile/addresses/${id}`, { headers });
+    if (originalDefault) expect((await page.request.patch(`/api/profile/addresses/${originalDefault}`, { headers, data: { is_default: true } })).status()).toBe(200);
+    await adminPage.close();
+  }
+});

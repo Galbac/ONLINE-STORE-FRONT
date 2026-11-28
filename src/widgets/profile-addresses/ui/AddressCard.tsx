@@ -26,7 +26,7 @@ export const AddressCard = ({
 
   return (
     <article
-      className={`rounded-2xl border p-5 sm:p-6 transition-all duration-200 ${
+      className={`min-w-0 [overflow-wrap:anywhere] rounded-2xl border p-5 sm:p-6 transition-all duration-200 ${
         address.isDefault
           ? "border-emerald-300 bg-gradient-to-br from-emerald-50/40 via-white to-white shadow-xs ring-1 ring-emerald-500/20"
           : "border-slate-200/80 bg-white hover:border-slate-300 hover:shadow-xs"
@@ -59,12 +59,13 @@ export const AddressCard = ({
             <Check size={16} strokeWidth={2.8} />
           </button>
 
-          <div className="min-w-0 space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5">
-                <MapPin size={18} className={address.isDefault ? "text-emerald-600" : "text-slate-400"} />
-                <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug break-words">
+              <div className="flex min-w-0 items-start gap-1.5">
+                <MapPin size={18} className={`shrink-0 ${address.isDefault ? "text-emerald-600" : "text-slate-400"}`} />
+                <h3 className="min-w-0 text-base sm:text-lg font-bold text-slate-900 leading-snug break-words">
                   {address.city}, ул. {address.street}, д. {address.house}
+                  {address.building ? `, к. ${address.building}` : ""}
                   {address.apartment ? `, кв. ${address.apartment}` : ""}
                 </h3>
               </div>
@@ -83,7 +84,7 @@ export const AddressCard = ({
             ) : null}
 
             {address.comment ? (
-              <div className="mt-2 ml-6 rounded-xl bg-slate-50 border border-slate-200/70 px-3 py-2 text-xs text-slate-600 inline-block max-w-full break-words">
+              <div className="mt-2 ml-6 rounded-xl bg-slate-50 border border-slate-200/70 px-3 py-2 text-xs text-slate-600 break-words">
                 <span className="font-semibold text-slate-700">Курьеру: </span>
                 <span>{address.comment}</span>
               </div>

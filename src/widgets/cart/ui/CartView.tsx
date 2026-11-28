@@ -297,7 +297,7 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
             </aside>
 
             {/* Мобильная плавающая плашка оформления заказа */}
-            <div className="fixed right-0 bottom-[calc(56px+var(--sab,0px))] left-0 z-40 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur-md supports-[backdrop-filter]:bg-white/80 xl:hidden">
+            <div className="fixed right-0 bottom-[var(--mobile-nav-height,calc(56px+var(--sab,0px)))] left-0 z-40 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur-md supports-[backdrop-filter]:bg-white/80 lg:bottom-[var(--sab,0px)] xl:hidden">
               <div className="min-w-0">
                 <p className="text-[11px] leading-tight font-medium text-slate-500">Сумма товаров:</p>
                 <p

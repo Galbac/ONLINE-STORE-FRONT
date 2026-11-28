@@ -76,6 +76,9 @@ export const CartPage = () => {
         )}
       </AuthGuard>
       <Footer />
+      {state.status === "ready" && state.cart.items.length > 0 ? (
+        <div aria-hidden="true" className="hidden h-[calc(80px+var(--sab,0px))] lg:block xl:hidden" />
+      ) : null}
     </>
   );
 };

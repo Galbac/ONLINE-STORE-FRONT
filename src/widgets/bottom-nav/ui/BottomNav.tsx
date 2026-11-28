@@ -2,7 +2,7 @@
 
 import { useStoreBranch } from "@/entities/delivery";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, LayoutGrid, ReceiptText, ShoppingBag, User } from "lucide-react";
@@ -15,12 +15,27 @@ import { CART_CHANGED_EVENT, type CartChangedDetail } from "@/shared/lib/cart-ev
 import { getStoredAccessToken } from "@/shared/ui";
 
 export const BottomNav = () => {
+  const navRef = useRef<HTMLElement>(null);
   const selectedStoreId = useStoreBranch((state) => state.selectedStore?.id);
   const rawPathname = usePathname();
   const pathname = rawPathname || "";
   const [cartCount, setCartCount] = useState<number>(0);
   const [isAuth, setIsAuth] = useState<boolean>(false);
   const [ordersCount, setOrdersCount] = useState<number>(0);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const root = document.documentElement;
+    const updateHeight = () => root.style.setProperty("--mobile-nav-height", `${nav.getBoundingClientRect().height}px`);
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(nav);
+    updateHeight();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--mobile-nav-height");
+    };
+  }, [pathname]);
 
   useEffect(() => {
     if (pathname.startsWith("/admin")) return;
@@ -167,6 +182,7 @@ export const BottomNav = () => {
 
   return (
     <nav
+      ref={navRef}
       aria-label="Мобильная навигация"
       className="border-border/80 bg-bg-primary/95 supports-[backdrop-filter]:bg-bg-primary/80 fixed right-0 bottom-0 left-0 z-50 border-t backdrop-blur-md lg:hidden"
       style={{

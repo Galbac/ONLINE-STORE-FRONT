@@ -7,7 +7,7 @@ test.beforeEach(async ({ page, context, baseURL }) => {
   expect(auth.status()).toBe(200);
   const token = (await auth.json()).access_token as string;
   await context.addCookies([{ name: 'admin_access_token', value: token, url: new URL(baseURL!).origin }, { name: 'access_token', value: token, url: new URL(baseURL!).origin }]);
-  await context.addInitScript(token => { sessionStorage.setItem('admin_access_token', token); localStorage.setItem('access_token', token); localStorage.setItem('pobeda_cookie_consent', 'accepted'); }, token);
+  await context.addInitScript(token => { sessionStorage.setItem('admin_access_token', token); localStorage.setItem('access_token', token); localStorage.setItem('pobeda_cookie_consent', 'accepted'); localStorage.setItem('pwa_dismissed', String(Date.now())); }, token);
   page.on('dialog', dialog => dialog.accept());
 });
 
@@ -96,6 +96,58 @@ test('a one-character category name and maximum admin slug work in the client ca
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: 'Я', exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('maximum-category-slug-client.png'), fullPage: true });
+  } finally {
+    if (categoryId !== undefined) expect((await page.request.delete(`/api/admin/categories/${categoryId}`, { headers })).status()).toBe(200);
+  }
+});
+
+test('invalid category sort order is rejected visibly without silently saving zero', async ({ page }, testInfo) => {
+  await page.goto('/admin/categories');
+  const token = await page.evaluate(() => sessionStorage.getItem('admin_access_token'));
+  const headers = { Authorization: `Bearer ${token}` };
+  const suffix = String(Date.now());
+  const form = page.locator('main form').filter({ has: page.locator('[name=meta_title]') });
+  await form.locator('[name=name]').fill('Category sort boundary '+suffix);
+  await form.locator('[name=slug]').fill('category-sort-boundary-'+suffix);
+  let posts = 0;
+  page.on('request', request => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/admin/categories') posts++; });
+  for (const value of ['abc', '-1', '1.5', '2147483648']) {
+    await form.locator('[name=sort_order]').fill(value);
+    await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(form.getByRole('alert')).toBeInViewport();
+    await expect(form.getByRole('alert')).toContainText('Порядок сортировки должен быть целым числом от 0 до 2147483647.');
+    await expect(form.locator('[name=sort_order]')).toHaveValue(value);
+    expect(posts).toBe(0);
+  }
+  await page.screenshot({ path: testInfo.outputPath('invalid-category-sort-order.png'), fullPage: true });
+  let categoryId: number | undefined;
+  try {
+    await form.locator('[name=sort_order]').fill('2147483647');
+    let rejectNextPost = true;
+    await page.route('**/api/admin/categories', async route => {
+      if (route.request().method() === 'POST' && rejectNextPost) {
+        rejectNextPost = false;
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Категории временно недоступны' }) });
+      } else {
+        await route.continue();
+      }
+    });
+    const rejected = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/admin/categories');
+    await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    expect((await rejected).status()).toBe(503);
+    await expect(form.getByRole('alert')).toBeInViewport();
+    await expect(form.getByRole('alert')).toContainText('Категории временно недоступны');
+    await expect(form.locator('[name=sort_order]')).toHaveValue('2147483647');
+    await expect(form.locator('[name=name]')).toHaveValue('Category sort boundary '+suffix);
+    expect(posts).toBe(1);
+    const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/admin/categories');
+    await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    const response = await created;expect(response.status()).toBe(201);
+    const body = await response.json();categoryId = body.id;
+    expect(body.sort_order).toBe(2147483647);expect(posts).toBe(2);
+    await expect(form.getByRole('alert')).toHaveCount(0);
+    const detail = await page.request.get(`/api/admin/categories/${categoryId}`, { headers });
+    expect(detail.status()).toBe(200);expect((await detail.json()).sort_order).toBe(2147483647);
   } finally {
     if (categoryId !== undefined) expect((await page.request.delete(`/api/admin/categories/${categoryId}`, { headers })).status()).toBe(200);
   }

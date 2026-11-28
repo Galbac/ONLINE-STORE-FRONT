@@ -47,6 +47,7 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
   const [draggedCategoryId, setDraggedCategoryId] = useState<number | null>(null);
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [formErrorMessage, setFormErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const categoryTree = useMemo(() => buildCategoryTree(categories), [categories]);
@@ -58,6 +59,7 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
         setEditingCategory(category);
         setSelectedImage(null);
         setErrorMessage(null);
+        setFormErrorMessage(null);
       } catch (err: unknown) {
         setErrorMessage(getAdminErrorMessage(err, "Не удалось загрузить категорию."));
       }
@@ -68,16 +70,19 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
     setEditingCategory(null);
     setSelectedImage(null);
     setErrorMessage(null);
+    setFormErrorMessage(null);
     setSuccessMessage(null);
   };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    setErrorMessage(null);
+    setFormErrorMessage(null);
     const payload = buildPayload(new FormData(event.currentTarget));
     const validationMessage = validatePayload(payload);
 
     if (validationMessage) {
-      setErrorMessage(validationMessage);
+      setFormErrorMessage(validationMessage);
       setSuccessMessage(null);
       return;
     }
@@ -104,9 +109,10 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
         setSelectedImage(null);
         setSuccessMessage(editingCategory ? "Категория обновлена." : "Категория создана.");
         setErrorMessage(null);
+        setFormErrorMessage(null);
         router.refresh();
       } catch (err: unknown) {
-        setErrorMessage(getAdminErrorMessage(err, "Не удалось сохранить категорию. Проверьте поля и попробуйте снова."));
+        setFormErrorMessage(getAdminErrorMessage(err, "Не удалось сохранить категорию. Проверьте поля и попробуйте снова."));
         setSuccessMessage(null);
       }
     });
@@ -217,6 +223,7 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
   const persistSort = (nextCategories: AdminCategoryListItemResponse[]): void => {
     const normalizedCategories = normalizeSortOrders(nextCategories);
     setErrorMessage(null);
+    setFormErrorMessage(null);
     setSuccessMessage(null);
 
     startTransition(async () => {
@@ -254,7 +261,7 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
           </button>
         </div>
         {errorMessage ? (
-          <p className="text-error mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm">{errorMessage}</p>
+          <p className="text-error mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm" role="alert">{errorMessage}</p>
         ) : null}
         {successMessage ? (
           <p className="text-success mt-5 rounded-lg bg-green-50 px-4 py-3 text-sm">
@@ -352,6 +359,7 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
         <CategoryForm
           categories={categories}
           editingCategory={editingCategory}
+          errorMessage={formErrorMessage}
           isPending={isPending}
           selectedImage={selectedImage}
           onDelete={handleDelete}
@@ -446,6 +454,7 @@ const CategoryTreeNode = ({
 interface CategoryFormProps {
   categories: AdminCategoryListItemResponse[];
   editingCategory: AdminCategoryDetailResponse | null;
+  errorMessage: string | null;
   isPending: boolean;
   selectedImage: File | null;
   onDelete: () => void;
@@ -457,6 +466,7 @@ interface CategoryFormProps {
 const CategoryForm = ({
   categories,
   editingCategory,
+  errorMessage,
   isPending,
   selectedImage,
   onDelete,
@@ -515,7 +525,7 @@ const CategoryForm = ({
               ))}
           </select>
         </FormField>
-        <FormField label="Sort order" required>
+        <FormField label="Порядок сортировки" required>
           <TextInput
             defaultValue={String(editingCategory?.sort_order ?? categories.length)}
             inputMode="numeric"
@@ -584,6 +594,10 @@ const CategoryForm = ({
           </label>
         </div>
       </div>
+
+      {errorMessage ? (
+        <p className="text-error mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm" role="alert">{errorMessage}</p>
+      ) : null}
 
       <button
         className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-65"
@@ -668,7 +682,7 @@ const buildPayload = (formData: FormData): AdminCategoryPayload => {
     name: getRequiredString(formData, "name"),
     parent_id: Number.isInteger(parentId) && parentId > 0 ? parentId : null,
     slug: getRequiredString(formData, "slug"),
-    sort_order: Number(getRequiredString(formData, "sort_order")) || 0,
+    sort_order: Number(getRequiredString(formData, "sort_order")),
   };
 
   payload.seo = {
@@ -686,6 +700,10 @@ const validatePayload = (payload: AdminCategoryPayload): string | null => {
 
   if (payload.slug.length < 2) {
     return "Введите slug категории.";
+  }
+
+  if (!Number.isInteger(payload.sort_order) || payload.sort_order < 0 || payload.sort_order > 2147483647) {
+    return "Порядок сортировки должен быть целым числом от 0 до 2147483647.";
   }
 
   return null;

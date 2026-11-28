@@ -76,7 +76,10 @@ export const CheckoutView = ({
   timeSlots,
   currentUser,
 }: CheckoutViewProps) => {
-  const { isMaintenance, statusText } = useDynamicStoreInfo();
+  const { settings, isMaintenance, statusText } = useDynamicStoreInfo();
+  const onlinePaymentEnabled = settings?.online_payment_enabled ?? true;
+  const payOnDeliveryEnabled = settings?.pay_on_delivery_enabled ?? true;
+  const isPaymentAvailable = onlinePaymentEnabled || payOnDeliveryEnabled;
   const defaultAddress =
     addresses.items.find((address) => address.is_default) ?? addresses.items[0];
   const { selectedStore } = useStoreBranch();
@@ -110,7 +113,10 @@ export const CheckoutView = ({
     }
   }, [currentUser]);
   const [deliveryType, setDeliveryType] = useState<DeliveryType>(deliveryOptions.delivery.enabled ? "delivery" : "pickup");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("online");
+  const [preferredPaymentMethod, setPaymentMethod] = useState<PaymentMethod>("online");
+  const paymentMethod: PaymentMethod = preferredPaymentMethod === "online"
+    ? onlinePaymentEnabled ? "online" : "on_delivery"
+    : payOnDeliveryEnabled ? "on_delivery" : "online";
   const [selectedAddressId, setSelectedAddressId] = useState(defaultAddress?.id ?? null);
   const [activeCalculation, setActiveCalculation] =
     useState<DeliveryCalculateResponse>(deliveryCalculation);
@@ -303,6 +309,12 @@ export const CheckoutView = ({
 
   const handleCreateOrder = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    if (isMaintenance || !isPaymentAvailable) {
+      setErrorMessage(isMaintenance
+        ? "Оформление заказов временно недоступно: технические работы"
+        : "Нет доступных способов оплаты. Попробуйте оформить заказ позже.");
+      return;
+    }
     if (isCalculatingDelivery || !hasCurrentQuote || !activeCalculation.available) {
       setErrorMessage(deliveryError || "Дождитесь расчёта стоимости получения заказа.");
       return;
@@ -646,19 +658,23 @@ export const CheckoutView = ({
             <CheckoutSection icon={<CreditCard size={24} />} number={5} title="Способ оплаты">
               <div className="grid gap-3 sm:grid-cols-2">
                 <ChoiceCard
-                  checked={paymentMethod === "online"}
+                  checked={isPaymentAvailable && paymentMethod === "online"}
+                  disabled={!onlinePaymentEnabled}
                   title="Онлайн"
                   text="Карта или СБП на странице оплаты"
                   onClick={() => setPaymentMethod("online")}
                 />
                 <ChoiceCard
-                  checked={paymentMethod === "on_delivery"}
+                  checked={isPaymentAvailable && paymentMethod === "on_delivery"}
+                  disabled={!payOnDeliveryEnabled}
                   title="При получении"
                   text="Наличными или курьеру"
                   onClick={() => setPaymentMethod("on_delivery")}
                 />
               </div>
-
+              {!isPaymentAvailable ? (
+                <p role="alert" className="mt-3 text-sm text-rose-700">Нет доступных способов оплаты. Попробуйте оформить заказ позже.</p>
+              ) : null}
             </CheckoutSection>
 
           </div>
@@ -684,6 +700,7 @@ export const CheckoutView = ({
               deliveryPrice={deliveryPrice}
               deliveryType={deliveryType}
               isPending={isPending}
+              isPaymentAvailable={isPaymentAvailable}
               isRepricing={isRepricing || isCalculatingDelivery || !hasCurrentQuote || isLoadingSlots}
               order={order}
               payment={payment}
@@ -804,6 +821,7 @@ const ChoiceCard = ({ checked, disabled = false, onClick, text, title }: ChoiceC
       )}
       type="button"
       disabled={disabled}
+      aria-pressed={checked}
       onClick={onClick}
     >
       <span
@@ -1062,6 +1080,7 @@ const DateAndSlotPicker = ({
 };
 
 interface OrderSummaryProps {
+  isPaymentAvailable: boolean;
   isRepricing: boolean;
   cart: CartResponse;
   currentUser?: UserMeResponse | null | undefined;
@@ -1081,6 +1100,7 @@ interface OrderSummaryProps {
 }
 
 const OrderSummary = ({
+  isPaymentAvailable,
   cart,
   currentUser,
   deliveryCalculation,
@@ -1245,6 +1265,7 @@ const OrderSummary = ({
           isRepricing ||
           isPending ||
           isMaintenance ||
+          !isPaymentAvailable ||
           !deliveryCalculation.available ||
           deliveryPrice === null ||
           itemsCount === 0 ||

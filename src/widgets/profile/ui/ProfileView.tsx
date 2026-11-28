@@ -30,6 +30,7 @@ import type { ProfileSummaryResponse } from "@/entities/profile";
 import type { UserMeResponse } from "@/entities/user";
 import { userApi } from "@/entities/user";
 import { ROUTES } from "@/shared/config";
+import { extractErrorMessage } from "@/shared/api";
 import { useDynamicStoreInfo } from "@/entities/settings";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 import { toPriceFormat } from "@/shared/lib/format";
@@ -230,18 +231,19 @@ const ProfileCard = ({ email, user, onUserUpdated }: ProfileCardProps) => {
   const [showEmail, setShowEmail] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(user.marketing_consent ?? false);
   const [isUpdatingMarketing, setIsUpdatingMarketing] = useState(false);
+  const [marketingError, setMarketingError] = useState<string | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
 
   const handleToggleMarketing = async (checked: boolean) => {
     setIsUpdatingMarketing(true);
+    setMarketingError(null);
     try {
-      await userApi.updateMarketingConsent(checked);
-      setMarketingConsent(checked);
-      onUserUpdated({ ...user, marketing_consent: checked });
-      
-    } catch {
-      
+      const updatedUser = await userApi.updateMarketingConsent(checked);
+      setMarketingConsent(updatedUser.marketing_consent ?? false);
+      onUserUpdated(updatedUser);
+    } catch (error: unknown) {
+      setMarketingError(extractErrorMessage(error, "Не удалось сохранить настройки рассылки. Попробуйте ещё раз."));
     } finally {
       setIsUpdatingMarketing(false);
     }
@@ -325,6 +327,9 @@ const ProfileCard = ({ email, user, onUserUpdated }: ProfileCardProps) => {
                 className="size-4.5 rounded text-emerald-600 accent-emerald-600 cursor-pointer"
               />
             </label>
+            {marketingError ? (
+              <p role="alert" className="mt-2 text-xs text-rose-700">{marketingError}</p>
+            ) : null}
           </div>
 
           <Link

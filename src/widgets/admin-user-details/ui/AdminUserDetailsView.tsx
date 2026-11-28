@@ -271,9 +271,9 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => {
 
 const DetailRow = ({ label, value }: { label: string; value: string }) => {
   return (
-    <div className="flex items-start justify-between gap-4 text-sm">
+    <div className="flex min-w-0 items-start justify-between gap-4 text-sm">
       <span className="text-text-muted shrink-0">{label}</span>
-      <span className="text-text-primary min-w-0 break-words text-right font-bold">{value}</span>
+      <span className="text-text-primary min-w-0 text-right font-bold [overflow-wrap:anywhere]">{value}</span>
     </div>
   );
 };

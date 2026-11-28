@@ -28,7 +28,7 @@ test('rejected admin session returns to the same page without clearing the custo
   expect(await page.evaluate(() => localStorage.getItem('admin_access_token'))).toBeNull();
 });
 
-test('courier dashboard loads permitted analytics without requesting the forbidden order list', async ({ page, context, consoleErrors }) => {
+test('courier dashboard shows inventory without requesting forbidden financial or order data', async ({ page, context, consoleErrors }) => {
   await context.addInitScript(() => { if (window.top === window) localStorage.setItem('pobeda_cookie_consent', 'accepted'); });
   const auth = await page.request.post('/api/auth/login', { data: { login: '+79990000001', password: 'StrongPassword123' } });
   const headers = { Authorization: `Bearer ${(await auth.json()).access_token}` };
@@ -38,15 +38,25 @@ test('courier dashboard loads permitted analytics without requesting the forbidd
   const courier = await created.json();
   try {
     let forbiddenRequests = 0;
-    page.on('request', request => { if (new URL(request.url()).pathname === '/api/admin/orders') forbiddenRequests += 1; });
+    page.on('request', request => {
+      if (['/api/admin/orders', '/api/admin/dashboard/analytics', '/api/admin/dashboard/sales'].includes(new URL(request.url()).pathname)) forbiddenRequests += 1;
+    });
     await page.goto('/admin/login');
     await page.locator('[name=login]:visible').fill(courier.phone);
     await page.locator('[name=password]:visible').fill('StrongPassword123');
-    const analytics = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/dashboard/analytics');
     await page.locator('[type=submit]:visible').click();
     await page.waitForURL('**/admin/dashboard');
-    expect((await analytics).status()).toBe(200);
-    await expect(page.getByText('Выручка', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Обзор магазина', exact: true })).toBeVisible();
+    await expect(page.getByText('Выручка', { exact: true })).toHaveCount(0);
+    const courierLogin = await page.request.post('/api/admin/auth/login', { data: { login: courier.phone, password: 'StrongPassword123' } });
+    expect(courierLogin.status()).toBe(200);
+    const courierHeaders = { Authorization: `Bearer ${(await courierLogin.json()).access_token}` };
+    const summary = await page.request.get('/api/admin/dashboard', { headers: courierHeaders });
+    expect(summary.status()).toBe(200);
+    expect((await summary.json()).sales).toBeNull();
+    for (const path of ['/api/admin/dashboard/analytics', '/api/admin/dashboard/sales', '/api/admin/orders']) {
+      expect((await page.request.get(path, { headers: courierHeaders })).status()).toBe(403);
+    }
     expect(forbiddenRequests).toBe(0);
     expect(consoleErrors.errors).toEqual([]);
   } finally {

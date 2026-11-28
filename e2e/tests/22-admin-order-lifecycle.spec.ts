@@ -84,8 +84,20 @@ test('order comments, confirmation and cancellation agree with customer data and
     await page.reload();
     const sync = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/admin/orders/${id}/sync-1c`);
     await page.getByRole('button', { name: 'Синхронизация 1С', exact: true }).click();
-    expect((await sync).status()).toBe(400);
-    await expect(page.locator('main').getByRole('alert')).toContainText('Интеграция с 1С отключена');
+    const syncResponse = await sync;
+    if (process.env.GROCERY_AUDIT_1C_ENABLED === 'true') {
+      expect(syncResponse.status()).toBe(200);
+      const synced = await syncResponse.json();
+      expect(synced.sync_status).toBe('synced');
+      expect(synced.external_1c_id).toBeTruthy();
+      const saved = await getOrder();
+      expect(saved.sync_status).toBe('synced');
+      expect(saved.external_1c_id).toBe(synced.external_1c_id);
+      await expect(page.getByText('Синхронизация с 1С запущена.', { exact: true })).toBeVisible();
+    } else {
+      expect(syncResponse.status()).toBe(400);
+      await expect(page.locator('main').getByRole('alert')).toContainText('Интеграция с 1С отключена');
+    }
     expect((await getOrder()).status).toBe('confirmed');
 
     const cancellation = page.locator('main form').filter({ has: page.getByRole('button', { name: 'Отменить заказ', exact: true }) });

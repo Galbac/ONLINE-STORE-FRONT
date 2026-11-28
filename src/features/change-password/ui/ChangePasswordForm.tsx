@@ -99,7 +99,7 @@ export const ChangePasswordForm = () => {
         />
 
         <PasswordField
-          hint="Минимум 8 символов, хотя бы одна цифра и одна заглавная буква."
+          hint="Минимум 8 символов, хотя бы одна цифра, заглавная и строчная буквы."
           label="Новый пароль"
           name="new_password"
           value={values.newPassword}
@@ -127,7 +127,7 @@ export const ChangePasswordForm = () => {
         </div>
 
         {errorMessage ? (
-          <p className="text-error rounded-lg bg-red-50 px-4 py-3 text-sm">{errorMessage}</p>
+          <p role="alert" className="text-error rounded-lg bg-red-50 px-4 py-3 text-sm">{errorMessage}</p>
         ) : null}
 
         <button
@@ -223,8 +223,8 @@ const validateForm = (values: ChangePasswordFormValues): string | null => {
     return "Новый пароль должен быть не короче 8 символов.";
   }
 
-  if (!/\d/.test(values.newPassword) || !/[A-ZА-ЯЁ]/.test(values.newPassword)) {
-    return "Новый пароль должен содержать цифру и заглавную букву.";
+  if (!/\d/.test(values.newPassword) || !/[A-ZА-ЯЁ]/.test(values.newPassword) || !/[a-zа-яё]/.test(values.newPassword)) {
+    return "Новый пароль должен содержать цифру, заглавную и строчную буквы.";
   }
 
   if (values.currentPassword === values.newPassword) {

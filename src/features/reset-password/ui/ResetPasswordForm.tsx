@@ -34,6 +34,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
       { title: "Не менее 8 символов", isValid: values.password.length >= 8 },
       { title: "Минимум одна цифра", isValid: /\d/.test(values.password) },
       { title: "Минимум одна заглавная буква", isValid: /[A-ZА-ЯЁ]/.test(values.password) },
+      { title: "Минимум одна строчная буква", isValid: /[a-zа-яё]/.test(values.password) },
     ],
     [values.password],
   );
@@ -159,7 +160,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
       </div>
 
       {errorMessage ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
           {errorMessage}
         </div>
       ) : null}

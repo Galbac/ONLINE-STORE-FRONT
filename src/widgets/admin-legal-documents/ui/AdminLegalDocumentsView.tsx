@@ -45,6 +45,16 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
   const [isPending, startTransition] = useTransition();
   const [hasChanges, setHasChanges] = useState<boolean>(false);
 
+  useEffect(() => {
+    if (!hasChanges) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasChanges]);
+
   // Sync form when currentDoc changes
   useEffect(() => {
     if (currentDoc) {
@@ -232,6 +242,8 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
               aria-pressed={isSelected}
               onClick={() => {
                 if (doc.slug !== selectedSlug) {
+                  if (hasChanges && !window.confirm("Есть несохранённые изменения. Переключить документ и отменить их?")) return;
+                  setHasChanges(false);
                   setSelectedSlug(doc.slug);
                   setCurrentDoc(null);
                 }

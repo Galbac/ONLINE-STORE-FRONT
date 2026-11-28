@@ -106,7 +106,7 @@ export const AdminPromoCodeFormView = ({
             <Card title="Условия промокода">
               <div className="grid gap-4 md:grid-cols-2">
                 <Input defaultValue={promoCode?.code} label="Код" name="code" required />
-                <Input defaultValue={promoCode?.name ?? undefined} label="Название" name="name" />
+                <Input defaultValue={promoCode?.name ?? undefined} label="Название" name="name" required={!isEditMode} />
                 <label className="block">
                   <span className="mb-2 block text-sm font-bold">Тип скидки</span>
                   <select

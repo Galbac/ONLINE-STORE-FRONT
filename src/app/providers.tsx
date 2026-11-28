@@ -33,6 +33,7 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
   const selectedStoreId = useStoreBranch((state) => state.selectedStore?.id);
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
+  const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const previousPathnameRef = useRef(pathname);
   const previousHrefRef = useRef(
     typeof window === "undefined" ? pathname : `${window.location.pathname}${window.location.search}`,
@@ -82,13 +83,14 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
   }, [pathname]);
 
   useEffect(() => {
+    if (isAdminRoute) return;
     useCartStore.setState({ cart: emptyCartResponse, summary: emptyCartSummaryResponse, pendingAction: null, isLoading: false, errorMessage: null });
     useFavoritesStore.setState({ items: [], pendingProductId: null, isLoading: false, isClearing: false, isAddingAllToCart: false, errorMessage: null });
     if (getStoredAccessToken() || getStoredRefreshToken()) {
       void useCartStore.getState().fetchCart();
       void useFavoritesStore.getState().fetchFavorites();
     }
-  }, [selectedStoreId]);
+  }, [selectedStoreId, isAdminRoute]);
 
   return (
     <StoreSettingsProvider>
@@ -97,9 +99,9 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
       {!isAuthRoute && (
         <>
           <Toaster richColors position="top-center" closeButton />
-          <BottomNav />
+          {!isAdminRoute && <BottomNav />}
           <ScrollRestorationKeeper />
-          <CartDrawer />
+          {!isAdminRoute && <CartDrawer />}
           <CookieBanner />
           <PushPermissionPrompt />
           {mounted && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Lock, Save, Unlock } from "lucide-react";
@@ -31,8 +31,13 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [feedbackAction, setFeedbackAction] = useState<PendingAction | null>(null);
+  const mutationPending = useRef(false);
 
   const runAction = async (action: PendingAction, handler: () => Promise<void>): Promise<void> => {
+    if (mutationPending.current) return;
+    mutationPending.current = true;
+    setFeedbackAction(action);
     setPendingAction(action);
     setMessage(null);
     setError(null);
@@ -43,6 +48,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
     } catch (err: unknown) {
       setError(getAdminErrorMessage(err, "Операция не выполнена. Проверьте данные или войдите заново."));
     } finally {
+      mutationPending.current = false;
       setPendingAction(null);
     }
   };
@@ -75,9 +81,8 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
     const formData = new FormData(event.currentTarget);
 
     void runAction("block", async () => {
-      const response = await adminUserApi.block(user.id, {
-        reason: getNullableFormValue(formData, "reason"),
-      });
+      const reason = getRequiredFormValue(formData, "reason");
+      const response = await adminUserApi.block(user.id, reason ? { reason } : {});
 
       setUser((currentUser) => ({
         ...currentUser,
@@ -98,6 +103,13 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
       setMessage(response.message);
     });
   };
+
+  const feedback = (
+    <>
+      {message ? <Alert tone="success">{message}</Alert> : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
+    </>
+  );
 
   return (
     <div className="space-y-6">
@@ -126,9 +138,6 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
           {user.is_deleted ? <span className="text-error text-sm font-bold">Удален</span> : null}
         </div>
       </section>
-
-      {message ? <Alert tone="success">{message}</Alert> : null}
-      {error ? <Alert tone="error">{error}</Alert> : null}
 
       <section className="grid gap-4 md:grid-cols-3">
         <SummaryCard label="Заказов" value={user.orders_count.toLocaleString("ru-RU")} />
@@ -203,35 +212,40 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
                   <option value="false">Неактивен</option>
                 </select>
               </label>
-              <SubmitButton disabled={pendingAction === "update"} icon={<Save size={16} />}>
+              {feedbackAction === "update" ? feedback : null}
+              <SubmitButton disabled={pendingAction !== null} icon={<Save size={16} />}>
                 Сохранить
               </SubmitButton>
             </form>
           </Card>
 
           <Card title="Блокировка">
-            {user.is_blocked ? (
-              <button
-                className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-                disabled={pendingAction === "unblock"}
-                onClick={handleUnblock}
-                type="button"
-              >
-                <Unlock size={16} />
-                Разблокировать
-              </button>
-            ) : (
-              <form className="space-y-3" onSubmit={handleBlock}>
-                <Textarea label="Причина блокировки" name="reason" />
-                <SubmitButton
-                  disabled={pendingAction === "block"}
-                  icon={<Lock size={16} />}
-                  tone="danger"
+            <div className="space-y-3">
+              {feedbackAction === "block" || feedbackAction === "unblock" ? feedback : null}
+              {user.is_blocked ? (
+                <button
+                  className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition aria-disabled:opacity-60"
+                  aria-disabled={pendingAction !== null}
+                  aria-busy={pendingAction !== null}
+                  onClick={handleUnblock}
+                  type="button"
                 >
-                  Заблокировать
-                </SubmitButton>
-              </form>
-            )}
+                  <Unlock size={16} />
+                  Разблокировать
+                </button>
+              ) : (
+                <form className="space-y-3" onSubmit={handleBlock}>
+                  <Textarea label="Причина блокировки" name="reason" maxLength={500} />
+                  <SubmitButton
+                    disabled={pendingAction !== null}
+                    icon={<Lock size={16} />}
+                    tone="danger"
+                  >
+                    Заблокировать
+                  </SubmitButton>
+                </form>
+              )}
+            </div>
           </Card>
 
           <Card title="Последние заказы">
@@ -407,13 +421,14 @@ const Input = ({
   );
 };
 
-const Textarea = ({ label, name }: { label: string; name: string }) => {
+const Textarea = ({ label, name, maxLength }: { label: string; name: string; maxLength?: number }) => {
   return (
     <label className="block">
       <span className="mb-2 block text-sm font-bold">{label}</span>
       <textarea
         className="border-border focus:border-accent-primary placeholder:text-text-muted min-h-24 w-full resize-y rounded-lg border bg-transparent px-3 py-2 text-sm transition outline-none"
         name={name}
+        maxLength={maxLength}
       />
     </label>
   );
@@ -437,8 +452,9 @@ const SubmitButton = ({
 
   return (
     <button
-      className={`${className} inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60`}
-      disabled={disabled}
+      className={`${className} inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition aria-disabled:opacity-60`}
+      aria-disabled={disabled}
+      aria-busy={disabled}
       type="submit"
     >
       {icon}
@@ -470,12 +486,30 @@ const StatusPill = ({
 };
 
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const alert = ref.current;
+    const card = alert?.closest("section");
+    if (!alert || !card?.contains(document.activeElement)) return;
+    const cardBounds = card.getBoundingClientRect();
+    if (cardBounds.bottom <= 0 || cardBounds.top >= window.innerHeight) return;
+    const bounds = alert.getBoundingClientRect();
+    if (bounds.top < 80) alert.scrollIntoView({ block: "nearest", behavior: "instant" });
+    else if (bounds.bottom > window.innerHeight) {
+      const submit = alert.nextElementSibling;
+      (submit instanceof HTMLButtonElement ? submit : alert).scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }, [children]);
+
   return (
     <div
+      ref={ref}
+      role={tone === "error" ? "alert" : "status"}
+      aria-atomic="true"
       className={
         tone === "error"
-          ? "border-error text-error rounded-lg border bg-red-50 p-4 text-sm font-bold"
-          : "text-success rounded-lg border border-green-200 bg-green-50 p-4 text-sm font-bold"
+          ? "border-error text-error scroll-mt-20 rounded-lg border bg-red-50 p-4 text-sm font-bold"
+          : "text-success scroll-mt-20 rounded-lg border border-green-200 bg-green-50 p-4 text-sm font-bold"
       }
     >
       {children}

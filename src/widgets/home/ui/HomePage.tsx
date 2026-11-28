@@ -187,7 +187,7 @@ const Hero = ({ totalProducts }: { totalProducts: number }) => {
       <div className="relative z-10 max-w-2xl">
         <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-900/50 px-4 py-1.5 text-xs font-semibold tracking-wide text-emerald-300 backdrop-blur-md">
           <Sparkles className="text-emerald-400" size={14} />
-          <span>Быстрая доставка от 45 минут</span>
+          <span>Свежие продукты на каждый день</span>
           <span className="text-emerald-500">•</span>
           <span>100% свежесть</span>
         </div>
@@ -200,7 +200,7 @@ const Hero = ({ totalProducts }: { totalProducts: number }) => {
         </h1>
 
         <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:mt-5 sm:text-lg">
-          Свежие продукты на каждый день — с быстрой доставкой к вашему столу.
+          Выбирайте продукты из каталога и удобный способ получения заказа.
         </p>
 
         <div className="mt-5 flex flex-wrap items-center gap-2 sm:mt-8 sm:gap-4">
@@ -223,16 +223,16 @@ const Hero = ({ totalProducts }: { totalProducts: number }) => {
         <div className="mt-10 hidden grid-cols-3 gap-4 border-t border-white/10 pt-8 sm:grid sm:gap-6">
           <div>
             <span className="block text-2xl font-black text-emerald-400 sm:text-3xl">
-              {totalProducts > 0 ? `${totalProducts}+` : "120+"}
+              {totalProducts > 0 ? `${totalProducts}+` : "—"}
             </span>
             <span className="mt-1 block text-xs font-medium text-slate-400 sm:text-sm">
               Товаров в каталоге
             </span>
           </div>
           <div>
-            <span className="block text-2xl font-black text-emerald-400 sm:text-3xl">45 мин</span>
+            <span className="block text-2xl font-black text-emerald-400 sm:text-3xl">На выбор</span>
             <span className="mt-1 block text-xs font-medium text-slate-400 sm:text-sm">
-              Среднее время доставки
+              Интервал получения заказа
             </span>
           </div>
           <div>

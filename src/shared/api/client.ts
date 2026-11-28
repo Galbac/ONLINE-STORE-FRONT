@@ -194,12 +194,8 @@ class ApiClient {
 
     if (this.hasAuthorizationHeader(requestHeaders)) {
       requestConfig.cache = "no-store";
-    } else if (options?.cache) {
-      requestConfig.cache = options.cache;
     } else {
-      requestConfig.next = {
-        revalidate: 60,
-      };
+      requestConfig.cache = options?.cache ?? "no-store";
     }
 
     const response = await this.fetchWithAuth(requestUrl, requestConfig);

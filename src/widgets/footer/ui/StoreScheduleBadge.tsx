@@ -1,18 +1,21 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { Clock, X, CheckCircle2, AlertCircle, MapPin, Phone } from "lucide-react";
 import { useStoreBranch } from "@/entities/delivery";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 import { useDynamicStoreInfo } from "@/entities/settings";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 
 export const StoreScheduleBadge = () => {
   const [isOpenModal, setIsOpenModal] = useState(false);
+  const dialogRef = useModalFocus<HTMLDivElement>(isOpenModal, () => setIsOpenModal(false));
   const storeInfo = useDynamicStoreInfo();
   const selectedStore = useStoreBranch((state) => state.selectedStore);
-  const workingHours = selectedStore
-    ? selectedStore.working_hours?.trim() || "График работы не указан"
-    : storeInfo.workingHours;
+  const branchHours = selectedStore?.working_hours?.trim();
+  const useBranchSchedule = Boolean(branchHours);
+  const workingHours = branchHours || storeInfo.settings?.working_hours?.trim() || "График работы не указан";
   const address = selectedStore
     ? [selectedStore.city, selectedStore.address].filter(Boolean).join(", ")
     : storeInfo.address;
@@ -20,19 +23,16 @@ export const StoreScheduleBadge = () => {
   const phone = selectedStore ? (rawPhone ? formatPhoneMask(rawPhone) : null) : storeInfo.phone;
   const phoneHref = rawPhone ? `tel:${rawPhone.replace(/[^\d+]/g, "")}` : storeInfo.phoneHref;
   const isRoundTheClock = /круглосуточно|24\s*\/\s*7|^24\s*часа$/i.test(workingHours);
-  const isOpenNow = selectedStore ? isRoundTheClock : storeInfo.isOpenNow;
+  const isOpenNow = !storeInfo.isMaintenance && (useBranchSchedule ? isRoundTheClock : Boolean(storeInfo.settings && storeInfo.isOpenNow));
 
-  // Current day of week (1: Monday .. 7: Sunday)
-  const todayWeekday = (() => {
-    const day = new Date().getDay();
-    return day === 0 ? 7 : day;
-  })();
+  const dayName = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Moscow", weekday: "short" }).format(new Date());
+  const todayWeekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(dayName) + 1;
 
-  const schedule = selectedStore ? [] : storeInfo.schedule || [];
+  const schedule = useBranchSchedule ? [] : storeInfo.schedule || [];
   const todayItem = schedule.find((d) => d.day === todayWeekday);
-  const statusText = selectedStore
+  const statusText = useBranchSchedule
     ? workingHours
-    : storeInfo.statusText || (isOpenNow ? "Открыто сегодня" : "Сейчас закрыто");
+    : storeInfo.statusText || (storeInfo.settings ? isOpenNow ? "Открыто сегодня" : "Сейчас закрыто" : "График работы не указан");
 
   return (
     <>
@@ -53,7 +53,7 @@ export const StoreScheduleBadge = () => {
                 isOpenNow ? "text-emerald-700" : selectedStore ? "text-slate-700" : "text-amber-800"
               }`}
             >
-              {selectedStore
+              {useBranchSchedule
                 ? workingHours
                 : isOpenNow && todayItem?.close_time && !todayItem.is_day_off
                   ? `Открыто · до ${todayItem.close_time}`
@@ -73,13 +73,17 @@ export const StoreScheduleBadge = () => {
       </div>
 
       {/* Модальное окно с подробным графиком по дням недели */}
-      {isOpenModal && (
+      {isOpenModal && typeof document !== "undefined" && createPortal(
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in duration-150"
           onClick={() => setIsOpenModal(false)}
         >
           <div
-            className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl transition-all scale-100 border border-slate-100"
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="footer-store-schedule-title"
+            className="relative max-h-[calc(100dvh-32px)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl transition-all scale-100 border border-slate-100"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
@@ -89,12 +93,13 @@ export const StoreScheduleBadge = () => {
                   <Clock size={18} />
                 </span>
                 <div>
-                  <h3 className="text-base font-extrabold text-slate-900">Режим работы магазина</h3>
+                  <h3 id="footer-store-schedule-title" className="text-base font-extrabold text-slate-900">Режим работы магазина</h3>
                   <p className="text-xs text-slate-400">{selectedStore?.name || workingHours}</p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="Закрыть график работы"
                 onClick={() => setIsOpenModal(false)}
                 className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
               >
@@ -117,11 +122,11 @@ export const StoreScheduleBadge = () => {
               )}
               <div className="text-xs">
                 <span className="font-bold block">
-                  {selectedStore ? workingHours : isOpenNow ? "Магазин сейчас открыт" : "Магазин сейчас закрыт"}
+                  {useBranchSchedule ? workingHours : storeInfo.settings ? isOpenNow ? "Магазин сейчас открыт" : "Магазин сейчас закрыт" : workingHours}
                 </span>
                 <span className="text-slate-600 text-[11px]">
-                  {selectedStore ? selectedStore.name : statusText}
-                  {!selectedStore && todayItem && ` · Сегодня: ${todayItem.is_day_off ? "Выходной" : `${todayItem.open_time} – ${todayItem.close_time}`}`}
+                  {useBranchSchedule ? selectedStore?.name : statusText}
+                  {!useBranchSchedule && todayItem && ` · Сегодня: ${todayItem.is_day_off ? "Выходной" : `${todayItem.open_time} – ${todayItem.close_time}`}`}
                 </span>
               </div>
             </div>
@@ -185,7 +190,7 @@ export const StoreScheduleBadge = () => {
             </button>
           </div>
         </div>
-      )}
+      , document.body)}
     </>
   );
 };

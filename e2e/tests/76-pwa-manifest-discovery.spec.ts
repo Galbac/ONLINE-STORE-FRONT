@@ -2,7 +2,7 @@ import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'allow' });
 
-test('PWA manifest is discoverable in the initial head and remains recognized after navigation and reload', async ({ page, context, baseURL, browserName }) => {
+test('PWA manifest is discoverable in the initial head and remains recognized after navigation and reload', async ({ page, context, baseURL, browserName, consoleErrors }) => {
   const response = await page.request.post('/api/auth/login', { data: { login: '+79990000003', password: 'StrongPassword123' } });
   expect(response.status()).toBe(200);
   const auth = await response.json() as { access_token: string; refresh_token: string };
@@ -16,6 +16,7 @@ test('PWA manifest is discoverable in the initial head and remains recognized af
       expect((await document.text()).split('</head>')[0]).toMatch(/<link\b[^>]*rel="manifest"[^>]*href="\/manifest\.webmanifest"/);
       await page.goto(route);
       await expect(page.locator('head link[rel="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest');
+      await page.waitForLoadState('networkidle');
       const manifest = await page.request.get('/manifest.webmanifest');
       expect(manifest.status()).toBe(200);
       expect(await manifest.json()).toMatchObject({ id: '/', start_url: '/', display: 'standalone' });
@@ -32,6 +33,8 @@ test('PWA manifest is discoverable in the initial head and remains recognized af
     }
     await page.reload();
     await expect(page.locator('head link[rel="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest');
+    await page.waitForLoadState('networkidle');
+    expect(consoleErrors.errors).toEqual([]);
   } finally {
     await page.close();
     expect((await context.request.post('/api/auth/logout', { headers: { Authorization: `Bearer ${auth.access_token}` }, data: { refresh_token: auth.refresh_token } })).status()).toBe(200);

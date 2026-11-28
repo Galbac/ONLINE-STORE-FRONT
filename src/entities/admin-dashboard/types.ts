@@ -35,7 +35,7 @@ export interface AdminPopularProductResponse {
 
 export interface AdminDashboardResponse {
   orders: AdminDashboardOrdersStats;
-  sales: AdminDashboardSalesStats;
+  sales: AdminDashboardSalesStats | null;
   products: AdminDashboardProductsStats;
   users: AdminDashboardUsersStats;
   recent_orders: AdminRecentOrderResponse[];

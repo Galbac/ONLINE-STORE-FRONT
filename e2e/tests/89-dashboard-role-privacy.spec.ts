@@ -1,0 +1,104 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import type { APIRequestContext } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
+
+test.use({ serviceWorkers: 'block' });
+
+interface Actor { id: number; role: string; phone: string; password: string }
+const actors: Actor[] = [];
+let admin = '';
+let api: APIRequestContext;
+
+test.beforeAll(async ({ playwright }) => {
+  const target = process.env.GROCERY_AUDIT_API_URL;
+  if (!target) throw new Error('Requires GROCERY_AUDIT_API_URL for the dedicated local test API');
+  const url = new URL(target);
+  expect(['127.0.0.1', 'localhost']).toContain(url.hostname);
+  expect(['18009', '18019']).toContain(url.port);
+  api = await playwright.request.newContext({ baseURL: target });
+  const login = await api.post('/api/admin/auth/login', { data: { login: '+79990000001', password: 'StrongPassword123' } });
+  expect(login.status()).toBe(200);
+  admin = (await login.json()).access_token as string;
+  for (const role of ['content_manager', 'picker', 'courier', 'manager', 'admin']) {
+    const phone = '+7996' + randomInt(10_000_000).toString().padStart(7, '0');
+    const password = 'DashboardAudit' + randomUUID() + 'aA1';
+    const response = await api.post('/api/admin/staff', {
+      headers: { Authorization: `Bearer ${admin}` },
+      data: { name: 'Dashboard privacy audit ' + role, phone, password, role },
+    });
+    expect(response.status()).toBe(201);
+    actors.push({ id: (await response.json()).id as number, role, phone, password });
+  }
+});
+
+test.afterAll(async () => {
+  if (!api) return;
+  for (const actor of actors) {
+    const response = await api.delete(`/api/admin/staff/${actor.id}`, { headers: { Authorization: `Bearer ${admin}` } });
+    expect(response.status()).toBe(200);
+    expect((await api.get(`/api/admin/staff/${actor.id}`, { headers: { Authorization: `Bearer ${admin}` } })).status()).toBe(404);
+  }
+  await api.dispose();
+});
+
+for (const finance of [false, true]) {
+  test(`${finance ? 'financial' : 'restricted'} dashboard respects server permissions and does not request forbidden metrics`, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
+    test.setTimeout(120_000);
+    const selected = actors.filter(actor => ['manager', 'admin'].includes(actor.role) === finance);
+    await context.addInitScript(() => {
+      const token = document.cookie.split('; ').find(cookie => cookie.startsWith('admin_access_token='))?.slice('admin_access_token='.length);
+      if (token) sessionStorage.setItem('admin_access_token', decodeURIComponent(token));
+      localStorage.setItem('pobeda_cookie_consent', 'accepted');
+      localStorage.setItem('pwa_dismissed', String(Date.now()));
+    });
+    const forbiddenRequests: string[] = [];
+    let currentRole = '';
+    page.on('request', request => {
+      if (!finance && /\/api\/admin\/dashboard\/(analytics|sales)(\?|$)/.test(request.url())) forbiddenRequests.push(currentRole + ': ' + request.url());
+    });
+    for (const actor of selected) {
+      currentRole = actor.role;
+      const login = await api.post('/api/admin/auth/login', { data: { login: actor.phone, password: actor.password } });
+      expect(login.status()).toBe(200);
+      const token = (await login.json()).access_token as string;
+      const headers = { Authorization: `Bearer ${token}` };
+      const summary = await api.get('/api/admin/dashboard', { headers });
+      expect(summary.status()).toBe(200);
+      const body = await summary.json();
+      if (!finance) {
+        expect(body.sales).toBeNull();
+        expect(body.recent_orders).toEqual([]);
+        expect(body.popular_products).toEqual([]);
+        expect((await api.get('/api/admin/dashboard/analytics?period=week', { headers })).status()).toBe(403);
+        expect((await api.get('/api/admin/dashboard/sales', { headers })).status()).toBe(403);
+      } else expect(body.sales).not.toBeNull();
+      await context.addCookies([{ name: 'admin_access_token', value: token, url: new URL(baseURL!).origin }]);
+      for (const width of [390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 1000 });
+        const navigation = await page.goto('/admin/dashboard');
+        expect(navigation?.status()).toBe(200);
+        if (!finance) {
+          await expect(page.getByRole('heading', { name: 'Обзор магазина', exact: true })).toBeVisible();
+          await expect(page.getByText('Выручка', { exact: true })).toHaveCount(0);
+          await expect(page.getByText('Средний чек до возвратов', { exact: true })).toHaveCount(0);
+          await expect(page.getByText('Общая сводка. Финансовая аналитика недоступна для вашей роли.', { exact: true })).toBeVisible();
+          if (actor.role === 'content_manager' && width >= 768) {
+            await expect(page.getByText('Контент-менеджер', { exact: true }).filter({ visible: true })).toBeVisible();
+          }
+          const stock = page.locator('article').filter({ has: page.getByText('Активных товаров', { exact: true }) });
+          await expect(stock).toContainText(Number(body.products.total_active).toLocaleString('ru-RU'));
+          expect(await navigation!.text()).not.toMatch(/today_amount|total_revenue|net_revenue/);
+        } else {
+          await expect(page.getByText('Выручка', { exact: true })).toBeVisible();
+          await expect(page.getByRole('heading', { name: 'Обзор магазина', exact: true })).toHaveCount(0);
+        }
+        await page.waitForLoadState('networkidle');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+        await page.screenshot({ path: testInfo.outputPath(`dashboard-${actor.role}-${width}.png`), fullPage: true });
+      }
+    }
+    expect(forbiddenRequests).toEqual([]);
+    expect(consoleErrors.errors).toEqual([]);
+    await testInfo.attach('owned-staff-fixtures', { body: JSON.stringify(actors.map(({ id, role }) => ({ id, role }))), contentType: 'application/json' });
+  });
+}

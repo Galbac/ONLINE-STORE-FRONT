@@ -55,6 +55,7 @@ import { DonutChart, type DonutChartItem } from "./DonutChart";
 
 interface AdminDashboardViewProps {
   canReadOrders?: boolean;
+  canReadSales?: boolean;
   dashboard: AdminDashboardResponse;
   lowStock: AdminLowStockResponse | null;
   sales: AdminSalesResponse | null;
@@ -65,6 +66,7 @@ type TabType = "overview" | "products" | "customers_operations";
 
 export const AdminDashboardView = ({
   canReadOrders = true,
+  canReadSales = true,
   dashboard,
   lowStock,
   sales: initialSales,
@@ -93,6 +95,7 @@ export const AdminDashboardView = ({
 
   // Fetch data on filter change
   useEffect(() => {
+    if (!canReadSales) return;
     let isCancelled = false;
     const controller = new AbortController();
     const abort = () => { isCancelled = true; controller.abort(); };
@@ -161,7 +164,7 @@ export const AdminDashboardView = ({
       window.removeEventListener("beforeunload", abort);
       window.removeEventListener("pageshow", resume);
     };
-  }, [filters.preset, filters.dateFrom, filters.dateTo, filters.filterParams, initialAnalytics, reloadIndex, canReadOrders]);
+  }, [filters.preset, filters.dateFrom, filters.dateTo, filters.filterParams, initialAnalytics, reloadIndex, canReadOrders, canReadSales]);
 
   const handleStartDateChange = (value: string) => setCustomStartDate(value);
   const handleEndDateChange = (value: string) => setCustomEndDate(value);
@@ -199,6 +202,21 @@ export const AdminDashboardView = ({
       share_percent: item.share_percent,
     }),
   );
+
+  if (!canReadSales) {
+    return (
+      <div className="space-y-6">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Обзор магазина</h1>
+          <p className="mt-2 text-sm text-slate-600">Общая сводка. Финансовая аналитика недоступна для вашей роли.</p>
+        </section>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <KpiCard icon={Package} label="Активных товаров" value={dashboard.products.total_active.toLocaleString("ru-RU")} subLabel="Товары в каталоге сейчас" gradient="from-emerald-500/10 to-teal-500/10 border-emerald-200" iconColor="bg-emerald-600 text-white" />
+          <KpiCard icon={PackageX} label="Мало на складе" value={dashboard.products.low_stock_count.toLocaleString("ru-RU")} subLabel="Остатки ниже установленного порога" gradient="from-amber-500/10 to-orange-500/10 border-amber-200" iconColor="bg-amber-600 text-white" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

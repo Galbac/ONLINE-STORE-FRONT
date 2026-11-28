@@ -51,6 +51,7 @@ export const USER_ROLE_LABELS: Record<string, string> = {
   customer: "Клиент",
   user: "Клиент",
   manager: "Менеджер",
+  content_manager: "Контент-менеджер",
   admin: "Администратор",
   courier: "Курьер",
   picker: "Комплектовщик",

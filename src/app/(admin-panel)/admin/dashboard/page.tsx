@@ -22,9 +22,10 @@ export default async function Page() {
   try {
     const currentUser = await adminAuthApi.getMe(accessToken);
     const can = (permission: string) => currentUser.role === "admin" || currentUser.permissions.includes("*") || currentUser.permissions.includes(permission);
+    const canReadSales = can("admin:dashboard:sales:read");
     const [dashboard, sales, lowStock, analytics] = await Promise.all([
       adminDashboardApi.getSummary(accessToken),
-      can("admin:dashboard:sales:read") ? adminDashboardApi.getSales(
+      canReadSales ? adminDashboardApi.getSales(
         {
           date_from: dateRange.dateFrom,
           date_to: dateRange.dateTo,
@@ -39,11 +40,11 @@ export default async function Page() {
         },
         accessToken,
       ) : Promise.resolve(null),
-      adminDashboardApi.getAnalytics({ period: "week" }, accessToken).catch(() => null),
+      canReadSales ? adminDashboardApi.getAnalytics({ period: "week" }, accessToken).catch(() => null) : Promise.resolve(null),
     ]);
 
     const canReadOrders = currentUser.role === "admin" || currentUser.permissions.includes("*") || currentUser.permissions.includes("admin:orders:read");
-    return <AdminDashboardView dashboard={dashboard} lowStock={lowStock} sales={sales} analytics={analytics} canReadOrders={canReadOrders} />;
+    return <AdminDashboardView dashboard={dashboard} lowStock={lowStock} sales={sales} analytics={analytics} canReadOrders={canReadOrders} canReadSales={canReadSales} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">

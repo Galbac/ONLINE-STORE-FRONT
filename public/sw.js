@@ -72,7 +72,10 @@ self.addEventListener("push", (event) => {
   let data = {};
   if (event.data) {
     try {
-      data = event.data.json();
+      const payload = event.data.json();
+      data = typeof payload === "string"
+        ? { body: payload }
+        : payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
     } catch (e) {
       data = { title: "Супермаркет", body: event.data.text() };
     }

@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -39,7 +38,6 @@ interface FormFieldProps {
 }
 
 export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewProps) => {
-  const router = useRouter();
   const [categories, setCategories] = useState<AdminCategoryListItemResponse[]>(
     sortCategories(initialCategories),
   );
@@ -110,7 +108,6 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
         setSuccessMessage(editingCategory ? "Категория обновлена." : "Категория создана.");
         setErrorMessage(null);
         setFormErrorMessage(null);
-        router.refresh();
       } catch (err: unknown) {
         setFormErrorMessage(getAdminErrorMessage(err, "Не удалось сохранить категорию. Проверьте поля и попробуйте снова."));
         setSuccessMessage(null);
@@ -125,15 +122,17 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
 
     startTransition(async () => {
       try {
+        setFormErrorMessage(null);
+        setErrorMessage(null);
         await adminCategoryApi.deleteById(editingCategory.id, getStoredAdminAccessToken());
         setCategories((currentCategories) =>
           currentCategories.filter((category) => category.id !== editingCategory.id),
         );
         setEditingCategory(null);
+        setFormErrorMessage(null);
         setSuccessMessage("Категория удалена.");
-        router.refresh();
       } catch (err: unknown) {
-        setErrorMessage(getAdminErrorMessage(err, "Не удалось удалить категорию."));
+        setFormErrorMessage(getAdminErrorMessage(err, "Не удалось удалить категорию."));
       }
     });
   };
@@ -156,7 +155,6 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
         setCategories((currentCategories) =>
           upsertListCategory(currentCategories, updatedCategory),
         );
-        router.refresh();
       } catch (err: unknown) {
         setErrorMessage(getAdminErrorMessage(err, "Не удалось удалить изображение."));
       }
@@ -234,7 +232,6 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
         );
         setCategories(sortCategories(normalizedCategories));
         setSuccessMessage("Порядок категорий обновлен.");
-        router.refresh();
       } catch (err: unknown) {
         setErrorMessage(getAdminErrorMessage(err, "Не удалось сохранить порядок категорий."));
       }
@@ -474,6 +471,14 @@ const CategoryForm = ({
   onImageChange,
   onSubmit,
 }: CategoryFormProps) => {
+  const errorRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (errorMessage) {
+      errorRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [errorMessage]);
+
   return (
     <form
       className="border-border bg-bg-primary shadow-soft h-fit min-w-0 rounded-lg border p-5 sm:p-6"
@@ -596,7 +601,7 @@ const CategoryForm = ({
       </div>
 
       {errorMessage ? (
-        <p className="text-error mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm" role="alert">{errorMessage}</p>
+        <p className="text-error mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm" ref={errorRef} role="alert">{errorMessage}</p>
       ) : null}
 
       <button

@@ -11,7 +11,7 @@ test.beforeEach(async ({ page, context, baseURL }) => {
   page.on('dialog', dialog => dialog.accept());
 });
 
-test('category saves retain SEO, description and real product counts; either or both SEO fields can be cleared and reloaded', async ({ page }, testInfo) => {
+test('category saves retain SEO, description and real product counts; either or both SEO fields can be cleared and reloaded', async ({ page, consoleErrors }, testInfo) => {
   test.setTimeout(90_000);
   await page.goto('/admin/categories');
   const accessToken = await page.evaluate(() => sessionStorage.getItem('admin_access_token'));
@@ -72,9 +72,10 @@ test('category saves retain SEO, description and real product counts; either or 
     if (productId !== undefined) expect((await page.request.delete(`/api/admin/products/${productId}`, { headers })).status()).toBe(200);
     if (categoryId !== undefined) expect((await page.request.delete(`/api/admin/categories/${categoryId}`, { headers })).status()).toBe(200);
   }
+  expect(consoleErrors.errors).toEqual([]);
 });
 
-test('a one-character category name and maximum admin slug work in the client catalog and product filter', async ({ page }, testInfo) => {
+test('a one-character category name and maximum admin slug work in the client catalog and product filter', async ({ page, consoleErrors }, testInfo) => {
   await page.goto('/admin/categories');
   const token = await page.evaluate(() => sessionStorage.getItem('admin_access_token'));
   const headers = { Authorization: `Bearer ${token}` };
@@ -99,9 +100,10 @@ test('a one-character category name and maximum admin slug work in the client ca
   } finally {
     if (categoryId !== undefined) expect((await page.request.delete(`/api/admin/categories/${categoryId}`, { headers })).status()).toBe(200);
   }
+  expect(consoleErrors.errors).toEqual([]);
 });
 
-test('invalid category sort order is rejected visibly without silently saving zero', async ({ page }, testInfo) => {
+test('invalid category sort order is rejected visibly without silently saving zero', async ({ page, consoleErrors }, testInfo) => {
   await page.goto('/admin/categories');
   const token = await page.evaluate(() => sessionStorage.getItem('admin_access_token'));
   const headers = { Authorization: `Bearer ${token}` };
@@ -151,4 +153,5 @@ test('invalid category sort order is rejected visibly without silently saving ze
   } finally {
     if (categoryId !== undefined) expect((await page.request.delete(`/api/admin/categories/${categoryId}`, { headers })).status()).toBe(200);
   }
+  expect(consoleErrors.errors).toEqual([]);
 });

@@ -47,8 +47,8 @@ test('article copy reports success only after copying and offers a selectable va
     state.__copiedValue = '';
   }, mode);
   for (const width of [390, 768, 1440]) {
-    await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/product/${product.slug}`);
+    await page.setViewportSize({ width, height: 1000 });
     const button = page.getByRole('button', { name: /^Скопировать артикул / });
     await expect(button).toBeVisible();
     const article = (await button.getAttribute('aria-label'))!.replace('Скопировать артикул ', '');

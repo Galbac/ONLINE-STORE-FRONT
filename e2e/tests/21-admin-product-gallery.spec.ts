@@ -34,15 +34,27 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
       { name: 'second.png', mimeType: 'image/png', buffer: png },
     ]);
     await expect(form.getByText('second.png', { exact: true })).toBeVisible();
+    const getProduct = () => page.request.get(`/api/admin/products/${product.id}`, { headers }).then(response => response.json());
+    const previews = form.locator('div[style*="background-image"]');
+    let uploadAttempts = 0;
+    const uploadRoute = `**/api/admin/products/${product.id}/images`;
+    await page.route(uploadRoute, route => ++uploadAttempts === 2
+      ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Второе изображение временно не загружается' }) })
+      : route.continue());
+    await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect(form.getByRole('alert')).toContainText('Второе изображение временно не загружается');
+    expect((await getProduct()).images).toHaveLength(1);
+    await expect(previews).toHaveCount(1);
+    await expect(form.getByText('first.png', { exact: true })).toHaveCount(0);
+    await expect(form.getByText('second.png', { exact: true })).toBeVisible();
+    await page.unroute(uploadRoute);
     await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
     await expect(form.getByText('Товар обновлен.', { exact: true })).toBeVisible();
-    const getProduct = () => page.request.get(`/api/admin/products/${product.id}`, { headers }).then(response => response.json());
     const saved = await getProduct();
     expect(saved.images).toHaveLength(2);
     files.push(...saved.images.map((image: { file_id: number }) => image.file_id));
     expect(files.every(id => Number.isSafeInteger(id) && id > 0)).toBe(true);
     expect((await page.request.delete(`/api/admin/uploads/${files[0]}`, { headers })).status()).toBe(409);
-    const previews = form.locator('div[style*="background-image"]');
     await expect(previews).toHaveCount(2);
     expect(await previews.first().getAttribute('style')).toContain(saved.images[0].url);
     const sortRoute = `**/api/admin/products/${product.id}/images/sort`;
@@ -87,8 +99,9 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
     await expect.poll(async () => (await page.request.get(`/api/uploads/${files[0]}`, { headers })).status()).toBe(404);
   } finally {
     const remaining = await (await page.request.get(`/api/admin/products/${product.id}`, { headers })).json();
+    const cleanupFiles = new Set<number>([...files, ...(remaining.images ?? []).map((image: { file_id: number }) => image.file_id)]);
     for (const image of remaining.images ?? []) await page.request.delete(`/api/admin/products/${product.id}/images/${image.id}`, { headers });
-    for (const id of files) {
+    for (const id of cleanupFiles) {
       const removed = await page.request.delete(`/api/admin/uploads/${id}`, { headers });
       expect([200, 404]).toContain(removed.status());
     }

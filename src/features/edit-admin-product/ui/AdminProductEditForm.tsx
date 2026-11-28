@@ -39,6 +39,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, categories, onSaved
 
   const handleFilesChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
     setSelectedFiles(Array.from(event.target.files ?? []));
+    event.target.value = "";
   };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
@@ -77,7 +78,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, categories, onSaved
           accessToken,
         );
 
-        const uploadedImages: typeof images = [];
+        await onSaved();
         for (let index = 0; index < selectedFiles.length; index += 1) {
           const file = selectedFiles[index];
           if (!file) {
@@ -92,15 +93,10 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, categories, onSaved
             },
             accessToken,
           );
-          uploadedImages.push(uploaded);
+          setImages(current => sortImages([...current, uploaded]));
+          setSelectedFiles(current => current.filter(selected => selected !== file));
         }
 
-        if (uploadedImages.length > 0) {
-          setImages(sortImages([...images, ...uploadedImages]));
-          setSelectedFiles([]);
-        }
-
-        await onSaved();
         setSuccessMessage("Товар обновлен.");
       } catch (error: unknown) {
         setErrorMessage(getAdminErrorMessage(error, "Не удалось сохранить товар. Проверьте поля и попробуйте снова."));

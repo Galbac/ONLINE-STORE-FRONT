@@ -91,7 +91,7 @@ export const AdminOneCLogsView = ({ filters, logs }: AdminOneCLogsViewProps) => 
         </div>
 
         {logs.items.length > 0 ? (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} aria-label="Логи обмена 1С: горизонтальная прокрутка">
             <table className="w-full min-w-[1180px] border-collapse text-left">
               <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
                 <tr>

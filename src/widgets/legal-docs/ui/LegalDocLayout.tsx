@@ -519,14 +519,14 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                     <div className="space-y-1">
                       <p className="flex items-center gap-1.5">
                         <Phone size={12} className="text-slate-400" />
-                        <a href={phoneHref} className="font-semibold text-slate-800 hover:text-emerald-700">
+                        <a href={phoneHref} className="inline-flex min-h-8 items-center font-semibold text-slate-800 hover:text-emerald-700">
                           {phone}
                         </a>
                       </p>
                       <p className="flex items-center gap-1.5">
                         <Mail size={12} className="text-slate-400" />
-                        <a href={`mailto:${STORE_INFO.email}`} className="font-semibold text-slate-800 hover:text-emerald-700">
-                          {STORE_INFO.email}
+                        <a href={`mailto:${email}`} className="inline-flex min-h-8 items-center font-semibold text-slate-800 hover:text-emerald-700">
+                          {email}
                         </a>
                       </p>
                     </div>

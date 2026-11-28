@@ -288,11 +288,16 @@ export const WeeklyScheduleEditor = ({
                     />
                     <span className="font-medium text-slate-500">до</span>
                     <input
-                      type="time"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="([01][0-9]|2[0-3]):[0-5][0-9]|24:00"
+                      maxLength={5}
+                      required
+                      title="Время в формате ЧЧ:ММ, включая 24:00 для конца дня"
                       aria-label={`Время закрытия: ${dayItem.day_name}`}
                       value={dayItem.close_time || "22:00"}
                       onChange={(e) => updateDay(dayItem.day, { close_time: e.target.value })}
-                      className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-hidden"
+                      className="w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-hidden"
                     />
                   </div>
                 )}

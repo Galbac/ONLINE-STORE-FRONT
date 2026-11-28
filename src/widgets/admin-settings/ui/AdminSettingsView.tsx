@@ -228,7 +228,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
 
           {/* Поля Robokassa */}
           {paymentProvider === "robokassa" ? (
-            <div className="mt-4 rounded-xl border border-border bg-bg-secondary/40 p-4 space-y-4">
+            <div key={paymentProvider} className="mt-4 rounded-xl border border-border bg-bg-secondary/40 p-4 space-y-4">
               <div className="flex items-center gap-2 text-sm font-bold text-text-primary">
                 <span>Параметры подключения Robokassa</span>
               </div>
@@ -267,7 +267,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
             </div>
           ) : (
             /* Поля ЮKassa */
-            <div className="mt-4 rounded-xl border border-border bg-bg-secondary/40 p-4 space-y-4">
+            <div key={paymentProvider} className="mt-4 rounded-xl border border-border bg-bg-secondary/40 p-4 space-y-4">
               <div className="flex items-center gap-2 text-sm font-bold text-text-primary">
                 <span>Параметры подключения ЮKassa</span>
               </div>
@@ -556,12 +556,12 @@ const getSettingsPayload = (
     currentSettings.working_hours ?? null,
   );
   addChangedField(payload, "payment_provider", nextSettings.payment_provider, currentSettings.payment_provider ?? "yookassa");
-  addChangedField(payload, "robokassa_merchant_login", nextSettings.robokassa_merchant_login, currentSettings.robokassa_merchant_login ?? null);
-  addChangedField(payload, "robokassa_password_1", nextSettings.robokassa_password_1, currentSettings.robokassa_password_1 ?? null);
-  addChangedField(payload, "robokassa_password_2", nextSettings.robokassa_password_2, currentSettings.robokassa_password_2 ?? null);
-  addChangedField(payload, "robokassa_is_test", nextSettings.robokassa_is_test, Boolean(currentSettings.robokassa_is_test));
-  addChangedField(payload, "yookassa_shop_id", nextSettings.yookassa_shop_id, currentSettings.yookassa_shop_id ?? null);
-  addChangedField(payload, "yookassa_secret_key", nextSettings.yookassa_secret_key, currentSettings.yookassa_secret_key ?? null);
+  if (formData.has("robokassa_merchant_login")) addChangedField(payload, "robokassa_merchant_login", nextSettings.robokassa_merchant_login, currentSettings.robokassa_merchant_login ?? null);
+  if (formData.has("robokassa_password_1")) addChangedField(payload, "robokassa_password_1", nextSettings.robokassa_password_1, currentSettings.robokassa_password_1 ?? null);
+  if (formData.has("robokassa_password_2")) addChangedField(payload, "robokassa_password_2", nextSettings.robokassa_password_2, currentSettings.robokassa_password_2 ?? null);
+  if (formData.has("robokassa_is_test")) addChangedField(payload, "robokassa_is_test", nextSettings.robokassa_is_test, Boolean(currentSettings.robokassa_is_test));
+  if (formData.has("yookassa_shop_id")) addChangedField(payload, "yookassa_shop_id", nextSettings.yookassa_shop_id, currentSettings.yookassa_shop_id ?? null);
+  if (formData.has("yookassa_secret_key")) addChangedField(payload, "yookassa_secret_key", nextSettings.yookassa_secret_key, currentSettings.yookassa_secret_key ?? null);
 
   if (schedule && JSON.stringify(schedule) !== JSON.stringify(currentSettings.schedule ?? null)) {
     payload.schedule = schedule;

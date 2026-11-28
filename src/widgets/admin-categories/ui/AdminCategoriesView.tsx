@@ -671,18 +671,16 @@ const buildPayload = (formData: FormData): AdminCategoryPayload => {
     sort_order: Number(getRequiredString(formData, "sort_order")) || 0,
   };
 
-  if (metaTitle || metaDescription) {
-    payload.seo = {
-      meta_description: metaDescription,
-      meta_title: metaTitle,
-    };
-  }
+  payload.seo = {
+    meta_description: metaDescription,
+    meta_title: metaTitle,
+  };
 
   return payload;
 };
 
 const validatePayload = (payload: AdminCategoryPayload): string | null => {
-  if (payload.name.length < 2) {
+  if (payload.name.length < 1) {
     return "Введите название категории.";
   }
 

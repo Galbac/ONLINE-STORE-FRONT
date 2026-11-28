@@ -2,6 +2,27 @@ import { apiClient, ensureAccessToken } from "@/shared/api/client";
 
 // Web Push & PWA utilities
 
+const PENDING_UNSUBSCRIBE_KEY = "grocery_push_pending_unsubscribe";
+let pendingUnsubscribeEndpoint: string | null = null;
+
+function getPendingUnsubscribeEndpoint(): string | null {
+  try {
+    return pendingUnsubscribeEndpoint ?? localStorage.getItem(PENDING_UNSUBSCRIBE_KEY);
+  } catch {
+    return pendingUnsubscribeEndpoint;
+  }
+}
+
+function setPendingUnsubscribeEndpoint(endpoint: string | null): void {
+  pendingUnsubscribeEndpoint = endpoint;
+  try {
+    if (endpoint) localStorage.setItem(PENDING_UNSUBSCRIBE_KEY, endpoint);
+    else localStorage.removeItem(PENDING_UNSUBSCRIBE_KEY);
+  } catch {
+    // Keep the pending browser operation in memory when storage is unavailable.
+  }
+}
+
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/\-/g, "+").replace(/_/g, "/");
@@ -64,6 +85,12 @@ export async function subscribeToPush(): Promise<{ success: boolean; error?: str
     }
     const reg = await navigator.serviceWorker.ready;
     let subscription = await reg.pushManager.getSubscription();
+    if (getPendingUnsubscribeEndpoint()) {
+      if (subscription?.endpoint === getPendingUnsubscribeEndpoint()) {
+        return { success: false, error: "Повторите отключение уведомлений на этом устройстве." };
+      }
+      setPendingUnsubscribeEndpoint(null);
+    }
 
     if (!subscription) {
       // 1. Получаем публичный VAPID ключ с бэкенда
@@ -109,7 +136,10 @@ export async function unsubscribeFromPush(): Promise<boolean> {
   if (!isPushSupported()) return false;
   try {
     const reg = await navigator.serviceWorker.getRegistration("/");
-    if (!reg) return true;
+    if (!reg) {
+      setPendingUnsubscribeEndpoint(null);
+      return true;
+    }
     const subscription = await reg.pushManager.getSubscription();
     if (subscription) {
       const endpoint = subscription.endpoint;
@@ -118,9 +148,11 @@ export async function unsubscribeFromPush(): Promise<boolean> {
       if (getStoredAccessToken() || getStoredRefreshToken())
         await apiClient.post("/api/notifications/push/unsubscribe", { endpoint });
 
+      setPendingUnsubscribeEndpoint(endpoint);
       const removed = await subscription.unsubscribe();
       if (!removed && await reg.pushManager.getSubscription()) return false;
     }
+    setPendingUnsubscribeEndpoint(null);
     return true;
   } catch (error) {
     console.error("Unsubscribe error:", error);
@@ -132,13 +164,18 @@ export async function unsubscribeFromPush(): Promise<boolean> {
 
 export async function isPushSubscribedForAccount(): Promise<boolean> {
   const subscription = await getPushSubscription();
-  if (!subscription || Notification.permission !== "granted") return false;
+  if (!subscription) {
+    setPendingUnsubscribeEndpoint(null);
+    return false;
+  }
+  if (Notification.permission !== "granted") return false;
   const { getStoredAccessToken, getStoredRefreshToken } = await import("@/shared/ui/auth-guard");
   if (!getStoredAccessToken() && !getStoredRefreshToken()) return false;
+  if (getPendingUnsubscribeEndpoint() === subscription.endpoint) return true;
   await ensureAccessToken();
   const status = await apiClient.get<{ enabled: boolean; is_subscribed: boolean }>(
     "/api/notifications/push/status",
     { endpoint: subscription.endpoint },
   );
-  return status.enabled && status.is_subscribed;
+  return getPendingUnsubscribeEndpoint() === subscription.endpoint || (status.enabled && status.is_subscribed);
 }

@@ -66,6 +66,7 @@ test('customer order history paginates through real API rows and preserves histo
   await page.waitForURL(url => url.searchParams.get('page') === '2');
   const history = page.getByRole('heading', { name: 'История заказов', exact: true }).locator('..');
   await expect.poll(() => history.locator('tbody a[href]').evaluateAll(links => [...new Set(links.map(link => Number(link.getAttribute('href')?.split('/').pop())))].sort((a, b) => a - b))).toEqual(expected.items.map((item: { id: number }) => item.id).sort((a: number, b: number) => a - b));
+  await page.waitForLoadState('networkidle');
   await page.reload();
   await expect(history).toContainText('Страница 2');
   await navigation.getByRole('link', { name: 'Назад', exact: true }).click();

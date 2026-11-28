@@ -16,8 +16,7 @@ import {
   Phone,
   ShieldCheck,
 } from "lucide-react";
-import { cn, ROUTES, STORE_INFO } from "@/shared/config";
-import { formatPhoneMask } from "@/shared/lib/format/phone";
+import { cn, ROUTES } from "@/shared/config";
 import { Container } from "@/shared/ui";
 import { useDynamicStoreInfo } from "@/entities/settings";
 import { LEGAL_DOCS_NAV } from "../data/legalDocs";
@@ -42,7 +41,7 @@ interface LegalDocLayoutProps {
 
 export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
   const router = useRouter();
-  const { phone, phoneHref, email } = useDynamicStoreInfo();
+  const { name, legalName, inn, ogrn, address, phone, phoneHref, email } = useDynamicStoreInfo();
   const [activeSectionId, setActiveSectionId] = useState<string>(
     document.sections[0]?.id || "",
   );
@@ -181,6 +180,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                 const isActive = navItem.slug === document.slug;
                 return (
                   <Link
+                    prefetch={false}
                     key={navItem.slug}
                     href={navItem.href}
                     scroll={false}
@@ -229,6 +229,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                     const isCurrent = item.slug === document.slug;
                     return (
                       <Link
+                        prefetch={false}
                         key={item.slug}
                         href={item.href}
                         scroll={false}
@@ -313,10 +314,10 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                   <span>Реквизиты оператора</span>
                 </div>
                 <div className="space-y-1.5 text-slate-500 text-[11px] leading-relaxed">
-                  <p className="font-semibold text-slate-800">{STORE_INFO.legalName}</p>
-                  <p>ИНН: <span className="font-mono text-slate-700 font-semibold">{STORE_INFO.inn}</span></p>
-                  <p>ОГРНИП: <span className="font-mono text-slate-700 font-semibold">{STORE_INFO.ogrn}</span></p>
-                  <p className="pt-1 text-slate-600">{STORE_INFO.address}</p>
+                  <p className="font-semibold text-slate-800">{legalName}</p>
+                  <p>ИНН: <span className="font-mono text-slate-700 font-semibold">{inn}</span></p>
+                  <p>ОГРНИП: <span className="font-mono text-slate-700 font-semibold">{ogrn}</span></p>
+                  <p className="pt-1 text-slate-600">{address}</p>
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
                   <a
@@ -344,16 +345,16 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                   <div>
                     <h1 className="text-xl font-black text-black">{document.title}</h1>
                     <p className="text-xs text-gray-700 mt-1">
-                      Официальный документ сервиса доставки «{STORE_INFO.name}»
+                      Официальный документ сервиса доставки «{name}»
                     </p>
                   </div>
                   <div className="text-right text-xs text-gray-600 font-mono">
-                    <p>{document.operatorInfo.legalName}</p>
-                    <p>ИНН {document.operatorInfo.inn} • ОГРНИП {document.operatorInfo.ogrn}</p>
+                    <p>{legalName}</p>
+                    <p>ИНН {inn} • ОГРНИП {ogrn}</p>
                   </div>
                 </div>
                 <div className="mt-3 text-[11px] text-gray-500">
-                  Редакция от {document.effectiveDate} • Сайт: eda-pobeda.ru • Служба заботы: {formatPhoneMask(document.operatorInfo.phone)}
+                  Редакция от {document.effectiveDate} • Сайт: eda-pobeda.ru • Служба заботы: {phone}
                 </div>
               </div>
 
@@ -422,7 +423,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                       {document.badge || "152-ФЗ"}
                     </span>
                     <span className="text-xs font-bold text-slate-400 print:hidden">
-                      Магазин «{STORE_INFO.name}»
+                      Магазин «{name}»
                     </span>
                   </div>
                   <h1 className="mt-2.5 text-2xl sm:text-3xl font-black text-slate-900 tracking-tight print:hidden">
@@ -512,9 +513,9 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                   </h3>
                   <div className="grid gap-2 sm:grid-cols-2 text-[11px] leading-relaxed">
                     <div>
-                      <p className="font-semibold text-slate-800">{STORE_INFO.legalName}</p>
-                      <p className="text-slate-500">ИНН: {STORE_INFO.inn} • ОГРНИП: {STORE_INFO.ogrn}</p>
-                      <p className="text-slate-500">{STORE_INFO.address}</p>
+                      <p className="font-semibold text-slate-800">{legalName}</p>
+                      <p className="text-slate-500">ИНН: {inn} • ОГРНИП: {ogrn}</p>
+                      <p className="text-slate-500">{address}</p>
                     </div>
                     <div className="space-y-1">
                       <p className="flex items-center gap-1.5">

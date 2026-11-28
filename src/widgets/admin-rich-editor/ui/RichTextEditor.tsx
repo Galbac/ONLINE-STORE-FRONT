@@ -49,6 +49,13 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
   className = "",
 }) => {
   const editorRef = useRef<HTMLDivElement>(null);
+  const latestValueRef = useRef(value);
+  latestValueRef.current = value;
+  const [editorRevision, setEditorRevision] = useState(0);
+  const attachEditor = useCallback((element: HTMLDivElement | null) => {
+    editorRef.current = element;
+    if (element) element.innerHTML = sanitizeLegalHtml(latestValueRef.current);
+  }, []);
   const [viewMode, setViewMode] = useState<ViewMode>("visual");
   const [activeFormats, setActiveFormats] = useState({
     bold: false,
@@ -72,7 +79,8 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
       const currentTrimmed = editorRef.current.innerHTML.trim();
       const nextTrimmed = safeValue.trim();
       if (currentTrimmed !== nextTrimmed) {
-        editorRef.current.innerHTML = safeValue;
+        // A new editing host keeps native undo from restoring content replaced through HTML mode or reset.
+        setEditorRevision((revision) => revision + 1);
       }
     }
   }, [value]);
@@ -105,7 +113,7 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
   const handleInput = () => {
     if (editorRef.current) {
       const html = editorRef.current.innerHTML;
-      onChange(html);
+      if (html !== value) onChange(html);
       updateActiveStates();
     }
   };
@@ -364,7 +372,11 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
       <div className="relative flex-1 bg-bg-primary" style={{ minHeight }}>
         {/* 1. Visual WYSIWYG Mode */}
         <div
-          ref={editorRef}
+          key={editorRevision}
+          ref={attachEditor}
+          role="textbox"
+          aria-label="Текст документа"
+          aria-multiline="true"
           contentEditable={viewMode === "visual"}
           onInput={handleInput}
           onPaste={(event) => {
@@ -385,6 +397,7 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
         {/* 2. Raw HTML Source Code Mode */}
         {viewMode === "code" && (
           <textarea
+            aria-label="HTML-код документа"
             value={value}
             onChange={(e) => onChange(e.target.value)}
             style={{ minHeight }}

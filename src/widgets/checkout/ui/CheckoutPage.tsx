@@ -76,29 +76,14 @@ export const CheckoutPage = () => {
           addresses.items.find((address) => address.is_default) ?? addresses.items[0];
         const defaultPickupPoint = pickupPoints.items[0];
 
-        let deliveryCalculation = createDeliveryCalculationFallback(summary, deliveryOptions);
-        if (defaultAddress && Number(summary.final_price) >= Number(deliveryOptions.delivery.min_order_amount || 0)) {
-          try {
-            const cartAmount = summary.final_price || summary.subtotal || 0;
-            const calculated = await deliveryApi.calculate({
-              delivery_type: "delivery",
-              order_amount: cartAmount,
-              cart_total: cartAmount,
-              address_id: defaultAddress.id,
-              city: defaultAddress.city,
-            });
-            if (calculated) {
-              deliveryCalculation = calculated;
-            }
-          } catch {
-            // Keep fallback
-          }
-        }
+        const deliveryCalculation = createDeliveryCalculationFallback(deliveryOptions);
 
+        const initialMethod = deliveryOptions.delivery.enabled ? "delivery" : "pickup";
         const timeSlots = await deliveryApi.getTimeSlots({
           date: today,
-          delivery_type: "delivery",
-          address_id: defaultAddress?.id ?? null,
+          delivery_type: initialMethod,
+          address_id: initialMethod === "delivery" ? defaultAddress?.id ?? null : null,
+          pickup_point_id: initialMethod === "pickup" ? defaultPickupPoint?.id ?? null : null,
           city: defaultAddress?.city ?? defaultPickupPoint?.city ?? null,
         });
 
@@ -268,30 +253,14 @@ const CheckoutErrorView = () => {
 };
 
 const createDeliveryCalculationFallback = (
-  summary: CartSummaryResponse,
   deliveryOptions: DeliveryOptionsResponse,
 ): DeliveryCalculateResponse => {
-  const freeFrom = Number(deliveryOptions.delivery.free_from_amount ?? 3000);
-  const itemsTotal = Number(summary.final_price || summary.subtotal || 0);
-  const isFree = freeFrom > 0 && itemsTotal >= freeFrom;
-  const amountLeft = Math.max(0, freeFrom - itemsTotal);
-  const baseDeliveryPrice = deliveryOptions.delivery.base_price ?? "199.00";
-  const finalDeliveryPrice = isFree ? "0" : (summary.delivery_price ?? baseDeliveryPrice);
-
   return {
-    amount_left_for_free_delivery: amountLeft > 0 ? String(amountLeft) : "0",
-    available: deliveryOptions.delivery.enabled,
-    delivery_price: finalDeliveryPrice,
-    free_delivery_from: String(freeFrom),
-    message: deliveryOptions.delivery.description ?? deliveryOptions.delivery.title,
-    min_order_amount: deliveryOptions.delivery.min_order_amount ?? "1000.00",
-    zone: {
-      id: 1,
-      name: "Кизляр — Центральный",
-      city: "Кизляр",
-      price: finalDeliveryPrice,
-      free_delivery_from: String(freeFrom),
-      min_order_amount: deliveryOptions.delivery.min_order_amount ?? "1000.00",
-    } as any,
+    available: false,
+    delivery_price: null,
+    free_delivery_from: deliveryOptions.delivery.free_from_amount ?? null,
+    message: "Стоимость получения заказа будет рассчитана после выбора адреса или пункта самовывоза.",
+    min_order_amount: deliveryOptions.delivery.min_order_amount ?? null,
+    zone: null,
   };
 };

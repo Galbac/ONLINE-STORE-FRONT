@@ -109,14 +109,19 @@ export const CheckoutView = ({
       }));
     }
   }, [currentUser]);
-  const [deliveryType, setDeliveryType] = useState<DeliveryType>("delivery");
+  const [deliveryType, setDeliveryType] = useState<DeliveryType>(deliveryOptions.delivery.enabled ? "delivery" : "pickup");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("online");
   const [selectedAddressId, setSelectedAddressId] = useState(defaultAddress?.id ?? null);
   const [activeCalculation, setActiveCalculation] =
     useState<DeliveryCalculateResponse>(deliveryCalculation);
+  const [validatedQuoteKey, setValidatedQuoteKey] = useState<string | null>(null);
+  const [isCalculatingDelivery, setIsCalculatingDelivery] = useState(true);
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
+  const [deliveryRetry, setDeliveryRetry] = useState(0);
 
   useEffect(() => {
     setActiveCalculation(deliveryCalculation);
+    setValidatedQuoteKey(null);
   }, [deliveryCalculation]);
 
   const [selectedPickupPointId, setSelectedPickupPointId] = useState(
@@ -148,41 +153,6 @@ export const CheckoutView = ({
     return addresses.items.find((address) => address.id === selectedAddressId) ?? defaultAddress;
   }, [addresses.items, defaultAddress, selectedAddressId]);
 
-  useEffect(() => {
-    let isActive = true;
-    if (
-      deliveryType === "delivery" &&
-      selectedAddress &&
-      !isRepricing &&
-      Number(summary.final_price) >= Number(deliveryOptions.delivery.min_order_amount || 0)
-    ) {
-      const cartAmount = summary.final_price || summary.subtotal || 0;
-      deliveryApi
-        .calculate({
-          delivery_type: "delivery",
-          order_amount: cartAmount,
-          cart_total: cartAmount,
-          address_id: selectedAddress.id,
-          city: selectedAddress.city,
-        })
-        .then((calc) => {
-          if (calc && isActive) {
-            setActiveCalculation(calc);
-          }
-        })
-        .catch(() => {});
-    }
-    return () => {
-      isActive = false;
-    };
-  }, [
-    selectedAddress,
-    deliveryType,
-    summary.final_price,
-    summary.subtotal,
-    deliveryOptions.delivery.min_order_amount,
-    isRepricing,
-  ]);
 
   useEffect(() => {
     if (selectedStore && pickupPoints.items.some((point) => point.id === selectedStore.id)) {
@@ -195,6 +165,46 @@ export const CheckoutView = ({
       pickupPoints.items.find((point) => point.id === selectedPickupPointId) ?? defaultPickupPoint
     );
   }, [defaultPickupPoint, pickupPoints.items, selectedPickupPointId]);
+
+  const quoteKey = JSON.stringify({
+    method: deliveryType,
+    address: deliveryType === "delivery" ? selectedAddress?.id : null,
+    pickup: deliveryType === "pickup" ? selectedPickupPoint?.id : null,
+    amount: summary.final_price ?? summary.subtotal ?? "0",
+  });
+  const hasCurrentQuote = validatedQuoteKey === quoteKey;
+
+  useEffect(() => {
+    if (isRepricing) return;
+    let active = true;
+    setIsCalculatingDelivery(true);
+    setDeliveryError(null);
+    const loadQuote = async () => {
+      try {
+        const calculation = await deliveryApi.calculate({
+          delivery_type: deliveryType,
+          order_amount: summary.final_price ?? summary.subtotal ?? "0",
+          address_id: deliveryType === "delivery" ? selectedAddress?.id ?? null : null,
+          pickup_point_id: deliveryType === "pickup" ? selectedPickupPoint?.id ?? null : null,
+        });
+        if (active) {
+          setActiveCalculation(calculation);
+          setValidatedQuoteKey(quoteKey);
+        }
+      } catch (error) {
+        if (active) {
+          const message = extractErrorMessage(error, "Не удалось рассчитать стоимость получения заказа.");
+          setDeliveryError(message);
+          setActiveCalculation({ available: false, delivery_price: null, message });
+          setValidatedQuoteKey(quoteKey);
+        }
+      } finally {
+        if (active) setIsCalculatingDelivery(false);
+      }
+    };
+    void loadQuote();
+    return () => { active = false; };
+  }, [quoteKey, deliveryType, selectedAddress?.id, selectedPickupPoint?.id, summary.final_price, summary.subtotal, isRepricing, deliveryRetry]);
 
   const selectedSlot = useMemo(() => {
     return slotsData.items.find((slot) => slot.id === selectedSlotId) ?? firstAvailableSlot;
@@ -257,51 +267,25 @@ export const CheckoutView = ({
     timeSlots.date,
   ]);
 
-  const isOutsideKizlyar = useMemo(() => {
-    if (deliveryType !== "delivery" || !selectedAddress) return false;
-    const rawCity = (selectedAddress.city || "").trim().toLowerCase();
-    const cleanCity = rawCity.replace(/^(?:г\.|г|город|пос\.|пос|поселок)\s*/i, "").trim();
-    if (!cleanCity) return false;
-    const isKizlyarArea =
-      cleanCity.includes("кизляр") ||
-      cleanCity.includes("черёмушки") ||
-      cleanCity.includes("черемушки") ||
-      cleanCity.includes("южный") ||
-      cleanCity.includes("комсомольский") ||
-      cleanCity.includes("первомайское") ||
-      cleanCity.includes("кардоновка") ||
-      cleanCity.includes("бабах-юрт");
-    return !isKizlyarArea;
-  }, [deliveryType, selectedAddress]);
+  const isDeliveryUnavailable = deliveryType === "delivery" && hasCurrentQuote && !activeCalculation.available && !deliveryError;
 
   const itemsCount = cart.items.filter((item) => item.is_available).length;
   const itemsTotal = Number(summary.final_price || summary.subtotal || 0);
   const maxPoints = Math.min(loyaltyBalance ?? 0, Math.max(0, Math.floor(itemsTotal) - 1));
   const pointsToSpend = Math.min(requestedPoints, maxPoints);
-  const freeFrom = Number(
-    activeCalculation?.free_delivery_from ?? deliveryOptions?.delivery?.free_from_amount ?? 3000,
-  );
-  const isFreeDelivery = freeFrom > 0 && itemsTotal >= freeFrom;
-
-  const deliveryPrice =
-    deliveryType === "pickup"
-      ? "0"
-      : isFreeDelivery
-        ? "0"
-        : activeCalculation.delivery_price && activeCalculation.delivery_price !== "0"
-          ? activeCalculation.delivery_price
-          : (deliveryOptions.delivery.base_price ?? "199.00");
+  const deliveryPrice = hasCurrentQuote && !isCalculatingDelivery && activeCalculation.available
+    ? activeCalculation.delivery_price ?? null
+    : null;
   const minOrderAmount = Number(
-    activeCalculation.min_order_amount || deliveryOptions.delivery.min_order_amount || 1000,
+    activeCalculation.min_order_amount ?? deliveryOptions.delivery.min_order_amount ?? 0,
   );
-  const isMinOrderMet =
-    itemsCount > 0 && (deliveryType === "pickup" || itemsTotal >= minOrderAmount);
+  const isMinOrderMet = itemsCount > 0 && itemsTotal >= minOrderAmount;
 
   const [isSubmitted, setIsSubmitted] = useState(false);
   const contactErrors = {
     name: contact.name.trim().length < 2,
     phone: !/^\+7\d{10}$/.test(normalizePhoneNumber(contact.phone)),
-    email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim()),
+    email: Boolean(contact.email.trim()) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim()),
   };
   const locationError = deliveryType === "delivery" ? !selectedAddress?.id : !selectedPickupPoint?.id;
   const timeError = !selectedDate || !selectedSlot?.available || isLoadingSlots;
@@ -319,6 +303,10 @@ export const CheckoutView = ({
 
   const handleCreateOrder = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    if (isCalculatingDelivery || !hasCurrentQuote || !activeCalculation.available) {
+      setErrorMessage(deliveryError || "Дождитесь расчёта стоимости получения заказа.");
+      return;
+    }
     verificationTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setIsSubmitted(true);
     if (Object.values(contactErrors).some(Boolean) || locationError || timeError) {
@@ -400,9 +388,9 @@ export const CheckoutView = ({
       return;
     }
 
-    if (deliveryType === "delivery" && isOutsideKizlyar) {
+    if (deliveryType === "delivery" && isDeliveryUnavailable) {
       setErrorMessage(
-        "К сожалению, по данному адресу доставка не осуществляется. Доступен только самовывоз в г. Кизляр.",
+        "По указанному адресу доставка недоступна. Выберите другой адрес или самовывоз.",
       );
       return;
     }
@@ -533,6 +521,7 @@ export const CheckoutView = ({
               <div className="grid gap-4 md:grid-cols-3">
                 <Field
                   label="Имя"
+                  maxLength={100}
                   error={isSubmitted && contactErrors.name}
                   value={contact.name}
                   onChange={(value) => handleContactChange("name", value)}
@@ -557,7 +546,8 @@ export const CheckoutView = ({
                   }}
                 />
                 <Field
-                  label="Email"
+                  label="Email (необязательно)"
+                  required={false}
                   error={isSubmitted && contactErrors.email}
                   type="email"
                   value={contact.email}
@@ -598,7 +588,7 @@ export const CheckoutView = ({
                     selectedAddressId={selectedAddressId}
                     onSelect={setSelectedAddressId}
                   />
-                  {isOutsideKizlyar ? (
+                  {isDeliveryUnavailable ? (
                     <div className="mt-4 rounded-xl border border-rose-200/80 bg-rose-50 p-3.5 text-xs font-medium text-rose-800">
                       <div className="mb-0.5 flex items-center gap-1.5 font-bold text-rose-900">
                         <AlertCircle size={15} className="shrink-0 text-rose-600" />
@@ -674,6 +664,12 @@ export const CheckoutView = ({
           </div>
 
           <aside className="space-y-5 xl:sticky xl:top-5 xl:self-start">
+            {deliveryError && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+                <p>{deliveryError}</p>
+                <Button type="button" className="mt-3" onClick={() => setDeliveryRetry(value => value + 1)} disabled={isCalculatingDelivery}>Повторить расчёт</Button>
+              </div>
+            )}
             {loyaltyBalance !== null && (
               <label className="block rounded-2xl border border-slate-200 bg-white p-5 text-sm font-semibold">
                 Списать бонусы · доступно {loyaltyBalance}
@@ -684,11 +680,11 @@ export const CheckoutView = ({
             <OrderSummary
               cart={cart}
               currentUser={currentUser}
-              deliveryCalculation={deliveryCalculation}
+              deliveryCalculation={activeCalculation}
               deliveryPrice={deliveryPrice}
               deliveryType={deliveryType}
               isPending={isPending}
-              isRepricing={isRepricing}
+              isRepricing={isRepricing || isCalculatingDelivery || !hasCurrentQuote || isLoadingSlots}
               order={order}
               payment={payment}
               summary={summary}
@@ -701,11 +697,7 @@ export const CheckoutView = ({
             />
             <CheckoutBenefits
               itemsTotal={itemsTotal}
-              freeFrom={Number(
-                deliveryCalculation.free_delivery_from ||
-                  deliveryOptions.delivery.free_from_amount ||
-                  3000,
-              )}
+              freeFrom={deliveryType === "delivery" && hasCurrentQuote && activeCalculation.free_delivery_from != null ? Number(activeCalculation.free_delivery_from) : null}
             />
           </aside>
         </form>
@@ -754,6 +746,7 @@ interface FieldProps {
   type?: string;
   placeholder?: string;
   maxLength?: number;
+  required?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
   onChange: (value: string) => void;
@@ -767,6 +760,7 @@ const Field = ({
   onBlur,
   placeholder,
   maxLength,
+  required = true,
   type = "text",
   value,
 }: FieldProps) => {
@@ -776,7 +770,7 @@ const Field = ({
       <input
         className={cn("h-12 w-full rounded-lg border px-4 text-sm transition outline-none", error ? "border-red-500 bg-red-50 focus:border-red-500" : "border-border focus:border-accent-primary")}
         aria-invalid={error || undefined}
-        required
+        required={required}
         type={type}
         placeholder={placeholder}
         maxLength={maxLength}
@@ -1072,7 +1066,7 @@ interface OrderSummaryProps {
   cart: CartResponse;
   currentUser?: UserMeResponse | null | undefined;
   deliveryCalculation: DeliveryCalculateResponse;
-  deliveryPrice: string;
+  deliveryPrice: string | null;
   deliveryType: "delivery" | "pickup";
   isPending: boolean;
   order: OrderCreateResponse | null;
@@ -1106,10 +1100,10 @@ const OrderSummary = ({
 }: OrderSummaryProps) => {
   const { isMaintenance } = useDynamicStoreInfo();
   const finalWithDelivery = Number(summary.final_price) - pointsToSpend + Number(deliveryPrice);
-  const freeFrom = Number(deliveryCalculation.free_delivery_from || 3000);
-  const amountLeft = Math.max(0, freeFrom - itemsTotal);
+  const freeFrom = deliveryCalculation.free_delivery_from != null ? Number(deliveryCalculation.free_delivery_from) : null;
+  const amountLeft = freeFrom === null ? 0 : Math.max(0, freeFrom - itemsTotal);
   const isMinOrderMet =
-    itemsCount > 0 && (deliveryType === "pickup" || itemsTotal >= minOrderAmount);
+    itemsCount > 0 && itemsTotal >= minOrderAmount;
 
   return (
     <section
@@ -1210,22 +1204,22 @@ const OrderSummary = ({
         {pointsToSpend > 0 && <SummaryLine label="Оплата бонусами" value={`-${toPriceFormat(pointsToSpend)}`} danger />}
         <SummaryLine
           label="Доставка"
-          value={deliveryPrice === "0" ? "Бесплатно" : toPriceFormat(deliveryPrice)}
+          value={deliveryPrice === null ? "Уточняется" : Number(deliveryPrice) === 0 ? "Бесплатно" : toPriceFormat(deliveryPrice)}
         />
       </div>
 
       <div className="mt-4 flex items-end justify-between gap-4">
         <span className="text-xl font-bold">Итого</span>
         <span className="text-3xl font-black text-slate-900">
-          {toPriceFormat(finalWithDelivery)}
+          {isRepricing || !deliveryCalculation.available || deliveryPrice === null ? "—" : toPriceFormat(finalWithDelivery)}
         </span>
       </div>
 
-      {deliveryType === "delivery" && itemsTotal < minOrderAmount ? (
+      {itemsTotal < minOrderAmount ? (
         <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-950">
           <div className="mb-1 flex items-center gap-1.5 font-bold text-amber-900">
             <AlertCircle size={15} className="shrink-0 text-amber-600" />
-            <span>Минимальная сумма для доставки — {toPriceFormat(minOrderAmount)}</span>
+            <span>Минимальная сумма заказа — {toPriceFormat(minOrderAmount)}</span>
           </div>
           <p className="text-[11px] leading-relaxed text-amber-800">
             В корзине на <strong className="font-bold">{toPriceFormat(itemsTotal)}</strong>. Не
@@ -1251,13 +1245,15 @@ const OrderSummary = ({
           isRepricing ||
           isPending ||
           isMaintenance ||
+          !deliveryCalculation.available ||
+          deliveryPrice === null ||
           itemsCount === 0 ||
           !isMinOrderMet ||
           Boolean(order)
         }
       >
         {isRepricing ? (
-          "Пересчитываем корзину…"
+          "Рассчитываем итог…"
         ) : isPending ? (
           <span className="flex items-center justify-center gap-2">
             <Loader2 className="animate-spin" size={18} />
@@ -1289,7 +1285,7 @@ const OrderSummary = ({
       ) : null}
 
       {/* Прогресс-бар бесплатной доставки */}
-      {freeFrom > 0 && deliveryType === "delivery" ? (
+      {freeFrom !== null && freeFrom > 0 && deliveryType === "delivery" ? (
         <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 text-xs">
           <div className="mb-1.5 flex items-center justify-between text-slate-700">
             <span className="text-[11px] font-semibold">
@@ -1372,16 +1368,16 @@ const SummaryLine = ({ danger = false, label, value }: SummaryLineProps) => {
 
 interface CheckoutBenefitsProps {
   itemsTotal: number;
-  freeFrom: number;
+  freeFrom: number | null;
 }
 
 const CheckoutBenefits = ({ itemsTotal, freeFrom }: CheckoutBenefitsProps) => {
-  const amountLeft = Math.max(0, freeFrom - itemsTotal);
-  const isFree = itemsTotal >= freeFrom && itemsTotal > 0;
+  const amountLeft = freeFrom === null ? 0 : Math.max(0, freeFrom - itemsTotal);
+  const isFree = freeFrom !== null && itemsTotal >= freeFrom;
 
   return (
     <section className="border-border bg-bg-primary divide-border overflow-hidden rounded-2xl border shadow-[0_12px_34px_rgb(20_28_18/0.05)]">
-      <div className="flex items-start gap-4 bg-gradient-to-r from-emerald-50/70 to-teal-50/40 p-5">
+      {freeFrom !== null && <div className="flex items-start gap-4 bg-gradient-to-r from-emerald-50/70 to-teal-50/40 p-5">
         <span className="shrink-0 text-emerald-600">
           <Truck size={24} />
         </span>
@@ -1400,7 +1396,7 @@ const CheckoutBenefits = ({ itemsTotal, freeFrom }: CheckoutBenefitsProps) => {
             </p>
           )}
         </div>
-      </div>
+      </div>}
       <Benefit
         icon={<ShieldCheck size={24} />}
         title="Безопасная оплата"

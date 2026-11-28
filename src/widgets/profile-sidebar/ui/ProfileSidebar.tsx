@@ -63,6 +63,7 @@ export const ProfileSidebar = ({ activeItem, className }: ProfileSidebarProps) =
 
           return (
             <Link
+              prefetch={false}
               key={item.href}
               href={item.href}
               className={cn(
@@ -101,6 +102,7 @@ export const ProfileSidebar = ({ activeItem, className }: ProfileSidebarProps) =
 
             return (
               <Link
+                prefetch={false}
                 key={item.href}
                 href={item.href}
                 className={cn(

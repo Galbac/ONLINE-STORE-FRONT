@@ -61,6 +61,10 @@ export interface OrderCreateResponse {
 }
 
 export interface OrderAddressResponse {
+  building?: string | null;
+  entrance?: string | null;
+  floor?: string | null;
+  intercom?: string | null;
   id: number;
   city: string;
   street: string;

@@ -527,7 +527,7 @@ const DetailRow = ({
       <span className="text-text-muted shrink-0">{label}</span>
       <span
         className={
-          strong ? "text-text-primary min-w-0 text-right font-bold break-words" : "text-text-primary min-w-0 text-right break-words"
+          strong ? "text-text-primary min-w-0 text-right font-bold [overflow-wrap:anywhere]" : "text-text-primary min-w-0 text-right [overflow-wrap:anywhere]"
         }
       >
         {value}
@@ -732,7 +732,12 @@ const formatDeliveryAddress = (order: AdminOrderDetailResponse): string => {
     order.address.city,
     order.address.street,
     order.address.house,
+    order.address.building ? `корп. ${order.address.building}` : null,
     order.address.apartment ? `кв. ${order.address.apartment}` : null,
+    order.address.entrance ? `подъезд ${order.address.entrance}` : null,
+    order.address.floor ? `этаж ${order.address.floor}` : null,
+    order.address.intercom ? `домофон ${order.address.intercom}` : null,
+    order.address.comment,
   ]
     .filter(Boolean)
     .join(", ");

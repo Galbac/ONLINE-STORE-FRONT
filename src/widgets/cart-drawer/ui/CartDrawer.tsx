@@ -440,6 +440,7 @@ export const CartDrawer = () => {
 
             <Link
               href={ROUTES.CHECKOUT}
+              prefetch={false}
               onClick={() => setIsOpen(false)}
               className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-xs font-bold uppercase tracking-wider text-white shadow-sm shadow-emerald-700/20 hover:bg-emerald-700 active:scale-98 transition"
             >

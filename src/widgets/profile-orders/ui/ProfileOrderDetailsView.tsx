@@ -366,7 +366,7 @@ export const ProfileOrderDetailsView = ({
                 <p className="text-text-primary font-semibold">
                   {formatDeliveryType(order.delivery_type)}
                 </p>
-                <p className="text-text-secondary text-sm leading-6">{formatDestination(order)}</p>
+              <p className="text-text-secondary text-sm leading-6 [overflow-wrap:anywhere]">{formatDestination(order)}</p>
                 <DetailRow label="Дата получения" value={order.delivery_date
                   ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "long" }).format(new Date(order.delivery_date))
                   : "Не выбрана"} />
@@ -820,10 +820,17 @@ const formatDestination = (order: OrderDetailResponse): string => {
     return "Адрес доставки не передан";
   }
 
-  const apartment = order.address.apartment ? `, кв. ${order.address.apartment}` : "";
-  const comment = order.address.comment ? `. ${order.address.comment}` : "";
-
-  return `${order.address.city}, ул. ${order.address.street}, д. ${order.address.house}${apartment}${comment}`;
+  return [
+    order.address.city,
+    `ул. ${order.address.street}`,
+    `д. ${order.address.house}`,
+    order.address.building ? `корп. ${order.address.building}` : null,
+    order.address.apartment ? `кв. ${order.address.apartment}` : null,
+    order.address.entrance ? `подъезд ${order.address.entrance}` : null,
+    order.address.floor ? `этаж ${order.address.floor}` : null,
+    order.address.intercom ? `домофон ${order.address.intercom}` : null,
+    order.address.comment,
+  ].filter(Boolean).join(", ");
 };
 
 const formatDeliveryType = (deliveryType: string): string => {

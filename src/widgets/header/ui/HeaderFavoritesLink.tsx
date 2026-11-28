@@ -69,6 +69,7 @@ export const HeaderFavoritesLink = () => {
 
   return (
     <Link
+      prefetch={false}
       aria-current={isActive ? "page" : undefined}
       className={`group relative hidden lg:flex flex-col items-center justify-center rounded-xl p-2 text-xs font-semibold transition active:scale-95 ${
         isActive ? "bg-rose-50 text-rose-600" : "text-slate-700 hover:bg-rose-50 hover:text-rose-600"

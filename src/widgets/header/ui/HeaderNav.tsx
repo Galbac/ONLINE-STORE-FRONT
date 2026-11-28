@@ -77,6 +77,7 @@ export const HeaderNav = () => {
 
         return (
           <Link
+            prefetch={item.href === ROUTES.CHECKOUT || item.href === ROUTES.PROFILE_ORDERS ? false : null}
             className={cn(
               "inline-flex items-center gap-1 py-1 transition-colors relative",
               isActive

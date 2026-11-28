@@ -20,6 +20,11 @@ export interface AdminOrderCustomerResponse {
 }
 
 export interface AdminOrderAddressResponse {
+  building?: string | null;
+  entrance?: string | null;
+  floor?: string | null;
+  intercom?: string | null;
+  comment?: string | null;
   apartment?: string | null;
   city: string;
   house: string;

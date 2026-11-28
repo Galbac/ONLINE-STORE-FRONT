@@ -28,6 +28,7 @@ export const HeaderNotificationsLink = () => {
 
   return (
     <Link
+      prefetch={false}
       href={isAuth ? ROUTES.PROFILE_NOTIFICATIONS : "/login?mode=form&next=/profile/notifications"}
       aria-current={isActive ? "page" : undefined}
       aria-label={unreadCount ? `Уведомления, непрочитанных: ${unreadCount}` : "Уведомления"}

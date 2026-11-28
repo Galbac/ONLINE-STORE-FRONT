@@ -48,6 +48,7 @@ for (const stage of ['register', 'ready', 'subscribe'] as const) {
       await context.route('**/api/notifications?*', route => route.fulfill({ json: { items: [], total: 0, unread_count: 0, limit: 20, page: 1, pages: 0 } }));
       await page.clock.install();
       await page.goto('/profile/notifications');
+      await page.waitForLoadState('networkidle');
       const connect = page.getByRole('button', { name: 'Завершить подключение', exact: true });
       await connect.click();
       await expect.poll(() => page.evaluate(() => (window as unknown as { auditPushTimeout: { reached: boolean } }).auditPushTimeout.reached)).toBe(true);

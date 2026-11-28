@@ -1,0 +1,88 @@
+import { test, expect } from '../helpers/test-base';
+
+test.use({ serviceWorkers: 'block' });
+
+test('two tabs recover invalid access tokens through one cookie refresh and persist both UI actions', async ({ page, context, baseURL, consoleErrors }, testInfo) => {
+  test.setTimeout(90_000);
+  const login = await page.request.post('/api/session/login', { data: { login: '+79990000003', password: 'StrongPassword123' } });
+  expect(login.status()).toBe(200);
+  const auth = await login.json() as { access_token: string; refresh_token: string };
+  expect(auth.refresh_token).toBe('');
+  const headers = { Authorization: `Bearer ${auth.access_token}` };
+  const before = await page.request.get('/api/users/me', { headers });
+  expect(before.status()).toBe(200);
+  const baseline = (await before.json()).marketing_consent as boolean;
+  const stores = await page.request.get('/api/delivery/pickup-points');
+  expect(stores.status()).toBe(200);
+  const store = (await stores.json()).items[0] as { id: number };
+  await context.addCookies([{ name: 'access_token', value: auth.access_token, url: new URL(baseURL!).origin }, { name: 'current_store_id', value: String(store.id), url: new URL(baseURL!).origin }]);
+  await context.addInitScript(({ token, store }) => {
+    if (!localStorage.getItem('access_token')) localStorage.setItem('access_token', token);
+    localStorage.setItem('grocery_selected_store_branch', JSON.stringify({ state: { selectedStore: store }, version: 0 }));
+    localStorage.setItem('pobeda_cookie_consent', 'accepted');
+    localStorage.setItem('pwa_dismissed', String(Date.now()));
+    localStorage.setItem('grocery_push_banner_dismissed', String(Date.now()));
+  }, { token: auth.access_token, store });
+  const second = await context.newPage();
+  const secondaryErrors: string[] = [];
+  second.on('pageerror', error => secondaryErrors.push(error.message));
+  second.on('console', message => { if (message.type()==='error' && !message.text().includes('Failed to load resource')) secondaryErrors.push(message.text()); });
+  let complete = false;
+  const outcomes: unknown[] = [];
+  try {
+    for (const width of [390, 768, 1440]) {
+      expect((await page.request.patch('/api/users/marketing-consent', { headers, data: { marketing_consent: baseline } })).status()).toBe(200);
+      for (const tab of [page, second]) {
+        await tab.goto('/profile');
+        await tab.setViewportSize({ width, height: 1000 });
+        await expect(tab.locator('main:visible input[type=checkbox]')).toBeChecked({ checked: baseline });
+        await tab.waitForLoadState('networkidle');
+        expect(await tab.evaluate(() => typeof navigator.locks?.request)).toBe('function');
+      }
+      const invalid = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjB9.audit';
+      await page.evaluate(token => { localStorage.setItem('access_token', token); }, invalid);
+      let initialRequests = 0, refreshes = 0;
+      const successfulWrites: number[] = [];
+      let release!: () => void;
+      const bothActions = new Promise<void>(resolve => { release = resolve; });
+      const onRequest = (request: import('@playwright/test').Request) => {
+        if (new URL(request.url()).pathname === '/api/users/marketing-consent' && request.method()==='PATCH' && request.headers().authorization === 'Bearer '+invalid) {
+          initialRequests++;
+          if (initialRequests===2) release();
+        }
+      };
+      const onResponse = (response: import('@playwright/test').Response) => {
+        if (new URL(response.url()).pathname === '/api/users/marketing-consent' && response.request().method()==='PATCH' && response.status()===200) successfulWrites.push(response.status());
+      };
+      context.on('request', onRequest);context.on('response', onResponse);
+      await context.route('**/api/session/refresh', async route => { refreshes++; await bothActions; await route.continue(); });
+      try {
+        await Promise.all([page, second].map(tab => tab.locator('main:visible input[type=checkbox]').click()));
+        await expect.poll(() => successfulWrites.length).toBe(2);
+        expect(initialRequests).toBe(2);expect(refreshes).toBe(1);
+        for (const [index, tab] of [page, second].entries()) {
+          await expect(tab.locator('main:visible input[type=checkbox]')).toBeChecked({ checked: !baseline });
+          await expect(tab.locator('main:visible [role=alert]')).toHaveCount(0);
+          await tab.waitForLoadState('networkidle');
+          await tab.reload();
+          await expect(tab.locator('main:visible input[type=checkbox]')).toBeChecked({ checked: !baseline });
+          await tab.waitForLoadState('networkidle');
+          await tab.screenshot({ path: testInfo.outputPath(`cross-tab-${width}-${index}.png`), fullPage: true });
+        }
+        const actual = await page.request.get('/api/users/me', { headers });
+        expect(actual.status()).toBe(200);expect((await actual.json()).marketing_consent).toBe(!baseline);
+        outcomes.push({ width, tabs: 2, invalid_access_requests: initialRequests, refresh_requests: refreshes, successful_writes: successfulWrites.length, UI_and_API_persistence: true });
+      } finally {
+        release();await context.unroute('**/api/session/refresh');context.off('request', onRequest);context.off('response', onResponse);
+      }
+    }
+    expect(consoleErrors.errors).toEqual([]);expect(secondaryErrors).toEqual([]);
+    complete = true;
+  } finally {
+    await testInfo.attach('cross-tab-cookie-refresh', { body: JSON.stringify(outcomes), contentType: 'application/json' });
+    await page.close();await second.close();
+    expect((await context.request.patch('/api/users/marketing-consent', { headers, data: { marketing_consent: baseline } })).status()).toBe(200);
+    const logout = await context.request.post('/api/session/logout', { headers, data: {} });
+    if (complete) expect(logout.status()).toBe(200);
+  }
+});

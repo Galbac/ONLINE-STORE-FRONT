@@ -31,9 +31,19 @@ export const StoreBranchSelector = () => {
       if (!isMounted) return;
       setStores(items);
       const currentStore = useStoreBranch.getState().selectedStore;
-      if (!items.some((store) => store.id === currentStore?.id) && items[0]) {
-        setSelectedStore(items[0]);
-        if (!isAuthPage) startTransition(() => router.refresh());
+      const cookieStoreId = Number(document.cookie.split(";")
+        .map((cookie) => cookie.trim())
+        .find((cookie) => cookie.startsWith("current_store_id="))
+        ?.slice("current_store_id=".length));
+      const nextStore = items.find((store) => store.id === currentStore?.id)
+        ?? items.find((store) => store.id === cookieStoreId)
+        ?? items[0];
+      if (nextStore) {
+        const serverStoreId = Number.isSafeInteger(cookieStoreId) && cookieStoreId > 0
+          ? cookieStoreId
+          : items[0]?.id;
+        setSelectedStore(nextStore);
+        if (!isAuthPage && serverStoreId !== nextStore.id) startTransition(() => router.refresh());
       }
     };
     const scheduleInitialization = (items: PickupPointResponse[]) => {

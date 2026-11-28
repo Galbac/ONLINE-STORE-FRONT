@@ -36,6 +36,7 @@ export const useUnreadNotifications = (): number => {
     window.addEventListener("grocery-auth-changed", load);
     document.addEventListener("visibilitychange", load);
     window.addEventListener("customer-notifications-read", clear);
+    window.addEventListener("customer-notifications-changed", load);
     return () => {
       active = false;
       window.clearInterval(timer);
@@ -43,6 +44,7 @@ export const useUnreadNotifications = (): number => {
       window.removeEventListener("grocery-auth-changed", load);
       document.removeEventListener("visibilitychange", load);
       window.removeEventListener("customer-notifications-read", clear);
+      window.removeEventListener("customer-notifications-changed", load);
     };
   }, []);
 

@@ -112,8 +112,8 @@ export const ProfileNotificationsView = () => {
         setErrorMessage(null);
 
         if (!didAutoReadOnEntry.current) {
-          didAutoReadOnEntry.current = true;
           await notificationApi.markAllAsRead(accessToken);
+          didAutoReadOnEntry.current = true;
           window.dispatchEvent(new CustomEvent("customer-notifications-read"));
         }
         const response = await notificationApi.getList({ ...toNotificationParams(activeFilter), page }, accessToken);
@@ -159,9 +159,10 @@ export const ProfileNotificationsView = () => {
           ),
         );
         setUnreadCount((current) => Math.max(current - 1, 0));
-        
-      } catch {
-        
+        window.dispatchEvent(new CustomEvent("customer-notifications-changed"));
+        setRetryCount((current) => current + 1);
+      } catch (error: unknown) {
+        setErrorMessage(extractErrorMessage(error, "Не удалось прочитать уведомление. Попробуйте снова."));
       } finally {
         setPendingNotificationId(null);
       }
@@ -170,21 +171,20 @@ export const ProfileNotificationsView = () => {
 
   const handleMarkAllAsRead = async () => {
     const accessToken = getStoredAccessToken();
-    const unreadItems = notifications.filter((item) => !item.is_read);
-    if (unreadItems.length === 0) return;
+    if (unreadCount === 0) return;
 
     startTransition(async () => {
       try {
-        for (const item of unreadItems) {
-          await notificationApi.markAsRead(item.id, accessToken);
-        }
+        setErrorMessage(null);
+        await notificationApi.markAllAsRead(accessToken);
         setNotifications((current) =>
           current.map((item) => ({ ...item, is_read: true, read_at: new Date().toISOString() })),
         );
         setUnreadCount(0);
-        
-      } catch {
-        
+        window.dispatchEvent(new CustomEvent("customer-notifications-read"));
+        setRetryCount((current) => current + 1);
+      } catch (error: unknown) {
+        setErrorMessage(extractErrorMessage(error, "Не удалось прочитать все уведомления. Попробуйте снова."));
       }
     });
   };

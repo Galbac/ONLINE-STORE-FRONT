@@ -112,7 +112,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
         </div>
 
         {errorMessage ? (
-          <p className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-error">{errorMessage}</p>
+          <p role="alert" className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-error">{errorMessage}</p>
         ) : null}
         {successMessage ? (
           <p className="mt-5 rounded-lg bg-green-50 px-4 py-3 text-sm text-success">

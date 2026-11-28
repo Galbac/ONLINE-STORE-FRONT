@@ -17,7 +17,7 @@ import {
   Truck,
   UserRound,
 } from "lucide-react";
-import type { CartItemResponse, CartResponse, CartSummaryResponse } from "@/entities/cart";
+import { cartApi, type CartItemResponse, type CartResponse, type CartSummaryResponse } from "@/entities/cart";
 import { useStoreBranch } from "@/entities/delivery";
 import {
   deliveryApi,
@@ -54,6 +54,7 @@ interface CheckoutViewProps {
   summary: CartSummaryResponse;
   timeSlots: DeliveryTimeSlotsResponse;
   currentUser?: UserMeResponse | null | undefined;
+  onCartChange: (cart: CartResponse, summary: CartSummaryResponse) => void;
 }
 
 interface ContactState {
@@ -75,6 +76,7 @@ export const CheckoutView = ({
   summary,
   timeSlots,
   currentUser,
+  onCartChange,
 }: CheckoutViewProps) => {
   const { settings, isMaintenance, statusText } = useDynamicStoreInfo();
   const onlinePaymentEnabled = settings?.online_payment_enabled ?? true;
@@ -139,6 +141,9 @@ export const CheckoutView = ({
   const [order, setOrder] = useState<OrderCreateResponse | null>(null);
   const [payment, setPayment] = useState<PaymentCreateResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [isPromoInvalid, setIsPromoInvalid] = useState(false);
+  const [isRemovingPromo, setIsRemovingPromo] = useState(false);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
@@ -315,6 +320,7 @@ export const CheckoutView = ({
 
   const handleCreateOrder = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    setNoticeMessage(null);
     if (isMaintenance || !isPaymentAvailable) {
       setErrorMessage(isMaintenance
         ? "Оформление заказов временно недоступно: технические работы"
@@ -476,6 +482,9 @@ export const CheckoutView = ({
         if (err instanceof ApiError && err.status === 403 && err.data?.code === "PHONE_VERIFICATION_REQUIRED") {
           setIsVerifyModalOpen(true);
           setErrorMessage("Необходимо подтвердить номер телефона по SMS перед созданием заказа.");
+        } else if (err instanceof ApiError && err.status === 409 && (err.data?.code === "PROMO_CODE_INVALID" || err.data?.detail === "Промокод больше недействителен")) {
+          setIsPromoInvalid(true);
+          setErrorMessage("Промокод больше недействителен. Удалите его, проверьте итоговую сумму и подтвердите заказ снова.");
         } else if (err?.data?.items && Array.isArray(err.data.items)) {
           const itemErrors = err.data.items
             .map(
@@ -495,6 +504,34 @@ export const CheckoutView = ({
       }
     });
   };
+
+  const handleRemoveInvalidPromo = async (): Promise<void> => {
+    if (isRemovingPromo) return;
+    const storeId = selectedStore?.id;
+    setIsRemovingPromo(true);
+    try {
+      const response = await cartApi.removePromoCode();
+      const nextSummary = await cartApi.getSummary();
+      if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
+      onCartChange(response.cart, nextSummary);
+      notifyCartChanged({ itemsCount: nextSummary.items_count });
+      setIsPromoInvalid(false);
+      setErrorMessage(null);
+      setNoticeMessage("Промокод удалён. Проверьте итоговую сумму и подтвердите заказ снова.");
+    } catch (error: unknown) {
+      if (storeId === useStoreBranch.getState().selectedStore?.id) {
+        setErrorMessage(extractErrorMessage(error, "Не удалось обновить корзину. Попробуйте ещё раз."));
+      }
+    } finally {
+      setIsRemovingPromo(false);
+    }
+  };
+
+  useEffect(() => {
+    setIsPromoInvalid(false);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+  }, [selectedStore?.id]);
 
   return (
     <main className="bg-bg-primary min-h-[70vh]">
@@ -520,12 +557,6 @@ export const CheckoutView = ({
               {statusText || "Магазин закрыт на техническое обслуживание"}. Оформление заказов
               временно приостановлено.
             </span>
-          </div>
-        ) : null}
-
-        {errorMessage ? (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            {errorMessage}
           </div>
         ) : null}
 
@@ -706,8 +737,11 @@ export const CheckoutView = ({
               deliveryPrice={deliveryPrice}
               deliveryType={deliveryType}
               isPending={isPending}
+              errorMessage={errorMessage}
+              noticeMessage={noticeMessage}
+              onRemoveInvalidPromo={isPromoInvalid ? () => { void handleRemoveInvalidPromo(); } : undefined}
               isPaymentAvailable={isPaymentAvailable}
-              isRepricing={isRepricing || isCalculatingDelivery || !hasCurrentQuote || (slotsEnabled && isLoadingSlots)}
+              isRepricing={isRepricing || isCalculatingDelivery || !hasCurrentQuote || isRemovingPromo || (slotsEnabled && isLoadingSlots)}
               order={order}
               payment={payment}
               summary={summary}
@@ -1086,6 +1120,9 @@ const DateAndSlotPicker = ({
 };
 
 interface OrderSummaryProps {
+  errorMessage: string | null;
+  noticeMessage: string | null;
+  onRemoveInvalidPromo: (() => void) | undefined;
   isPaymentAvailable: boolean;
   isRepricing: boolean;
   cart: CartResponse;
@@ -1106,6 +1143,9 @@ interface OrderSummaryProps {
 }
 
 const OrderSummary = ({
+  errorMessage,
+  noticeMessage,
+  onRemoveInvalidPromo,
   isPaymentAvailable,
   cart,
   currentUser,
@@ -1125,6 +1165,16 @@ const OrderSummary = ({
   pointsToSpend,
 }: OrderSummaryProps) => {
   const { isMaintenance } = useDynamicStoreInfo();
+  const feedbackRef = useRef<HTMLDivElement>(null);
+  const hasInvalidPromo = Boolean(onRemoveInvalidPromo);
+  useEffect(() => {
+    if (!hasInvalidPromo && !noticeMessage) return;
+    const frame = window.requestAnimationFrame(() => {
+      feedbackRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      feedbackRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [hasInvalidPromo, noticeMessage]);
   const finalWithDelivery = Number(summary.final_price) - pointsToSpend + Number(deliveryPrice);
   const freeFrom = !isRepricing && deliveryCalculation.available && deliveryCalculation.free_delivery_from != null ? Number(deliveryCalculation.free_delivery_from) : null;
   const amountLeft = freeFrom === null ? 0 : Math.max(0, freeFrom - itemsTotal);
@@ -1264,12 +1314,29 @@ const OrderSummary = ({
         </div>
       ) : null}
 
+      {errorMessage || noticeMessage ? (
+        <div
+          ref={feedbackRef}
+          role={errorMessage ? "alert" : "status"}
+          tabIndex={-1}
+          className={cn("mt-4 scroll-mt-24 scroll-mb-28 rounded-lg border p-4 text-sm outline-none focus:ring-2 focus:ring-emerald-600", errorMessage ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-900")}
+        >
+          <p>{errorMessage || noticeMessage}</p>
+          {onRemoveInvalidPromo ? (
+            <Button type="button" className="mt-3" disabled={isPending || isRepricing} onClick={onRemoveInvalidPromo}>
+              Удалить недействительный промокод
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
       <Button
         className="mt-5 h-14 w-full cursor-pointer text-base font-bold shadow-md shadow-emerald-700/20"
         type="submit"
         disabled={
           isRepricing ||
           isPending ||
+          hasInvalidPromo ||
           isMaintenance ||
           !isPaymentAvailable ||
           !deliveryCalculation.available ||
@@ -1286,6 +1353,8 @@ const OrderSummary = ({
             <Loader2 className="animate-spin" size={18} />
             <span>Создание заказа...</span>
           </span>
+        ) : hasInvalidPromo ? (
+          "Удалите недействительный промокод"
         ) : order ? (
           "Заказ создан"
         ) : itemsCount === 0 ? (

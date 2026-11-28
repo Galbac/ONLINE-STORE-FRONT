@@ -179,6 +179,7 @@ export const CheckoutPage = () => {
         summary={summary}
         timeSlots={timeSlots}
         currentUser={user}
+        onCartChange={(nextCart, nextSummary) => setState((current) => ({ ...current, cart: nextCart, summary: nextSummary }))}
       />
     ) : state.status === "loading" ? (
       <CheckoutSkeleton />

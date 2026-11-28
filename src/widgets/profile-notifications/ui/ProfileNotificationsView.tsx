@@ -189,10 +189,10 @@ export const ProfileNotificationsView = () => {
     });
   };
 
-  // Напоминание остаётся, пока браузер не разрешил push и устройство не подписано.
-  const showPushBanner = isMounted && !(permission === "granted" && isSubscribed);
-  const pushBannerMessage =
-    permission === "loading"
+  const isPushConnected = permission === "granted" && isSubscribed;
+  const pushBannerMessage = isPushConnected
+    ? "Уведомления о заказах и доставке включены на этом устройстве. Проверьте получение уведомлений с помощью кнопки ниже."
+    : permission === "loading"
       ? "Проверяем настройки push-уведомлений на этом устройстве."
       : permission === "unsupported"
         ? "Этот браузер не поддерживает push-уведомления. На iPhone добавьте сайт на экран «Домой» и откройте его оттуда."
@@ -240,36 +240,20 @@ export const ProfileNotificationsView = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 self-start sm:self-auto">
-            {isMounted && permission === "granted" && isSubscribed && (
-              <Button
-                variant="secondary"
-                onClick={sendTestPush}
-                disabled={isPushTesting}
-                className="min-h-[44px] px-3.5 text-xs font-semibold gap-1.5"
-                title="Проверить работу Push-уведомлений"
-              >
-                <BellRing size={15} className="text-emerald-600" />
-                <span>{isPushTesting ? "Отправка..." : "Тест пуша"}</span>
-              </Button>
-            )}
-
-            {isMounted && unreadCount > 0 && (
+          <div className="flex min-h-[44px] items-center gap-3 self-start sm:self-auto">
               <button
                 type="button"
                 onClick={handleMarkAllAsRead}
-                disabled={isPending}
-                className="min-h-[44px] px-3 inline-flex items-center gap-2 text-sm font-semibold text-emerald-600 hover:text-emerald-700 transition-colors rounded-xl hover:bg-emerald-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                disabled={isPending || isLoading || unreadCount === 0}
+                className="disabled:cursor-default disabled:opacity-50 min-h-[44px] px-3 inline-flex items-center gap-2 text-sm font-semibold text-emerald-600 hover:text-emerald-700 transition-colors rounded-xl hover:bg-emerald-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <CheckCircle2 size={16} />
                 <span>Прочитать все</span>
               </button>
-            )}
           </div>
         </header>
 
-        {/* Напоминание о Push остаётся, пока уведомления не разрешены и не включены. */}
-        {showPushBanner && (
+        {/* Карточка сохраняет место при загрузке и изменении состояния подписки. */}
           <section
             aria-labelledby="push-banner-heading"
             className="mb-8 rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50/80 via-emerald-50/40 to-teal-50/30 p-4 sm:p-6 shadow-sm transition-all duration-300"
@@ -279,12 +263,14 @@ export const ProfileNotificationsView = () => {
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-700/20">
                   <Smartphone size={22} />
                 </span>
-                <div>
+                <div className="min-h-[96px] sm:min-h-[72px]">
                   <h2
                     id="push-banner-heading"
                     className="text-base sm:text-lg font-bold text-slate-900 leading-snug"
                   >
-                    {permission === "denied"
+                    {isPushConnected
+                      ? "Push-уведомления включены"
+                      : permission === "denied"
                       ? "Разрешите уведомления в браузере"
                       : permission === "unsupported"
                         ? "Push-уведомления недоступны"
@@ -298,16 +284,18 @@ export const ProfileNotificationsView = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 pt-2 sm:pt-0 shrink-0 self-end sm:self-center">
+              <div className="flex min-h-[44px] items-center gap-2 pt-2 sm:pt-0 shrink-0 self-end sm:self-center">
                 {(permission === "default" || permission === "granted" || permission === "loading") && (
                   <Button
-                    onClick={requestPermission}
-                    disabled={isPushLoading || permission === "loading"}
+                    onClick={isPushConnected ? sendTestPush : requestPermission}
+                    disabled={isPushConnected ? isPushTesting : isPushLoading || permission === "loading"}
                     className="min-h-[44px] px-5 text-sm font-bold gap-2 shadow-sm shadow-emerald-700/20 bg-emerald-600 hover:bg-emerald-700 text-white"
                   >
                     <BellRing size={16} />
                     <span>
-                      {isPushLoading
+                      {isPushConnected
+                        ? isPushTesting ? "Отправка..." : "Проверить уведомления"
+                        : isPushLoading
                         ? "Подключение..."
                         : permission === "granted"
                           ? "Завершить подключение"
@@ -318,7 +306,6 @@ export const ProfileNotificationsView = () => {
               </div>
             </div>
           </section>
-        )}
 
         {/* Группа табов с доступностью (ARIA tablist + горизонтальный скролл на мобильных) */}
         <div className="-mx-4 px-4 sm:mx-0 sm:px-0 mb-6 border-b border-border/60">

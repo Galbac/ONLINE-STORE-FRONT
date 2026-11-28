@@ -28,6 +28,8 @@ test('failed push unsubscribe preserves the native endpoint and retries disablin
     subscribed = false;
     return route.fulfill({ json: { success: true } });
   });
+  await context.route('**/api/notifications/read-all', route => route.fulfill({ json: { updated_count: 0 } }));
+  await context.route('**/api/notifications?*', route => route.fulfill({ json: { items: [], total: 0, unread_count: 0, limit: 20, page: 1, pages: 0 } }));
   await page.goto('/profile/notifications');
   const disable = page.getByRole('button', { name: 'Отключить уведомления', exact: true });
   await expect(disable).toBeVisible();

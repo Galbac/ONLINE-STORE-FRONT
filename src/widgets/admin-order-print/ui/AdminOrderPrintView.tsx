@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Printer } from "lucide-react";
 import type { AdminOrderDetailResponse, AdminOrderPrintResponse } from "@/entities/admin-order";
@@ -15,6 +16,35 @@ interface AdminOrderPrintViewProps {
 export const AdminOrderPrintView = ({ orderId, printData }: AdminOrderPrintViewProps) => {
   const html = getHtml(printData);
   const order = getOrder(printData);
+  const printFrameRef = useRef<HTMLIFrameElement>(null);
+  const [isPrintReady, setIsPrintReady] = useState(false);
+  useEffect(() => {
+    const frame = printFrameRef.current;
+    const markReady = () => {
+      const document = frame?.contentDocument;
+      if (!html || (document?.readyState === "complete" && document.URL === "about:srcdoc")) setIsPrintReady(true);
+    };
+    setIsPrintReady(false);
+    markReady();
+    frame?.addEventListener("load", markReady);
+    return () => frame?.removeEventListener("load", markReady);
+  }, [html]);
+  const handlePrint = useCallback(() => {
+    if (!isPrintReady) return;
+    if (html) printFrameRef.current?.contentWindow?.print();
+    else window.print();
+  }, [html, isPrintReady]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        handlePrint();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handlePrint]);
 
   return (
     <div className="bg-bg-secondary text-text-primary -m-4 min-h-screen p-4 sm:-m-6 sm:p-6 lg:-m-8 lg:p-8">
@@ -27,8 +57,10 @@ export const AdminOrderPrintView = ({ orderId, printData }: AdminOrderPrintViewP
             <ArrowLeft size={16} />К заказу
           </Link>
           <button
-            className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition"
-            onClick={() => window.print()}
+            className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-60"
+            disabled={!isPrintReady}
+            aria-busy={!isPrintReady}
+            onClick={handlePrint}
             type="button"
           >
             <Printer size={17} />
@@ -39,7 +71,9 @@ export const AdminOrderPrintView = ({ orderId, printData }: AdminOrderPrintViewP
         {html ? (
           <iframe
             className="border-border h-[calc(100vh-120px)] w-full rounded-lg border bg-white print:h-screen print:border-0"
-            sandbox=""
+            key={html}
+            ref={printFrameRef}
+            sandbox="allow-same-origin allow-modals"
             srcDoc={html}
             title="Печатная форма заказа"
           />

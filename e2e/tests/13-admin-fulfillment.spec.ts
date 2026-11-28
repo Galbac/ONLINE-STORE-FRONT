@@ -73,6 +73,19 @@ test('picker can print and assemble; courier sees delivery instructions and comp
     const print = await popup;
     await expect(print.frameLocator('iframe').locator('body')).toContainText(order.order_number);
     await expect(print.frameLocator('iframe').locator('body')).toContainText(product.name);
+    expect((await print.locator('iframe').getAttribute('sandbox'))?.split(' ')).not.toContain('allow-scripts');
+    await expect(print.getByRole('button', { name: 'Печать', exact: true })).toBeEnabled();
+    await print.evaluate(() => {
+      const frame = document.querySelector('iframe')!;
+      const calls = { document: 0, frame: 0 };
+      (window as unknown as { __printCalls: typeof calls }).__printCalls = calls;
+      window.print = () => { calls.document++; };
+      frame.contentWindow!.print = () => { calls.frame++; };
+    });
+    await print.getByRole('button', { name: 'Печать', exact: true }).click();
+    await print.keyboard.press('Control+p');
+    await print.keyboard.press('Meta+p');
+    expect(await print.evaluate(() => (window as unknown as { __printCalls: { document: number; frame: number } }).__printCalls)).toEqual({ document: 0, frame: 3 });
     await print.screenshot({ path: testInfo.outputPath('picker-print.png'), fullPage: true });
     await print.close();
     await assembling.getByRole('button', { name: 'Начать сборку', exact: true }).click();

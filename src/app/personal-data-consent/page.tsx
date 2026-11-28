@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { STORE_INFO } from "@/shared/config";
-import { LegalDocLayout, PERSONAL_DATA_CONSENT_DOC } from "@/widgets/legal-docs";
+import { PublicLegalDocument, PERSONAL_DATA_CONSENT_DOC } from "@/widgets/legal-docs";
 
 export const metadata: Metadata = {
   title: `Согласие на обработку персональных данных - ${STORE_INFO.name}`,
@@ -13,7 +13,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <LegalDocLayout document={PERSONAL_DATA_CONSENT_DOC} />;
+  return <PublicLegalDocument config={PERSONAL_DATA_CONSENT_DOC} />;
 }
-
-export const revalidate = 2_592_000;

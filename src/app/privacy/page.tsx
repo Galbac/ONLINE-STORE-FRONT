@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { STORE_INFO } from "@/shared/config";
-import { LegalDocLayout, PRIVACY_POLICY_DOC } from "@/widgets/legal-docs";
+import { PublicLegalDocument, PRIVACY_POLICY_DOC } from "@/widgets/legal-docs";
 
 export const metadata: Metadata = {
   title: `Политика обработки персональных данных (152-ФЗ) - ${STORE_INFO.name}`,
@@ -13,7 +13,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <LegalDocLayout document={PRIVACY_POLICY_DOC} />;
+  return <PublicLegalDocument config={PRIVACY_POLICY_DOC} />;
 }
-
-export const revalidate = 2_592_000;

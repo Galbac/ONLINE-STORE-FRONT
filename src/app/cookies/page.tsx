@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { STORE_INFO } from "@/shared/config";
-import { COOKIES_POLICY_DOC, LegalDocLayout } from "@/widgets/legal-docs";
+import { COOKIES_POLICY_DOC, PublicLegalDocument } from "@/widgets/legal-docs";
 
 export const metadata: Metadata = {
   title: `Политика использования файлов cookie - ${STORE_INFO.name}`,
@@ -13,7 +13,5 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <LegalDocLayout document={COOKIES_POLICY_DOC} />;
+  return <PublicLegalDocument config={COOKIES_POLICY_DOC} />;
 }
-
-export const revalidate = 2_592_000;

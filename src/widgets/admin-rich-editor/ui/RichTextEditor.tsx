@@ -1,5 +1,7 @@
 "use client";
 
+import { sanitizeLegalHtml } from "@/shared/lib/sanitize-legal-html";
+
 import React, {
   useCallback,
   useEffect,
@@ -64,12 +66,13 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
 
   // Keep editor content in sync when value changes externally (e.g. document switch)
   useEffect(() => {
-    if (editorRef.current && editorRef.current.innerHTML !== value) {
+    const safeValue = sanitizeLegalHtml(value);
+    if (editorRef.current && editorRef.current.innerHTML !== safeValue) {
       // Only replace innerHTML if difference is more than whitespace
       const currentTrimmed = editorRef.current.innerHTML.trim();
-      const nextTrimmed = value.trim();
+      const nextTrimmed = safeValue.trim();
       if (currentTrimmed !== nextTrimmed) {
-        editorRef.current.innerHTML = value;
+        editorRef.current.innerHTML = safeValue;
       }
     }
   }, [value]);
@@ -364,6 +367,12 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
           ref={editorRef}
           contentEditable={viewMode === "visual"}
           onInput={handleInput}
+          onPaste={(event) => {
+            const html = event.clipboardData.getData("text/html");
+            if (!html) return;
+            event.preventDefault();
+            exec("insertHTML", sanitizeLegalHtml(html));
+          }}
           onKeyUp={updateActiveStates}
           onMouseUp={updateActiveStates}
           style={{ minHeight }}
@@ -398,7 +407,7 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
               </div>
               <div
                 className="rich-text-content text-text-primary leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: value || "<p class=\"text-text-secondary italic\">Документ пуст</p>" }}
+                dangerouslySetInnerHTML={{ __html: sanitizeLegalHtml(value) || "<p class=\"text-text-secondary italic\">Документ пуст</p>" }}
               />
             </div>
           </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { sanitizeLegalHtml } from "@/shared/lib/sanitize-legal-html";
+import { handleLegalTableKeyDown, wrapLegalTablesForDisplay } from "@/shared/lib/legal-html";
 
 import React, {
   useCallback,
@@ -420,7 +421,8 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
               </div>
               <div
                 className="rich-text-content text-text-primary leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: sanitizeLegalHtml(value) || "<p class=\"text-text-secondary italic\">Документ пуст</p>" }}
+                onKeyDown={handleLegalTableKeyDown}
+                      dangerouslySetInnerHTML={{ __html: wrapLegalTablesForDisplay(sanitizeLegalHtml(value)) || "<p class=\"text-text-secondary italic\">Документ пуст</p>" }}
               />
             </div>
           </div>

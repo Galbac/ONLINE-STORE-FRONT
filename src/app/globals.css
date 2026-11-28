@@ -214,6 +214,50 @@ select:-webkit-autofill:active {
 }
 
 /* Rich Text & Legal Document Typography */
+.rich-text-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rich-text-content[contenteditable="true"] {
+  overflow-x: auto;
+}
+.rich-text-content pre {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: 0.75rem;
+  background: var(--color-bg-secondary, #f8fafc);
+}
+.rich-text-content .legal-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 1rem 0;
+  border-radius: 0.75rem;
+}
+.rich-text-content .legal-table-scroll:focus-visible {
+  outline: 2px solid #059669;
+  outline-offset: 2px;
+}
+.rich-text-content table {
+  width: 100%;
+  min-width: 28rem;
+  border-collapse: collapse;
+}
+.rich-text-content th,
+.rich-text-content td {
+  min-width: 8rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-border, #e2e8f0);
+  text-align: left;
+  vertical-align: top;
+}
+.rich-text-content th {
+  font-weight: 700;
+  background: var(--color-bg-secondary, #f8fafc);
+}
 .rich-text-content h2 {
   font-size: 1.4rem;
   font-weight: 700;

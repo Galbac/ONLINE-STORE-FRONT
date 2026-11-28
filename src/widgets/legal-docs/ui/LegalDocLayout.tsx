@@ -19,6 +19,7 @@ import {
 import { cn, ROUTES } from "@/shared/config";
 import { Container } from "@/shared/ui";
 import { useDynamicStoreInfo } from "@/entities/settings";
+import { handleLegalTableKeyDown, wrapLegalTablesForDisplay } from "@/shared/lib/legal-html";
 import { LEGAL_DOCS_NAV } from "../data/legalDocs";
 import type { LegalDocumentConfig } from "../types";
 
@@ -72,15 +73,20 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
   const { processedHtml, htmlToc } = useMemo(() => {
     if (!contentHtml) return { processedHtml: null, htmlToc: [] };
     const toc: { id: string; title: string }[] = [];
+    const htmlEntities: Record<string, string> = {
+      "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'", "&nbsp;": " ",
+    };
     let counter = 0;
-    const processed = contentHtml.replace(/<h2([^>]*)>(.*?)<\/h2>/gi, (_match, attrs, innerText) => {
+    const processed = contentHtml.replace(/<h2([^>]*)>([\s\S]*?)<\/h2>/gi, (_match, attrs, innerText) => {
       counter += 1;
-      const clean = innerText.replace(/<[^>]*>/g, "").trim();
+      const clean = innerText.replace(/<[^>]*>/g, "")
+        .replace(/&(amp|lt|gt|quot|apos|nbsp);/gi, (entity: string) => htmlEntities[entity.toLowerCase()] ?? entity)
+        .replace(/\s+/g, " ").trim();
       const id = `doc-sec-${counter}`;
       toc.push({ id, title: clean });
       return `<h2 id="${id}" class="scroll-mt-28 font-bold text-base sm:text-lg text-slate-900 mt-8 mb-3" ${attrs}>${innerText}</h2>`;
     });
-    return { processedHtml: processed, htmlToc: toc };
+    return { processedHtml: wrapLegalTablesForDisplay(processed), htmlToc: toc };
   }, [contentHtml]);
 
   // Combined active TOC items
@@ -382,6 +388,8 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                     <button
                       type="button"
                       onClick={() => setIsMobileTocOpen(!isMobileTocOpen)}
+                      aria-expanded={isMobileTocOpen}
+                      aria-controls={`legal-mobile-toc-${document.slug}`}
                       className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700"
                     >
                       <span className="flex items-center gap-1.5">
@@ -396,6 +404,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
 
                     {isMobileTocOpen && (
                       <nav
+                        id={`legal-mobile-toc-${document.slug}`}
                         aria-label="Мобильное оглавление"
                         className="mt-2 space-y-1 rounded-xl border border-slate-200/80 bg-white p-2 text-xs animate-in fade-in-0 duration-150"
                       >
@@ -438,7 +447,8 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                 <div className="pt-6">
                   {processedHtml ? (
                     <div
-                      className="prose prose-slate max-w-none text-sm leading-relaxed text-slate-700 divide-y divide-slate-100 [&>p]:leading-relaxed [&>p]:text-slate-700 [&>h2]:pt-6 [&>h2:first-child]:pt-0"
+                      className="rich-text-content max-w-none text-sm leading-relaxed text-slate-700 divide-y divide-slate-100 [&>p]:leading-relaxed [&>p]:text-slate-700 [&>h2]:pt-6 [&>h2:first-child]:pt-0"
+                      onKeyDown={handleLegalTableKeyDown}
                       dangerouslySetInnerHTML={{ __html: processedHtml }}
                     />
                   ) : document.sections.length > 0 ? (

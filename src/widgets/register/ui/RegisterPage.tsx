@@ -41,8 +41,8 @@ export const RegisterPage = ({ isMobile }: RegisterPageProps) => {
                   <Gift size={22} />
                 </span>
                 <div>
-                  <h2 className="text-base font-bold text-slate-900">Бонусы при регистрации</h2>
-                  <p className="text-xs text-slate-500">Начните покупки с приятной выгодой</p>
+                  <h2 className="text-base font-bold text-slate-900">Преимущества аккаунта</h2>
+                  <p className="text-xs text-slate-500">Всё для удобных покупок</p>
                 </div>
               </div>
 
@@ -52,9 +52,9 @@ export const RegisterPage = ({ isMobile }: RegisterPageProps) => {
                     <Sparkles size={18} />
                   </span>
                   <div>
-                    <p className="text-xs font-bold text-slate-800">100 приветственных бонусов</p>
+                    <p className="text-xs font-bold text-slate-800">История заказов</p>
                     <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                      Автоматически зачисляются на ваш счет сразу после создания аккаунта.
+                      Следите за статусом заказа и просматривайте историю покупок в личном кабинете.
                     </p>
                   </div>
                 </div>
@@ -64,9 +64,9 @@ export const RegisterPage = ({ isMobile }: RegisterPageProps) => {
                     <ShieldCheck size={18} />
                   </span>
                   <div>
-                    <p className="text-xs font-bold text-slate-800">5% кэшбэк на каждый заказ</p>
+                    <p className="text-xs font-bold text-slate-800">Быстрое оформление</p>
                     <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                      Возвращайте часть стоимости покупок баллами и оплачивайте ими до 50% чека.
+                      Сохраняйте адреса доставки и избранные товары для следующих покупок.
                     </p>
                   </div>
                 </div>

@@ -65,9 +65,6 @@ export const VerifyOtpForm = () => {
   };
 
   const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (!/^[0-9]$/.test(e.key) && !["Backspace", "Delete", "Tab", "ArrowLeft", "ArrowRight"].includes(e.key)) {
-      e.preventDefault();
-    }
     if (e.key === "Backspace" && !otpCode[index] && index > 0) {
       otpInputRefs.current[index - 1]?.focus();
     }
@@ -96,6 +93,9 @@ export const VerifyOtpForm = () => {
         email: draft.email,
         phone: draft.phone ? normalizePhoneNumber(draft.phone) : null,
       });
+      const updatedDraft = { ...draft, otpExpiresIn: res.expires_in };
+      setDraft(updatedDraft);
+      sessionStorage.setItem("grocery_reg_draft", JSON.stringify(updatedDraft));
       setOtpCooldown(res.cooldown_seconds || 60);
       setSuccessMessage("Новый код отправлен на ваш email");
       setTimeout(() => setSuccessMessage(null), 4000);
@@ -227,6 +227,12 @@ export const VerifyOtpForm = () => {
           )}
         </div>
       </div>
+
+      {typeof draft.otpExpiresIn === "number" && draft.otpExpiresIn > 0 ? (
+        <p className="text-center text-xs text-slate-500">
+          Срок действия кода: {draft.otpExpiresIn % 60 === 0 ? `${draft.otpExpiresIn / 60} мин.` : `${draft.otpExpiresIn} сек.`} с момента отправки.
+        </p>
+      ) : null}
 
       {errorMessage ? (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">

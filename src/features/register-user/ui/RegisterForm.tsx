@@ -18,6 +18,7 @@ export interface RegisterDraftData {
   password: string;
   agreement: boolean;
   marketingConsent: boolean;
+  otpExpiresIn?: number;
 }
 
 const initialValues: RegisterDraftData & { confirmPassword: string } = {
@@ -36,6 +37,7 @@ export const RegisterForm = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isPending, setIsPending] = useState(false);
+  const [isReady, setIsReady] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next");
@@ -62,6 +64,7 @@ export const RegisterForm = () => {
     } catch {
       // Ignore storage errors
     }
+    setIsReady(true);
   }, []);
 
   const handleChange = (field: string, value: any): void => {
@@ -141,7 +144,7 @@ export const RegisterForm = () => {
       const cleanPhone = normalizePhoneNumber(phone);
 
       // Step 1: Request OTP code via SMTP
-      await authApi.sendRegisterOtp({
+      const otp = await authApi.sendRegisterOtp({
         email,
         phone: cleanPhone,
       });
@@ -154,6 +157,7 @@ export const RegisterForm = () => {
         password,
         agreement,
         marketingConsent,
+        otpExpiresIn: otp.expires_in,
       };
       if (typeof window !== "undefined") {
         sessionStorage.setItem("grocery_reg_draft", JSON.stringify(draft));
@@ -188,6 +192,7 @@ export const RegisterForm = () => {
           <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
             <UserRound size={17} className="text-slate-400 mr-2.5 shrink-0" />
             <input
+              disabled={!isReady}
               type="text"
               required
               id="register-user-name"
@@ -207,6 +212,7 @@ export const RegisterForm = () => {
           <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
             <Phone size={17} className="text-slate-400 mr-2.5 shrink-0" />
             <input
+              disabled={!isReady}
               type="tel"
               required
               id="register-user-phone"
@@ -214,11 +220,6 @@ export const RegisterForm = () => {
               placeholder="+7 (___) ___-__-__"
               maxLength={18}
               value={values.phone}
-              onFocus={() => {
-                if (!values.phone) {
-                  handleChange("phone", "+7 (");
-                }
-              }}
               onBlur={() => {
                 if (values.phone === "+7 (" || values.phone === "+7") {
                   handleChange("phone", "");
@@ -237,6 +238,7 @@ export const RegisterForm = () => {
           <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
             <Mail size={17} className="text-slate-400 mr-2.5 shrink-0" />
             <input
+              disabled={!isReady}
               type="email"
               required
               id="register-user-email"
@@ -257,6 +259,7 @@ export const RegisterForm = () => {
             <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
               <LockKeyhole size={17} className="text-slate-400 mr-2.5 shrink-0" />
               <input
+                disabled={!isReady}
                 type={showPassword ? "text" : "password"}
                 required
                 id="register-user-password"
@@ -289,6 +292,7 @@ export const RegisterForm = () => {
             )}>
               <LockKeyhole size={17} className={cn("mr-2.5 shrink-0", showPasswordMismatch ? "text-rose-400" : "text-slate-400")} />
               <input
+                disabled={!isReady}
                 type={showConfirmPassword ? "text" : "password"}
                 required
                 id="register-user-confirmPassword"
@@ -319,6 +323,7 @@ export const RegisterForm = () => {
       <div className="space-y-3 pt-1">
         <div className="flex items-start gap-2.5">
           <input
+            disabled={!isReady}
             type="checkbox"
             id="reg-agreement"
             required
@@ -341,6 +346,7 @@ export const RegisterForm = () => {
 
         <div className="flex items-start gap-2.5">
           <input
+            disabled={!isReady}
             type="checkbox"
             id="reg-marketing"
             checked={values.marketingConsent}
@@ -361,7 +367,7 @@ export const RegisterForm = () => {
 
       <button
         type="submit"
-        disabled={!isFormComplete || isPending}
+        disabled={!isReady || !isFormComplete || isPending}
         className={cn(
           "flex h-12 w-full items-center justify-center gap-2 rounded-xl text-xs font-extrabold uppercase tracking-wider text-white shadow-lg transition-all",
           isFormComplete && !isPending

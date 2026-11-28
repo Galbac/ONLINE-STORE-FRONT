@@ -56,7 +56,7 @@ export const RegisterVerifyPage = () => {
                   <div>
                     <p className="text-xs font-bold text-slate-800">Срок действия кода</p>
                     <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                      Код действителен в течение 10 минут. После этого можно запросить новый.
+                      Используйте последний код из письма. Если срок его действия истёк, запросите новый.
                     </p>
                   </div>
                 </div>

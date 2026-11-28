@@ -60,7 +60,7 @@ export const middleware = (request: NextRequest) => {
       return NextResponse.next();
     }
 
-    const adminLoginUrl = requestUrl.clone();
+    const adminLoginUrl = new URL(requestUrl.toString());
     adminLoginUrl.pathname = adminLoginPath;
     adminLoginUrl.search = "";
     adminLoginUrl.searchParams.set("next", `${pathname}${requestUrl.search}`);
@@ -83,7 +83,7 @@ export const middleware = (request: NextRequest) => {
     !isGuestAccessiblePath(pathname) &&
     !hasCustomerSession
   ) {
-    const loginUrl = requestUrl.clone();
+    const loginUrl = new URL(requestUrl.toString());
     loginUrl.pathname = "/login";
     loginUrl.search = "";
     loginUrl.searchParams.set("next", `${pathname}${requestUrl.search}`);
@@ -103,7 +103,7 @@ export const middleware = (request: NextRequest) => {
     return NextResponse.next();
   }
 
-  const loginUrl = requestUrl.clone();
+  const loginUrl = new URL(requestUrl.toString());
   loginUrl.pathname = "/login";
   loginUrl.search = "";
   loginUrl.searchParams.set("next", `${pathname}${requestUrl.search}`);

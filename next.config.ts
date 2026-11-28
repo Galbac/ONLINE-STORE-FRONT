@@ -82,6 +82,8 @@ if (publicApiUrl) {
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Keep authentication redirects on the request origin, including loopback IPs.
+  skipMiddlewareUrlNormalize: true,
   devIndicators: false,
   serverExternalPackages: [
     "@sentry/nextjs",

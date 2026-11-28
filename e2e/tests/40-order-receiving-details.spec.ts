@@ -53,11 +53,21 @@ test('selected receiving date and interval survive checkout, reload and customer
   await page.getByRole('textbox', { name: 'Имя', exact: true }).fill('Проверка даты получения');
   await page.getByRole('button', { name: /^При получении/ }).click();
   await page.getByRole('button', { name: 'Следующий месяц', exact: true }).click();
+  const [year, month] = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date()).split('-');
+  const targetDate = new Date(Date.UTC(Number(year), Number(month), 1)).toISOString().slice(0, 10);
+  const futureSlots = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/delivery/time-slots' && url.searchParams.get('delivery_type') === 'pickup' && url.searchParams.get('date') === targetDate;
+  }).then(async response => {
+    expect(response.status()).toBe(200);
+    return response.json();
+  });
   await page.getByRole('button', { name: '1', exact: true }).click();
-  const slot = page.locator('button:not([disabled])').filter({ hasText: /\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}/ }).first();
-  await expect(slot).toBeVisible();
-  const selectedLabel = (await slot.innerText()).trim();
-  await slot.click();
+  const intervals = await futureSlots;
+  const selected = intervals.items.find((item: { available: boolean }) => item.available);
+  expect(selected).toBeDefined();
+  const selectedLabel = selected.label;
+  await page.getByRole('button', { name: selectedLabel, exact: true }).click();
   const placed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/orders' && response.request().method() === 'POST').then(async response => ({ status: response.status(), data: await response.json(), request: response.request().postDataJSON() }));
   await page.locator('#checkout-step-6').getByRole('button', { name: 'Создать заказ', exact: true }).click();
   const result = await placed;
@@ -65,7 +75,8 @@ test('selected receiving date and interval survive checkout, reload and customer
   const orderId = result.data.id;
   cleanup.orderId = orderId;
   expect(result.request.delivery_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  expect(result.request.delivery_time_slot_id).toBeGreaterThan(0);
+  expect(result.request.delivery_time_slot_id).toBe(selected.id);
+  expect(result.request.delivery_date).toBe(intervals.date);
   await page.waitForURL('**/checkout/success?*');
   await page.waitForLoadState('networkidle');
   const customerDetail = await (await page.request.get(`/api/orders/${orderId}`, { headers: customer })).json();

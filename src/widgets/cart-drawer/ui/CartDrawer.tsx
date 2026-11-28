@@ -212,14 +212,14 @@ export const CartDrawer = () => {
             {diff !== null && diff <= 0 ? (
               <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
                 <Sparkles size={16} className="text-emerald-600 shrink-0" />
-                Поздравляем! У вас бесплатная доставка 🎉
+                Общий порог бесплатной доставки достигнут
               </div>
             ) : (
               <div>
                 <div className="flex items-center justify-between text-xs mb-1.5">
                   <span className="flex items-center gap-1.5 font-semibold text-emerald-950">
                     <Truck size={14} className="text-emerald-600" />
-                    До бесплатной доставки:
+                    До общего порога:
                   </span>
                   <span className="font-extrabold text-emerald-700">
                     {diff !== null ? toPriceFormat(diff) : ""}
@@ -233,6 +233,7 @@ export const CartDrawer = () => {
                 </div>
               </div>
             )}
+            <p className="mt-2 text-[11px] text-slate-600">Тариф зоны уточним при оформлении.</p>
           </div>
         ) : null}
 

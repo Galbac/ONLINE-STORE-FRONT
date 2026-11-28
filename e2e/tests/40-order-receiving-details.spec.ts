@@ -67,6 +67,7 @@ test('selected receiving date and interval survive checkout, reload and customer
   expect(result.request.delivery_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(result.request.delivery_time_slot_id).toBeGreaterThan(0);
   await page.waitForURL('**/checkout/success?*');
+  await page.waitForLoadState('networkidle');
   const customerDetail = await (await page.request.get(`/api/orders/${orderId}`, { headers: customer })).json();
   const adminDetail = await (await page.request.get(`/api/admin/orders/${orderId}`, { headers: admin })).json();
   for (const detail of [customerDetail, adminDetail]) {
@@ -88,6 +89,7 @@ test('selected receiving date and interval survive checkout, reload and customer
     await page.waitForLoadState('networkidle');
     await page.reload();
     await expect(page.locator('main:visible').getByText(selectedLabel, { exact: true })).toBeVisible();
+    await page.waitForLoadState('networkidle');
   }
   expect(consoleErrors.errors).toEqual([]);
 });

@@ -24,28 +24,30 @@ test('cart and drawer distinguish no free threshold, zero, a positive threshold,
     ? route.fulfill({ status: 503, json: { detail: 'Тестовый отказ условий доставки' } })
     : route.fulfill({ json: { delivery: { enabled, title: 'Доставка', free_from_amount: threshold }, pickup: { enabled: true, title: 'Самовывоз' } } }));
   for (const scenario of [
-    { threshold: null, enabled: true, failure: false, free: false },
-    { threshold: '0', enabled: true, failure: false, free: true },
-    { threshold: '6000', enabled: true, failure: false, free: false },
-    { threshold: '0', enabled: false, failure: false, free: false },
-    { threshold: '0', enabled: true, failure: true, free: false },
+    { threshold: null, enabled: true, failure: false, reached: false },
+    { threshold: '0', enabled: true, failure: false, reached: true },
+    { threshold: '6000', enabled: true, failure: false, reached: false },
+    { threshold: '4000', enabled: true, failure: false, reached: true },
+    { threshold: '0', enabled: false, failure: false, reached: false },
+    { threshold: '0', enabled: true, failure: true, reached: false },
   ]) {
     threshold = scenario.threshold; enabled = scenario.enabled; failure = scenario.failure;
     await page.goto('/cart');
     const bill = page.getByRole('region', { name: 'Сводка заказа', exact: true });
     await expect(bill).toBeVisible();
     await page.waitForLoadState('networkidle');
-    await expect(bill.getByText('Бесплатно', { exact: true })).toHaveCount(scenario.free ? 1 : 0);
-    await expect(page.locator('main').getByText('Поздравляем! У вас бесплатная доставка 🎉', { exact: true })).toHaveCount(scenario.free ? 1 : 0);
+    await expect(bill.getByText('Бесплатно', { exact: true })).toHaveCount(0);
+    await expect(bill.getByText('Уточним при оформлении', { exact: true })).toBeVisible();
+    await expect(page.locator('main').getByText('Общий порог бесплатной доставки достигнут', { exact: true })).toHaveCount(scenario.reached ? 1 : 0);
     await expect(bill.getByText('Итого за товары', { exact: true })).toBeVisible();
-    if (threshold === '6000') await expect(page.locator('main').getByText('Бесплатная доставка от 6 000 ₽', { exact: true })).toBeVisible();
+    if (threshold === '6000') await expect(page.locator('main').getByText('Общий порог бесплатной доставки: 6 000 ₽', { exact: true })).toBeVisible();
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('grocerystore:cart-drawer', { detail: { open: true } })));
     const drawer = page.getByRole('dialog', { name: 'Корзина', exact: true });
     await expect(drawer).toBeVisible();
     await expect(drawer.getByText('Контрольный товар доставки', { exact: true })).toBeVisible();
     await page.waitForLoadState('networkidle');
-    await expect(drawer.getByText('Поздравляем! У вас бесплатная доставка 🎉', { exact: true })).toHaveCount(scenario.free ? 1 : 0);
-    if (threshold === '6000') await expect(drawer.getByText('До бесплатной доставки:', { exact: true })).toBeVisible();
+    await expect(drawer.getByText('Общий порог бесплатной доставки достигнут', { exact: true })).toHaveCount(scenario.reached ? 1 : 0);
+    if (threshold === '6000') await expect(drawer.getByText('До общего порога:', { exact: true })).toBeVisible();
     await drawer.getByRole('button', { name: 'Закрыть корзину', exact: true }).click();
   }
 });
@@ -93,7 +95,7 @@ test('home delivery cards and header reflect actual configured thresholds, disab
         await expect(delivery).not.toContainText('бесплатная доставка');
         await expect(delivery.getByRole('progressbar')).toHaveCount(0);
       } else {
-        await expect(delivery).toContainText('Бесплатно в пределах зоны доставки');
+        await expect(delivery).toContainText('Бесплатно по общему тарифу');
         await expect(delivery.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
       }
     }

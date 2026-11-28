@@ -86,6 +86,7 @@ export const DeliveryWidgets = ({
               <span>{workingHours || "Режим работы уточняется"}</span>
             </div>
           </div> : null}
+          {deliveryEnabled === true ? <p className="mt-3 text-xs text-slate-600">Точная стоимость зависит от адреса и рассчитывается при оформлении.</p> : null}
         </div>
 
         {/* Прогресс-бар бесплатной доставки */}
@@ -93,8 +94,8 @@ export const DeliveryWidgets = ({
           <div className="flex items-center justify-between text-xs font-bold">
             <span className="text-slate-800">
               {amountToFree > 0
-                ? `Добавьте товаров на ${toPriceFormat(amountToFree)} для бесплатной доставки`
-                : "🎉 У вас бесплатная доставка!"}
+                ? `До общего порога бесплатной доставки ещё ${toPriceFormat(amountToFree)}`
+                : "Общий порог бесплатной доставки достигнут"}
             </span>
             <span className="text-emerald-700">{progressPercent}%</span>
           </div>
@@ -110,7 +111,7 @@ export const DeliveryWidgets = ({
             />
           </div>
           <p className="mt-2 text-[11px] text-slate-400">
-            {targetFreeAmount === 0 ? "Бесплатно в пределах зоны доставки" : `Бесплатно при сумме заказа от ${toPriceFormat(targetFreeAmount)} в пределах зоны доставки`}
+            {targetFreeAmount === 0 ? "Бесплатно по общему тарифу" : `Общий порог: ${toPriceFormat(targetFreeAmount)}`}
           </p>
         </div> : null}
         {deliveryEnabled === null ? <button

@@ -720,7 +720,7 @@ export const CheckoutView = ({
             />
             <CheckoutBenefits
               itemsTotal={itemsTotal}
-              freeFrom={deliveryType === "delivery" && hasCurrentQuote && activeCalculation.free_delivery_from != null ? Number(activeCalculation.free_delivery_from) : null}
+              freeFrom={deliveryType === "delivery" && hasCurrentQuote && !isCalculatingDelivery && activeCalculation.available && activeCalculation.free_delivery_from != null ? Number(activeCalculation.free_delivery_from) : null}
             />
           </aside>
         </form>
@@ -1126,7 +1126,7 @@ const OrderSummary = ({
 }: OrderSummaryProps) => {
   const { isMaintenance } = useDynamicStoreInfo();
   const finalWithDelivery = Number(summary.final_price) - pointsToSpend + Number(deliveryPrice);
-  const freeFrom = deliveryCalculation.free_delivery_from != null ? Number(deliveryCalculation.free_delivery_from) : null;
+  const freeFrom = !isRepricing && deliveryCalculation.available && deliveryCalculation.free_delivery_from != null ? Number(deliveryCalculation.free_delivery_from) : null;
   const amountLeft = freeFrom === null ? 0 : Math.max(0, freeFrom - itemsTotal);
   const isMinOrderMet =
     itemsCount > 0 && itemsTotal >= minOrderAmount;

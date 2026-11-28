@@ -36,7 +36,7 @@ test('checkout uses configured cities and confirmed quotes, clears failed quotes
     expect(Number(body.order_amount)).toBe(1500);
     if (body.address_id === heldAddress) { heldRequestSeen(); await pending; }
     if (failed) return route.fulfill({ status: 503, json: { detail: 'Тестовый расчёт недоступен' } });
-    return route.fulfill({ json: { available: true, delivery_price: body.delivery_type === 'pickup' || body.address_id === 98002 ? '0' : '37.25', free_delivery_from: null, min_order_amount: '100', zone: { id: 99001, name: 'Настроенная зона' }, message: 'Получение доступно' } });
+    return route.fulfill({ json: { available: true, delivery_price: body.delivery_type === 'pickup' || body.address_id === 98002 ? '0' : '37.25', free_delivery_from: body.delivery_type === 'delivery' && body.address_id === 98002 ? '1000' : null, min_order_amount: '100', zone: { id: 99001, name: 'Настроенная зона' }, message: 'Получение доступно' } });
   });
   await page.goto('/checkout');
   const bill = page.locator('#checkout-step-6');
@@ -72,6 +72,7 @@ test('checkout uses configured cities and confirmed quotes, clears failed quotes
   seen = new Promise<void>(resolve => { heldRequestSeen = resolve; });
   await select.selectOption('98001');
   await seen;
+  await expect(page.getByText('Бесплатная доставка активна! 🎉', { exact: true })).toHaveCount(0);
   await select.selectOption('98002');
   await expect(submit).toBeEnabled();
   const oldResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/delivery/calculate' && response.request().postDataJSON().address_id === 98001);

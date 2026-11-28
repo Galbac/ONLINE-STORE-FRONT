@@ -280,6 +280,7 @@ const ZoneForm = ({
       label="Стоимость доставки"
       min="0"
       name="delivery_price"
+      required
       step="0.01"
       type="number"
     />
@@ -296,6 +297,7 @@ const ZoneForm = ({
       label="Минимальная сумма"
       min="0"
       name="min_order_amount"
+      required
       step="0.01"
       type="number"
     />
@@ -308,6 +310,9 @@ const ZoneForm = ({
       type="number"
     />
     <SelectBoolean defaultValue={zone?.is_active ?? true} label="Активность" name="is_active" />
+    <p className="text-text-muted text-xs md:col-span-2 xl:col-span-4">
+      Минимум зоны не уменьшает общий минимум заказа магазина. Пустой порог бесплатной доставки использует общие настройки.
+    </p>
     <label className="md:col-span-2 xl:col-span-4">
       <span className="mb-2 block text-sm font-bold">Описание</span>
       <input

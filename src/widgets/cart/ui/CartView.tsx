@@ -290,7 +290,6 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
               <OrderSummaryCard
                 summary={summary}
                 isBusy={isBusy || !hasAvailableItems}
-                freeDeliveryThreshold={freeDeliveryThreshold}
               />
               <div className="hidden xl:block">
                 <BenefitsPanel />
@@ -526,10 +525,10 @@ const FreeDeliveryProgressBar = ({
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-extrabold text-emerald-950">
-            Поздравляем! У вас бесплатная доставка 🎉
+            Общий порог бесплатной доставки достигнут
           </p>
           <p className="text-xs text-emerald-700">
-            {threshold === 0 ? "Бесплатно в пределах зоны доставки" : `Достигнут порог ${toPriceFormat(threshold)} в пределах зоны доставки`}
+            Порог магазина: {toPriceFormat(threshold)}. Стоимость по адресу — при оформлении.
           </p>
         </div>
       </div>
@@ -541,7 +540,7 @@ const FreeDeliveryProgressBar = ({
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
         <span className="flex items-center gap-2 font-bold text-slate-800">
           <Truck size={17} className="shrink-0 text-emerald-600" />
-          Бесплатная доставка от {toPriceFormat(threshold)}
+          Общий порог бесплатной доставки: {toPriceFormat(threshold)}
         </span>
         <span className="font-semibold text-emerald-800">
           Добавьте еще на{" "}
@@ -561,6 +560,7 @@ const FreeDeliveryProgressBar = ({
           aria-valuemax={100}
         />
       </div>
+      <p className="mt-2 text-xs text-slate-600">Тариф зоны уточним при оформлении.</p>
     </div>
   );
 };
@@ -568,12 +568,9 @@ const FreeDeliveryProgressBar = ({
 interface OrderSummaryCardProps {
   summary: CartSummaryResponse;
   isBusy: boolean;
-  freeDeliveryThreshold: number | null;
 }
 
-const OrderSummaryCard = ({ freeDeliveryThreshold, isBusy, summary }: OrderSummaryCardProps) => {
-  const currentTotal = Number(summary.final_price || 0);
-  const isFreeDelivery = freeDeliveryThreshold !== null && currentTotal >= freeDeliveryThreshold;
+const OrderSummaryCard = ({ isBusy, summary }: OrderSummaryCardProps) => {
   const savings = Number(summary.discount_amount || 0) + Number(summary.promo_discount_amount || 0);
 
   return (
@@ -610,9 +607,7 @@ const OrderSummaryCard = ({ freeDeliveryThreshold, isBusy, summary }: OrderSumma
         <div className="flex justify-between gap-4">
           <span className="text-slate-500">Доставка</span>
           <span className="font-bold text-slate-900">
-            {isFreeDelivery ? (
-              <span className="font-extrabold text-emerald-600">Бесплатно</span>
-            ) : summary.delivery_price != null ? (
+            {summary.delivery_price != null ? (
               toPriceFormat(summary.delivery_price)
             ) : (
               "Уточним при оформлении"

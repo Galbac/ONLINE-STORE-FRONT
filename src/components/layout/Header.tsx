@@ -19,7 +19,8 @@ interface HeaderProps {
 }
 
 export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
-  const { city, phone, phoneHref } = useDynamicStoreInfo();
+  const { city, phone, phoneHref, settings, isOpenNow, isMaintenance, statusText } = useDynamicStoreInfo();
+  const isOperating = Boolean(settings && isOpenNow && !isMaintenance);
   const headerRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const header = headerRef.current;
@@ -45,16 +46,18 @@ export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
             <StoreBranchSelector />
 
             {/* Часы работы и статус доставки */}
-            <div className="hidden lg:inline-flex items-center gap-2.5 shrink-0">
+            <div className="hidden min-w-0 items-center gap-2.5 lg:inline-flex">
               <span className="text-slate-300 select-none">|</span>
-              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200/90 bg-emerald-50/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-950 shadow-2xs">
+              <div className="inline-flex w-72 min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-800 shadow-2xs">
                 <span className="relative flex h-2 w-2 shrink-0">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-600" />
+                  {isOperating ? <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" /> : null}
+                  <span className={`relative inline-flex h-2 w-2 rounded-full ${isOperating ? "bg-emerald-600" : "bg-slate-400"}`} />
                 </span>
-                <span className="font-bold text-emerald-900">Заказы онлайн 24/7</span>
-                <span className="text-emerald-300 select-none">•</span>
-                <span className="text-emerald-800 font-medium">Доставка 08:00–22:00</span>
+                <span className="min-w-0 truncate font-bold" title={statusText || undefined}>{statusText || "Режим работы уточняется"}</span>
+                {settings?.working_hours ? <>
+                  <span className="select-none text-slate-300">•</span>
+                  <span className="min-w-0 truncate font-medium" title={settings.working_hours}>{settings.working_hours}</span>
+                </> : null}
               </div>
             </div>
           </div>

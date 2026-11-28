@@ -2,7 +2,7 @@
 
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 
-import { useStoreBranch } from "@/entities/delivery";
+import { useStoreBranch, type DeliveryOptionsResponse } from "@/entities/delivery";
 
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/shared/api";
@@ -54,6 +54,19 @@ export const CartDrawer = () => {
   };
 
   useEffect(() => {
+    let active = true;
+    let optionsRequest = 0;
+    const loadDeliveryOptions = async () => {
+      const request = ++optionsRequest;
+      setFreeDeliveryThreshold(null);
+      try {
+        const res = await apiClient.get<DeliveryOptionsResponse>("/api/delivery/options");
+        const threshold = res.delivery?.enabled && res.delivery.free_from_amount != null ? Number(res.delivery.free_from_amount) : null;
+        if (active && request === optionsRequest) setFreeDeliveryThreshold(threshold !== null && Number.isFinite(threshold) && threshold >= 0 ? threshold : null);
+      } catch {
+        if (active && request === optionsRequest) setFreeDeliveryThreshold(null);
+      }
+    };
     setCart(null);
     if (isOpenRef.current) void loadCart();
     const handleDrawer = (e: Event) => {
@@ -63,6 +76,7 @@ export const CartDrawer = () => {
         return;
       }
       const detail = (e as CustomEvent<{ open?: boolean; trigger?: HTMLElement }>).detail;
+      if (detail?.open !== false) void loadDeliveryOptions();
       if (detail?.open !== false) {
         triggerRef.current = detail?.trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       }
@@ -78,15 +92,7 @@ export const CartDrawer = () => {
     };
     window.addEventListener(CART_CHANGED_EVENT, handleCartChange);
 
-    apiClient
-      .get<{ delivery?: { free_from_amount?: string | number | null } }>("/api/delivery/options")
-      .then((res) => {
-        const threshold = res.delivery?.free_from_amount ? Number(res.delivery.free_from_amount) : null;
-        if (threshold && Number.isFinite(threshold) && threshold > 0) {
-          setFreeDeliveryThreshold(threshold);
-        }
-      })
-      .catch(() => {});
+    void loadDeliveryOptions();
 
     const storeId = useStoreBranch.getState().selectedStore?.id;
     productApi
@@ -99,6 +105,7 @@ export const CartDrawer = () => {
       .catch(() => {});
 
     return () => {
+      active = false;
       window.removeEventListener(CART_DRAWER_EVENT, handleDrawer);
       window.removeEventListener(CART_CHANGED_EVENT, handleCartChange);
     };
@@ -165,7 +172,7 @@ export const CartDrawer = () => {
   const cartProductIds = new Set(items.map((i) => i.product_id));
   const availableSuggestions = suggestedProducts.filter((p) => !cartProductIds.has(p.id) && p.is_available);
   const finalPriceNum = cart ? Number(cart.final_price) : 0;
-  const diff = freeDeliveryThreshold ? freeDeliveryThreshold - finalPriceNum : null;
+  const diff = freeDeliveryThreshold !== null ? freeDeliveryThreshold - finalPriceNum : null;
   const progressPercent =
     freeDeliveryThreshold && freeDeliveryThreshold > 0
       ? Math.min(100, Math.max(0, Math.round((finalPriceNum / freeDeliveryThreshold) * 100)))
@@ -200,7 +207,7 @@ export const CartDrawer = () => {
         </div>
 
         {/* Free Delivery Bar */}
-        {freeDeliveryThreshold && freeDeliveryThreshold > 0 && items.length > 0 ? (
+        {freeDeliveryThreshold !== null && items.length > 0 ? (
           <div className="border-b border-slate-100 bg-emerald-50/40 p-4">
             {diff !== null && diff <= 0 ? (
               <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
@@ -424,7 +431,7 @@ export const CartDrawer = () => {
               </div>
             )}
             <div className="flex items-baseline justify-between text-sm font-bold text-slate-900 pt-1 border-t border-slate-200/60">
-              <span>Итого к оплате:</span>
+              <span>Итого за товары:</span>
               <span className="text-lg font-extrabold text-slate-900">
                 {toPriceFormat(cart.final_price)}
               </span>

@@ -26,6 +26,7 @@ import {
   type CartSummaryResponse,
 } from "@/entities/cart";
 import { apiClient } from "@/shared/api";
+import type { DeliveryOptionsResponse } from "@/entities/delivery";
 import { cn, ROUTES } from "@/shared/config";
 import { toPriceFormat } from "@/shared/lib/format";
 import { useIsHydrated } from "@/shared/lib/hooks";
@@ -77,17 +78,16 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
 
   // Fetch delivery options threshold & promo settings
   useEffect(() => {
+    setFreeDeliveryThreshold(null);
     apiClient
-      .get<{ delivery?: { free_from_amount?: string | number | null } }>("/api/delivery/options")
+      .get<DeliveryOptionsResponse>("/api/delivery/options")
       .then((res) => {
-        const threshold = res.delivery?.free_from_amount
+        const threshold = res.delivery?.enabled && res.delivery.free_from_amount != null
           ? Number(res.delivery.free_from_amount)
           : null;
-        if (threshold && Number.isFinite(threshold) && threshold > 0) {
-          setFreeDeliveryThreshold(threshold);
-        }
+        setFreeDeliveryThreshold(threshold !== null && Number.isFinite(threshold) && threshold >= 0 ? threshold : null);
       })
-      .catch(() => {});
+      .catch(() => setFreeDeliveryThreshold(null));
 
     apiClient
       .get<{ promo_codes_enabled?: boolean }>("/api/settings")
@@ -300,7 +300,7 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
             {/* Мобильная плавающая плашка оформления заказа */}
             <div className="fixed right-0 bottom-[calc(56px+var(--sab,0px))] left-0 z-40 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur-md supports-[backdrop-filter]:bg-white/80 xl:hidden">
               <div className="min-w-0">
-                <p className="text-[11px] leading-tight font-medium text-slate-500">К оплате:</p>
+                <p className="text-[11px] leading-tight font-medium text-slate-500">Сумма товаров:</p>
                 <p
                   aria-live="polite"
                   aria-atomic="true"
@@ -511,11 +511,12 @@ const FreeDeliveryProgressBar = ({
   threshold,
 }: {
   finalPrice: number;
-  threshold: number;
+  threshold: number | null;
 }) => {
+  if (threshold === null) return null;
   const currentTotal = finalPrice;
   const remaining = Math.max(0, threshold - currentTotal);
-  const percent = Math.min(100, Math.max(0, Math.round((currentTotal / threshold) * 100)));
+  const percent = threshold === 0 ? 100 : Math.min(100, Math.max(0, Math.round((currentTotal / threshold) * 100)));
 
   if (remaining === 0) {
     return (
@@ -528,7 +529,7 @@ const FreeDeliveryProgressBar = ({
             Поздравляем! У вас бесплатная доставка 🎉
           </p>
           <p className="text-xs text-emerald-700">
-            Заказ превышает минимальный порог {toPriceFormat(threshold)}
+            {threshold === 0 ? "Бесплатно в пределах зоны доставки" : `Достигнут порог ${toPriceFormat(threshold)} в пределах зоны доставки`}
           </p>
         </div>
       </div>
@@ -567,12 +568,12 @@ const FreeDeliveryProgressBar = ({
 interface OrderSummaryCardProps {
   summary: CartSummaryResponse;
   isBusy: boolean;
-  freeDeliveryThreshold: number;
+  freeDeliveryThreshold: number | null;
 }
 
 const OrderSummaryCard = ({ freeDeliveryThreshold, isBusy, summary }: OrderSummaryCardProps) => {
   const currentTotal = Number(summary.final_price || 0);
-  const isFreeDelivery = currentTotal >= freeDeliveryThreshold;
+  const isFreeDelivery = freeDeliveryThreshold !== null && currentTotal >= freeDeliveryThreshold;
   const savings = Number(summary.discount_amount || 0) + Number(summary.promo_discount_amount || 0);
 
   return (
@@ -611,17 +612,17 @@ const OrderSummaryCard = ({ freeDeliveryThreshold, isBusy, summary }: OrderSumma
           <span className="font-bold text-slate-900">
             {isFreeDelivery ? (
               <span className="font-extrabold text-emerald-600">Бесплатно</span>
-            ) : summary.delivery_price ? (
+            ) : summary.delivery_price != null ? (
               toPriceFormat(summary.delivery_price)
             ) : (
-              "Рассчитается при адресе"
+              "Уточним при оформлении"
             )}
           </span>
         </div>
       </div>
 
       <div className="mt-6 flex flex-wrap items-baseline justify-between gap-4 border-t border-slate-100 pt-5">
-        <span className="text-base font-extrabold text-slate-900">Итого к оплате</span>
+        <span className="text-base font-extrabold text-slate-900">Итого за товары</span>
         <span
           aria-live="polite"
           aria-atomic="true"

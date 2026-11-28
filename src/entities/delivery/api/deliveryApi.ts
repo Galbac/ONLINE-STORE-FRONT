@@ -12,7 +12,7 @@ import type {
 
 export const deliveryApi = {
   getOptions: async (): Promise<DeliveryOptionsResponse> => {
-    return apiClient.get<DeliveryOptionsResponse>(API_ENDPOINTS.DELIVERY.OPTIONS);
+    return apiClient.get<DeliveryOptionsResponse>(API_ENDPOINTS.DELIVERY.OPTIONS, undefined, undefined, { cache: "no-store" });
   },
 
   calculate: async (data: DeliveryCalculateRequest): Promise<DeliveryCalculateResponse> => {

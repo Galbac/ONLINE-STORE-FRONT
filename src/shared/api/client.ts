@@ -173,6 +173,7 @@ class ApiClient {
     url: string,
     params?: Record<string, string | number | boolean | null | undefined>,
     headers?: HeadersInit,
+    options?: Pick<RequestInit, "cache">,
   ): Promise<TResponse> {
     const requestUrl = this.createRequestUrl(url);
     const requestHeaders = {
@@ -193,6 +194,8 @@ class ApiClient {
 
     if (this.hasAuthorizationHeader(requestHeaders)) {
       requestConfig.cache = "no-store";
+    } else if (options?.cache) {
+      requestConfig.cache = options.cache;
     } else {
       requestConfig.next = {
         revalidate: 60,

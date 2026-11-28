@@ -85,7 +85,7 @@ for (const scenario of [
           await route.continue();
         });
         await page.route('**/api/cart/summary*', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Summary unavailable' }) }));
-        const total = page.getByText('Итого к оплате', { exact: true }).locator('..').locator('[aria-live="polite"]');
+        const total = page.getByText('Итого за товары', { exact: true }).locator('..').locator('[aria-live="polite"]');
         const updated = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.startsWith('/api/cart/items/'));
         let update;
         try {

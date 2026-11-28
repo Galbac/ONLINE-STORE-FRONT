@@ -17,7 +17,7 @@ import { BenefitsSection } from "@/components/home/BenefitsSection";
 import { DeliveryWidgets } from "@/components/home/DeliveryWidgets";
 import { cartApi, emptyCartResponse } from "@/entities/cart";
 import { categoryApi, type CategoryShortResponse } from "@/entities/category";
-import { deliveryApi, type DeliveryOptionsResponse } from "@/entities/delivery";
+import { deliveryApi } from "@/entities/delivery";
 import { discountApi, type DiscountShortResponse } from "@/entities/discount";
 import { emptyFavoritesResponse, favoriteApi } from "@/entities/favorite";
 import { orderApi } from "@/entities/order";
@@ -32,24 +32,6 @@ import { QuickRepeatOrderBanner } from "./QuickRepeatOrderBanner";
 export const HomePage = async () => {
   const accessToken = await getAccessToken();
   const storeId = await getSelectedStoreId();
-  const defaultDeliveryOptions: DeliveryOptionsResponse = {
-    delivery: {
-      enabled: true,
-      title: "Курьерская доставка",
-      description: "Доставка свежих продуктов до вашей двери",
-      base_price: "150.00",
-      min_order_amount: "1000.00",
-      free_from_amount: "1500.00",
-      has_time_slots: true,
-    },
-    pickup: {
-      enabled: true,
-      title: "Быстрый самовывоз",
-      description: "Соберем ваш заказ заранее",
-      price: "0.00",
-      has_pickup_points: true,
-    },
-  };
 
   const [
     categoryTree,
@@ -72,7 +54,7 @@ export const HomePage = async () => {
       .catch(() => ({ items: [] })),
     productApi.getNew(storeId).catch(() => ({ items: [] })),
     discountApi.getActive().catch(() => ({ items: [] })),
-    deliveryApi.getOptions().catch(() => defaultDeliveryOptions),
+    deliveryApi.getOptions().catch(() => null),
     fallbackOnUnauthorized(cartApi.get(accessToken, storeId), emptyCartResponse).catch(
       () => emptyCartResponse,
     ),
@@ -159,11 +141,15 @@ export const HomePage = async () => {
           <DeliveryWidgets
             deliveryTitle={delivery?.delivery?.title ?? "Курьерская доставка"}
             deliveryDescription={delivery?.delivery?.description ?? "Доставка до двери"}
-            deliveryPrice={delivery?.delivery?.base_price ?? delivery?.delivery?.price ?? "150"}
-            freeFromAmount={delivery?.delivery?.free_from_amount ?? "1500"}
+            deliveryPrice={delivery?.delivery?.base_price ?? delivery?.delivery?.price ?? null}
+            freeFromAmount={delivery?.delivery?.free_from_amount ?? null}
+            deliveryEnabled={delivery?.delivery?.enabled ?? null}
+            pickupEnabled={delivery?.pickup?.enabled ?? null}
+            pickupPrice={delivery?.pickup?.price ?? null}
+            minOrderAmount={delivery?.delivery?.min_order_amount ?? null}
             pickupTitle={delivery?.pickup?.title ?? "Быстрый самовывоз"}
             pickupDescription={delivery?.pickup?.description ?? "Самовывоз из магазина"}
-            currentCartAmount={parseFloat(cart?.subtotal || "0")}
+            currentCartAmount={Number(cart?.final_price ?? "0")}
           />
         </Container>
 

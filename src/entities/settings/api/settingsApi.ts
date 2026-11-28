@@ -6,6 +6,7 @@ export const settingsApi = {
     return apiClient.get<PublicStoreSettingsResponse>(
       `/api/settings?_t=${Date.now()}`,
       undefined,
+      undefined,
       {
         cache: "no-store",
       },

@@ -23,14 +23,14 @@ import { extractErrorMessage } from "@/shared/api";
 export interface CartState {
   cart: CartResponse;
   summary: CartSummaryResponse;
-  freeDeliveryThreshold: number;
+  freeDeliveryThreshold: number | null;
   isLoading: boolean;
   pendingAction: string | null;
   errorMessage: string | null;
   _hasHydrated: boolean;
 
   setHasHydrated: (hydrated: boolean) => void;
-  setFreeDeliveryThreshold: (threshold: number) => void;
+  setFreeDeliveryThreshold: (threshold: number | null) => void;
   fetchCart: () => Promise<void>;
   addItem: (params: {
     product_id: number;
@@ -49,7 +49,6 @@ export interface CartState {
   moveToFavorites: (item: CartItemResponse) => Promise<void>;
   setCart: (cart: CartResponse, summary: CartSummaryResponse) => void;
 }
-const DEFAULT_FREE_DELIVERY_THRESHOLD = 3000;
 
 export const useCartStore = create<CartState>()(
   persist(
@@ -58,7 +57,7 @@ export const useCartStore = create<CartState>()(
       return {
       cart: emptyCartResponse,
       summary: emptyCartSummaryResponse,
-      freeDeliveryThreshold: DEFAULT_FREE_DELIVERY_THRESHOLD,
+      freeDeliveryThreshold: null,
       isLoading: false,
       pendingAction: null,
       errorMessage: null,
@@ -68,8 +67,8 @@ export const useCartStore = create<CartState>()(
         set({ _hasHydrated: hydrated });
       },
 
-      setFreeDeliveryThreshold: (threshold: number) => {
-        if (Number.isFinite(threshold) && threshold > 0) {
+      setFreeDeliveryThreshold: (threshold: number | null) => {
+        if (threshold === null || (Number.isFinite(threshold) && threshold >= 0)) {
           set({ freeDeliveryThreshold: threshold });
         }
       },
@@ -307,11 +306,9 @@ export const useCartStore = create<CartState>()(
     {
       name: "pobeda_cart_store",
       storage: safeJsonStorage(),
-      version: 1,
+      version: 2,
       migrate: () => ({}),
-      partialize: (state) => ({
-        freeDeliveryThreshold: state.freeDeliveryThreshold,
-      }),
+      partialize: () => ({}),
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);
       },

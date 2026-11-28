@@ -420,9 +420,14 @@ export const AdminOrderDetailsView = ({
           <Card title="Отмена заказа">
             <form className="space-y-3" onSubmit={handleCancelOrder}>
               <Textarea label="Причина отмены" name="reason" />
+              {canCancelPayment ? (
+                <p className="text-text-secondary text-sm">
+                  Для отмены заказа сначала отмените активный платёж в разделе «Оплата».
+                </p>
+              ) : null}
               <SubmitButton
                 tone="danger"
-                disabled={pendingAction === "cancel"}
+                disabled={pendingAction === "cancel" || Boolean(canCancelPayment)}
                 icon={<X size={16} />}
               >
                 Отменить заказ

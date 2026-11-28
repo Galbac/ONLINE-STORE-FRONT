@@ -104,8 +104,8 @@ for (const phase of ['initial', 'retry']) {
   });
 }
 
-for (const paymentStatus of ['authorized', 'waiting_for_capture']) {
-  test(`${paymentStatus}: an authorized payment is not presented as requiring another payment`, async ({ page, context, baseURL, consoleErrors }) => {
+for (const paymentStatus of ['pending', 'authorized', 'waiting_for_capture']) {
+  test(`${paymentStatus}: active payment must be voided before canceling the order`, async ({ page, context, baseURL, consoleErrors }) => {
     const { order, payment, token } = await prepare(page, context, baseURL!);
     const statusResponse = await page.request.get(`/api/orders/${order.id}/status`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -127,10 +127,12 @@ for (const paymentStatus of ['authorized', 'waiting_for_capture']) {
     } }));
     await page.goto(`/profile/orders/${order.id}`);
     await expect(page.getByRole('heading', { name: `Заказ N°${order.order_number}`, exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Перейти к оплате', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Оплатить заказ', exact: true })).toHaveCount(0);
+    if (paymentStatus !== 'pending') {
+      await expect(page.getByRole('link', { name: 'Перейти к оплате', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Оплатить заказ', exact: true })).toHaveCount(0);
+    }
     await expect(page.getByRole('button', { name: 'Отменить заказ', exact: true })).toHaveCount(0);
-    await expect(page.locator('aside').getByText('Средства зарезервированы', { exact: true }).first()).toBeVisible();
+    await expect(page.locator('aside').getByText(paymentStatus === 'pending' ? 'Ожидает оплаты' : 'Средства зарезервированы', { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Отменить платеж', exact: true })).toBeVisible();
     expect(consoleErrors.errors).toEqual([]);
   });

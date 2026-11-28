@@ -66,11 +66,13 @@ export const ProfileOrderDetailsView = ({
   const paymentStatus = ["refunded", "partial_refunded"].includes(order.payment_status ?? "")
     ? order.payment_status
     : payment?.status ?? order.payment_status ?? order.payment?.status ?? null;
+  const hasActivePayment = payment ? isPaymentCancelable(payment.status) : false;
   const canCancelOrder =
     !paymentUnavailable &&
+    !hasActivePayment &&
     isOrderCancelable(orderStatus.status || order.status) &&
     !["paid", "succeeded", "success", "partial_refunded", "authorized", "waiting_for_capture"].includes((paymentStatus ?? "").toLowerCase());
-  const canCancelPayment = payment ? isPaymentCancelable(payment.status) : false;
+  const canCancelPayment = hasActivePayment;
   const canPayOrder =
     !paymentUnavailable &&
     ["online", "sbp"].includes((order.payment_method ?? "").toLowerCase()) &&
@@ -486,6 +488,12 @@ export const ProfileOrderDetailsView = ({
                     value={toPriceFormat(order.final_price)}
                   />
                 </div>
+
+                {hasActivePayment ? (
+                  <p className="text-text-secondary text-sm">
+                    Для отмены заказа сначала отмените активный платёж.
+                  </p>
+                ) : null}
 
                 {payment ? (
                   <div className="border-border space-y-3 border-t pt-4">

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useMemo, useTransition } from "react";
+import { useEffect, useRef, useState, useMemo, useTransition, useId } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronDown, Clock, MapPin, Phone, Search, Store, X } from "lucide-react";
 import { deliveryApi, useStoreBranch, type PickupPointResponse } from "@/entities/delivery";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 
 export const StoreBranchSelector = () => {
@@ -18,6 +19,8 @@ export const StoreBranchSelector = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogId = useId();
+  const dialogRef = useModalFocus<HTMLDivElement>(isOpen, () => setIsOpen(false), true, triggerRef);
 
   useEffect(() => {
     let isMounted = true;
@@ -75,19 +78,6 @@ export const StoreBranchSelector = () => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isOpen]);
 
-  // Закрытие по Escape
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setIsOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
-
   const filteredStores = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return stores;
@@ -110,25 +100,25 @@ export const StoreBranchSelector = () => {
     ? selectedStore.name || selectedStore.address
     : "Выбрать магазин";
 
-  if (stores.length <= 1) return null;
-
   return (
-    <div className="relative inline-block min-w-0 max-w-full text-left" ref={containerRef}>
+    <div className="relative inline-block h-8 w-[148px] shrink-0 text-left sm:w-[232px]" ref={containerRef}>
       {/* Кнопка открытия списка филиалов */}
       <button
         ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="group inline-flex max-w-full items-center gap-1 px-2 py-1 rounded-full bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition-all cursor-pointer border border-slate-200/90 shadow-2xs sm:gap-1.5 sm:px-3"
+        className="group inline-flex h-8 w-full items-center gap-1 px-2 py-1 rounded-full bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition-all cursor-pointer border border-slate-200/90 shadow-2xs sm:gap-1.5 sm:px-3"
         title="Выбрать филиал магазина"
-        disabled={isPending}
+        disabled={isPending || stores.length <= 1}
         aria-busy={isPending}
         aria-expanded={isOpen}
+        aria-controls={isOpen ? dialogId : undefined}
+        aria-haspopup="dialog"
       >
         <span className="flex size-5 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 group-hover:scale-105 transition-transform">
           <Store size={12} />
         </span>
-        <span className="max-w-[88px] truncate sm:max-w-[190px]">{displayText}</span>
+        <span className="min-w-0 flex-1 truncate text-left">{displayText}</span>
         <ChevronDown
           size={13}
           className={`text-slate-400 group-hover:text-emerald-600 transition-transform duration-200 ${
@@ -146,7 +136,7 @@ export const StoreBranchSelector = () => {
             onClick={() => setIsOpen(false)}
           />
 
-          <div className="fixed inset-x-3 bottom-[calc(80px+var(--sab,0px))] z-50 flex max-h-[calc(100dvh-100px-var(--sab,0px))] min-h-0 w-auto flex-col rounded-2xl border border-slate-200/90 bg-white/98 p-4 shadow-2xl shadow-slate-900/15 animate-in fade-in-0 zoom-in-95 duration-150 sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-2 sm:max-h-[500px] sm:w-[380px]">
+          <div ref={dialogRef} id={dialogId} role="dialog" aria-modal="true" aria-labelledby={`${dialogId}-heading`} className="fixed inset-x-3 bottom-[calc(80px+var(--sab,0px))] z-50 flex max-h-[calc(100dvh-100px-var(--sab,0px))] min-h-0 w-auto flex-col rounded-2xl border border-slate-200/90 bg-white/98 p-4 shadow-2xl shadow-slate-900/15 animate-in fade-in-0 zoom-in-95 duration-150 sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-2 sm:max-h-[500px] sm:w-[380px]">
             {/* Шапка выпадающего списка */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
@@ -154,7 +144,7 @@ export const StoreBranchSelector = () => {
                   <Store size={16} />
                 </span>
                 <div>
-                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                  <h4 id={`${dialogId}-heading`} className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
                     Филиалы магазина
                   </h4>
                   <p className="text-[11px] text-slate-400">Ассортимент и цены выбранного магазина</p>
@@ -196,10 +186,11 @@ export const StoreBranchSelector = () => {
                 filteredStores.map((store) => {
                   const isCurrent = selectedStore?.id === store.id;
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={store.id}
                       onClick={() => handleSelectStore(store)}
-                      className={`group p-3 rounded-xl border transition-all cursor-pointer ${
+                      className={`group w-full p-3 text-left rounded-xl border transition-all cursor-pointer ${
                         isCurrent
                           ? "border-emerald-500 bg-emerald-50/60 shadow-2xs ring-1 ring-emerald-500/20"
                           : "border-slate-100 hover:border-slate-300 hover:bg-slate-50/80"
@@ -236,7 +227,7 @@ export const StoreBranchSelector = () => {
                           )}
                         </div>
                       </div>
-                    </div>
+                    </button>
                   );
                 })
               )}

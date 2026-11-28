@@ -20,6 +20,7 @@ import { categoryApi, type CategoryShortResponse } from "@/entities/category";
 import { deliveryApi, type DeliveryOptionsResponse } from "@/entities/delivery";
 import { discountApi, type DiscountShortResponse } from "@/entities/discount";
 import { emptyFavoritesResponse, favoriteApi } from "@/entities/favorite";
+import { orderApi } from "@/entities/order";
 import { productApi, type ProductShortResponse } from "@/entities/product";
 import { CatalogCartButton, CatalogFavoriteButton } from "@/features/catalog-product-actions";
 import { apiClient, fallbackOnUnauthorized } from "@/shared/api";
@@ -61,6 +62,7 @@ export const HomePage = async () => {
     cart,
     favorites,
     banners,
+    recentOrders,
   ] = await Promise.all([
     categoryApi.getTree(storeId).catch(() => ({ items: [] })),
     categoryApi.getList(storeId).catch(() => ({ items: [], total: 0, limit: 100, offset: 0 })),
@@ -79,6 +81,7 @@ export const HomePage = async () => {
       emptyFavoritesResponse,
     ).catch(() => emptyFavoritesResponse),
     apiClient.get<{ items: any[] }>("/api/banners").catch(() => ({ items: [] })),
+    accessToken ? orderApi.getMyOrders({ page: 1, limit: 1 }, accessToken).catch(() => null) : Promise.resolve(null),
   ]);
 
   const visibleCategories: CategoryShortResponse[] =
@@ -106,7 +109,7 @@ export const HomePage = async () => {
         </Container>
 
         <Container className="pt-2 sm:pt-4">
-          <QuickRepeatOrderBanner />
+          <QuickRepeatOrderBanner lastOrder={recentOrders?.items[0] ?? null} />
         </Container>
 
         {(banners?.items?.length ?? 0) > 0 ? (

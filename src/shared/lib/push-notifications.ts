@@ -113,13 +113,13 @@ export async function unsubscribeFromPush(): Promise<boolean> {
     const subscription = await reg.pushManager.getSubscription();
     if (subscription) {
       const endpoint = subscription.endpoint;
-      const removed = await subscription.unsubscribe();
-      if (!removed) return false;
-
       const { getStoredAccessToken, getStoredRefreshToken } =
         await import("@/shared/ui/auth-guard");
       if (getStoredAccessToken() || getStoredRefreshToken())
         await apiClient.post("/api/notifications/push/unsubscribe", { endpoint });
+
+      const removed = await subscription.unsubscribe();
+      if (!removed && await reg.pushManager.getSubscription()) return false;
     }
     return true;
   } catch (error) {

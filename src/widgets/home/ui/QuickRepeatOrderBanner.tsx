@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useTransition } from "react";
 import { ArrowRight, RotateCcw } from "lucide-react";
 import { orderApi, type OrderShortResponse } from "@/entities/order";
 import { getStoredAccessToken } from "@/shared/ui";
@@ -8,23 +8,8 @@ import { notifyCartChanged } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
 import { openCartDrawer } from "@/widgets/cart-drawer";
 
-export const QuickRepeatOrderBanner = () => {
-  const [lastOrder, setLastOrder] = useState<OrderShortResponse | null>(null);
+export const QuickRepeatOrderBanner = ({ lastOrder }: { lastOrder: OrderShortResponse | null }) => {
   const [isPending, startTransition] = useTransition();
-
-  useEffect(() => {
-    const token = getStoredAccessToken();
-    if (!token) return;
-
-    orderApi
-      .getMyOrders({ page: 1, limit: 1 }, token)
-      .then((res) => {
-        if (res.items && res.items.length > 0 && res.items[0]) {
-          setLastOrder(res.items[0]);
-        }
-      })
-      .catch(() => {});
-  }, []);
 
   if (!lastOrder) return null;
 
@@ -55,6 +40,7 @@ export const QuickRepeatOrderBanner = () => {
     formattedDate = new Intl.DateTimeFormat("ru-RU", {
       day: "numeric",
       month: "short",
+      timeZone: "Europe/Moscow",
     }).format(new Date(lastOrder.created_at));
   } catch {
     formattedDate = "";

@@ -43,7 +43,7 @@ const formatReadableDate = (isoDate: string): string => {
   if (!isoDate) return "";
   const parts = isoDate.split("-");
   if (parts.length !== 3) return isoDate;
-  const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  const d = new Date(`${isoDate}T12:00:00`);
   return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" });
 };
 

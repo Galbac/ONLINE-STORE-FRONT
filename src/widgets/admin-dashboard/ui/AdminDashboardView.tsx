@@ -48,7 +48,7 @@ import { adminOrderApi } from "@/entities/admin-order";
 import { ROUTES } from "@/shared/config";
 import { toPriceFormat, ORDER_STATUS_LABELS } from "@/shared/lib/format";
 import { getStoredAdminAccessToken } from "@/shared/api/adminClient";
-import { extractErrorMessage } from "@/shared/api";
+import { getAdminErrorMessage } from "@/shared/api";
 import { OrderStatusBadge } from "@/shared/ui";
 import { PRESET_OPTIONS, useDashboardFilters } from "../lib/useDashboardFilters";
 import { DonutChart, type DonutChartItem } from "./DonutChart";
@@ -140,13 +140,13 @@ export const AdminDashboardView = ({
           if (!isCancelled) {
             setRecentOrders([]);
             setHasFilteredOrders(true);
-            setLoadError(extractErrorMessage(error, "Не удалось загрузить заказы за выбранный период."));
+            setLoadError(getAdminErrorMessage(error, "Не удалось загрузить заказы за выбранный период."));
           }
         }
       } catch (error: unknown) {
         if (!isCancelled) {
           setAnalytics(null);
-          setLoadError(extractErrorMessage(error, "Не удалось обновить аналитику."));
+          setLoadError(getAdminErrorMessage(error, "Не удалось обновить аналитику."));
         }
       } finally {
         if (!isCancelled) setIsLoading(false);

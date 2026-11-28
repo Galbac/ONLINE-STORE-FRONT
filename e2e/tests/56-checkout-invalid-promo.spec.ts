@@ -70,8 +70,11 @@ test('checkout removes an invalid promo explicitly, handles removal failure and 
       if (legacy) await removeAdminPromo();
       await page.goto('/checkout');
       await page.getByRole('button', { name: /^Самовывоз/ }).click();
-      await page.getByRole('textbox', { name: 'Имя', exact: true }).fill(`Сохранённое имя ${width}`);
+      await page.getByRole('textbox', { name: 'Имя', exact: true }).press('ControlOrMeta+A');
+      await page.getByRole('textbox', { name: 'Имя', exact: true }).pressSequentially(`Сохранённое имя ${width}`);
+      await expect(page.getByRole('textbox', { name: 'Имя', exact: true })).toHaveValue(`Сохранённое имя ${width}`);
       await page.getByRole('button', { name: /^При получении/ }).click();
+      await expect(page.getByRole('textbox', { name: 'Имя', exact: true })).toHaveValue(`Сохранённое имя ${width}`);
       await page.getByRole('button', { name: 'Следующий месяц', exact: true }).click();
       await page.getByRole('button', { name: '1', exact: true }).click();
       await page.locator('button:not([disabled])').filter({ hasText: /\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}/ }).first().click();
@@ -82,6 +85,7 @@ test('checkout removes an invalid promo explicitly, handles removal failure and 
       await expect(feedback).toContainText('Промокод больше недействителен');
       await expect(feedback).toBeInViewport();
       expect(orderAttempts).toBe(1);
+      expect(bodies[0]!.customer_name).toBe(`Сохранённое имя ${width}`);
       expect(Number(bodies[0]!.expected_cart_total)).toBe(legacy ? 5000 : 4900);
       const originalRequest = bodies[0]!;
       const remove = summary.getByRole('button', { name: 'Удалить недействительный промокод', exact: true });

@@ -137,7 +137,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
   return (
     <main
       data-no-mobile-nav
-      className="min-h-screen bg-slate-50/50 py-6 sm:py-10 print:bg-white print:p-0"
+      className="min-h-screen bg-slate-50/50 py-6 [overflow-wrap:anywhere] sm:py-10 print:bg-white print:p-0"
     >
         <Container className="max-w-7xl">
           {/* Breadcrumbs (Hidden on print) */}
@@ -338,7 +338,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
             </aside>
 
             {/* RIGHT COLUMN: Document Article & Content */}
-            <div className="space-y-6">
+            <div className="min-w-0 space-y-6">
               {/* Official Print Header (Only visible in print output) */}
               <div className="hidden print:block mb-6 border-b-2 border-slate-900 pb-4">
                 <div className="flex items-start justify-between">

@@ -4,12 +4,14 @@ test.use({ serviceWorkers: 'block' });
 const store = (id: number) => ({ id: 91000 + id, name: `Тестовый филиал ${id}`, city: 'Москва', address: `Тестовая улица ${id}`, is_active: true });
 const stores = [store(1), store(2)] as const;
 
-test('store selector reserves its size while loading and supports keyboard selection with persistence', async ({ page, context }) => {
+test('store selector reserves its size while loading and supports keyboard selection with persistence', async ({ page, context, isMobile }) => {
   let release!: () => void;
   const ready = new Promise<void>(resolve => { release = resolve; });
   await context.addInitScript(() => { localStorage.setItem('pobeda_cookie_consent', 'accepted'); localStorage.setItem('pwa_dismissed', String(Date.now())); });
   await context.route('**/api/delivery/pickup-points*', async route => { await ready; await route.fulfill({ json: { items: stores, total: 2, limit: 100, offset: 0 } }); });
   await page.goto('/login', { waitUntil: 'domcontentloaded' });
+  const authLogo = page.locator(isMobile ? 'main img' : 'header img').first();
+  await expect.poll(() => authLogo.evaluate(element => { const image = element as HTMLImageElement; return image.complete && image.naturalWidth > 0; })).toBe(true);
   const trigger = page.getByTitle('Выбрать филиал магазина', { exact: true }).filter({ visible: true });
   await expect(trigger).toBeVisible();
   await expect(trigger).toBeDisabled();
@@ -36,6 +38,8 @@ test('store selector reserves its size while loading and supports keyboard selec
   expect((await context.cookies()).find(cookie => cookie.name === 'current_store_id')?.value).toBe(String(stores[1].id));
   await page.reload();
   await expect(trigger).toContainText(stores[1].name);
+  await expect(trigger).toBeEnabled();
+  await expect.poll(() => authLogo.evaluate(element => { const image = element as HTMLImageElement; return image.complete && image.naturalWidth > 0; })).toBe(true);
   await trigger.click();
   await page.keyboard.press('Escape');
   await expect(second).toBeHidden();

@@ -28,6 +28,21 @@ export const deliveryApi = {
     });
   },
 
+  getAllPickupPoints: async (
+    params: Omit<PickupPointListParams, "limit" | "offset"> = {},
+  ): Promise<PickupPointListResponse> => {
+    let page = await deliveryApi.getPickupPoints({ ...params, limit: 100, offset: 0 });
+    const items = [...page.items];
+    let offset = page.items.length;
+    while (offset < page.total && page.items.length > 0) {
+      page = await deliveryApi.getPickupPoints({ ...params, limit: 100, offset });
+      items.push(...page.items);
+      offset += page.items.length;
+    }
+    const uniqueItems = Array.from(new Map(items.map((item) => [item.id, item])).values());
+    return { ...page, items: uniqueItems, total: page.total, limit: uniqueItems.length, offset: 0 };
+  },
+
   getPickupPoint: async (pointId: number): Promise<PickupPointDetailResponse> => {
     return apiClient.get<PickupPointDetailResponse>(
       API_ENDPOINTS.DELIVERY.PICKUP_POINT_BY_ID(pointId),

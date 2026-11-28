@@ -178,6 +178,9 @@ export const CheckoutView = ({
     );
   }, [defaultPickupPoint, pickupPoints.items, selectedPickupPointId]);
 
+  const hasSelectedLocation = Boolean(
+    deliveryType === "delivery" ? selectedAddress?.id : selectedPickupPoint?.id,
+  );
   const quoteKey = JSON.stringify({
     method: deliveryType,
     address: deliveryType === "delivery" ? selectedAddress?.id : null,
@@ -188,6 +191,19 @@ export const CheckoutView = ({
 
   useEffect(() => {
     if (isRepricing) return;
+    if (!hasSelectedLocation) {
+      setIsCalculatingDelivery(false);
+      setDeliveryError(null);
+      setValidatedQuoteKey(null);
+      setActiveCalculation({
+        available: false,
+        delivery_price: null,
+        message: deliveryType === "delivery"
+          ? "Добавьте или выберите адрес доставки."
+          : "Выберите пункт самовывоза.",
+      });
+      return;
+    }
     let active = true;
     setIsCalculatingDelivery(true);
     setDeliveryError(null);
@@ -216,7 +232,7 @@ export const CheckoutView = ({
     };
     void loadQuote();
     return () => { active = false; };
-  }, [quoteKey, deliveryType, selectedAddress?.id, selectedPickupPoint?.id, summary.final_price, summary.subtotal, isRepricing, deliveryRetry]);
+  }, [quoteKey, deliveryType, hasSelectedLocation, selectedAddress?.id, selectedPickupPoint?.id, summary.final_price, summary.subtotal, isRepricing, deliveryRetry]);
 
   const selectedSlot = useMemo(() => {
     return slotsData.items.find((slot) => slot.id === selectedSlotId) ?? firstAvailableSlot;
@@ -304,7 +320,7 @@ export const CheckoutView = ({
     phone: !/^\+7\d{10}$/.test(normalizePhoneNumber(contact.phone)),
     email: Boolean(contact.email.trim()) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim()),
   };
-  const locationError = deliveryType === "delivery" ? !selectedAddress?.id : !selectedPickupPoint?.id;
+  const locationError = !hasSelectedLocation;
   const timeError = slotsEnabled && (!selectedDate || !selectedSlot?.available || isLoadingSlots);
 
   const handleContactChange = (field: keyof ContactState, value: string): void => {
@@ -325,6 +341,14 @@ export const CheckoutView = ({
       setErrorMessage(isMaintenance
         ? "Оформление заказов временно недоступно: технические работы"
         : "Нет доступных способов оплаты. Попробуйте оформить заказ позже.");
+      return;
+    }
+    if (locationError) {
+      setIsSubmitted(true);
+      setErrorMessage(deliveryType === "delivery"
+        ? "Добавьте или выберите адрес доставки."
+        : "Выберите пункт самовывоза.");
+      document.getElementById("checkout-step-3")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     if (isCalculatingDelivery || !hasCurrentQuote || !activeCalculation.available) {
@@ -630,6 +654,13 @@ export const CheckoutView = ({
               title={deliveryType === "delivery" ? "Адрес доставки" : "Точка самовывоза"}
               error={isSubmitted && locationError}
             >
+              {locationError && (
+                <p role="status" className="mb-3 text-sm text-slate-600">
+                  {deliveryType === "delivery"
+                    ? "Добавьте или выберите адрес доставки."
+                    : "Выберите пункт самовывоза."}
+                </p>
+              )}
               {deliveryType === "delivery" ? (
                 <>
                   <AddressSelector
@@ -741,7 +772,7 @@ export const CheckoutView = ({
               noticeMessage={noticeMessage}
               onRemoveInvalidPromo={isPromoInvalid ? () => { void handleRemoveInvalidPromo(); } : undefined}
               isPaymentAvailable={isPaymentAvailable}
-              isRepricing={isRepricing || isCalculatingDelivery || !hasCurrentQuote || isRemovingPromo || (slotsEnabled && isLoadingSlots)}
+              isRepricing={isRepricing || isCalculatingDelivery || (hasSelectedLocation && !hasCurrentQuote) || isRemovingPromo || (slotsEnabled && isLoadingSlots)}
               order={order}
               payment={payment}
               summary={summary}

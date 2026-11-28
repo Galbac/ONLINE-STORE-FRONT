@@ -68,7 +68,7 @@ export const CheckoutPage = () => {
           cartApi.getSummary(),
           profileApi.getAddresses(accessToken),
           deliveryApi.getOptions(),
-          deliveryApi.getPickupPoints(),
+          deliveryApi.getAllPickupPoints(),
           userApi.getMe(accessToken).catch(() => null),
         ]);
 

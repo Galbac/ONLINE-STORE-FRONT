@@ -16,9 +16,12 @@ export const StoreBranchSelector = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [stores, setStores] = useState<PickupPointResponse[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const retryFocusPending = useRef(false);
   const dialogId = useId();
   const dialogRef = useModalFocus<HTMLDivElement>(isOpen, () => setIsOpen(false), true, triggerRef);
 
@@ -55,13 +58,15 @@ export const StoreBranchSelector = () => {
     const loadStores = async () => {
       try {
         setIsLoading(true);
-        const res = await deliveryApi.getPickupPoints({ only_active: true });
+        setLoadError(false);
+        const res = await deliveryApi.getAllPickupPoints({ only_active: true });
         if (isMounted && res.items) {
           afterLoad = () => scheduleInitialization(res.items);
           if (document.readyState === "complete") afterLoad();
           else window.addEventListener("load", afterLoad, { once: true });
         }
       } catch (err) {
+        if (isMounted) setLoadError(true);
         console.error("Failed to load pickup points:", err);
       } finally {
         if (isMounted) setIsLoading(false);
@@ -74,7 +79,18 @@ export const StoreBranchSelector = () => {
       if (idleId !== undefined) window.cancelIdleCallback(idleId);
       if (frameId !== undefined) window.cancelAnimationFrame(frameId);
     };
-  }, [setSelectedStore, router, startTransition, isAuthPage]);
+  }, [setSelectedStore, router, startTransition, isAuthPage, loadAttempt]);
+
+  useEffect(() => {
+    if (!isOpen) retryFocusPending.current = false;
+    if (retryFocusPending.current && isOpen && !isLoading && !loadError) {
+      const input = dialogRef.current?.querySelector<HTMLInputElement>("input");
+      if (input) {
+        input.focus();
+        retryFocusPending.current = false;
+      }
+    }
+  }, [isOpen, isLoading, loadError, stores, dialogRef]);
 
   // Закрытие по клику вне контейнера
   useEffect(() => {
@@ -119,8 +135,8 @@ export const StoreBranchSelector = () => {
         onClick={() => setIsOpen(!isOpen)}
         className="group inline-flex h-8 w-full items-center gap-1 px-2 py-1 rounded-full bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition-all cursor-pointer border border-slate-200/90 shadow-2xs sm:gap-1.5 sm:px-3"
         title="Выбрать филиал магазина"
-        disabled={isPending || stores.length <= 1}
-        aria-busy={isPending}
+        disabled={isPending || isLoading || (!loadError && stores.length <= 1)}
+        aria-busy={isPending || isLoading}
         aria-expanded={isOpen}
         aria-controls={isOpen ? dialogId : undefined}
         aria-haspopup="dialog"
@@ -188,7 +204,21 @@ export const StoreBranchSelector = () => {
 
             {/* Список адресов филиалов */}
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain py-2 pr-0.5 mt-1">
-              {isLoading && stores.length === 0 ? (
+              {loadError ? (
+                <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-800">
+                  <p>Не удалось загрузить магазины. Попробуйте ещё раз.</p>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-rose-200 bg-white px-3 py-2 font-semibold"
+                    onClick={() => {
+                      retryFocusPending.current = true;
+                      setLoadAttempt((attempt) => attempt + 1);
+                    }}
+                  >
+                    Повторить загрузку
+                  </button>
+                </div>
+              ) : isLoading && stores.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">Загрузка списка адресов...</div>
               ) : filteredStores.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">Адреса не найдены</div>

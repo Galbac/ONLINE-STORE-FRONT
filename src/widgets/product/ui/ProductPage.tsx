@@ -66,7 +66,7 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
     ),
     productApi.getReviewSummary(product.id).catch(() => null),
     deliveryApi.getOptions().catch(() => null),
-    deliveryApi.getPickupPoints().catch(() => null),
+    deliveryApi.getAllPickupPoints().catch(() => null),
   ]);
 
   const favoriteProductIds = new Set(favorites.items.map((favoriteProduct) => favoriteProduct.id));

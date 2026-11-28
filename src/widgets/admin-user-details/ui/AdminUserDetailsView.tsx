@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Lock, Save, Unlock } from "lucide-react";
 import {
   adminUserApi,
@@ -25,7 +24,6 @@ interface AdminUserDetailsViewProps {
 type PendingAction = "block" | "unblock" | "update";
 
 export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDetailsViewProps) => {
-  const router = useRouter();
   const [user, setUser] = useState(initialUser);
   const [orders] = useState(initialOrders);
   const [message, setMessage] = useState<string | null>(null);
@@ -44,7 +42,6 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
 
     try {
       await handler();
-      router.refresh();
     } catch (err: unknown) {
       setError(getAdminErrorMessage(err, "Операция не выполнена. Проверьте данные или войдите заново."));
     } finally {

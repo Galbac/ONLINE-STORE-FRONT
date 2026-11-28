@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Trash2, ToggleLeft, ToggleRight } from "lucide-react";
@@ -11,16 +11,21 @@ import { formatDiscountType } from "@/shared/lib/format";
 
 interface AdminDiscountDetailsViewProps {
   discount: AdminDiscountDetailResponse;
+  onDiscountChange?: (discount: AdminDiscountDetailResponse) => void;
 }
 
 type PendingAction = "activate" | "deactivate" | "delete";
 
-export const AdminDiscountDetailsView = ({ discount }: AdminDiscountDetailsViewProps) => {
+export const AdminDiscountDetailsView = ({ discount, onDiscountChange }: AdminDiscountDetailsViewProps) => {
   const router = useRouter();
   const [isActive, setIsActive] = useState(discount.is_active);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+
+  useEffect(() => {
+    setIsActive(discount.is_active);
+  }, [discount.id, discount.is_active]);
 
   const runAction = async (action: PendingAction, handler: () => Promise<void>): Promise<void> => {
     setPendingAction(action);
@@ -29,7 +34,7 @@ export const AdminDiscountDetailsView = ({ discount }: AdminDiscountDetailsViewP
 
     try {
       await handler();
-      if (action !== "delete") router.refresh();
+      if (action !== "delete" && !onDiscountChange) router.refresh();
     } catch (err: unknown) {
       setError(getAdminErrorMessage(err, "Операция не выполнена. Проверьте права доступа или войдите заново."));
     } finally {
@@ -37,19 +42,31 @@ export const AdminDiscountDetailsView = ({ discount }: AdminDiscountDetailsViewP
     }
   };
 
+  const syncDiscount = async (isActive: boolean): Promise<void> => {
+    setIsActive(isActive);
+    onDiscountChange?.({ ...discount, is_active: isActive });
+    if (!onDiscountChange) return;
+
+    try {
+      onDiscountChange(await adminDiscountApi.getById(discount.id));
+    } catch (err: unknown) {
+      setError(getAdminErrorMessage(err, "Статус изменён, но не удалось обновить данные скидки. Обновите страницу."));
+    }
+  };
+
   const handleActivate = (): void => {
     void runAction("activate", async () => {
       const response = await adminDiscountApi.activate(discount.id);
-      setIsActive(response.is_active);
       setMessage(response.message);
+      await syncDiscount(response.is_active);
     });
   };
 
   const handleDeactivate = (): void => {
     void runAction("deactivate", async () => {
       const response = await adminDiscountApi.deactivate(discount.id);
-      setIsActive(response.is_active);
       setMessage(response.message);
+      await syncDiscount(response.is_active);
     });
   };
 
@@ -69,6 +86,7 @@ export const AdminDiscountDetailsView = ({ discount }: AdminDiscountDetailsViewP
       <section className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link
+            prefetch={false}
             className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
             href={ROUTES.ADMIN_DISCOUNTS}
           >

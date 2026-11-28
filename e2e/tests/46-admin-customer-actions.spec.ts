@@ -15,6 +15,10 @@ test.beforeEach(async ({ page, context, baseURL }) => {
 
 test('customer edits report errors and retries beside the form without losing keyboard focus', async ({ page, context, consoleErrors }) => {
   let reject = true;
+  let pageRefreshRequests = 0;
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/admin/users/3' && request.headers()['rsc'] === '1') pageRefreshRequests++;
+  });
   await context.route('**/api/admin/users/3', route => {
     if (route.request().method() !== 'PATCH') return route.continue();
     return route.fulfill(reject
@@ -41,6 +45,7 @@ test('customer edits report errors and retries beside the form without losing ke
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   }
   expect(consoleErrors.errors).toEqual([]);
+  expect(pageRefreshRequests).toBe(0);
 });
 
 test('blocking accepts an omitted reason, serializes mutations and keeps block and unblock feedback visible', async ({ page, context, consoleErrors }) => {

@@ -21,8 +21,10 @@ export const AdminOrderSoundMonitor = () => {
     let soundSettings = DEFAULT_SETTINGS;
     let soundSettingsLoadedAt = 0;
     let controller = new AbortController();
+    const canPoll = () => active && !controller.signal.aborted && document.visibilityState !== "hidden";
 
     const loadSoundSettings = async (token: string) => {
+      if (!canPoll()) return;
       try {
         const settings = await adminNotificationApi.getSettings(token, controller.signal);
         if (active) {
@@ -43,17 +45,17 @@ export const AdminOrderSoundMonitor = () => {
       : Promise.resolve();
 
     const checkForNewOrders = async () => {
-      if (!active || isChecking || controller.signal.aborted || document.visibilityState === "hidden") return;
+      if (!canPoll() || isChecking) return;
       isChecking = true;
       try {
         await soundSettingsPromise;
-        if (!active || controller.signal.aborted) return;
+        if (!canPoll()) return;
         const token = getStoredAdminAccessToken();
         if (!token) return;
         if (Date.now() - soundSettingsLoadedAt >= 60_000) {
           await loadSoundSettings(token);
         }
-        if (!active || controller.signal.aborted) return;
+        if (!canPoll()) return;
         const response = await adminOrderApi.getList({ page: "1", limit: "1" }, token, controller.signal);
         if (!active) return;
         const newestOrderId = response.items[0]?.id;

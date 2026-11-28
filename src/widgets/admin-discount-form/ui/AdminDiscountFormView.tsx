@@ -112,6 +112,7 @@ export const AdminDiscountFormView = ({
                   >
                     <option value="percent">Процент (%)</option>
                     <option value="fixed_amount">Фиксированная сумма (₽)</option>
+                    <option value="fixed_price">Фиксированная цена (₽)</option>
                   </select>
                 </label>
                 <Input
@@ -138,6 +139,7 @@ export const AdminDiscountFormView = ({
                 <label className="block">
                   <span className="mb-2 block text-sm font-bold">Активность</span>
                   <select
+                    key={String(discount?.is_active)}
                     className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
                     defaultValue={String(discount?.is_active ?? true)}
                     name="is_active"

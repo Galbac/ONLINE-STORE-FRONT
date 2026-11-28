@@ -4,8 +4,7 @@ import { adminCategoryApi } from "@/entities/admin-category";
 import { adminDiscountApi } from "@/entities/admin-discount";
 import { adminProductApi } from "@/entities/admin-product";
 import { ROUTES } from "@/shared/config";
-import { AdminDiscountDetailsView } from "@/widgets/admin-discount-details";
-import { AdminDiscountFormView } from "@/widgets/admin-discount-form";
+import { DiscountEditor } from "./DiscountEditor";
 
 interface AdminDiscountDetailsRouteProps {
   params: Promise<{
@@ -39,14 +38,7 @@ export default async function Page({ params }: AdminDiscountDetailsRouteProps) {
     ]);
 
     return (
-      <div className="space-y-8">
-        <AdminDiscountDetailsView discount={discount} />
-        <AdminDiscountFormView
-          categories={categoriesResponse}
-          discount={discount}
-          products={productsResponse}
-        />
-      </div>
+      <DiscountEditor categories={categoriesResponse} discount={discount} products={productsResponse} />
     );
   } catch {
     return (

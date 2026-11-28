@@ -135,6 +135,7 @@ export const formatDiscountType = (type: string | null | undefined): string => {
   const normalized = type.trim().toLowerCase();
   if (normalized === "percent") return "Процент (%)";
   if (normalized === "fixed_amount" || normalized === "fixed") return "Фиксированная сумма (₽)";
+  if (normalized === "fixed_price") return "Фиксированная цена (₽)";
   return type;
 };
 

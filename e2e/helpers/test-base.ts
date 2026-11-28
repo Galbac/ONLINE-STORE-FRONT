@@ -11,6 +11,7 @@ export const test = base.extend<{
   consoleErrors: async ({ page, browserName }, use, testInfo) => {
     const consoleEvents: TimedConsoleError[] = [];
     const pageErrors: string[] = [];
+    const pageErrorEvents: TimedConsoleError[] = [];
     const failures: FailedRequest[] = [];
     const navigations: number[] = [];
     const isCancellation = (event: TimedConsoleError) => browserName === 'webkit' && isWebKitNavigationCancellation(event, failures, navigations);
@@ -33,9 +34,14 @@ export const test = base.extend<{
 
     page.on('pageerror', (err) => {
       pageErrors.push(err.message);
+      pageErrorEvents.push({ text: err.message, at: Date.now() });
     });
 
     await use(tracker);
+    if (pageErrorEvents.length) await testInfo.attach('browser-page-error-diagnostics', {
+      body: JSON.stringify({ errors: pageErrorEvents, failedRequests: failures, navigations }, null, 2),
+      contentType: 'application/json',
+    });
     const cancellations = consoleEvents.filter(isCancellation);
     if (cancellations.length) await testInfo.attach('webkit-navigation-cancellations', {
       body: JSON.stringify({ console: cancellations, requests: failures, navigations }, null, 2),

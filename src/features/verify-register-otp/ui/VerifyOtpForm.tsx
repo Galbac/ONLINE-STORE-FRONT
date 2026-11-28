@@ -186,6 +186,7 @@ export const VerifyOtpForm = () => {
                 otpInputRefs.current[index] = el;
               }}
               type="text"
+              aria-label={`Цифра ${index + 1} кода подтверждения`}
               inputMode="numeric"
               pattern="[0-9]*"
               maxLength={1}

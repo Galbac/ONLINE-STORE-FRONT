@@ -229,6 +229,7 @@ const FavoriteItemCard = ({
       {/* Превью товара */}
       <Link
         href={ROUTES.PRODUCT(product.slug)}
+        aria-label={product.name}
         className="mb-3 flex h-40 w-full items-center justify-center overflow-hidden rounded-xl border border-slate-100 bg-slate-50 shadow-2xs"
       >
         {product.preview_image_url ? (

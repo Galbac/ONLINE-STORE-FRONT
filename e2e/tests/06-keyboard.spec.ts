@@ -96,3 +96,24 @@ test('console tracking keeps genuine CORS failures and only classifies matching 
   expect(isWebKitNavigationCancellation(event, [cancelled], [2001])).toBe(false);
   expect(isWebKitNavigationCancellation(event, [cancelled, { ...cancelled, error: 'CORS policy blocked' }], [950])).toBe(false);
 });
+
+
+test('RSC diagnostics classify only a matching explicitly cancelled prefetch next to navigation', async () => {
+  const { isWebKitNavigationCancellation } = await import('../helpers/console-errors');
+  const event = { text: 'Failed to fetch RSC payload for http://localhost:3305/product/example. Falling back to browser navigation. TypeError: Load failed', at: 1000 };
+  const failure = { url: 'http://localhost:3305/product/example?_rsc=test', error: 'cancelled', at: 999, prefetch: true };
+  expect(isWebKitNavigationCancellation(event, [failure], [1008])).toBe(true);
+  for (const changed of [
+    { ...failure, error: 'net::ERR_CONNECTION_REFUSED' },
+    { ...failure, error: 'Load failed' },
+    { ...failure, prefetch: false },
+    { ...failure, url: 'http://localhost:3305/product/other?_rsc=test' },
+    { ...failure, url: 'http://other.test/product/example?_rsc=test' },
+    { ...failure, at: 2001 },
+  ]) expect(isWebKitNavigationCancellation(event, [changed], [1008])).toBe(false);
+  expect(isWebKitNavigationCancellation(event, [], [1008])).toBe(false);
+  expect(isWebKitNavigationCancellation(event, [failure], [])).toBe(false);
+  expect(isWebKitNavigationCancellation(event, [failure], [2001])).toBe(false);
+  expect(isWebKitNavigationCancellation({ ...event, text: event.text.replace('Load failed', 'HTTP 500') }, [failure], [1008])).toBe(false);
+  expect(isWebKitNavigationCancellation(event, [failure, { ...failure, error: 'connection refused' }], [1008])).toBe(false);
+});

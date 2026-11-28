@@ -1,0 +1,93 @@
+import { test, expect } from '../helpers/test-base';
+
+test.use({ serviceWorkers: 'block' });
+
+test('product creation, store stock, activation and deletion refresh dashboard inventory after warm reads', async ({ page, context, baseURL, consoleErrors }, testInfo) => {
+  test.setTimeout(180_000);
+  const login = await page.request.post('/api/auth/login', { data: { login: '+79990000001', password: 'StrongPassword123' } });
+  expect(login.status()).toBe(200);
+  const token = (await login.json()).access_token as string;
+  const headers = { Authorization: `Bearer ${token}` };
+  await context.addCookies([{ name: 'admin_access_token', value: token, url: new URL(baseURL!).origin }]);
+  await context.addInitScript(token => {
+    sessionStorage.setItem('admin_access_token', token);
+    localStorage.setItem('pobeda_cookie_consent', 'accepted');
+  }, token);
+  page.on('dialog', dialog => dialog.accept());
+  const counts = async () => {
+    const response = await page.request.get('/api/admin/dashboard', { headers });
+    expect(response.status()).toBe(200);
+    const products = (await response.json()).products as { total_active: number; low_stock_count: number };
+    for (const limit of [6, 100]) {
+      const low = await page.request.get(`/api/admin/dashboard/low-stock?limit=${limit}&offset=0`, { headers });
+      expect(low.status()).toBe(200);
+      expect((await low.json()).total).toBe(products.low_stock_count);
+    }
+    return products;
+  };
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const baseline = await counts();
+    const suffix = `${Date.now()}-${width}`;
+    const name = `000 Audit inventory ${suffix}`;
+    let id: number | undefined;
+    try {
+      await page.goto('/admin/products/create');
+      const form = page.locator('main form').filter({ has: page.locator('input[name=name]') }).first();
+      await form.locator('[name=name]').fill(name);
+      await form.locator('[name=slug]').fill(`audit-inventory-${suffix}`);
+      await form.locator('[name=price]').fill('100');
+      await form.locator('[name=stock_quantity]').fill('0');
+      await form.locator('[name=low_stock_threshold]').fill('5');
+      const category = form.locator('[name=category_id]');
+      await category.selectOption((await category.locator('option').nth(1).getAttribute('value'))!);
+      const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/admin/products');
+      await form.locator('button[type=submit]').first().click();
+      const response = await created;
+      expect(response.status()).toBe(201);
+      await expect(page).toHaveURL(/\/admin\/products\/\d+$/);
+      id = Number(new URL(page.url()).pathname.split('/').pop());
+      const check = async (label: string, activeDelta: number, lowDelta: number, listed: boolean) => {
+        const actual = await counts();
+        expect(actual.total_active).toBe(baseline.total_active + activeDelta);
+        expect(actual.low_stock_count).toBe(baseline.low_stock_count + lowDelta);
+        await page.waitForLoadState('networkidle');
+        await page.goto('/admin/dashboard');
+        const widget = page.locator('section').filter({ has: page.getByRole('heading', { name: /^Малый остаток/ }) });
+        await expect(widget).toContainText(`${actual.low_stock_count} шт.`);
+        await expect(widget.getByText(name, { exact: true })).toHaveCount(listed ? 1 : 0);
+        await page.waitForLoadState('networkidle');
+        await page.screenshot({ path: testInfo.outputPath(`${width}-${label}.png`), fullPage: true, scale: 'css', animations: 'disabled' });
+      };
+      await check('created', 1, 1, true);
+      for (const quantity of ['20', '0']) {
+        await page.goto(`/admin/products/${id}`);
+        const stores = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Цены и остатки по магазинам', exact: true }) });
+        const store = stores.locator('form').first();
+        await store.locator('[name=stock_quantity]').fill(quantity);
+        const saved = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.startsWith(`/api/admin/products/${id}/stores/`));
+        await store.getByRole('button', { name: 'Сохранить магазин', exact: true }).click();
+        expect((await saved).status()).toBe(200);
+        await check(`stock-${quantity}`, 1, quantity === '0' ? 1 : 0, quantity === '0');
+      }
+      for (const active of [false, true]) {
+        await page.goto(`/admin/products/${id}`);
+        await form.locator('[name=is_active]').setChecked(active);
+        await form.locator('button[type=submit]').first().click();
+        await expect(form.getByRole('status')).toBeVisible();
+        await check(active ? 'reactivated' : 'deactivated', active ? 1 : 0, active ? 1 : 0, active);
+      }
+      await page.goto(`/admin/products/${id}`);
+      const removed = page.waitForResponse(response => response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/admin/products/${id}`);
+      await page.locator('main').getByRole('button', { name: 'Удалить', exact: true }).click();
+      expect((await removed).status()).toBe(200);
+      await expect(page).toHaveURL(/\/admin\/products$/);
+      await page.waitForLoadState('networkidle');
+      await check('deleted', 0, 0, false);
+      id = undefined;
+    } finally {
+      if (id !== undefined) expect((await page.request.delete(`/api/admin/products/${id}`, { headers })).status()).toBe(200);
+    }
+  }
+  expect(consoleErrors.errors).toEqual([]);
+});

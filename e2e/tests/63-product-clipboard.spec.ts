@@ -85,6 +85,7 @@ test('article copy reports success only after copying and offers a selectable va
       expect(await page.locator('textarea[readonly]').count()).toBe(0);
     }
     expect(await root.evaluate(element => element.getBoundingClientRect().right <= innerWidth + 1)).toBe(true);
+    await page.waitForLoadState('networkidle');
   }
   expect(consoleErrors.errors).toEqual([]);
 });

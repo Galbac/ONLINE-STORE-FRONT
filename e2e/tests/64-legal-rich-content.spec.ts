@@ -73,6 +73,29 @@ test('published rich documents preserve lists, wrapped code, accessible tables a
         const screenshot = await page.screenshot({ path: testInfo.outputPath(`${original.slug}-${width}-rich.png`), fullPage: true, scale: 'css', animations: 'disabled' });
         expect(screenshot.readUInt32BE(16)).toBeLessThanOrEqual(width + 1);
       }
+      await page.emulateMedia({ media: 'print' });
+      for (const width of [794, 1122, 1440]) {
+        await page.setViewportSize({ width, height: 1123 });
+        const article = page.locator('main article');
+        const metrics = await article.evaluate(element => {
+          const box = element.getBoundingClientRect();
+          const container = element.closest('main')!.querySelector('.container')!.getBoundingClientRect();
+          const region = element.querySelector('.legal-table-scroll')!;
+          return {
+            wideEnough: box.width >= container.width * 0.8,
+            allColumnsFit: region.scrollWidth <= region.clientWidth + 1 && [...element.querySelectorAll('th,td')].every(cell => {
+              const bounds = cell.getBoundingClientRect();
+              return bounds.left >= box.left - 1 && bounds.right <= box.right + 1;
+            }),
+          };
+        });
+        expect(metrics).toEqual({ wideEnough: true, allColumnsFit: true });
+        await expect(page.locator('main aside')).toBeHidden();
+        const screenshot = await page.screenshot({ path: testInfo.outputPath(`${original.slug}-${width}-print.png`), fullPage: true, scale: 'css', animations: 'disabled' });
+        expect(screenshot.readUInt32BE(16)).toBeLessThanOrEqual(width + 1);
+      }
+      await page.emulateMedia({ media: 'screen' });
+      await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto('/admin/legal-documents');
       await page.locator('main nav button').filter({ has: page.getByText(original.title, { exact: true }) }).click();
       await expect(page.getByRole('textbox', { name: 'Название документа', exact: true })).toHaveValue(original.title);

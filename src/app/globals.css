@@ -258,6 +258,23 @@ select:-webkit-autofill:active {
   font-weight: 700;
   background: var(--color-bg-secondary, #f8fafc);
 }
+@media print {
+  .rich-text-content .legal-table-scroll {
+    overflow: visible;
+  }
+  .rich-text-content table {
+    min-width: 0;
+    table-layout: fixed;
+  }
+  .rich-text-content th,
+  .rich-text-content td {
+    min-width: 0;
+    padding: 0.25rem;
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+}
+
 .rich-text-content h2 {
   font-size: 1.4rem;
   font-weight: 700;

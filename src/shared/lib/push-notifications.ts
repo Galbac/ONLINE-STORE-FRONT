@@ -3,7 +3,24 @@ import { apiClient, ensureAccessToken } from "@/shared/api/client";
 // Web Push & PWA utilities
 
 const PENDING_UNSUBSCRIBE_KEY = "grocery_push_pending_unsubscribe";
+const PUSH_CONNECTION_TIMEOUT_MS = 30_000;
 let pendingUnsubscribeEndpoint: string | null = null;
+
+async function waitForPushOperation<T>(operation: Promise<T>): Promise<T> {
+  let timeoutId: number | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timeoutId = window.setTimeout(() => reject(new Error(
+          "Подключение уведомлений заняло слишком много времени. Проверьте интернет и попробуйте снова.",
+        )), PUSH_CONNECTION_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
 
 function getPendingUnsubscribeEndpoint(): string | null {
   try {
@@ -79,11 +96,11 @@ export async function subscribeToPush(): Promise<{ success: boolean; error?: str
       return { success: false, error: "Доступ к уведомлениям отклонен пользователем" };
     }
 
-    const registration = await registerServiceWorker();
+    const registration = await waitForPushOperation(registerServiceWorker());
     if (!registration) {
       throw new Error("Не удалось зарегистрировать Service Worker для push-уведомлений");
     }
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await waitForPushOperation(navigator.serviceWorker.ready);
     let subscription = await reg.pushManager.getSubscription();
     if (getPendingUnsubscribeEndpoint()) {
       if (subscription?.endpoint === getPendingUnsubscribeEndpoint()) {
@@ -101,10 +118,10 @@ export async function subscribeToPush(): Promise<{ success: boolean; error?: str
 
       // 2. Подписываемся в браузере
       const applicationServerKey = urlBase64ToUint8Array(public_key);
-      subscription = await reg.pushManager.subscribe({
+      subscription = await waitForPushOperation(reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: applicationServerKey as unknown as BufferSource,
-      });
+      }));
     }
 
     // 3. Отправляем ключи на наш сервер

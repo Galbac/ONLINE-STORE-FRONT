@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { useEffect, useState, useTransition } from "react";
 import { Plus, Star, ThumbsDown, ThumbsUp } from "lucide-react";
-import { apiClient, API_ENDPOINTS } from "@/shared/api";
+import { apiClient, API_ENDPOINTS, extractErrorMessage } from "@/shared/api";
 import { Button, getStoredAccessToken } from "@/shared/ui";
 
 interface ReviewItem {
@@ -37,6 +37,11 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
   const [average, setAverage] = useState(5.0);
   const [canReview, setCanReview] = useState(false);
   const [eligibilityLoaded, setEligibilityLoaded] = useState(false);
+  const [eligibilityError, setEligibilityError] = useState("");
+  const [eligibilityRetry, setEligibilityRetry] = useState(0);
+  const [isLoadingReviews, setIsLoadingReviews] = useState(true);
+  const [reviewsLoadError, setReviewsLoadError] = useState("");
+  const [reviewsRetry, setReviewsRetry] = useState(0);
   const [showForm, setShowForm] = useState(false);
 
   // Form states
@@ -50,6 +55,8 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
   const [isPending, startTransition] = useTransition();
 
   const loadReviews = async () => {
+    setIsLoadingReviews(true);
+    setReviewsLoadError("");
     try {
       const data = await apiClient.get<ReviewListResponse>(
         API_ENDPOINTS.REVIEW.BY_PRODUCT(productId),
@@ -57,8 +64,10 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
       setReviews(data.items);
       setTotal(data.total);
       setAverage(data.average_rating);
-    } catch {
-      // Fallback
+    } catch (error: unknown) {
+      setReviewsLoadError(extractErrorMessage(error, "Не удалось загрузить отзывы."));
+    } finally {
+      setIsLoadingReviews(false);
     }
   };
 
@@ -90,6 +99,8 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
     let isMounted = true;
     const token = getStoredAccessToken();
     setIsAuthenticated(Boolean(token));
+    setEligibilityError("");
+    setCanReview(false);
     if (!token) {
       setCanReview(false);
       setEligibilityLoaded(true);
@@ -104,8 +115,11 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
       .then((result) => {
         if (isMounted) setCanReview(result.can_review);
       })
-      .catch(() => {
-        if (isMounted) setCanReview(false);
+      .catch((error: unknown) => {
+        if (isMounted) {
+          setCanReview(false);
+          setEligibilityError(extractErrorMessage(error, "Не удалось проверить покупку товара."));
+        }
       })
       .finally(() => {
         if (isMounted) setEligibilityLoaded(true);
@@ -114,23 +128,33 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
     return () => {
       isMounted = false;
     };
-  }, [productId]);
+  }, [productId, eligibilityRetry]);
 
   useEffect(() => {
+    let active = true;
+    setIsLoadingReviews(true);
+    setReviewsLoadError("");
+    setReviews([]);
+    setTotal(0);
     const fetchReviews = async () => {
       try {
         const data = await apiClient.get<ReviewListResponse>(
           API_ENDPOINTS.REVIEW.BY_PRODUCT(productId),
         );
-        setReviews(data.items);
-        setTotal(data.total);
-        setAverage(data.average_rating);
-      } catch {
-        // Fallback
+        if (active) {
+          setReviews(data.items);
+          setTotal(data.total);
+          setAverage(data.average_rating);
+        }
+      } catch (error: unknown) {
+        if (active) setReviewsLoadError(extractErrorMessage(error, "Не удалось загрузить отзывы."));
+      } finally {
+        if (active) setIsLoadingReviews(false);
       }
     };
     void fetchReviews();
-  }, [productId]);
+    return () => { active = false; };
+  }, [productId, reviewsRetry]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,7 +177,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
         setErrorMsg("");
         await apiClient.post(
           API_ENDPOINTS.REVIEW.BY_PRODUCT(productId),
-          { rating, text, pros: pros.trim() || null, cons: cons.trim() || null },
+          { rating, text: text.trim(), pros: pros.trim() || null, cons: cons.trim() || null },
           { Authorization: `Bearer ${token}` },
         );
         if (typeof window !== "undefined") {
@@ -165,11 +189,44 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
         setCons("");
         setShowForm(false);
         await loadReviews();
-      } catch {
-        setErrorMsg("Не удалось отправить отзыв. Попробуйте позже.");
+      } catch (error: unknown) {
+        setErrorMsg(extractErrorMessage(error, "Не удалось отправить отзыв. Попробуйте позже."));
       }
     });
   };
+
+  const eligibilityFeedback = eligibilityError ? (
+    <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-rose-700">
+      <span>{eligibilityError}</span>
+      <Button variant="secondary" onClick={() => setEligibilityRetry((current) => current + 1)}>
+        Повторить проверку покупки
+      </Button>
+    </div>
+  ) : (
+    <span className="text-xs font-medium text-slate-500">
+      {eligibilityLoaded ? "Отзыв доступен после покупки товара" : "Проверяем возможность оставить отзыв…"}
+    </span>
+  );
+
+  if (isLoadingReviews) {
+    return <section role="status" aria-busy="true" className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">Загрузка отзывов…</section>;
+  }
+
+  if (reviewsLoadError) {
+    return (
+      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 className="text-lg font-bold text-slate-900">Отзывы покупателей</h2>
+        {successMsg ? <p role="status" className="text-sm text-emerald-800">{successMsg}</p> : null}
+        <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
+          <p>{reviewsLoadError}</p>
+          <Button variant="secondary" onClick={() => setReviewsRetry((current) => current + 1)}>
+            Повторить загрузку отзывов
+          </Button>
+        </div>
+        {isAuthenticated && (!eligibilityLoaded || eligibilityError || !canReview) ? eligibilityFeedback : null}
+      </section>
+    );
+  }
 
   if (total === 0 && !showForm) {
     return (
@@ -194,9 +251,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
                 <Plus size={15} /> Написать первый отзыв
               </button>
             ) : (
-              <span className="text-xs font-medium text-slate-500">
-                {eligibilityLoaded ? "Отзыв доступен после покупки товара" : "Проверяем возможность оставить отзыв…"}
-              </span>
+              eligibilityFeedback
             )
           ) : (
             <Link
@@ -251,9 +306,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
             <Plus size={16} /> Оставить отзыв
           </Button>
         ) : isAuthenticated ? (
-          <span className="text-xs font-medium text-slate-500">
-            {eligibilityLoaded ? "Отзыв доступен после покупки товара" : "Проверяем возможность оставить отзыв…"}
-          </span>
+          eligibilityFeedback
         ) : (
           <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="text-sm font-bold text-emerald-700">
             Войдите, чтобы оставить отзыв
@@ -262,7 +315,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
       </div>
 
       {successMsg ? (
-        <div className="mt-4 rounded-xl bg-emerald-50 p-4 text-xs font-bold text-emerald-800">
+        <div role="status" className="mt-4 rounded-xl bg-emerald-50 p-4 text-xs font-bold text-emerald-800">
           {successMsg}
         </div>
       ) : null}
@@ -271,11 +324,13 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
       {showForm && (
         <form onSubmit={handleSubmit} className="mt-6 rounded-2xl bg-slate-50 p-6 border border-slate-200/70 space-y-4 animate-in fade-in-0 duration-200">
           <h3 className="text-sm font-bold text-slate-900">Ваша оценка товару</h3>
-          <div className="flex items-center gap-1">
+          <div role="group" aria-label="Оценка товара" className="flex items-center gap-1">
             {[1, 2, 3, 4, 5].map((star) => (
               <button
                 key={star}
                 type="button"
+                aria-label={`Оценка ${star} из 5`}
+                aria-pressed={rating === star}
                 className="p-1 text-amber-400 hover:scale-110 transition-transform"
                 onMouseEnter={() => setHoverRating(star)}
                 onMouseLeave={() => setHoverRating(0)}
@@ -290,25 +345,29 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label htmlFor={`review-comment-${productId}`} className="block text-xs font-semibold text-slate-700 mb-1">
               Комментарий <span className="text-rose-500">*</span>
             </label>
             <textarea
+              id={`review-comment-${productId}`}
               className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
               rows={3}
               placeholder="Расскажите о вкусе, качестве и свежести..."
               value={text}
               onChange={(e) => setText(e.target.value)}
               required
+              maxLength={2000}
             />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+              <label htmlFor={`review-pros-${productId}`} className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
                 <ThumbsUp size={13} className="text-emerald-600" /> Достоинства
               </label>
               <input
+                id={`review-pros-${productId}`}
+                maxLength={500}
                 className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs outline-none focus:border-emerald-500"
                 placeholder="Что понравилось?"
                 value={pros}
@@ -316,10 +375,12 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+              <label htmlFor={`review-cons-${productId}`} className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
                 <ThumbsDown size={13} className="text-rose-500" /> Недостатки
               </label>
               <input
+                id={`review-cons-${productId}`}
+                maxLength={500}
                 className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs outline-none focus:border-emerald-500"
                 placeholder="Что можно улучшить?"
                 value={cons}
@@ -329,7 +390,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
           </div>
 
           {errorMsg ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50 border border-rose-200/80 p-3 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50 border border-rose-200/80 p-3 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
               <span>{errorMsg}</span>
               {!isAuthenticated ? (
                 <Link
@@ -355,34 +416,34 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
         {reviews.length > 0 ? (
           reviews.map((r) => (
             <div key={r.id} className="rounded-2xl border border-slate-100 bg-slate-50/50 p-5 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex size-8 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs">
                     {r.user_name.charAt(0).toUpperCase()}
                   </span>
-                  <div>
-                    <span className="block text-xs font-bold text-slate-900">{r.user_name}</span>
+                  <div className="min-w-0">
+                    <span className="block text-xs font-bold text-slate-900 [overflow-wrap:anywhere]">{r.user_name}</span>
                     <span className="block text-[10px] text-slate-400">
                       {new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" }).format(new Date(r.created_date))}
                     </span>
                   </div>
                 </div>
-                <div className="flex text-amber-400">
+                <div className="flex shrink-0 text-amber-400">
                   {[1, 2, 3, 4, 5].map((s) => (
                     <Star key={s} size={14} className={s <= r.rating ? "fill-amber-400 text-amber-400" : "text-slate-200"} />
                   ))}
                 </div>
               </div>
 
-              <p className="text-xs leading-relaxed text-slate-700">{r.text}</p>
+              <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-700 [overflow-wrap:anywhere]">{r.text}</p>
 
               {r.pros ? (
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-slate-600 [overflow-wrap:anywhere]">
                   <strong className="text-emerald-700">Плюсы:</strong> {r.pros}
                 </p>
               ) : null}
               {r.cons ? (
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-slate-600 [overflow-wrap:anywhere]">
                   <strong className="text-rose-600">Минусы:</strong> {r.cons}
                 </p>
               ) : null}

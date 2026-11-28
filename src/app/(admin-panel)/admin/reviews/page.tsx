@@ -103,19 +103,19 @@ export default function AdminReviewsPage() {
             {reviews.map((r) => (
               <div key={r.id} className="p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-8 items-center justify-center rounded-full bg-slate-100 font-bold text-xs text-slate-700">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 font-bold text-xs text-slate-700">
                       {r.user_name.charAt(0).toUpperCase()}
                     </span>
-                    <div>
-                      <span className="block text-xs font-bold text-slate-900">{r.user_name}</span>
+                    <div className="min-w-0">
+                      <span className="block text-xs font-bold text-slate-900 [overflow-wrap:anywhere]">{r.user_name}</span>
                       <span className="block text-[10px] text-slate-400">
                         Товар ID: {r.product_id} • {new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" }).format(new Date(r.created_date))}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex shrink-0 items-center gap-3">
                     <div className="flex text-amber-400">
                       {[1, 2, 3, 4, 5].map((s) => (
                         <Star key={s} size={14} className={s <= r.rating ? "fill-amber-400 text-amber-400" : "text-slate-200"} />
@@ -129,10 +129,10 @@ export default function AdminReviewsPage() {
                   </div>
                 </div>
 
-                <p className="text-xs leading-relaxed text-slate-700">{r.text}</p>
+                <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-700 [overflow-wrap:anywhere]">{r.text}</p>
 
-                {r.pros ? <p className="text-xs text-slate-600"><strong className="text-emerald-700">Плюсы:</strong> {r.pros}</p> : null}
-                {r.cons ? <p className="text-xs text-slate-600"><strong className="text-rose-600">Минусы:</strong> {r.cons}</p> : null}
+                {r.pros ? <p className="text-xs text-slate-600 [overflow-wrap:anywhere]"><strong className="text-emerald-700">Плюсы:</strong> {r.pros}</p> : null}
+                {r.cons ? <p className="text-xs text-slate-600 [overflow-wrap:anywhere]"><strong className="text-rose-600">Минусы:</strong> {r.cons}</p> : null}
 
                 <div className="flex justify-end gap-2 pt-2 border-t border-slate-50">
                   {!r.is_approved ? (

@@ -26,7 +26,7 @@ import {
 import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
-import { toPriceFormat } from "@/shared/lib/format";
+import { formatPaymentMethod, toPriceFormat } from "@/shared/lib/format";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
 import { Button, Container } from "@/shared/ui";
 import { OrderTrackingTimeline } from "@/widgets/order-tracking";
@@ -429,7 +429,7 @@ export const ProfileOrderDetailsView = ({
                   />
                   <DetailRow label="Доставка" value={toPriceFormat(order.delivery_price)} />
                   <DetailRow
-                    label="Итого оплачено"
+                    label="Итого по заказу"
                     strong
                     value={toPriceFormat(order.final_price)}
                   />
@@ -484,7 +484,7 @@ export const ProfileOrderDetailsView = ({
 
         {receipt ? (
           <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-5"
+            className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-5"
             onClick={() => setReceipt(null)}
           >
             <section
@@ -835,14 +835,6 @@ const formatDestination = (order: OrderDetailResponse): string => {
 
 const formatDeliveryType = (deliveryType: string): string => {
   return deliveryType === "pickup" ? "Самовывоз" : "Доставка курьером";
-};
-
-const formatPaymentMethod = (paymentMethod?: string | null): string => {
-  if (paymentMethod === "cash" || paymentMethod === "on_delivery") {
-    return "Оплата при получении";
-  }
-
-  return "Банковской картой онлайн";
 };
 
 const formatPaymentProvider = (provider: string): string => {

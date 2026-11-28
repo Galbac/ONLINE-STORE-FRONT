@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Clock, XCircle } from "lucide-react";
 import { orderApi, type OrderTrackingResponse, type OrderTrackingStep } from "@/entities/order";
 import { getStoredAccessToken } from "@/shared/ui";
@@ -12,43 +12,82 @@ interface OrderTrackingTimelineProps {
 export const OrderTrackingTimeline = ({ orderId }: OrderTrackingTimelineProps) => {
   const [tracking, setTracking] = useState<OrderTrackingResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [retryAttempt, setRetryAttempt] = useState(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const retryRequested = useRef(false);
+  const trackingStatus = useRef<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
+    let inFlight = false;
     const load = async () => {
+      if (inFlight || !isMounted) return;
+      inFlight = true;
+      setIsLoading(true);
       try {
         const token = getStoredAccessToken();
         const data = await orderApi.getTracking(orderId, token);
         if (isMounted) {
+          trackingStatus.current = data.current_status;
           setTracking(data);
+          setError(false);
         }
       } catch {
-        // Fallback gracefully
+        if (isMounted) setError(true);
       } finally {
+        inFlight = false;
         if (isMounted) {
           setIsLoading(false);
         }
       }
     };
     void load();
-    // Live polling every 12 seconds
-    const interval = setInterval(() => {
-      if (tracking && (tracking.current_status === "delivered" || tracking.current_status === "cancelled")) {
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      if (["delivered", "completed", "cancelled"].includes(trackingStatus.current ?? "")) {
         return;
       }
       void load();
-    }, 12000);
+    };
+    const interval = setInterval(refresh, 12000);
+    document.addEventListener("visibilitychange", refresh);
 
     return () => {
       isMounted = false;
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderId, tracking?.current_status]);
+  }, [orderId, retryAttempt]);
 
-  if (isLoading || !tracking) {
+  useEffect(() => {
+    if (!error && !isLoading && tracking && retryRequested.current) {
+      headingRef.current?.focus();
+      retryRequested.current = false;
+    }
+  }, [error, isLoading, tracking]);
+
+  const errorMessage = error ? (
+    <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+      <p>Не удалось загрузить статус заказа. Попробуйте ещё раз.</p>
+      <button
+        className="mt-3 rounded-lg border border-rose-300 bg-white px-3 py-2 font-semibold disabled:cursor-wait disabled:opacity-60"
+        disabled={isLoading}
+        onClick={() => {
+          retryRequested.current = true;
+          setRetryAttempt(attempt => attempt + 1);
+        }}
+        type="button"
+      >
+        {isLoading ? "Загружаем…" : "Повторить загрузку статуса"}
+      </button>
+    </div>
+  ) : null;
+
+  if (!tracking) {
+    if (errorMessage) return errorMessage;
     return (
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm animate-pulse">
+      <div aria-label="Загрузка статуса заказа" role="status" className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm animate-pulse">
         <div className="h-6 w-48 rounded bg-slate-200" />
         <div className="mt-6 flex gap-4">
           <div className="h-12 w-12 rounded-xl bg-slate-200" />
@@ -64,10 +103,11 @@ export const OrderTrackingTimeline = ({ orderId }: OrderTrackingTimelineProps) =
   const isCancelled = tracking.current_status === "cancelled";
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+    <div aria-busy={isLoading} className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+      {errorMessage}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
         <div>
-          <h3 className="text-lg font-extrabold text-slate-900">
+          <h3 ref={headingRef} tabIndex={-1} className="text-lg font-extrabold text-slate-900">
             Трекинг заказа {tracking.order_number}
           </h3>
           <p className="text-xs text-slate-500">

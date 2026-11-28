@@ -333,6 +333,10 @@ export const AdminOrderDetailsView = ({
               <DetailRow label="Стоимость" value={toPriceFormat(order.delivery_price)} />
               <DetailRow label="Адрес" value={formatDeliveryAddress(order)} />
               <DetailRow label="Пункт самовывоза" value={formatPickupPoint(order)} />
+              <DetailRow label="Дата получения" value={order.delivery_date
+                ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "long" }).format(new Date(order.delivery_date))
+                : "Не выбрана"} />
+              <DetailRow label="Время получения" value={order.delivery_time_slot_label ?? (order.delivery_time_slot_id ? `Интервал №${order.delivery_time_slot_id}` : "Не выбрано")} />
             </div>
           </Card>
 

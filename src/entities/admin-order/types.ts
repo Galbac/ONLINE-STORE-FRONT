@@ -65,6 +65,9 @@ export interface AdminOrderStatusHistoryItemResponse {
 }
 
 export interface AdminOrderDetailResponse {
+  delivery_date?: string | null;
+  delivery_time_slot_id?: number | null;
+  delivery_time_slot_label?: string | null;
   address?: AdminOrderAddressResponse | null;
   cancel_reason?: string | null;
   comment?: string | null;

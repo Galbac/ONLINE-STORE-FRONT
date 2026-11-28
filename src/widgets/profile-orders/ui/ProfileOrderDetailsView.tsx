@@ -367,6 +367,10 @@ export const ProfileOrderDetailsView = ({
                   {formatDeliveryType(order.delivery_type)}
                 </p>
                 <p className="text-text-secondary text-sm leading-6">{formatDestination(order)}</p>
+                <DetailRow label="Дата получения" value={order.delivery_date
+                  ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "long" }).format(new Date(order.delivery_date))
+                  : "Не выбрана"} />
+                <DetailRow label="Время получения" value={order.delivery_time_slot_label ?? (order.delivery_time_slot_id ? `Интервал №${order.delivery_time_slot_id}` : "Не выбрано")} />
                 {order.comment ? (
                   <p className="text-text-secondary text-sm leading-6">{order.comment}</p>
                 ) : null}

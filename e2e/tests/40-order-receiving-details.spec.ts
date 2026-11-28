@@ -1,0 +1,93 @@
+import { test, expect } from '../helpers/test-base';
+
+test.use({ serviceWorkers: 'block' });
+let cleanup: { productId: number; orderId?: number; storeId: number; admin: Record<string, string>; customer: Record<string, string> } | undefined;
+test.afterEach(async ({ request }) => {
+  if (!cleanup) return;
+  if (cleanup.orderId) {
+    const order = await (await request.get(`/api/admin/orders/${cleanup.orderId}`, { headers: cleanup.admin })).json();
+    if (order.status !== 'cancelled') expect((await request.post(`/api/admin/orders/${cleanup.orderId}/cancel`, { headers: cleanup.admin, data: { reason: 'Customer cancellation audit cleanup' } })).status()).toBe(200);
+  }
+  const cart = await (await request.get(`/api/cart?store_id=${cleanup.storeId}`, { headers: cleanup.customer })).json();
+  for (const item of cart.items.filter((item: { product_id: number }) => item.product_id === cleanup!.productId)) {
+    expect((await request.delete(`/api/cart/items/${item.id}?store_id=${cleanup.storeId}`, { headers: cleanup.customer })).status()).toBe(200);
+  }
+  expect((await request.delete(`/api/admin/products/${cleanup.productId}`, { headers: cleanup.admin })).status()).toBe(200);
+  cleanup = undefined;
+});
+
+test('selected receiving date and interval survive checkout, reload and customer/admin detail views at every viewport', async ({ page, context, baseURL, consoleErrors }, testInfo) => {
+  test.setTimeout(60000);
+  const login = async (phone: string) => {
+    const response = await page.request.post('/api/auth/login', { data: { login: phone, password: 'StrongPassword123' } });
+    expect(response.status()).toBe(200);
+    return (await response.json()).access_token as string;
+  };
+  const adminToken = await login('+79990000001'), customerToken = await login('+79990000003');
+  const admin = { Authorization: `Bearer ${adminToken}` }, customer = { Authorization: `Bearer ${customerToken}` };
+  const category = (await (await page.request.get('/api/categories')).json()).items[0];
+  const store = (await (await page.request.get('/api/delivery/pickup-points')).json()).items[0];
+  const suffix = Date.now();
+  const created = await page.request.post('/api/admin/products', { headers: admin, data: { name: `Receiving interval ${suffix}`, slug: `receiving-interval-${suffix}`, category_id: category.id, price: '5000', unit: 'шт', product_type: 'piece', quantity_step: 1, min_quantity: 1, stock_quantity: 10, low_stock_threshold: 0 } });
+  expect(created.status()).toBe(201);
+  const product = await created.json();
+  cleanup = { productId: product.id, storeId: store.id, admin, customer };
+  expect((await page.request.patch(`/api/admin/products/${product.id}/stores/${store.id}`, { headers: admin, data: { stock_quantity: 10, price: '5000' } })).status()).toBe(200);
+  expect((await (await page.request.get(`/api/cart?store_id=${store.id}`, { headers: customer })).json()).items).toHaveLength(0);
+  expect((await page.request.post(`/api/cart/items?store_id=${store.id}`, { headers: customer, data: { product_id: product.id, quantity: 1 } })).status()).toBe(201);
+  await context.addCookies([
+    { name: 'access_token', value: customerToken, url: new URL(baseURL!).origin },
+    { name: 'admin_access_token', value: adminToken, url: new URL(baseURL!).origin },
+    { name: 'current_store_id', value: String(store.id), url: new URL(baseURL!).origin },
+  ]);
+  await context.addInitScript(({ customerToken, adminToken, store }) => {
+    localStorage.setItem('access_token', customerToken);
+    sessionStorage.setItem('admin_access_token', adminToken);
+    localStorage.setItem('grocery_selected_store_branch', JSON.stringify({ state: { selectedStore: store }, version: 0 }));
+    localStorage.setItem('pobeda_cookie_consent', 'accepted');
+    localStorage.setItem('pwa_dismissed', String(Date.now()));
+  }, { customerToken, adminToken, store });
+  await page.goto('/checkout');
+  await expect(page.getByRole('button', { name: /^Самовывоз/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Самовывоз/ }).click();
+  await page.getByRole('textbox', { name: 'Имя', exact: true }).fill('Проверка даты получения');
+  await page.getByRole('button', { name: /^При получении/ }).click();
+  await page.getByRole('button', { name: 'Следующий месяц', exact: true }).click();
+  await page.getByRole('button', { name: '1', exact: true }).click();
+  const slot = page.locator('button:not([disabled])').filter({ hasText: /\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}/ }).first();
+  await expect(slot).toBeVisible();
+  const selectedLabel = (await slot.innerText()).trim();
+  await slot.click();
+  const placed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/orders' && response.request().method() === 'POST').then(async response => ({ status: response.status(), data: await response.json(), request: response.request().postDataJSON() }));
+  await page.locator('#checkout-step-6').getByRole('button', { name: 'Создать заказ', exact: true }).click();
+  const result = await placed;
+  expect(result.status).toBe(201);
+  const orderId = result.data.id;
+  cleanup.orderId = orderId;
+  expect(result.request.delivery_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(result.request.delivery_time_slot_id).toBeGreaterThan(0);
+  await page.waitForURL('**/checkout/success?*');
+  const customerDetail = await (await page.request.get(`/api/orders/${orderId}`, { headers: customer })).json();
+  const adminDetail = await (await page.request.get(`/api/admin/orders/${orderId}`, { headers: admin })).json();
+  for (const detail of [customerDetail, adminDetail]) {
+    expect(detail.delivery_date).toBe(result.request.delivery_date);
+    expect(detail.delivery_time_slot_id).toBe(result.request.delivery_time_slot_id);
+    expect(detail.delivery_time_slot_label).toBe(selectedLabel);
+  }
+  const expectedDate = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', dateStyle: 'long' }).format(new Date(result.request.delivery_date));
+  for (const [view, path] of [['customer', `/profile/orders/${orderId}`], ['admin', `/admin/orders/${orderId}`]] as const) {
+    await page.goto(path);
+    for (const width of [320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const main = page.locator('main:visible');
+      await expect(main.getByText(expectedDate, { exact: true })).toBeVisible();
+      await expect(main.getByText(selectedLabel, { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`receiving-${view}-${width}.png`), fullPage: true });
+    }
+    await page.waitForLoadState('networkidle');
+    await page.reload();
+    await expect(page.locator('main:visible').getByText(selectedLabel, { exact: true })).toBeVisible();
+  }
+  expect(consoleErrors.errors).toEqual([]);
+});

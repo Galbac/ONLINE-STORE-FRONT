@@ -98,6 +98,9 @@ export interface OrderItemResponse {
 }
 
 export interface OrderDetailResponse {
+  delivery_date?: string | null;
+  delivery_time_slot_id?: number | null;
+  delivery_time_slot_label?: string | null;
   id: number;
   order_number: string;
   status: string;

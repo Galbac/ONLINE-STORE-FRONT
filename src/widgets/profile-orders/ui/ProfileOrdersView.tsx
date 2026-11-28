@@ -69,7 +69,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
   const requestedPage = Number(searchParams.get("page") || 1);
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 100000000 ? requestedPage : 1;
   const [total, setTotal] = useState(0);
-  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
+  const [statusCounts, setStatusCounts] = useState<Record<string, number> | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const pages = Math.ceil(total / 20);
   const updateQuery = useCallback((changes: Record<string, string | null>, replace = false): void => {
@@ -146,7 +146,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
         if (isMounted) {
           setOrders(response.items);
           setTotal(response.total);
-          setStatusCounts(response.status_counts ?? {});
+          setStatusCounts(response.status_counts ?? null);
           if (response.total > 0 && (page - 1) * 20 >= response.total) updateQuery({ page: String(Math.ceil(response.total / 20)) }, true);
           setIsLoading(false);
         }
@@ -173,7 +173,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
                 if (isMounted) {
                   setOrders(retryResponse.items);
                   setTotal(retryResponse.total);
-                  setStatusCounts(retryResponse.status_counts ?? {});
+                  setStatusCounts(retryResponse.status_counts ?? null);
                   setIsLoading(false);
                   return;
                 }
@@ -202,7 +202,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
   // Динамические счетчики для каждого таба
   const counts = useMemo(() => Object.fromEntries(filterOptions.map(option => [
     option.value,
-    Object.entries(statusCounts).reduce((count, [status, total]) => count + (matchesFilter(status, option.value) ? total : 0), 0),
+    Object.entries(statusCounts ?? {}).reduce((count, [status, total]) => count + (matchesFilter(status, option.value) ? total : 0), 0),
   ])) as Record<OrderFilter, number>, [statusCounts]);
   const visibleOrders = orders;
 
@@ -341,7 +341,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
                         : "bg-slate-200 text-slate-700",
                   )}
                 >
-                  {count}
+                  {statusCounts === null ? "—" : count}
                 </span>
               </button>
             );

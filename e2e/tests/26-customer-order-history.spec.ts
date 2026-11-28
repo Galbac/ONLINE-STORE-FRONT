@@ -48,3 +48,23 @@ test('customer history searches beyond the first hundred orders and uses whole-h
   await expect(page.getByText('HISTORY-001', { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('whole-order-history.png'), fullPage: true });
 });
+
+test('failed first history loading shows unknown counters instead of invented zeros and retry restores API values', async ({ page, context, baseURL }) => {
+  const auth = await page.request.post('/api/auth/login', { data: { login: '+79990000003', password: 'StrongPassword123' } });
+  expect(auth.status()).toBe(200);
+  const token = (await auth.json()).access_token;
+  const expected = await (await page.request.get('/api/profile/orders?limit=20&offset=0', { headers: { Authorization: `Bearer ${token}` } })).json();
+  expect(expected.total).toBeGreaterThan(0);
+  await context.addCookies([{ name: 'access_token', value: token, url: new URL(baseURL!).origin }]);
+  await context.addInitScript(token => { if (top === window) { localStorage.setItem('access_token', token); localStorage.setItem('pobeda_cookie_consent', 'accepted'); localStorage.setItem('pwa_dismissed', String(Date.now())); } }, token);
+  let failed = true;
+  await page.route('**/api/profile/orders?*', route => failed ? route.fulfill({ status: 503, json: { detail: 'Audit initial history failure' } }) : route.continue());
+  await page.goto('/profile/orders');
+  await expect(page.locator('main').getByRole('alert')).toContainText('Audit initial history failure');
+  await expect(page.getByRole('button', { name: /Все заказы/ })).toContainText('—');
+  await expect(page.locator('main article')).toHaveCount(0);
+  failed = false;
+  await page.getByRole('button', { name: 'Повторить загрузку заказов', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Все заказы/ })).toContainText(String(expected.total));
+  await expect(page.locator('main article')).toHaveCount(expected.items.length);
+});

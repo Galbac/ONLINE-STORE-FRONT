@@ -113,6 +113,7 @@ export const CheckoutView = ({
     }
   }, [currentUser]);
   const [deliveryType, setDeliveryType] = useState<DeliveryType>(deliveryOptions.delivery.enabled ? "delivery" : "pickup");
+  const slotsEnabled = deliveryOptions[deliveryType].has_time_slots ?? deliveryOptions.delivery.has_time_slots ?? true;
   const [preferredPaymentMethod, setPaymentMethod] = useState<PaymentMethod>("online");
   const paymentMethod: PaymentMethod = preferredPaymentMethod === "online"
     ? onlinePaymentEnabled ? "online" : "on_delivery"
@@ -218,6 +219,10 @@ export const CheckoutView = ({
 
   // Динамическая подгрузка слотов при смене типа доставки, даты или точки получения
   useEffect(() => {
+    if (!slotsEnabled) {
+      setIsLoadingSlots(false);
+      return;
+    }
     if (isInitialSlotsMount.current) {
       isInitialSlotsMount.current = false;
       if (deliveryType === "delivery" && selectedDate === timeSlots.date) {
@@ -271,6 +276,7 @@ export const CheckoutView = ({
     selectedAddress?.city,
     selectedPickupPoint?.city,
     timeSlots.date,
+    slotsEnabled,
   ]);
 
   const isDeliveryUnavailable = deliveryType === "delivery" && hasCurrentQuote && !activeCalculation.available && !deliveryError;
@@ -294,7 +300,7 @@ export const CheckoutView = ({
     email: Boolean(contact.email.trim()) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim()),
   };
   const locationError = deliveryType === "delivery" ? !selectedAddress?.id : !selectedPickupPoint?.id;
-  const timeError = !selectedDate || !selectedSlot?.available || isLoadingSlots;
+  const timeError = slotsEnabled && (!selectedDate || !selectedSlot?.available || isLoadingSlots);
 
   const handleContactChange = (field: keyof ContactState, value: string): void => {
     let nextValue = value;
@@ -337,9 +343,9 @@ export const CheckoutView = ({
       userApi.updateMarketingConsent(true).catch(() => {});
     }
 
-    const resolvedSlotId = selectedSlot?.available ? selectedSlot.id : null;
+    const resolvedSlotId = slotsEnabled && selectedSlot?.available ? selectedSlot.id : null;
 
-    if (!resolvedSlotId) {
+    if (slotsEnabled && !resolvedSlotId) {
       setErrorMessage("Выберите доступный интервал времени.");
       return;
     }
@@ -351,7 +357,7 @@ export const CheckoutView = ({
       customer_name: contact.name,
       customer_phone: normalizePhoneNumber(contact.phone),
       customer_email: contact.email || null,
-      delivery_date: selectedDate,
+      delivery_date: slotsEnabled ? selectedDate : null,
       delivery_time_slot_id: resolvedSlotId,
       comment: null,
       use_points: pointsToSpend,
@@ -645,14 +651,14 @@ export const CheckoutView = ({
               title="Дата и время получения"
               error={isSubmitted && timeError}
             >
-              <DateAndSlotPicker
+              {slotsEnabled ? <DateAndSlotPicker
                 selectedDate={selectedDate}
                 selectedSlotId={selectedSlotId}
                 slots={slotsData.items}
                 isLoading={isLoadingSlots}
                 onDateChange={setSelectedDate}
                 onSlotChange={setSelectedSlotId}
-              />
+              /> : <p className="text-sm text-slate-600">Оформление без выбора даты и времени получения.</p>}
             </CheckoutSection>
 
             <CheckoutSection icon={<CreditCard size={24} />} number={5} title="Способ оплаты">
@@ -701,7 +707,7 @@ export const CheckoutView = ({
               deliveryType={deliveryType}
               isPending={isPending}
               isPaymentAvailable={isPaymentAvailable}
-              isRepricing={isRepricing || isCalculatingDelivery || !hasCurrentQuote || isLoadingSlots}
+              isRepricing={isRepricing || isCalculatingDelivery || !hasCurrentQuote || (slotsEnabled && isLoadingSlots)}
               order={order}
               payment={payment}
               summary={summary}

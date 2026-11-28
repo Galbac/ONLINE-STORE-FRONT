@@ -71,6 +71,7 @@ test('customer cancellation retries a failed action, updates whole-history count
   await page.getByRole('button', { name: /Отмененные/ }).click();
   await expect(page.locator('main article')).toHaveCount(1);
   await expect(page.locator('main article')).toContainText('Отменен');
+  await page.waitForLoadState('networkidle');
   await page.reload();
   await expect(page.locator('main article')).toContainText('Отменен');
   const stock = await getStock(); expect(Number(stock.stock_quantity)).toBe(10); expect(Number(stock.reserved_quantity)).toBe(0);

@@ -79,13 +79,14 @@ export const CheckoutPage = () => {
         const deliveryCalculation = createDeliveryCalculationFallback(deliveryOptions);
 
         const initialMethod = deliveryOptions.delivery.enabled ? "delivery" : "pickup";
-        const timeSlots = await deliveryApi.getTimeSlots({
+        const slotsEnabled = deliveryOptions[initialMethod].has_time_slots ?? deliveryOptions.delivery.has_time_slots ?? true;
+        const timeSlots: DeliveryTimeSlotsResponse = slotsEnabled ? await deliveryApi.getTimeSlots({
           date: today,
           delivery_type: initialMethod,
           address_id: initialMethod === "delivery" ? defaultAddress?.id ?? null : null,
           pickup_point_id: initialMethod === "pickup" ? defaultPickupPoint?.id ?? null : null,
           city: defaultAddress?.city ?? defaultPickupPoint?.city ?? null,
-        });
+        }) : { date: today, delivery_type: initialMethod, items: [] };
 
         if (isActive) {
           setState({

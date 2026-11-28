@@ -230,9 +230,9 @@ const Hero = ({ totalProducts }: { totalProducts: number }) => {
             </span>
           </div>
           <div>
-            <span className="block text-2xl font-black text-emerald-400 sm:text-3xl">На выбор</span>
+            <span className="block text-2xl font-black text-emerald-400 sm:text-3xl">Онлайн</span>
             <span className="mt-1 block text-xs font-medium text-slate-400 sm:text-sm">
-              Интервал получения заказа
+              Каталог и оформление заказа
             </span>
           </div>
           <div>

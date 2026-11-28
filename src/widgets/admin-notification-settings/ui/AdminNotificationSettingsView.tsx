@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Mail, MessageCircle, Play, Save, Send, Volume2 } from "lucide-react";
 import {
   adminNotificationApi,
@@ -23,12 +23,19 @@ export const AdminNotificationSettingsView = ({
   const [soundVolume, setSoundVolume] = useState(initialSettings.admin_order_sound_volume);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [emailMessage, setEmailMessage] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [telegramMessage, setTelegramMessage] = useState<string | null>(null);
+  const [telegramError, setTelegramError] = useState<string | null>(null);
+  const pendingRequests = useRef({ settings: false, email: false, telegram: false });
   const [isSaving, setIsSaving] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [isSendingTelegram, setIsSendingTelegram] = useState(false);
 
   const handleSettingsSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    if (pendingRequests.current.settings) return;
+    pendingRequests.current.settings = true;
     const formData = new FormData(event.currentTarget);
     setIsSaving(true);
     setMessage(null);
@@ -71,16 +78,19 @@ export const AdminNotificationSettingsView = ({
         setError(getAdminErrorMessage(err, "Не удалось сохранить настройки. Проверьте данные или войдите заново."));
       })
       .finally(() => {
+        pendingRequests.current.settings = false;
         setIsSaving(false);
       });
   };
 
   const handleTestEmailSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    if (pendingRequests.current.email) return;
+    pendingRequests.current.email = true;
     const formData = new FormData(event.currentTarget);
     setIsSendingEmail(true);
-    setMessage(null);
-    setError(null);
+    setEmailMessage(null);
+    setEmailError(null);
 
     void adminNotificationApi
       .sendTestEmail({
@@ -89,22 +99,25 @@ export const AdminNotificationSettingsView = ({
         subject: getNullableFormValue(formData, "subject"),
       })
       .then((response) => {
-        setMessage(response.message);
+        setEmailMessage(response.message);
       })
       .catch((err: unknown) => {
-        setError(getAdminErrorMessage(err, "Не удалось отправить тестовый email. Проверьте адрес и настройки SMTP."));
+        setEmailError(getAdminErrorMessage(err, "Не удалось отправить тестовый email. Проверьте адрес и настройки SMTP."));
       })
       .finally(() => {
+        pendingRequests.current.email = false;
         setIsSendingEmail(false);
       });
   };
 
   const handleTestTelegramSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    if (pendingRequests.current.telegram) return;
+    pendingRequests.current.telegram = true;
     const formData = new FormData(event.currentTarget);
     setIsSendingTelegram(true);
-    setMessage(null);
-    setError(null);
+    setTelegramMessage(null);
+    setTelegramError(null);
 
     void adminNotificationApi
       .sendTestTelegram({
@@ -112,12 +125,13 @@ export const AdminNotificationSettingsView = ({
         message: getNullableFormValue(formData, "message"),
       })
       .then((response) => {
-        setMessage(response.message);
+        setTelegramMessage(response.message);
       })
       .catch((err: unknown) => {
-        setError(getAdminErrorMessage(err, "Не удалось отправить тест в Telegram. Проверьте chat id и настройки бота."));
+        setTelegramError(getAdminErrorMessage(err, "Не удалось отправить тест в Telegram. Проверьте chat id и настройки бота."));
       })
       .finally(() => {
+        pendingRequests.current.telegram = false;
         setIsSendingTelegram(false);
       });
   };
@@ -130,9 +144,6 @@ export const AdminNotificationSettingsView = ({
           Каналы отправки, события для администраторов и клиентские уведомления.
         </p>
       </section>
-
-      {message ? <Alert tone="success">{message}</Alert> : null}
-      {error ? <Alert tone="error">{error}</Alert> : null}
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <SummaryCard label="Email" value={settings.email_enabled ? "Включен" : "Отключен"} />
@@ -259,9 +270,14 @@ export const AdminNotificationSettingsView = ({
           </SettingsGroup>
         </div>
 
+        {(message || error) ? <div className="mt-5 space-y-3">
+          {message ? <Alert tone="success">{message}</Alert> : null}
+          {error ? <Alert tone="error">{error}</Alert> : null}
+        </div> : null}
         <button
-          className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-          disabled={isSaving}
+          className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition aria-disabled:opacity-60"
+          aria-disabled={isSaving}
+          aria-busy={isSaving}
           type="submit"
         >
           <Save size={16} />
@@ -281,9 +297,12 @@ export const AdminNotificationSettingsView = ({
             />
             <Input label="Тема" name="subject" />
             <Textarea label="Сообщение" name="message" />
+            {emailMessage ? <Alert tone="success">{emailMessage}</Alert> : null}
+            {emailError ? <Alert tone="error">{emailError}</Alert> : null}
             <button
-              className="border-border hover:bg-bg-hover inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
-              disabled={isSendingEmail}
+              className="border-border hover:bg-bg-hover inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition aria-disabled:opacity-60"
+              aria-disabled={isSendingEmail}
+              aria-busy={isSendingEmail}
               type="submit"
             >
               <Send size={16} />
@@ -300,9 +319,12 @@ export const AdminNotificationSettingsView = ({
               name="chat_id"
             />
             <Textarea label="Сообщение" name="message" />
+            {telegramMessage ? <Alert tone="success">{telegramMessage}</Alert> : null}
+            {telegramError ? <Alert tone="error">{telegramError}</Alert> : null}
             <button
-              className="border-border hover:bg-bg-hover inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
-              disabled={isSendingTelegram}
+              className="border-border hover:bg-bg-hover inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition aria-disabled:opacity-60"
+              aria-disabled={isSendingTelegram}
+              aria-busy={isSendingTelegram}
               type="submit"
             >
               <Send size={16} />
@@ -415,17 +437,33 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => (
   </article>
 );
 
-const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => (
-  <div
-    className={
-      tone === "success"
-        ? "border-border bg-bg-primary text-success rounded-lg border p-4 text-sm font-bold"
-        : "border-border bg-bg-primary text-error rounded-lg border p-4 text-sm font-bold"
+const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const alert = ref.current;
+    if (!alert?.closest("form")?.contains(document.activeElement)) return;
+    const bounds = alert.getBoundingClientRect();
+    if (bounds.top < window.innerHeight && bounds.bottom > window.innerHeight) {
+      const submit = alert.nextElementSibling;
+      (submit instanceof HTMLButtonElement ? submit : alert).scrollIntoView({ block: "nearest", behavior: "instant" });
     }
-  >
-    {children}
-  </div>
-);
+  }, [children]);
+
+  return (
+    <div
+      ref={ref}
+      role={tone === "error" ? "alert" : "status"}
+      aria-atomic="true"
+      className={
+        tone === "success"
+          ? "border-border bg-bg-primary text-success rounded-lg border p-4 text-sm font-bold"
+          : "border-border bg-bg-primary text-error rounded-lg border p-4 text-sm font-bold"
+      }
+    >
+      {children}
+    </div>
+  );
+};
 
 const getRequiredFormValue = (formData: FormData, name: string): string => {
   const value = formData.get(name);

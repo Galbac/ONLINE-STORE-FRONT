@@ -467,7 +467,7 @@ export const AdminDashboardView = ({
           {/* Operations & Delivery KPIs */}
           <div className="grid gap-4 sm:grid-cols-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <p className="text-xs font-medium text-slate-500">Скорость доставки</p>
+              <p className="text-xs font-medium text-slate-500">Время выполнения заказа</p>
               <p className="mt-2 text-xl font-black text-emerald-600">
                 {analytics?.operations?.total_lifecycle_minutes != null ? `${analytics.operations.total_lifecycle_minutes} мин` : "Нет данных"}
               </p>
@@ -932,20 +932,37 @@ function HourlyHeatmapWidget({ items }: { items: { hour: number; orders_count: n
         <Clock size={18} className="text-emerald-600" />
         Активность по часам суток (00:00 - 23:00)
       </h2>
-      <div className="flex h-36 items-end gap-1 overflow-x-auto pb-1">
+      <div
+        className="flex h-36 items-end gap-1 overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-emerald-600 focus-visible:outline-offset-2"
+        role="group"
+        aria-label="Заказы по часам"
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          if (event.currentTarget.scrollWidth <= event.currentTarget.clientWidth) return;
+          event.preventDefault();
+          event.currentTarget.scrollLeft += event.key === "ArrowRight" ? 40 : -40;
+        }}
+      >
         {items.map((i) => {
-          const hPct = Math.max((i.orders_count / maxH) * 100, 4);
+          const hPct = (i.orders_count / maxH) * 100;
+          const label = `${i.hour}:00 — заказов: ${i.orders_count}`;
           return (
             <div
               key={i.hour}
-              className="flex h-full min-w-3 flex-1 flex-col items-center justify-end gap-1"
+              className="flex h-full min-w-3 flex-1 flex-col items-center gap-1"
+              role="img"
+              aria-label={label}
             >
-              <div
-                className="w-full cursor-pointer rounded-t bg-cyan-500 transition hover:bg-cyan-600"
-                style={{ height: `${hPct}%` }}
-                title={`${i.hour}:00 - ${i.orders_count} заказов`}
-              />
-              <span className="text-[9px] font-medium text-slate-400">{i.hour}</span>
+              <div className="flex min-h-0 w-full flex-1 items-end">
+                <div
+                  className="w-full cursor-help rounded-t bg-cyan-500 transition hover:bg-cyan-600"
+                  style={{ height: `${hPct}%` }}
+                  title={label}
+                />
+              </div>
+              <span className="shrink-0 text-[9px] font-medium text-slate-400">{i.hour}</span>
             </div>
           );
         })}
@@ -1107,7 +1124,7 @@ function RfmSegmentationWidget({ rfm }: { rfm?: any }) {
     {
       label: "VIP / Чемпионы",
       count: rfm?.vip_count ?? 0,
-      desc: "Чек > 10 000 ₽ или 5+ заказов",
+      desc: "Суммарно от 10 000 ₽ или 5+ заказов",
       color: "border-amber-200 bg-amber-50/40 text-amber-900",
     },
     {

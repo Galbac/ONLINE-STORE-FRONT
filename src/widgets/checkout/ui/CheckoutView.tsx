@@ -792,7 +792,7 @@ export const CheckoutView = ({
         <PhoneVerificationModal
           returnFocusRef={verificationTriggerRef}
           isOpen={isVerifyModalOpen}
-          phone={contact.phone || currentUser?.phone || ""}
+          phone={currentUser?.phone || contact.phone || ""}
           onClose={() => setIsVerifyModalOpen(false)}
           onSuccess={() => {
             setIsVerifyModalOpen(false);

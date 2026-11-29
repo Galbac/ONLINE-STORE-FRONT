@@ -1,8 +1,10 @@
 import { test, expect } from '../helpers/test-base';
+import { formatPhoneMask } from '../../src/shared/lib/format/phone';
 
 test.use({ serviceWorkers: 'block' });
 
-test('checkout distinguishes account denial from phone verification and preserves keyboard focus', async ({ page, context, baseURL }) => {
+test('checkout distinguishes account denial from phone verification and preserves keyboard focus', async ({ page, context, baseURL }, testInfo) => {
+  test.setTimeout(90000);
   const login = async (phone: string) => {
     const response = await page.request.post('/api/auth/login', { data: { login: phone, password: 'StrongPassword123' } });
     expect(response.status()).toBe(200);
@@ -12,6 +14,9 @@ test('checkout distinguishes account denial from phone verification and preserve
   const token = await login('+79990000003');
   const adminHeaders = { Authorization: `Bearer ${admin}` };
   const userHeaders = { Authorization: `Bearer ${token}` };
+  const identity = await page.request.get("/api/auth/me", { headers: userHeaders });
+  expect(identity.status()).toBe(200);
+  const accountPhone = (await identity.json()).phone as string;
   const categories = await (await page.request.get('/api/categories')).json();
   const stores = await (await page.request.get('/api/delivery/pickup-points')).json();
   const store = stores.items.find((item: { is_warehouse?: boolean }) => !item.is_warehouse) ?? stores.items[0];
@@ -53,19 +58,28 @@ test('checkout distinguishes account denial from phone verification and preserve
     await submit.click();
     await expect(page.getByText('Пользователь заблокирован или удалён', { exact: true })).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Подтверждение номера телефона' })).toHaveCount(0);
+    const contactPhone = '+79948001234';
+    expect(contactPhone).not.toBe(accountPhone);
+    await page.locator('#checkout-step-1 input[type=tel]').fill(contactPhone);
     phoneRequired = true;
+    for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
     await submit.focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Подтверждение номера телефона', exact: true });
     await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(formatPhoneMask(accountPhone));
+    await expect(dialog).not.toContainText(formatPhoneMask(contactPhone));
     await expect(dialog.getByRole('alert')).toContainText('SMS временно недоступны');
     for (const key of [...Array<string>(12).fill('Tab'), ...Array<string>(6).fill('Shift+Tab')]) {
       await page.keyboard.press(key);
       expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
     }
+    await page.screenshot({ path: testInfo.outputPath(`account-phone-verification-${width}.png`), fullPage: true });
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
     await expect(submit).toBeFocused();
+    }
   } finally {
     await page.request.delete(cartPath, { headers: userHeaders });
     await page.request.delete(`/api/admin/products/${product.id}`, { headers: adminHeaders });

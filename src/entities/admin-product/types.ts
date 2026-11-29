@@ -66,8 +66,9 @@ export interface AdminProductImageResponse {
   created_at?: string | null;
 }
 
-export interface AdminProductDetailResponse extends AdminProductCreateRequest {
+export interface AdminProductDetailResponse extends Omit<AdminProductCreateRequest, "category_id"> {
   id: number;
+  category_id: number | null;
   external_1c_id?: string | null;
   images: AdminProductImageResponse[];
   sync_status?: string | null;

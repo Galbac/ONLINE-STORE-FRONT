@@ -68,22 +68,22 @@ export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) =>
 
           {/* Контакты */}
           <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
-            <a
+            {phone ? <a
               className="inline-flex items-center gap-1.5 text-slate-700 transition hover:text-emerald-700"
               href={phoneHref}
             >
               <Phone size={14} className="text-emerald-600 shrink-0" />
               <span>{phone}</span>
-            </a>
-            <span className="text-slate-300">•</span>
-            <a
+            </a> : null}
+            {phone && email ? <span className="text-slate-300">•</span> : null}
+            {email ? <a
               className="inline-flex items-center gap-1.5 text-slate-700 transition hover:text-emerald-700"
               href={`mailto:${email}`}
             >
               <Mail size={14} className="text-emerald-600 shrink-0" />
               <span>{email}</span>
-            </a>
-            <span className="text-slate-300">•</span>
+            </a> : null}
+            {phone || email ? <span className="text-slate-300">•</span> : null}
             <span className="inline-flex items-center gap-1.5 text-slate-500">
               <MapPin size={14} className="text-emerald-600 shrink-0" />
               <span>{city}</span>

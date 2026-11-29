@@ -31,7 +31,7 @@ export const StoreSettingsProvider = ({
   }
 
   useEffect(() => {
-    void fetchSettings();
+    void fetchSettings(true);
 
     const handleSettingsUpdated = () => {
       void fetchSettings(true);
@@ -73,10 +73,10 @@ export const useDynamicStoreInfo = () => {
   const settings = storeSettings || contextSettings;
 
   const name = (settings?.shop_name || STORE_INFO.name).trim();
-  const rawPhone = (settings?.phone || STORE_INFO.phone).trim();
+  const rawPhone = (settings ? settings.phone ?? "" : STORE_INFO.phone).trim();
   const phone = formatPhoneMask(rawPhone);
-  const phoneHref = `tel:${rawPhone.replace(/[^\d+]/g, "")}`;
-  const email = (settings?.email || STORE_INFO.email).trim();
+  const phoneHref = rawPhone ? `tel:${rawPhone.replace(/[^\d+]/g, "")}` : "";
+  const email = (settings ? settings.email ?? "" : STORE_INFO.email).trim();
   const address = (settings?.address || STORE_INFO.address).trim();
   const city = (settings?.default_city || STORE_INFO.city).trim();
   const workingHours = (settings?.working_hours || STORE_INFO.workingHours).trim();

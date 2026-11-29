@@ -61,8 +61,8 @@ const serviceBenefits = [
     icon: Percent,
   },
   {
-    title: "Поддержка 24/7",
-    text: "Мы всегда на связи и готовы помочь",
+    title: "Поддержка клиентов",
+    text: "Отправьте обращение по вашему заказу",
     icon: Headphones,
   },
 ] as const;
@@ -211,7 +211,7 @@ export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) =>
           <div className="mt-6 text-center text-[11px] text-slate-400 space-y-1 pb-4">
             <p className="font-semibold text-slate-500">© 2026 {name}. Все права защищены.</p>
             <p>{legalName} · ИНН {inn} · ОГРНИП {ogrn}</p>
-            <p>г. {city} · {formatPhoneMask(phone)}</p>
+            <p>г. {city}{phone ? ` · ${formatPhoneMask(phone)}` : ""}</p>
           </div>
         </section>
       </Container>

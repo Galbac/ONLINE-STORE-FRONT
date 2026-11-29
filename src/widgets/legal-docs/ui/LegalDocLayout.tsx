@@ -325,21 +325,21 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                   <p>ОГРНИП: <span className="font-mono text-slate-700 font-semibold">{ogrn}</span></p>
                   <p className="pt-1 text-slate-600">{address}</p>
                 </div>
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                  <a
+                {phone || email ? <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                  {email ? <a
                     href={`mailto:${email}`}
                     className="text-emerald-700 font-semibold hover:underline"
                   >
                     {email}
-                  </a>
-                  <span className="text-slate-300">•</span>
-                  <a
+                  </a> : null}
+                  {phone && email ? <span className="text-slate-300">•</span> : null}
+                  {phone ? <a
                     href={phoneHref}
                     className="text-slate-700 font-semibold hover:text-emerald-700"
                   >
                     {phone}
-                  </a>
-                </div>
+                  </a> : null}
+                </div> : null}
               </div>
             </aside>
 
@@ -360,7 +360,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                   </div>
                 </div>
                 <div className="mt-3 text-[11px] text-gray-500">
-                  Редакция от {document.effectiveDate} • Сайт: eda-pobeda.ru • Служба заботы: {phone}
+                  Редакция от {document.effectiveDate} • Сайт: eda-pobeda.ru{phone ? ` • Служба заботы: ${phone}` : ""}
                 </div>
               </div>
 
@@ -528,18 +528,18 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                       <p className="text-slate-500">{address}</p>
                     </div>
                     <div className="space-y-1">
-                      <p className="flex items-center gap-1.5">
+                      {phone ? <p className="flex items-center gap-1.5">
                         <Phone size={12} className="text-slate-400" />
                         <a href={phoneHref} className="inline-flex min-h-8 items-center font-semibold text-slate-800 hover:text-emerald-700">
                           {phone}
                         </a>
-                      </p>
-                      <p className="flex items-center gap-1.5">
+                      </p> : null}
+                      {email ? <p className="flex items-center gap-1.5">
                         <Mail size={12} className="text-slate-400" />
                         <a href={`mailto:${email}`} className="inline-flex min-h-8 items-center font-semibold text-slate-800 hover:text-emerald-700">
                           {email}
                         </a>
-                      </p>
+                      </p> : null}
                     </div>
                   </div>
                 </footer>

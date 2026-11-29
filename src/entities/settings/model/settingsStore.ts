@@ -56,6 +56,16 @@ export const useStoreSettings = create<StoreSettingsState>()(
     {
       name: "grocery_store_public_settings",
       storage: safeJsonStorage(),
+      partialize: (state) => ({ settings: state.settings, lastFetchedAt: state.lastFetchedAt }),
+      merge: (persisted, current) => {
+        const cached = persisted as Partial<StoreSettingsState> | undefined;
+        return {
+          ...current,
+          settings: cached?.settings ?? null,
+          lastFetchedAt: cached?.lastFetchedAt ?? null,
+          isLoading: false,
+        };
+      },
     },
   ),
 );

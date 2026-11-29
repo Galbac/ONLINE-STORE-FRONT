@@ -66,13 +66,13 @@ export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
             <div className="hidden sm:block">
               <PwaInstallButton variant="header" />
             </div>
-            <a
+            {phone ? <a
               className="inline-flex items-center gap-1.5 font-bold text-slate-700 transition hover:text-emerald-700 text-xs shrink-0"
               href={phoneHref}
             >
               <Phone size={13} className="text-emerald-600 shrink-0" />
               <span>{phone}</span>
-            </a>
+            </a> : null}
           </div>
         </Container>
       </div>

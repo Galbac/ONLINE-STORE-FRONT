@@ -736,7 +736,8 @@ export default function FeedbackPage() {
                   Прямые контакты
                 </h3>
                 <div className="space-y-3.5 text-xs text-slate-600">
-                  <div className="flex items-center gap-2.5">
+                  {!storePhone && !storeEmail ? <p>Прямые контакты пока не указаны. Вы можете отправить обращение через форму.</p> : null}
+                  {storePhone ? <div className="flex items-center gap-2.5">
                     <Phone size={15} className="text-slate-400 shrink-0" />
                     <a
                       href={storePhoneHref}
@@ -744,8 +745,8 @@ export default function FeedbackPage() {
                     >
                       {storePhone}
                     </a>
-                  </div>
-                  <div className="flex items-center gap-2.5">
+                  </div> : null}
+                  {storeEmail ? <div className="flex items-center gap-2.5">
                     <Mail size={15} className="text-slate-400 shrink-0" />
                     <a
                       href={`mailto:${storeEmail}`}
@@ -753,7 +754,7 @@ export default function FeedbackPage() {
                     >
                       {storeEmail}
                     </a>
-                  </div>
+                  </div> : null}
                   <div className="flex items-start gap-2.5">
                     <MapPin size={15} className="text-slate-400 mt-0.5 shrink-0" />
                     <span className="leading-relaxed">
@@ -764,7 +765,7 @@ export default function FeedbackPage() {
               </div>
 
               {/* Emergency Dispatcher Banner (Column Height Balancer) */}
-              <div className="rounded-3xl border border-amber-200/90 bg-gradient-to-br from-amber-50/90 via-orange-50/40 to-white p-6 shadow-sm space-y-3.5">
+              {storePhone ? <div className="rounded-3xl border border-amber-200/90 bg-gradient-to-br from-amber-50/90 via-orange-50/40 to-white p-6 shadow-sm space-y-3.5">
                 <div className="flex items-center gap-3">
                   <span className="flex size-10 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-xs shrink-0">
                     <PhoneCall size={18} />
@@ -792,9 +793,9 @@ export default function FeedbackPage() {
                 </a>
 
                 <p className="text-[10px] text-slate-400 text-center">
-                  Диспетчер отвечает в течение 30 секунд ({storeWorkingHours || "08:00–22:00"})
+                  Режим работы магазина: {storeWorkingHours || "уточняется"}
                 </p>
-              </div>
+              </div> : null}
 
               {/* Quality Guarantee Box */}
               <div className="rounded-3xl bg-gradient-to-br from-emerald-50 to-teal-50 p-6 border border-emerald-100/80 space-y-2">

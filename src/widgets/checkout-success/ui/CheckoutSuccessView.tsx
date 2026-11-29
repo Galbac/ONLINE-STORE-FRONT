@@ -9,7 +9,7 @@ import type { OrderDetailResponse, OrderStatusResponse } from "@/entities/order"
 import type { PaymentDetailResponse } from "@/entities/payment";
 import { ROUTES } from "@/shared/config";
 import { Container } from "@/shared/ui";
-import { toPriceFormat } from "@/shared/lib/format";
+import { formatPaymentStatus, toPriceFormat } from "@/shared/lib/format";
 
 interface CheckoutSuccessViewProps {
   order: OrderDetailResponse;
@@ -17,7 +17,21 @@ interface CheckoutSuccessViewProps {
   status: OrderStatusResponse;
 }
 
-export const CheckoutSuccessView = ({ order, status }: CheckoutSuccessViewProps) => {
+export const CheckoutSuccessView = ({ order, payment, status }: CheckoutSuccessViewProps) => {
+  const orderStatus = status.status || order.status;
+  const paymentStatus = status.payment_status ?? order.payment_status ?? null;
+  const canPayOrder =
+    ["online", "sbp"].includes(order.payment_method ?? "") &&
+    ["pending_payment", "new"].includes(orderStatus) &&
+    !["paid", "succeeded", "refunded", "partial_refunded", "refund_pending", "authorized", "waiting_for_capture"].includes(paymentStatus ?? "");
+  const paymentUrl = payment?.order_id === order.id ? payment.payment_url : null;
+  const orderHref = `/profile/orders/${order.id}`;
+  const description = canPayOrder
+    ? "Заказ создан. Завершите онлайн-оплату, чтобы мы могли начать его обработку."
+    : order.delivery_type === "pickup"
+      ? "Спасибо за ваш заказ. Следите за его статусом в личном кабинете и приходите в магазин, когда заказ будет готов к выдаче."
+      : "Спасибо за ваш заказ. Следите за его статусом и информацией о доставке в личном кабинете.";
+
   return (
     <main className="min-h-[75vh] py-10 bg-gradient-to-b from-slate-50 to-white">
       <Container className="max-w-3xl">
@@ -31,7 +45,7 @@ export const CheckoutSuccessView = ({ order, status }: CheckoutSuccessViewProps)
               Заказ успешно оформлен!
             </h1>
             <p className="mt-2 text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-              Спасибо за ваш заказ. Мы уже передали его на сборку и бережно доставим продукты прямо к вашей двери.
+              {description}
             </p>
           </div>
 
@@ -43,7 +57,7 @@ export const CheckoutSuccessView = ({ order, status }: CheckoutSuccessViewProps)
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3.5">
-              <span className="text-xs font-semibold text-slate-500">Сумма к оплате:</span>
+              <span className="text-xs font-semibold text-slate-500">Сумма заказа:</span>
               <span className="text-base font-black text-emerald-700">{toPriceFormat(order.final_price)}</span>
             </div>
 
@@ -57,17 +71,26 @@ export const CheckoutSuccessView = ({ order, status }: CheckoutSuccessViewProps)
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-500">Статус оплаты:</span>
-              <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
+              <span className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${["paid", "succeeded"].includes(paymentStatus ?? "") ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-700"}`}>
                 <Sparkles size={12} />
-                {status.payment_status_label ?? "Оплачен"}
+                {status.payment_status_label ?? formatPaymentStatus(paymentStatus)}
               </span>
             </div>
           </div>
 
           {/* Actions */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-center justify-center gap-3 pt-2">
+            {canPayOrder && (
+              <a
+                href={paymentUrl || orderHref}
+                className="flex min-h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 py-3 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm shadow-emerald-700/20 hover:bg-emerald-700 transition"
+              >
+                Оплатить заказ
+                <ArrowRight size={14} />
+              </a>
+            )}
             <Link
-              href={`/profile/orders/${order.id}`}
+              href={orderHref}
               className="flex h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm shadow-emerald-700/20 hover:bg-emerald-700 transition"
             >
               <span>Отслеживать заказ</span>

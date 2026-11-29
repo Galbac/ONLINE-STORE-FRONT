@@ -29,28 +29,27 @@ async function prepare(page: Page, context: BrowserContext, baseURL: string) {
   return { order: selectedOrder, payment: selectedOrder.payment, token };
 }
 
-test('payment detail outage retains order data and supports retry without starting payments', async ({ page, context, baseURL, consoleErrors }, testInfo) => {
-  const { order, payment } = await prepare(page, context, baseURL!);
-  let failed = true;
-  let requests = 0;
-  const mutations: string[] = [];
-  page.on('request', request => {
-    if (new URL(request.url()).pathname.startsWith('/api/') && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method())) {
-      mutations.push(`${request.method()} ${new URL(request.url()).pathname}`);
-    }
-  });
-  await page.route(`**/api/payments/${payment.id}`, route => {
-    requests += 1;
-    return route.fulfill(failed
-      ? { status: 503, json: { detail: 'Не удалось проверить платёж у провайдера' } }
-      : { json: {
-        id: payment.id, order_id: order.id, order_number: order.order_number,
-        amount: payment.amount, currency: 'RUB', status: payment.status,
-        provider: 'yookassa', payment_url: null, created_at: order.created_at, updated_at: order.updated_at,
-      } });
-  });
-  for (const width of [390, 768, 1440]) {
-    failed = true;
+for (const width of [390, 768, 1440]) {
+  test(`payment detail outage at ${width}px retains order data and supports retry without starting payments`, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
+    const { order, payment } = await prepare(page, context, baseURL!);
+    let failed = true;
+    let requests = 0;
+    const mutations: string[] = [];
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.startsWith('/api/') && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method())) {
+        mutations.push(`${request.method()} ${new URL(request.url()).pathname}`);
+      }
+    });
+    await page.route(`**/api/payments/${payment.id}`, route => {
+      requests += 1;
+      return route.fulfill(failed
+        ? { status: 503, json: { detail: 'Не удалось проверить платёж у провайдера' } }
+        : { json: {
+          id: payment.id, order_id: order.id, order_number: order.order_number,
+          amount: payment.amount, currency: 'RUB', status: payment.status,
+          provider: 'yookassa', payment_url: null, created_at: order.created_at, updated_at: order.updated_at,
+        } });
+    });
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/profile/orders/${order.id}`);
     await expect(page.getByRole('heading', { name: `Заказ N°${order.order_number}`, exact: true })).toBeVisible();
@@ -76,10 +75,10 @@ test('payment detail outage retains order data and supports retry without starti
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: testInfo.outputPath(`payment-recovered-${width}.png`), fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  }
-  expect(mutations).toEqual([]);
-  expect(consoleErrors.errors).toEqual([]);
-});
+    expect(mutations).toEqual([]);
+    expect(consoleErrors.errors).toEqual([]);
+  });
+}
 
 for (const phase of ['initial', 'retry']) {
   test(`payment authentication failure during ${phase} load still clears the session`, async ({ page, context, baseURL, consoleErrors }) => {

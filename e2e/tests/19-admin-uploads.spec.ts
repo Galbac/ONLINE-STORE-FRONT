@@ -29,7 +29,7 @@ test('image upload validates content, displays the stored file, survives lookup 
   await upload.click();
   expect((await rejected).status()).toBe(400);
   await expect(page.locator('main').getByRole('alert')).toBeVisible();
-  await file.setInputFiles(path.join(process.cwd(), 'public/icons/icon-192x192.png'));
+  await file.setInputFiles(path.resolve(__dirname, '../../public/icons/icon-192x192.png'));
   const accepted = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/admin/uploads/image');
   let id: number | undefined;
   try {
@@ -80,7 +80,7 @@ test('content manager can upload and inspect images but cannot delete them', asy
   let id: number | undefined;
   try {
     const uploaded = await page.request.post('/api/admin/uploads/image', { headers, multipart: {
-      file: { name: 'permission-fixture.png', mimeType: 'image/png', buffer: await readFile(path.join(process.cwd(), 'public/icons/icon-192x192.png')) },
+      file: { name: 'permission-fixture.png', mimeType: 'image/png', buffer: await readFile(path.resolve(__dirname, '../../public/icons/icon-192x192.png')) },
       entity_type: 'other',
     } });
     expect(uploaded.status()).toBe(201);

@@ -28,7 +28,7 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
     const form = page.locator('main form').filter({ has: page.locator('[name=slug]') });
     const input = form.locator('input[type=file]');
     await expect(input).toBeEnabled();
-    const png = await readFile(path.join(process.cwd(), 'public/icons/icon-192x192.png'));
+    const png = await readFile(path.resolve(__dirname, '../../public/icons/icon-192x192.png'));
     await input.setInputFiles([
       { name: 'first.png', mimeType: 'image/png', buffer: png },
       { name: 'second.png', mimeType: 'image/png', buffer: png },

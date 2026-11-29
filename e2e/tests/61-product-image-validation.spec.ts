@@ -10,6 +10,7 @@ test('product images reject damaged files visibly, recover with real WebP and de
   expect(login.status()).toBe(200);
   const token = (await login.json()).access_token;
   const headers = { Authorization: `Bearer ${token}` };
+  const png = await readFile(path.resolve(__dirname, '../../public/icons/icon-192x192.png'));
   await context.addCookies([{ name: 'admin_access_token', value: token, url: new URL(baseURL!).origin }]);
   await context.addInitScript(token => {
     sessionStorage.setItem('admin_access_token', token);
@@ -23,7 +24,6 @@ test('product images reject damaged files visibly, recover with real WebP and de
   } });
   expect(created.status()).toBe(201);
   const product = await created.json();
-  const png = await readFile(path.join(process.cwd(), 'public/icons/icon-192x192.png'));
   const files = new Set<number>();
   const getProduct = () => page.request.get(`/api/admin/products/${product.id}`, { headers }).then(response => response.json());
   try {

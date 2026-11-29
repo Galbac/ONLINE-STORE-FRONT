@@ -9,42 +9,60 @@ export const useUnreadNotifications = (): number => {
 
   useEffect(() => {
     let active = true;
-    let loading = false;
+    let generation = 0;
+    let loadingGeneration: number | null = null;
+    let observedToken = getStoredAccessToken();
 
     const load = async () => {
-      if (loading || document.visibilityState === "hidden") return;
+      if (!active) return;
       const token = getStoredAccessToken();
+      if (token !== observedToken) {
+        observedToken = token;
+        generation++;
+        loadingGeneration = null;
+        setUnreadCount(0);
+      }
       if (!token) {
         setUnreadCount(0);
         return;
       }
-      loading = true;
+      if (document.visibilityState === "hidden" || loadingGeneration === generation) return;
+      const requestGeneration = generation;
+      loadingGeneration = requestGeneration;
       try {
         const result = await notificationApi.getUnreadCount(token);
-        if (active && token === getStoredAccessToken()) setUnreadCount(result.unread_count);
+        if (active && requestGeneration === generation && token === getStoredAccessToken()) setUnreadCount(result.unread_count);
       } catch {
-        if (active) setUnreadCount(0);
+        if (active && requestGeneration === generation && token === getStoredAccessToken()) setUnreadCount(0);
       } finally {
-        loading = false;
+        if (loadingGeneration === requestGeneration) loadingGeneration = null;
       }
     };
 
-    const clear = () => setUnreadCount(0);
+    const refresh = () => {
+      generation++;
+      loadingGeneration = null;
+      void load();
+    };
+    const clear = () => {
+      setUnreadCount(0);
+      refresh();
+    };
     void load();
     const timer = window.setInterval(load, 30_000);
     window.addEventListener("focus", load);
-    window.addEventListener("grocery-auth-changed", load);
+    window.addEventListener("grocery-auth-changed", refresh);
     document.addEventListener("visibilitychange", load);
     window.addEventListener("customer-notifications-read", clear);
-    window.addEventListener("customer-notifications-changed", load);
+    window.addEventListener("customer-notifications-changed", refresh);
     return () => {
       active = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", load);
-      window.removeEventListener("grocery-auth-changed", load);
+      window.removeEventListener("grocery-auth-changed", refresh);
       document.removeEventListener("visibilitychange", load);
       window.removeEventListener("customer-notifications-read", clear);
-      window.removeEventListener("customer-notifications-changed", load);
+      window.removeEventListener("customer-notifications-changed", refresh);
     };
   }, []);
 

@@ -94,7 +94,7 @@ export const PwaInstallModal = () => {
         <div className="flex items-center gap-4">
           <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl border border-emerald-100 bg-emerald-50 p-2 shadow-sm">
             <Image
-              src="/icons/icon-192x192.png"
+              src="/icons/icon-192x192.png?v=20261129"
               alt={STORE_INFO.name}
               width={64}
               height={64}

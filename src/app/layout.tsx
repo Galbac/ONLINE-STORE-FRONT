@@ -25,11 +25,11 @@ export const metadata: Metadata = {
   description: "Онлайн-магазин свежих продуктов с быстрой доставкой и самовывозом.",
   icons: {
     icon: [
-      { url: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
-      { url: "/favicon-16x16.png", type: "image/png", sizes: "16x16" },
-      { url: "/favicon-32x32.png", type: "image/png", sizes: "32x32" },
+      { url: "/favicon.svg?v=20261129", type: "image/svg+xml", sizes: "any" },
+      { url: "/favicon-16x16.png?v=20261129", type: "image/png", sizes: "16x16" },
+      { url: "/favicon-32x32.png?v=20261129", type: "image/png", sizes: "32x32" },
     ],
-    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/apple-touch-icon.png?v=20261129", sizes: "180x180", type: "image/png" }],
   },
   appleWebApp: {
     capable: true,

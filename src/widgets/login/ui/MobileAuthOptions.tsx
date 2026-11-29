@@ -20,7 +20,7 @@ export const MobileAuthOptions = () => {
       <div className="flex w-full max-w-sm flex-col items-center gap-10">
         <div className="flex items-center gap-3">
           <span className="flex size-14 items-center justify-center overflow-hidden rounded-2xl bg-white p-1 shadow-lg shadow-slate-900/10">
-            <Image src="/brand-emblem.png" alt="" loading="eager" width={56} height={56} className="size-full object-contain" />
+            <Image src="/brand-emblem.png?v=20261129" alt="" loading="eager" width={56} height={56} className="size-full object-contain" />
           </span>
           <span className="text-2xl font-extrabold tracking-tight text-slate-900">{name}</span>
         </div>

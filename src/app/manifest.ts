@@ -17,31 +17,31 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ["shopping", "food"],
     icons: [
       {
-        src: "/icons/icon-192x192.png",
+        src: "/icons/icon-192x192.png?v=20261129",
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icons/icon-512x512.png",
+        src: "/icons/icon-512x512.png?v=20261129",
         sizes: "512x512",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icons/icon-maskable-192x192.png",
+        src: "/icons/icon-maskable-192x192.png?v=20261129",
         sizes: "192x192",
         type: "image/png",
         purpose: "maskable",
       },
       {
-        src: "/icons/icon-maskable-512x512.png",
+        src: "/icons/icon-maskable-512x512.png?v=20261129",
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable",
       },
       {
-        src: "/favicon.svg",
+        src: "/favicon.svg?v=20261129",
         sizes: "any",
         type: "image/svg+xml",
         purpose: "any",

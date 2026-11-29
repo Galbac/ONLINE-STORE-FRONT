@@ -17,7 +17,7 @@ export const Logo = () => {
     >
       <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-0.5 shadow-md shadow-slate-900/10 transition-all duration-300 group-hover:scale-105 group-hover:shadow-lg group-hover:shadow-slate-900/15 sm:size-10">
         <Image
-          src="/brand-emblem.png"
+          src="/brand-emblem.png?v=20261129"
           alt=""
           width={40}
           height={40}

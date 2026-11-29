@@ -1,12 +1,12 @@
 // Service Worker for GroceryStore PWA & Web Push
-const CACHE_NAME = "grocery-store-cache-v5";
+const CACHE_NAME = "grocery-store-cache-v6";
 const STATIC_ASSETS = [
   "/offline.html",
-  "/favicon.svg",
-  "/apple-touch-icon.png",
-  "/icons/icon-192x192.png",
-  "/icons/icon-512x512.png",
-  "/icons/badge-72x72.png"
+  "/favicon.svg?v=20261129",
+  "/apple-touch-icon.png?v=20261129",
+  "/icons/icon-192x192.png?v=20261129",
+  "/icons/icon-512x512.png?v=20261129",
+  "/icons/badge-72x72.png?v=20261129"
 ];
 
 self.addEventListener("install", (event) => {
@@ -51,7 +51,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (STATIC_ASSETS.includes(url.pathname) && !url.search) {
+  if (STATIC_ASSETS.includes(url.pathname + url.search)) {
     event.respondWith(
       caches.match(request).then((cachedResponse) => {
         if (cachedResponse) return cachedResponse;
@@ -84,8 +84,8 @@ self.addEventListener("push", (event) => {
   const title = data.title || "Супермаркет «Свежие продукты»";
   const options = {
     body: data.body || "Новое уведомление о вашем заказе",
-    icon: data.icon || "/icons/icon-192x192.png",
-    badge: data.badge || "/icons/badge-72x72.png",
+    icon: data.icon || "/icons/icon-192x192.png?v=20261129",
+    badge: data.badge || "/icons/badge-72x72.png?v=20261129",
     tag: data.tag || "grocery-order-update",
     renotify: true,
     vibrate: [100, 50, 100],

@@ -509,9 +509,10 @@ const ORDER_STATUS_STEPS = [
   { key: "delivered", label: "Доставлен" },
 ] as const;
 
-const getStatusStepIndex = (status: string): number => {
+const getStatusStepIndex = (status: string, deliveryType?: string | null): number => {
   const normalized = status.toLowerCase();
   if (normalized === "delivered" || normalized === "completed" || normalized === "done") return 4;
+  if (normalized === "assembled" && deliveryType === "pickup") return 3;
   if (["in_delivery", "delivering", "ready_for_pickup"].includes(normalized)) return 3;
   if (["assembling", "processing", "assembled"].includes(normalized)) return 2;
   if (normalized === "confirmed") return 1;
@@ -551,7 +552,20 @@ const OrderStatusStepper = ({ order }: { order: OrderShortResponse }) => {
     );
   }
 
-  const currentIdx = getStatusStepIndex(order.status);
+  const currentIdx = getStatusStepIndex(order.status, order.delivery_type);
+  const description = currentIdx === 4
+    ? order.delivery_type === "pickup" ? "Заказ получен" : "Заказ успешно доставлен"
+    : currentIdx === 3
+      ? order.delivery_type === "pickup" ? "Заказ готов к выдаче в магазине" : "Курьер в пути"
+      : normalized === "assembled"
+        ? "Заказ собран и ожидает курьера"
+        : normalized === "confirmed"
+          ? "Заказ подтверждён, готовимся к сборке"
+          : currentIdx === 2
+            ? "Собираем ваш заказ"
+            : normalized === "awaiting_confirmation"
+              ? "Ожидаем подтверждения магазина"
+              : "Заказ принят магазином";
 
   return (
     <div className="mt-4 border-t border-slate-100 pt-4">
@@ -589,17 +603,11 @@ const OrderStatusStepper = ({ order }: { order: OrderShortResponse }) => {
           );
         })}
       </div>
-      <div className="mt-2.5 flex items-center justify-between text-[11px]">
+      <div className="mt-2.5 flex items-center justify-between gap-3 text-[11px]">
         <span className="font-medium text-slate-500">
-          {currentIdx === 4
-            ? "✅ Заказ успешно доставлен"
-            : currentIdx === 3
-              ? "🚴 Курьер выехал: доставка ожидается в ближайшее время"
-              : currentIdx >= 1
-                ? "📦 Заказ собирается и проверяется на свежесть"
-                : "⏳ Заказ принят магазином"}
+          {description}
         </span>
-        <span className="font-bold text-emerald-700">
+        <span className="shrink-0 font-bold text-emerald-700">
           {currentIdx < 4 ? `Шаг ${currentIdx + 1} из 5` : "Завершен"}
         </span>
       </div>

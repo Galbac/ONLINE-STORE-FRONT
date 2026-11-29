@@ -1,3 +1,4 @@
+import { randomInt, randomUUID } from 'node:crypto';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -19,8 +20,10 @@ test('staff duplicates, deactivation and role changes agree with existing browse
   try {
     for (const width of [390, 768, 1440]) {
       await page.setViewportSize({ width, height: 1000 });
-      const suffix = `${Date.now()}${width}`;
-      const phone = `+7995${suffix.slice(-7)}`;
+      const suffix = `${randomUUID()}-${width}`;
+      const phoneNumber = randomInt(1_000_000_000);
+      const phone = '+79' + String(phoneNumber).padStart(9, '0');
+      const otherPhone = '+79' + String((phoneNumber + 1) % 1_000_000_000).padStart(9, '0');
       const email = `staff-session-${suffix}@example.com`;
       const name = `Проверка сессии сотрудника ${suffix}`;
       const created = await page.request.post('/api/admin/staff', { headers, data: { name, phone, email, role: 'manager', password: 'StrongPassword123' } });
@@ -37,22 +40,23 @@ test('staff duplicates, deactivation and role changes agree with existing browse
       await form.locator('[name=email]').fill(`second-${email}`);
       await form.locator('[name=password]').fill('StrongPassword123');
       await form.locator('[name=role]').selectOption('manager');
-      const reject = async () => {
+      const reject = async (reason: 'телефоном' | 'email') => {
         await expect(form.locator('[name=name]')).toHaveValue(`Дубликат ${suffix}`);
         const response = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/admin/staff');
         await form.getByRole('button', { name: 'Создать сотрудника', exact: true }).click();
         const result = await response;
         if (result.status() === 201) owned.push((await result.json()).id);
         expect(result.status()).toBe(409);
+        expect((await result.json()).detail).toContain(reason);
         await expect(page.locator('main').getByRole('alert')).toBeVisible();
         await expect(page.locator('main').getByRole('alert')).toBeFocused();
         await expect(page.locator('main').getByRole('alert')).toBeInViewport({ ratio: 1 });
         await expect(form.locator('[name=name]')).toHaveValue(`Дубликат ${suffix}`);
       };
-      await reject();
-      await form.locator('[name=phone]').fill(`+7994${suffix.slice(-7)}`);
+      await reject('телефоном');
+      await form.locator('[name=phone]').fill(otherPhone);
       await form.locator('[name=email]').fill(email);
-      await reject();
+      await reject('email');
       await page.screenshot({ path: testInfo.outputPath(`duplicate-staff-${width}.png`), fullPage: true });
 
       const signedIn = await page.request.post('/api/admin/auth/login', { data: { login: phone, password: 'StrongPassword123' } });

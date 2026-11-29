@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -66,14 +66,16 @@ export const ProfileNotificationsView = () => {
   const [pages, setPages] = useState(0);
   const [total, setTotal] = useState(0);
   const [retryCount, setRetryCount] = useState(0);
-  const changePage = (nextPage: number, filter = activeFilter): void => {
+  const changePage = useCallback((nextPage: number, filter = activeFilter, replace = false): void => {
     const params = new URLSearchParams(searchParams.toString());
     if (filter === "all") params.delete("filter");
     else params.set("filter", filter);
     if (nextPage === 1) params.delete("page");
     else params.set("page", String(nextPage));
-    router.push(`/profile/notifications${params.size ? `?${params}` : ""}`, { scroll: false });
-  };
+    const href = `/profile/notifications${params.size ? `?${params}` : ""}`;
+    if (replace) router.replace(href, { scroll: false });
+    else router.push(href, { scroll: false });
+  }, [activeFilter, router, searchParams]);
   const setActiveFilter = (filter: NotificationFilter): void => changePage(1, filter);
   const [pendingNotificationId, setPendingNotificationId] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -107,6 +109,7 @@ export const ProfileNotificationsView = () => {
     let active = true;
 
     const loadNotifications = async (): Promise<void> => {
+      let redirecting = false;
       try {
         setIsLoading(true);
         setErrorMessage(null);
@@ -119,6 +122,12 @@ export const ProfileNotificationsView = () => {
         const response = await notificationApi.getList({ ...toNotificationParams(activeFilter), page }, accessToken);
 
         if (active) {
+          const lastPage = Math.max(1, response.pages);
+          if (page > lastPage) {
+            changePage(lastPage, activeFilter, true);
+            redirecting = true;
+            return;
+          }
           setNotifications(response.items);
           setUnreadCount(response.unread_count);
           setPages(response.pages);
@@ -131,7 +140,7 @@ export const ProfileNotificationsView = () => {
           setErrorMessage(extractErrorMessage(err, "Не удалось загрузить уведомления."));
         }
       } finally {
-        if (active) {
+        if (active && !redirecting) {
           setIsLoading(false);
         }
       }
@@ -142,7 +151,7 @@ export const ProfileNotificationsView = () => {
     return () => {
       active = false;
     };
-  }, [activeFilter, page, retryCount]);
+  }, [activeFilter, changePage, page, retryCount]);
 
   const handleMarkAsRead = (notification: NotificationResponse): void => {
     const accessToken = getStoredAccessToken();

@@ -70,10 +70,10 @@ test('customer cancellation retries a failed action, updates whole-history count
   await expect(page.getByRole('button', { name: /Отмененные/ })).toContainText(String(counts.cancelled));
   await page.getByRole('button', { name: /Отмененные/ }).click();
   await expect(page.locator('main article')).toHaveCount(1);
-  await expect(page.locator('main article')).toContainText('Отменен');
+  await expect(page.locator('main article').getByRole('status', { name: 'Статус заказа' })).toHaveText('Отменён');
   await page.waitForLoadState('networkidle');
   await page.reload();
-  await expect(page.locator('main article')).toContainText('Отменен');
+  await expect(page.locator('main article').getByRole('status', { name: 'Статус заказа' })).toHaveText('Отменён');
   const stock = await getStock(); expect(Number(stock.stock_quantity)).toBe(10); expect(Number(stock.reserved_quantity)).toBe(0);
   const detail = await (await page.request.get(`/api/admin/orders/${order.id}`, { headers: admin })).json();
   expect(detail.cancel_reason).toBe('Отмена покупателем из личного кабинета');

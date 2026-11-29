@@ -116,10 +116,10 @@ test('order comments, confirmation and cancellation agree with customer data and
     const stock = stocks.find((item: { store_id: number }) => item.store_id === store.id);
     expect(Number(stock.stock_quantity)).toBe(10);
     expect(Number(stock.reserved_quantity)).toBe(0);
-    const rejected = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/admin/orders/${id}/cancel`);
-    await cancellation.getByRole('button', { name: 'Отменить заказ', exact: true }).click();
-    expect((await rejected).status()).toBe(400);
-    await expect(page.locator('main').getByRole('alert')).toContainText('Заказ уже отменён');
+    await expect(cancellation.getByRole('button', { name: 'Отменить заказ', exact: true })).toBeDisabled();
+    const rejected = await page.request.post(`/api/admin/orders/${id}/cancel`, { headers: admin, data: { reason } });
+    expect(rejected.status()).toBe(400);
+    expect((await rejected.json()).detail).toContain('Заказ уже отменён');
     expect((await getOrder()).status_history).toHaveLength(finalOrder.status_history.length);
   } finally {
     if (id !== undefined && !cancelled) await page.request.post(`/api/admin/orders/${id}/cancel`, { headers: admin, data: { reason: 'Order lifecycle cleanup' } });

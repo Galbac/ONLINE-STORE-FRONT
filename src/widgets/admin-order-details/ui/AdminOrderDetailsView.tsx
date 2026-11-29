@@ -50,10 +50,17 @@ export const AdminOrderDetailsView = ({
   const [internalCommentDraft, setInternalCommentDraft] = useState(initialOrder.internal_comment ?? "");
   const [payment, setPayment] = useState(initialPayment);
   const [pendingAction, setPendingAction] = useState<ActionName | null>(null);
+  const [selectedStatus, setSelectedStatus] = useState(initialOrder.status);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const availableStatuses = [order.status, ...(ORDER_STATUS_TRANSITIONS[order.status] ?? [])]
     .filter((status, index, statuses) => statuses.indexOf(status) === index);
+  const canConfirmOrder = ["new", "awaiting_confirmation"].includes(order.status) ||
+    (order.status === "pending_payment" && order.payment_method === "on_delivery" && order.payment_status !== "paid");
+
+  useEffect(() => {
+    setSelectedStatus(order.status);
+  }, [order.status]);
 
   const runAction = async (action: ActionName, handler: () => Promise<void>): Promise<void> => {
     setPendingAction(action);
@@ -261,7 +268,7 @@ export const AdminOrderDetailsView = ({
           </button>
           <button
             className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-            disabled={pendingAction === "confirm"}
+            disabled={!canConfirmOrder || pendingAction === "confirm"}
             onClick={handleConfirm}
             type="button"
           >
@@ -399,7 +406,8 @@ export const AdminOrderDetailsView = ({
                 <span className="text-text-secondary mb-1.5 block text-xs font-bold">Новый статус</span>
                 <select
                   name="status"
-                  defaultValue={order.status}
+                  value={selectedStatus}
+                  onChange={(event) => setSelectedStatus(event.target.value)}
                   className="border-border bg-bg-primary focus:border-accent-primary h-11 w-full rounded-lg border px-3 text-sm font-semibold outline-none cursor-pointer"
                   required
                 >
@@ -411,7 +419,7 @@ export const AdminOrderDetailsView = ({
                 </select>
               </label>
               <Textarea label="Комментарий к статусу" name="comment" />
-              <SubmitButton disabled={pendingAction === "status"} icon={<Save size={16} />}>
+              <SubmitButton disabled={pendingAction === "status" || selectedStatus === order.status} icon={<Save size={16} />}>
                 Сменить статус
               </SubmitButton>
             </form>
@@ -427,7 +435,7 @@ export const AdminOrderDetailsView = ({
               ) : null}
               <SubmitButton
                 tone="danger"
-                disabled={pendingAction === "cancel" || Boolean(canCancelPayment)}
+                disabled={pendingAction === "cancel" || Boolean(canCancelPayment) || ["completed", "cancelled"].includes(order.status)}
                 icon={<X size={16} />}
               >
                 Отменить заказ

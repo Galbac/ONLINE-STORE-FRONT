@@ -23,7 +23,7 @@ import { orderApi, type OrderShortResponse, type ProfileOrderListParams } from "
 import { isApiErrorStatus, extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
-import { toPriceFormat, formatPaymentStatus, formatPaymentMethod, formatDeliveryType } from "@/shared/lib/format";
+import { toPriceFormat, formatPaymentStatus, formatPaymentMethod, formatDeliveryType, ORDER_STATUS_LABELS } from "@/shared/lib/format";
 import {
   Container,
   getStoredAccessToken,
@@ -639,6 +639,8 @@ const OrderCard = ({ isPending, onCancel, onRepeat, order }: OrderCardProps) => 
               "mt-2 inline-flex rounded-xl px-3 py-1 text-xs font-bold",
               status.className,
             )}
+            role="status"
+            aria-label="Статус заказа"
           >
             {status.label}
           </span>
@@ -857,6 +859,7 @@ const matchesFilter = (status: string, filter: OrderFilter): boolean => {
 
 const getStatusMeta = (status: string): { className: string; label: string } => {
   const normalizedStatus = status.toLowerCase();
+  const label = ORDER_STATUS_LABELS[normalizedStatus];
 
   if (normalizedStatus === "pending_payment") {
     return {
@@ -868,27 +871,27 @@ const getStatusMeta = (status: string): { className: string; label: string } => 
   if (["delivered", "completed", "done"].includes(normalizedStatus)) {
     return {
       className: "bg-emerald-100 text-emerald-800",
-      label: "Доставлен",
+      label: label ?? "Доставлен",
     };
   }
 
-  if (["processing", "assembling", "assembled", "ready_for_pickup", "confirmed", "in_delivery", "delivering"].includes(normalizedStatus)) {
+  if (["processing", "assembling", "assembled", "ready_for_pickup", "confirmed", "awaiting_confirmation", "in_delivery", "delivering"].includes(normalizedStatus)) {
     return {
       className: "bg-blue-100 text-blue-800",
-      label: "В обработке",
+      label: label ?? "В обработке",
     };
   }
 
   if (["cancelled", "canceled"].includes(normalizedStatus)) {
     return {
       className: "bg-slate-100 text-slate-600",
-      label: "Отменен",
+      label: label ?? "Отменен",
     };
   }
 
   return {
     className: "bg-amber-100 text-amber-800",
-    label: "Новый",
+    label: label ?? "Новый",
   };
 };
 

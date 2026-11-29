@@ -26,7 +26,7 @@ import {
 import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
-import { formatPaymentMethod, toPriceFormat } from "@/shared/lib/format";
+import { formatPaymentMethod, ORDER_STATUS_LABELS, toPriceFormat } from "@/shared/lib/format";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
 import { Button, Container } from "@/shared/ui";
 import { OrderTrackingTimeline } from "@/widgets/order-tracking";
@@ -346,6 +346,8 @@ export const ProfileOrderDetailsView = ({
 
         <div className="mb-8 flex flex-wrap items-center gap-4">
           <span
+            role="status"
+            aria-label="Статус заказа"
             className={cn(
               "inline-flex rounded-lg px-4 py-2 text-sm font-bold",
               statusMeta.className,
@@ -831,31 +833,32 @@ const isPaymentCancelable = (status: string): boolean => {
 
 const getStatusMeta = (status: string): { className: string; label: string } => {
   const normalizedStatus = status.toLowerCase();
+  const label = ORDER_STATUS_LABELS[normalizedStatus];
 
   if (["delivered", "completed", "done"].includes(normalizedStatus)) {
     return {
       className: "bg-green-100 text-accent-primary",
-      label: "Доставлен",
+      label: label ?? "Доставлен",
     };
   }
 
-  if (["processing", "assembling", "assembled", "ready_for_pickup", "confirmed", "in_delivery", "delivering"].includes(normalizedStatus)) {
+  if (["processing", "assembling", "assembled", "ready_for_pickup", "confirmed", "awaiting_confirmation", "in_delivery", "delivering"].includes(normalizedStatus)) {
     return {
       className: "bg-blue-100 text-blue-700",
-      label: "В обработке",
+      label: label ?? "В обработке",
     };
   }
 
   if (["cancelled", "canceled"].includes(normalizedStatus)) {
     return {
       className: "bg-bg-secondary text-text-secondary",
-      label: "Отменен",
+      label: label ?? "Отменен",
     };
   }
 
   return {
     className: "bg-yellow-100 text-yellow-700",
-    label: "Новый",
+    label: label ?? "Новый",
   };
 };
 

@@ -50,6 +50,7 @@ export const AdminOrderDetailsView = ({
   const [internalCommentDraft, setInternalCommentDraft] = useState(initialOrder.internal_comment ?? "");
   const [payment, setPayment] = useState(initialPayment);
   const [pendingAction, setPendingAction] = useState<ActionName | null>(null);
+  const [notifyCustomer, setNotifyCustomer] = useState(true);
   const [selectedStatus, setSelectedStatus] = useState(initialOrder.status);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -118,6 +119,7 @@ export const AdminOrderDetailsView = ({
       const response = await adminOrderApi.updateStatus(order.id, {
         comment: getNullableFormValue(formData, "comment"),
         status,
+        notify_customer: notifyCustomer,
       });
       setOrder((currentOrder) => ({
         ...currentOrder,
@@ -129,7 +131,7 @@ export const AdminOrderDetailsView = ({
 
   const handleConfirm = (): void => {
     void runAction("confirm", async () => {
-      const response = await adminOrderApi.confirm(order.id);
+      const response = await adminOrderApi.confirm(order.id, { notify_customer: notifyCustomer });
       setOrder((currentOrder) => ({
         ...currentOrder,
         status: response.order.status,
@@ -145,6 +147,7 @@ export const AdminOrderDetailsView = ({
     void runAction("cancel", async () => {
       const response = await adminOrderApi.cancel(order.id, {
         reason: getNullableFormValue(formData, "reason"),
+        notify_customer: notifyCustomer,
       });
       setOrder((currentOrder) => ({
         ...currentOrder,
@@ -249,6 +252,16 @@ export const AdminOrderDetailsView = ({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <label className="border-border inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-semibold">
+            <input
+              type="checkbox"
+              checked={notifyCustomer}
+              disabled={pendingAction !== null || ["completed", "cancelled"].includes(order.status)}
+              onChange={(event) => setNotifyCustomer(event.target.checked)}
+              className="accent-accent-primary size-4"
+            />
+            Уведомить клиента
+          </label>
           <Link
             prefetch={false}
             className="border-border hover:bg-bg-hover inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"

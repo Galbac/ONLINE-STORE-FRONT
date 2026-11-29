@@ -32,7 +32,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
       </AdminShell>
     );
   } catch (error: unknown) {
-    if (error instanceof AdminApiError && [401, 403].includes(error.status)) redirect(ROUTES.ADMIN_LOGIN);
+    if (error instanceof AdminApiError && [401, 403].includes(error.status)) redirect(`${ROUTES.ADMIN_LOGIN}?reason=session_expired`);
     return <section role="alert" className="rounded-xl border p-6">Не удалось проверить доступ к админке. Обновите страницу.</section>;
   }
 }

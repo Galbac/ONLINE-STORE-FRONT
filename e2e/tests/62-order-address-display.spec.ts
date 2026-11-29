@@ -19,9 +19,11 @@ test('complete and nullable address response fields render without clipping in b
   const customer = await login('+79990000003');
   const admin = await login('+79990000001');
   const customerHeaders = { Authorization: `Bearer ${customer}` };
-  const history = await page.request.get('/api/profile/orders?limit=1', { headers: customerHeaders });
+  const history = await page.request.get('/api/profile/orders?status=new&limit=1', { headers: customerHeaders });
   expect(history.status()).toBe(200);
-  const id = (await history.json()).items[0].id;
+  const order = (await history.json()).items[0];
+  expect(order?.status).toBe('new');
+  const id = order.id;
   const customerResponse = await page.request.get(`/api/orders/${id}`, { headers: customerHeaders });
   const adminResponse = await page.request.get(`/api/admin/orders/${id}`, { headers: { Authorization: `Bearer ${admin}` } });
   expect(customerResponse.status()).toBe(200);

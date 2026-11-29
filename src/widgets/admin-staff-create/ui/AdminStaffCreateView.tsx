@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Save } from "lucide-react";
 import { adminStaffApi, type AdminRoleResponse } from "@/entities/admin-staff";
@@ -214,12 +214,26 @@ const Input = ({
 };
 
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const alert = ref.current;
+    if (!alert) return;
+    alert.focus({ preventScroll: true });
+    const bounds = alert.getBoundingClientRect();
+    if (bounds.top < 96 || bounds.bottom > window.innerHeight) {
+      alert.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }, [children]);
   return (
     <div
+      ref={ref}
+      role={tone === "error" ? "alert" : "status"}
+      aria-atomic="true"
+      tabIndex={-1}
       className={
         tone === "success"
-          ? "border-border bg-bg-primary text-success rounded-lg border p-4 text-sm font-bold"
-          : "border-border bg-bg-primary text-error rounded-lg border p-4 text-sm font-bold"
+          ? "border-border bg-bg-primary text-success rounded-lg border scroll-mt-24 p-4 text-sm font-bold"
+          : "border-border bg-bg-primary text-error rounded-lg border scroll-mt-24 p-4 text-sm font-bold"
       }
     >
       {children}

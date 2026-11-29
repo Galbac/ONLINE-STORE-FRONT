@@ -129,6 +129,10 @@ export const handlePhoneInputChange = (raw: string, currentValue: string = ""): 
     return "";
   }
 
+  if (currentDigits === "7" && digits.length === 12 && ["7", "8"].includes(digits.charAt(1))) {
+    return formatPhoneMask(digits.slice(1));
+  }
+
   return formatPhoneMask(cleaned);
 };
 

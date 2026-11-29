@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { AlertCircle, Eye, EyeOff, Loader2, LockKeyhole, ShieldCheck, UserRound } from "lucide-react";
 import { adminAuthApi } from "@/entities/admin-auth";
-import { AdminApiError, storeAdminAuthTokens } from "@/shared/api";
+import { AdminApiError, clearStoredAdminAuth, storeAdminAuthTokens } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { getSafeInternalPath } from "@/shared/lib/safe-redirect";
 import { handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
@@ -34,6 +34,9 @@ export const AdminLoginForm = () => {
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("reason") === "session_expired") {
+      clearStoredAdminAuth();
+    }
     setIsHydrated(true);
   }, []);
 

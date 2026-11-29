@@ -60,9 +60,11 @@ test('admin order action errors are announced in the viewport and preserve the r
   const login = await page.request.post('/api/admin/auth/login', { data: { login: '+79990000001', password: 'StrongPassword123' } });
   expect(login.status()).toBe(200);
   const token = (await login.json()).access_token as string;
-  const list = await page.request.get('/api/admin/orders?limit=1', { headers: { Authorization: `Bearer ${token}` } });
+  const list = await page.request.get('/api/admin/orders?status=new&limit=1', { headers: { Authorization: `Bearer ${token}` } });
   expect(list.status()).toBe(200);
-  const id = (await list.json()).items[0]?.id as number;
+  const order = (await list.json()).items[0];
+  expect(order?.status).toBe('new');
+  const id = order.id as number;
   expect(id).toBeGreaterThan(0);
   await context.addCookies([{ name: 'admin_access_token', value: token, url: new URL(baseURL!).origin }]);
   await context.addInitScript(token => {

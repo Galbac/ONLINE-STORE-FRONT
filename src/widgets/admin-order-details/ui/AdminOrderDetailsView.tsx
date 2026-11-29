@@ -55,7 +55,12 @@ export const AdminOrderDetailsView = ({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const availableStatuses = [order.status, ...(ORDER_STATUS_TRANSITIONS[order.status] ?? [])]
-    .filter((status, index, statuses) => statuses.indexOf(status) === index);
+    .filter((status, index, statuses) => statuses.indexOf(status) === index)
+    .filter(status => status === order.status || (
+      (order.delivery_type !== "pickup" || !["delivering", "delivered"].includes(status)) &&
+      (order.delivery_type !== "delivery" || status !== "ready_for_pickup")
+    ));
+  const canEditComments = ["pending_payment", "new", "confirmed", "awaiting_confirmation", "assembling", "assembled", "ready_for_pickup"].includes(order.status);
   const canConfirmOrder = ["new", "awaiting_confirmation"].includes(order.status) ||
     (order.status === "pending_payment" && order.payment_method === "on_delivery" && order.payment_status !== "paid");
 
@@ -402,12 +407,16 @@ export const AdminOrderDetailsView = ({
                 onChange={setCommentDraft}
                 label="Комментарий клиента"
                 name="comment"
+                readOnly={!canEditComments}
               />
-              <Textarea label="Внутренний комментарий" name="internal_comment" value={internalCommentDraft} onChange={setInternalCommentDraft} />
-              <SubmitButton disabled={pendingAction === "comment"} icon={<Save size={16} />}>
+              <Textarea label="Внутренний комментарий" name="internal_comment" value={internalCommentDraft} onChange={setInternalCommentDraft} readOnly={!canEditComments} />
+              <SubmitButton disabled={!canEditComments || pendingAction === "comment"} icon={<Save size={16} />}>
                 Сохранить
               </SubmitButton>
             </form>
+            {!canEditComments ? (
+              <p className="text-text-secondary mt-3 text-sm">Редактирование комментариев недоступно в текущем статусе заказа.</p>
+            ) : null}
             {order.cancel_reason ? (
               <p className="text-error mt-4 text-sm">Причина отмены: {order.cancel_reason}</p>
             ) : null}
@@ -596,12 +605,14 @@ const Textarea = ({
   name,
   value,
   onChange,
+  readOnly,
 }: {
   defaultValue?: string;
   label: string;
   name: string;
   value?: string;
   onChange?: (value: string) => void;
+  readOnly?: boolean;
 }) => {
   return (
     <label className="block">
@@ -610,6 +621,7 @@ const Textarea = ({
         className="border-border focus:border-accent-primary placeholder:text-text-muted min-h-24 w-full resize-y rounded-lg border bg-transparent px-3 py-2 text-sm transition outline-none"
         defaultValue={defaultValue}
         name={name}
+        readOnly={readOnly}
         value={value}
         onChange={onChange ? event => onChange(event.target.value) : undefined}
       />

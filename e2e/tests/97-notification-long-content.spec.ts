@@ -12,9 +12,10 @@ test('long notification titles and messages remain readable inside narrow cards'
     localStorage.setItem('pobeda_cookie_consent', 'accepted');
     localStorage.setItem('pwa_dismissed', String(Date.now()));
   }, token);
+  const title = 'Заказ ' + 'ДлинныйНомерЗаказа'.repeat(12) + ' подтверждён';
+  const message = 'Информация ' + 'БезПробелов'.repeat(80) + ' — данные заказа полностью сохранены.';
   const notices = [false, true].map((is_read, index) => ({
-    id: 970000 + index, type: 'order_status', title: 'Заказ ' + 'ДлинныйНомерЗаказа'.repeat(12) + ' подтверждён',
-    message: 'Информация ' + 'БезПробелов'.repeat(80) + ' — данные заказа полностью сохранены.',
+    id: 970000 + index, type: 'order_status', title, message,
     is_read, read_at: is_read ? '2026-11-29T04:00:00+03:00' : null, created_at: '2026-11-29T03:00:00+03:00',
   }));
   await context.route('**/api/notifications/read-all', route => route.fulfill({ json: { updated_count: 0 } }));
@@ -22,11 +23,11 @@ test('long notification titles and messages remain readable inside narrow cards'
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/profile/notifications');
-    const items = page.locator('main li').filter({ has: page.locator('h3').filter({ hasText: notices[0].title }) });
+    const items = page.locator('main li').filter({ has: page.locator('h3').filter({ hasText: title }) });
     await expect(items).toHaveCount(2);
     for (const item of await items.all()) {
-      await expect(item.locator('h3')).toHaveText(notices[0].title);
-      await expect(item.locator('p').first()).toHaveText(notices[0].message);
+      await expect(item.locator('h3')).toHaveText(title);
+      await expect(item.locator('p').first()).toHaveText(message);
       const metrics = await item.evaluate(item => {
         const card = item.getBoundingClientRect();
         return [...item.querySelectorAll('h3,p')].map(element => {

@@ -43,7 +43,7 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
       try {
         const accessToken = await ensureAccessToken();
         if (!accessToken || !isActive) return;
-        const [order, status] = await Promise.all([
+        let [order, status] = await Promise.all([
           orderApi.getById(orderId, accessToken),
           orderApi.getStatus(orderId, accessToken),
         ]);
@@ -55,6 +55,13 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
           } catch (error) {
             if (isApiErrorStatus(error, 401)) throw error;
             paymentUnavailable = true;
+          }
+          if (payment && (payment.status !== order.payment.status ||
+            (order.status === "pending_payment" && ["paid", "succeeded", "success"].includes(payment.status)))) {
+            [order, status] = await Promise.all([
+              orderApi.getById(orderId, accessToken),
+              orderApi.getStatus(orderId, accessToken),
+            ]);
           }
         }
 

@@ -2,8 +2,13 @@ import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
 
-for (const delayedUnauthorized of [false, true]) {
-test(`${delayedUnauthorized ? 'late unauthorized response: ' : ''}two tabs recover invalid access tokens through one cookie refresh and persist both UI actions`, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
+for (const scenario of [
+  { delayedUnauthorized: false, staleCookie: false },
+  { delayedUnauthorized: true, staleCookie: false },
+  { delayedUnauthorized: false, staleCookie: true },
+]) {
+const { delayedUnauthorized, staleCookie } = scenario;
+test(`${staleCookie ? 'delayed cookie visibility: ' : delayedUnauthorized ? 'late unauthorized response: ' : ''}two tabs recover invalid access tokens through one cookie refresh and persist both UI actions`, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
   test.setTimeout(90_000);
   const login = await page.request.post('/api/session/login', { data: { login: '+79990000003', password: 'StrongPassword123' } });
   expect(login.status()).toBe(200);
@@ -43,6 +48,22 @@ test(`${delayedUnauthorized ? 'late unauthorized response: ' : ''}two tabs recov
       const invalid = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjB9.audit';
       await page.evaluate(token => { localStorage.setItem('access_token', token); }, invalid);
       await context.addCookies([{ name: 'access_token', value: invalid, url: new URL(baseURL!).origin }]);
+      if (staleCookie) for (const tab of [page, second]) await tab.evaluate(invalid => {
+        let prototype: object | null = document;
+        let descriptor: PropertyDescriptor | undefined;
+        while (prototype) {
+          descriptor = Object.getOwnPropertyDescriptor(prototype, 'cookie');
+          if (descriptor?.get && descriptor?.set) break;
+          prototype = Object.getPrototypeOf(prototype);
+        }
+        const read = descriptor?.get, write = descriptor?.set;
+        if (!read || !write) throw new Error('Native cookie accessors are required for the visibility delay scenario');
+        Object.defineProperty(document, 'cookie', {
+          configurable: true,
+          get() { return read.call(document).split('; ').map((item: string) => item.startsWith('access_token=') ? 'access_token=' + invalid : item).join('; '); },
+          set(value: string) { write.call(document, value); },
+        });
+      }, invalid);
       let initialRequests = 0, refreshes = 0;
       const successfulWrites: number[] = [];
       let release!: () => void;
@@ -88,7 +109,7 @@ test(`${delayedUnauthorized ? 'late unauthorized response: ' : ''}two tabs recov
         }
         const actual = await page.request.get('/api/users/me', { headers });
         expect(actual.status()).toBe(200);expect((await actual.json()).marketing_consent).toBe(!baseline);
-        outcomes.push({ width, tabs: 2, delayed_unauthorized: delayedUnauthorized, invalid_access_requests: initialRequests, refresh_requests: refreshes, successful_writes: successfulWrites.length, UI_and_API_persistence: true });
+        outcomes.push({ width, tabs: 2, delayed_unauthorized: delayedUnauthorized, delayed_cookie_visibility: staleCookie, invalid_access_requests: initialRequests, refresh_requests: refreshes, successful_writes: successfulWrites.length, UI_and_API_persistence: true });
       } finally {
         release();releaseDelayed();await context.unroute('**/api/session/refresh');
         if (delayedUnauthorized) await context.unroute('**/api/users/marketing-consent');

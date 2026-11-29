@@ -38,6 +38,7 @@ test('staff duplicates, deactivation and role changes agree with existing browse
       await form.locator('[name=password]').fill('StrongPassword123');
       await form.locator('[name=role]').selectOption('manager');
       const reject = async () => {
+        await expect(form.locator('[name=name]')).toHaveValue(`Дубликат ${suffix}`);
         const response = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/admin/staff');
         await form.getByRole('button', { name: 'Создать сотрудника', exact: true }).click();
         const result = await response;

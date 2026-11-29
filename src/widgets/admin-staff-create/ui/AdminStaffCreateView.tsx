@@ -16,7 +16,10 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
   const defaultRole = roles[0]?.code ?? "";
   const [selectedRoleCode, setSelectedRoleCode] = useState(defaultRole);
   const [isPending, setIsPending] = useState(false);
+  const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => { setIsReady(true); }, []);
 
   const selectedRole = useMemo(() => {
     return roles.find((role) => role.code === selectedRoleCode) ?? roles[0] ?? null;
@@ -24,6 +27,7 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    if (!isReady || isPending) return;
     const formData = new FormData(event.currentTarget);
 
     setIsPending(true);
@@ -71,10 +75,11 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
 
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <form
+          aria-busy={!isReady || isPending}
           className="border-border bg-bg-primary shadow-soft rounded-lg border p-5"
           onSubmit={handleSubmit}
         >
-          <div className="grid gap-4 md:grid-cols-2">
+          <fieldset className="grid min-w-0 gap-4 border-0 p-0 md:grid-cols-2" disabled={!isReady}>
             <Input label="Имя" name="name" required />
             <Input label="Телефон" name="phone" required type="tel" />
             <Input label="Email" name="email" type="email" />
@@ -108,16 +113,16 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
                 <option value="false">Неактивен</option>
               </select>
             </label>
-          </div>
+          </fieldset>
 
           <div className="mt-5 flex flex-wrap gap-3">
             <button
               className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-              disabled={isPending || roles.length === 0}
+              disabled={!isReady || isPending || roles.length === 0}
               type="submit"
             >
               <Save size={16} />
-              Создать сотрудника
+              {isReady ? "Создать сотрудника" : "Загрузка формы…"}
             </button>
             <Link
               className="border-border hover:bg-bg-hover inline-flex h-11 items-center justify-center rounded-lg border px-4 text-sm font-bold transition"

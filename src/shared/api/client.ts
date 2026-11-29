@@ -389,8 +389,12 @@ class ApiClient {
     if (ongoingRefreshPromise) return ongoingRefreshPromise;
     const previousToken = rejectedAccessToken === undefined ? getBrowserCookieValue("access_token") : rejectedAccessToken;
     const refresh = async (): Promise<TokenPairResponse | null> => {
-      const currentToken = getBrowserCookieValue("access_token");
-      if (currentToken && currentToken !== previousToken && isAccessTokenValid(currentToken)) {
+      const currentToken = [
+        window.localStorage.getItem("access_token"),
+        window.sessionStorage.getItem("access_token"),
+        getBrowserCookieValue("access_token"),
+      ].find(token => token && token !== previousToken && isAccessTokenValid(token));
+      if (currentToken) {
         storeBrowserAuthTokens({ accessToken: currentToken, refreshToken: "", remember: getBrowserCookieValue("grocery_remember") !== "0" });
         return { access_token: currentToken, refresh_token: "" };
       }

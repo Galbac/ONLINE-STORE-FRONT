@@ -328,6 +328,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
                 )}
                 key={option.value}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => setActiveFilter(option.value)}
               >
                 <span>{option.label}</span>
@@ -847,7 +848,7 @@ const matchesFilter = (status: string, filter: OrderFilter): boolean => {
   }
 
   if (filter === "processing") {
-    return ["processing", "assembling", "assembled", "ready_for_pickup", "confirmed", "in_delivery", "delivering"].includes(normalizedStatus);
+    return ["processing", "assembling", "assembled", "ready_for_pickup", "confirmed", "awaiting_confirmation", "in_delivery", "delivering"].includes(normalizedStatus);
   }
 
   if (filter === "completed") {

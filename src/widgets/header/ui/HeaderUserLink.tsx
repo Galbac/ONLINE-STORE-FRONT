@@ -31,6 +31,7 @@ export const HeaderUserLink = () => {
 
   return (
     <Link
+      prefetch={false}
       aria-current={isActive ? "page" : undefined}
       className={`hidden w-[72px] shrink-0 flex-col items-center justify-center rounded-xl p-2 text-xs font-semibold transition active:scale-95 lg:flex ${
         isActive ? "bg-emerald-50 text-emerald-700" : "text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"

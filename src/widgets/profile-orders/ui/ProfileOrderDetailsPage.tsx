@@ -107,7 +107,7 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
   return (
     <AuthGuard>
       {content}
-      <Footer showAdvantages={false} />
+      {state.viewStatus !== "loading" ? <Footer showAdvantages={false} /> : null}
     </AuthGuard>
   );
 };

@@ -3,7 +3,8 @@ import { test, expect } from '../helpers/test-base';
 test.use({ serviceWorkers: 'block' });
 
 for (const failedRefreshStatus of [null, 503, 401]) {
-test(`payment status reconciliation handles ${failedRefreshStatus ?? 'success'} before showing the order`, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
+for (const width of [390, 768, 1440]) {
+test(`payment status reconciliation handles ${failedRefreshStatus ?? 'success'} at ${width}px before showing the order`, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
   const login = await page.request.post('/api/auth/login', { data: { login: '+79990000003', password: 'StrongPassword123' } });
   expect(login.status()).toBe(200);
   const token = (await login.json()).access_token as string;
@@ -45,7 +46,7 @@ test(`payment status reconciliation handles ${failedRefreshStatus ?? 'success'} 
       status: 'paid', amount: '5000', currency: 'RUB', provider: 'yookassa', payment_url: null,
       paid_at: original.updated_at, created_at: original.created_at, updated_at: original.updated_at } });
   });
-  for (const width of [390, 768, 1440]) {
+  {
     settled = false; orderReads = 0; statusReads = 0;
     rejectRefresh = failedRefreshStatus !== null;
     await context.addCookies([{ name: 'access_token', value: token, url: new URL(baseURL!).origin }]);
@@ -57,7 +58,8 @@ test(`payment status reconciliation handles ${failedRefreshStatus ?? 'success'} 
       await expect(page.getByRole('status', { name: 'Статус заказа', exact: true })).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath(`order-payment-session-expired-${width}.png`), fullPage: true });
       await page.waitForLoadState('networkidle');
-      continue;
+      expect(consoleErrors.errors).toEqual([]);
+      return;
     }
     if (failedRefreshStatus === 503) {
       await expect(page.getByRole('heading', { name: 'Не удалось загрузить заказ', exact: true })).toBeVisible();
@@ -82,4 +84,5 @@ test(`payment status reconciliation handles ${failedRefreshStatus ?? 'success'} 
   }
   expect(consoleErrors.errors).toEqual([]);
 });
+}
 }

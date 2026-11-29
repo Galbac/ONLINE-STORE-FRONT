@@ -198,6 +198,7 @@ export const BottomNav = () => {
             <Link
               key={item.label}
               href={item.href}
+              prefetch={item.href.startsWith(ROUTES.PROFILE) ? false : null}
               onClick={() => {
                 if (typeof window !== "undefined" && "vibrate" in navigator) {
                   try { navigator.vibrate(12); } catch (_) {}

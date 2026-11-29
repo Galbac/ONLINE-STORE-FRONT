@@ -86,7 +86,7 @@ export const SyncStatusBadge = ({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 font-bold rounded-lg border shadow-2xs transition-all whitespace-nowrap",
+        "inline-flex max-w-full items-center gap-1.5 font-bold rounded-lg border shadow-2xs transition-all whitespace-normal",
         style.bg,
         style.text,
         style.border,

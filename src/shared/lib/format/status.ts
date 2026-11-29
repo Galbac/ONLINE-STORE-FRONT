@@ -40,6 +40,11 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
 export const SYNC_STATUS_LABELS: Record<string, string> = {
   synced: "Синхронизирован",
   pending: "В очереди",
+  pending_update: "Ожидает обновления",
+  pending_status_update: "Ожидает передачи статуса",
+  pending_cancel: "Ожидает передачи отмены",
+  manual: "Создан вручную",
+  cancelled: "Отменён",
   processing: "В процессе",
   in_progress: "В процессе",
   error: "Ошибка",

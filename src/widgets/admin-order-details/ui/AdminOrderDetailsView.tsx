@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Printer, RefreshCw, Save, X } from "lucide-react";
 import { adminOrderApi, type AdminOrderDetailResponse } from "@/entities/admin-order";
@@ -627,13 +627,26 @@ const SubmitButton = ({
 };
 
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const alert = ref.current;
+    if (!alert) return;
+    alert.focus({ preventScroll: true });
+    const bounds = alert.getBoundingClientRect();
+    if (bounds.top < 96 || bounds.bottom > window.innerHeight) {
+      alert.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }, [children]);
   return (
     <div
+      ref={ref}
       role={tone === "error" ? "alert" : "status"}
+      aria-atomic="true"
+      tabIndex={-1}
       className={
         tone === "error"
-          ? "border-error text-error rounded-lg border bg-red-50 p-4 text-sm font-bold"
-          : "text-success rounded-lg border border-green-200 bg-green-50 p-4 text-sm font-bold"
+          ? "border-error text-error scroll-mt-24 rounded-lg border bg-red-50 p-4 text-sm font-bold"
+          : "text-success scroll-mt-24 rounded-lg border border-green-200 bg-green-50 p-4 text-sm font-bold"
       }
     >
       {children}

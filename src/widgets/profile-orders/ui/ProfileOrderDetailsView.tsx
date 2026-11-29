@@ -779,10 +779,25 @@ interface StatusPanelProps {
 }
 
 const StatusPanel = ({ text, tone }: StatusPanelProps) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const panel = ref.current;
+    if (!panel) return;
+    panel.focus({ preventScroll: true });
+    const bounds = panel.getBoundingClientRect();
+    const headerHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--store-header-height")) || 144;
+    if (bounds.top < headerHeight + 16 || bounds.bottom > window.innerHeight) {
+      panel.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }, [text]);
   return (
     <div
+      ref={ref}
+      role={tone === "error" ? "alert" : "status"}
+      aria-atomic="true"
+      tabIndex={-1}
       className={cn(
-        "mb-5 rounded-lg border px-5 py-4 text-sm font-bold",
+        "mb-5 scroll-mt-[calc(var(--store-header-height,144px)+16px)] rounded-lg border px-5 py-4 text-sm font-bold",
         tone === "error" && "text-error border-red-100 bg-red-50",
         tone === "success" && "bg-bg-hover text-accent-primary border-green-100",
       )}

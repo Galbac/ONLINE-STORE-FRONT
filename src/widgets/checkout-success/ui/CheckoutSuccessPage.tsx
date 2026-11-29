@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, ArrowRight, Loader2 } from "lucide-react";
 import { orderApi, type OrderDetailResponse, type OrderStatusResponse } from "@/entities/order";
 import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { isApiErrorStatus } from "@/shared/api";
+import { ensureAccessToken, redirectToLogin } from "@/shared/api/client";
 import { ROUTES } from "@/shared/config";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
 import {
@@ -14,8 +14,6 @@ import {
   Button,
   clearStoredAuth,
   Container,
-  getLoginRedirectHref,
-  getStoredAccessToken,
 } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
 import { CheckoutSuccessView } from "./CheckoutSuccessView";
@@ -34,8 +32,6 @@ interface SuccessState {
 }
 
 export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageProps) => {
-  const pathname = usePathname() || "";
-  const router = useRouter();
   const [state, setState] = useState<SuccessState>({
     order: null,
     payment: null,
@@ -52,16 +48,13 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
       return;
     }
 
-    const token = getStoredAccessToken();
-    if (!token) {
-      return;
-    }
-
     let isMounted = true;
 
     const loadOrderData = async () => {
       try {
-        const [order, status] = await Promise.all([
+        const token = await ensureAccessToken();
+        if (!token || !isMounted) return;
+        let [order, status] = await Promise.all([
           orderApi.getById(orderId, token),
           orderApi.getStatus(orderId, token),
         ]);
@@ -71,8 +64,17 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
         if (targetPaymentId) {
           try {
             payment = await paymentApi.getById(targetPaymentId, token);
-          } catch {
-            // payment details are optional for display
+          } catch (error) {
+            if (isApiErrorStatus(error, 401)) throw error;
+          }
+          if (payment && payment.order_id === order.id && (
+            payment.status !== order.payment?.status ||
+            (order.status === "pending_payment" && ["paid", "succeeded", "success"].includes(payment.status))
+          )) {
+            [order, status] = await Promise.all([
+              orderApi.getById(orderId, token),
+              orderApi.getStatus(orderId, token),
+            ]);
           }
         }
 
@@ -89,7 +91,7 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
 
         if (isApiErrorStatus(err, 401)) {
           clearStoredAuth();
-          router.replace(getLoginRedirectHref(pathname || `/checkout/success?order_id=${orderId}`));
+          redirectToLogin();
           return;
         }
 
@@ -98,7 +100,7 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
           payment: null,
           status: null,
           viewStatus: "error",
-          errorMessage: "Не удалось загрузить данные оформленного заказа",
+          errorMessage: "Не удалось загрузить сведения о заказе",
         });
       }
     };
@@ -108,7 +110,7 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
     return () => {
       isMounted = false;
     };
-  }, [orderId, paymentId, pathname, router]);
+  }, [orderId, paymentId]);
 
   const renderContent = () => {
     if (state.viewStatus === "loading") {
@@ -164,11 +166,14 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
               <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
                 <AlertCircle size={32} />
               </div>
-              <h1 className="text-2xl font-black text-slate-900">Заказ оформлен</h1>
+              <h1 className="text-2xl font-black text-slate-900">Не удалось загрузить заказ</h1>
               <p className="text-sm text-slate-500 leading-relaxed">
-                {state.errorMessage || "Ваш заказ успешно принят в обработку. Вы можете отслеживать его статус в личном кабинете."}
+                {state.errorMessage || "Обновите страницу или проверьте список заказов в личном кабинете."}
               </p>
               <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                <Button className="cursor-pointer" type="button" onClick={() => window.location.reload()}>
+                  Повторить загрузку
+                </Button>
                 <Link href={ROUTES.PROFILE_ORDERS}>
                   <Button className="cursor-pointer gap-2" type="button">
                     <span>Перейти к заказам</span>
@@ -193,7 +198,7 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
   return (
     <AuthGuard>
       {renderContent()}
-      <Footer />
+      {state.viewStatus !== "loading" ? <Footer /> : null}
     </AuthGuard>
   );
 };

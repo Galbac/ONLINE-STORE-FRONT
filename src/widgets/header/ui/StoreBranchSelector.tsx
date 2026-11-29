@@ -6,6 +6,7 @@ import { Check, ChevronDown, Clock, MapPin, Phone, Search, Store, X } from "luci
 import { deliveryApi, useStoreBranch, type PickupPointResponse } from "@/entities/delivery";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
+import { isLoginRedirectPending } from "@/shared/api/client";
 
 export const StoreBranchSelector = () => {
   const router = useRouter();
@@ -66,7 +67,8 @@ export const StoreBranchSelector = () => {
           else window.addEventListener("load", afterLoad, { once: true });
         }
       } catch (err) {
-        if (isMounted) setLoadError(true);
+        if (!isMounted || isLoginRedirectPending()) return;
+        setLoadError(true);
         console.error("Failed to load pickup points:", err);
       } finally {
         if (isMounted) setIsLoading(false);

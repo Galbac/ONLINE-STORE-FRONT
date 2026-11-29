@@ -45,9 +45,9 @@ for (const scenario of cases) {
       payment_url: scenario.url ? 'https://payments.example.test/checkout-test' : null,
       created_at: order.created_at, updated_at: order.updated_at,
     } }));
+    await page.goto(`/checkout/success?order_id=${id}&payment_id=999999`);
     for (const width of [390, 768, 1440]) {
       await page.setViewportSize({ width, height: 1000 });
-      await page.goto(`/checkout/success?order_id=${id}&payment_id=999999`);
       await expect(page.getByRole('heading', { name: 'Заказ успешно оформлен!' })).toBeVisible();
       const main = page.locator('main');
       await expect(main).not.toContainText('уже передали его на сборку');

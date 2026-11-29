@@ -10,6 +10,7 @@ const DEFAULT_API_TIMEOUT_MS = 10000;
 const UPLOAD_API_TIMEOUT_MS = 60000;
 let ongoingRefreshPromise: Promise<TokenPairResponse | null> | null = null;
 let loginRedirectPending = false;
+export const isLoginRedirectPending = (): boolean => loginRedirectPending;
 const AUTH_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
 interface StoredRefreshToken {

@@ -98,6 +98,7 @@ test('staff duplicates, deactivation and role changes agree with existing browse
         await employee.locator('[name=password]:visible').fill('StrongPassword123');
         await employee.locator('[type=submit]:visible').click();
         await employee.waitForURL(url => !url.pathname.includes('/admin/login'));
+        await employee.waitForLoadState('networkidle');
         await employee.goto(`${origin}/admin/staff`);
         await expect(employee.getByRole('heading', { name: 'Сотрудники', exact: true })).toBeVisible();
 

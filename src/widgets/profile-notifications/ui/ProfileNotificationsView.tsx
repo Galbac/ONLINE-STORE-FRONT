@@ -537,8 +537,8 @@ const NotificationItem = ({
 
       <div className="flex-1 min-w-0 space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h3 className="text-base font-bold text-slate-900 truncate">
+          <div className="flex min-w-0 max-w-full items-start gap-2">
+            <h3 className="min-w-0 text-base font-bold text-slate-900 [overflow-wrap:anywhere]">
               {notification.title}
             </h3>
             {!notification.is_read && (
@@ -557,7 +557,7 @@ const NotificationItem = ({
           </time>
         </div>
 
-        <p className="text-sm text-slate-600 leading-relaxed">
+        <p className="text-sm text-slate-600 leading-relaxed [overflow-wrap:anywhere]">
           {notification.message}
         </p>
 

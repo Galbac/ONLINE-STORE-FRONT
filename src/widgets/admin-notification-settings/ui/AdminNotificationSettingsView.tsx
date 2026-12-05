@@ -9,6 +9,7 @@ import {
 import { getAdminErrorMessage } from "@/shared/api";
 import {
   ADMIN_ORDER_SOUND_SETTINGS_CHANGED_EVENT,
+  enableAdminOrderSound,
   playAdminOrderSound,
 } from "@/shared/lib/admin-order-sound";
 
@@ -21,6 +22,8 @@ export const AdminNotificationSettingsView = ({
 }: AdminNotificationSettingsViewProps) => {
   const [settings, setSettings] = useState(initialSettings);
   const [soundVolume, setSoundVolume] = useState(initialSettings.admin_order_sound_volume);
+  const [soundError, setSoundError] = useState<string | null>(null);
+  const [isTestingSound, setIsTestingSound] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [emailMessage, setEmailMessage] = useState<string | null>(null);
@@ -229,11 +232,21 @@ export const AdminNotificationSettingsView = ({
             </label>
             <button
               className="border-border hover:bg-bg-hover inline-flex h-11 items-center justify-center gap-2 self-end rounded-lg border px-4 text-sm font-bold transition"
-              onClick={() => playAdminOrderSound(soundVolume)}
+              disabled={isTestingSound || soundVolume === 0}
+              onClick={async () => {
+                setIsTestingSound(true);
+                setSoundError(null);
+                try {
+                  if (!(await enableAdminOrderSound()) || !(await playAdminOrderSound(soundVolume))) {
+                    setSoundError("Не удалось воспроизвести сигнал. Проверьте громкость устройства и настройки браузера.");
+                  }
+                } finally { setIsTestingSound(false); }
+              }}
               type="button"
             >
-              <Play size={15} /> Проверить звук
+              <Play size={15} /> {isTestingSound ? "Подключаем…" : "Проверить звук"}
             </button>
+            {soundError && <p role="alert" className="text-sm text-red-700">{soundError}</p>}
             <SelectBoolean
               defaultValue={settings.notify_admin_payment_error}
               label="Ошибки оплаты"

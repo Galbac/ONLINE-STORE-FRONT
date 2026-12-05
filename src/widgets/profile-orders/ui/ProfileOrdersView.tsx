@@ -13,7 +13,6 @@ import {
   Search,
   SearchX,
   ShoppingBag,
-  Sparkles,
   Store,
   Truck,
   X,
@@ -284,7 +283,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
   };
 
   return (
-    <main className="bg-bg-primary min-h-[70vh]">
+    <main className="bg-bg-primary min-h-[calc(100dvh-var(--store-header-height,144px))]">
       <Container className="py-6 md:py-8">
         {/* Хлебные крошки: Мои заказы */}
         <nav className="text-text-secondary mb-6 flex flex-wrap items-center gap-2 text-sm">
@@ -785,16 +784,6 @@ const EmptyOrdersFirstTime = () => {
         Свежие фермерские продукты, натуральное мясо Халяль и отборные овощи ждут вас в нашем
         каталоге.
       </p>
-
-      {/* Промокод на первый заказ */}
-      <div className="mx-auto mt-5 inline-flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-2.5 text-xs text-emerald-900 shadow-2xs">
-        <Sparkles size={16} className="shrink-0 text-emerald-700" />
-        <span>
-          Промокод на первый заказ:{" "}
-          <strong className="font-black tracking-wider text-emerald-800">ПЕРВЫЙ</strong> (-10% от 1
-          000 ₽)
-        </span>
-      </div>
 
       <div className="mt-7">
         <Link

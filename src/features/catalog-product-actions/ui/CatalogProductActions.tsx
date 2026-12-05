@@ -3,9 +3,10 @@
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/shared/api";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Heart, Minus, Plus, ShoppingCart } from "lucide-react";
-import { cartApi } from "@/entities/cart";
+import { cartApi, useCartStore, type CartResponse } from "@/entities/cart";
+import { useStoreBranch } from "@/entities/delivery";
 import { useFavoritesStore, useFavoritesHydrated } from "@/entities/favorite";
 import { cn } from "@/shared/config";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
@@ -32,11 +33,26 @@ export const CatalogCartButton = ({
   className,
   showText = false,
 }: CatalogCartButtonProps) => {
+  const selectedStoreId = useStoreBranch((state) => state.selectedStore?.id);
+  const storedItem = useCartStore((state) => state.cart.items.find((item) => item.product_id === productId));
+  const isCartLoading = useCartStore((state) => state.isLoading);
   const step = quantityStep ? Number(quantityStep) : 1;
   const minQty = minQuantity ? Number(minQuantity) : (Number.isFinite(step) && step > 0 ? step : 1);
   const [quantity, setQuantity] = useState<number>(initialInCart ? minQty : 0);
   const [cartItemId, setCartItemId] = useState<number | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (isCartLoading) return;
+    setQuantity(storedItem ? Number(storedItem.quantity) : 0);
+    setCartItemId(storedItem?.id ?? null);
+  }, [storedItem, isCartLoading]);
+
+  const syncCart = (cart: CartResponse): void => {
+    if (selectedStoreId === useStoreBranch.getState().selectedStore?.id) {
+      useCartStore.setState({ cart });
+    }
+  };
 
   const checkAuth = (): boolean => {
     const hasSession = Boolean(getStoredAccessToken() || getStoredRefreshToken());
@@ -61,6 +77,7 @@ export const CatalogCartButton = ({
           product_id: productId,
           quantity: finalQuantity,
         });
+        syncCart(response.cart);
         const matched = response.cart.items.find((it) => it.product_id === productId);
         if (matched) {
           setCartItemId(matched.id);
@@ -94,9 +111,11 @@ export const CatalogCartButton = ({
       try {
         if (cartItemId) {
           const response = await cartApi.updateItem(cartItemId, { quantity: nextQty });
+          syncCart(response.cart);
           notifyCartChanged({ itemsCount: response.cart.items_count });
         } else {
           const response = await cartApi.addItem({ product_id: productId, quantity: step });
+          syncCart(response.cart);
           const matched = response.cart.items.find((it) => it.product_id === productId);
           if (matched) setCartItemId(matched.id);
           notifyCartChanged({ itemsCount: response.cart.items_count });
@@ -114,7 +133,7 @@ export const CatalogCartButton = ({
     triggerHaptic();
     const prevQty = quantity;
     const nextQty = Math.max(0, (Math.round(quantity * 1000) - Math.round(step * 1000)) / 1000);
-    const isRemove = nextQty <= 0.001;
+    const isRemove = nextQty === 0 || nextQty < minQty;
     setQuantity(isRemove ? 0 : nextQty); // Optimistic instant update
 
     startTransition(async () => {
@@ -122,12 +141,14 @@ export const CatalogCartButton = ({
         if (isRemove) {
           if (cartItemId) {
             const response = await cartApi.deleteItem(cartItemId);
+            syncCart(response.cart);
             setCartItemId(null);
             notifyCartChanged({ itemsCount: response.cart.items_count });
           }
         } else {
           if (cartItemId) {
             const response = await cartApi.updateItem(cartItemId, { quantity: nextQty });
+            syncCart(response.cart);
             notifyCartChanged({ itemsCount: response.cart.items_count });
           }
         }
@@ -152,7 +173,7 @@ export const CatalogCartButton = ({
       >
         <button
           type="button"
-          disabled={isPending}
+          disabled={isPending || isCartLoading}
           onClick={handleDecrement}
           className={cn(
             "flex size-6 sm:size-7 items-center justify-center rounded-lg hover:bg-emerald-700 active:scale-90 transition cursor-pointer",
@@ -167,7 +188,7 @@ export const CatalogCartButton = ({
         </span>
         <button
           type="button"
-          disabled={isPending}
+          disabled={isPending || isCartLoading}
           onClick={handleIncrement}
           className={cn(
             "flex size-6 sm:size-7 items-center justify-center rounded-lg hover:bg-emerald-700 active:scale-90 transition cursor-pointer",
@@ -190,7 +211,7 @@ export const CatalogCartButton = ({
         isPending && "cursor-wait opacity-70",
       )}
       type="button"
-      disabled={isPending}
+      disabled={isPending || isCartLoading}
       onClick={handleAddToCart}
       aria-label={`Добавить ${productName} в корзину`}
     >

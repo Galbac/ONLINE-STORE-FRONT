@@ -62,14 +62,6 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, categories, onSaved
         setSuccessMessage(null);
 
         await adminProductApi.update(product.id, payload, accessToken);
-        await adminProductApi.updateStock(
-          product.id,
-          {
-            low_stock_threshold: payload.low_stock_threshold ?? product.low_stock_threshold,
-            stock_quantity: payload.stock_quantity ?? product.stock_quantity,
-          },
-          accessToken,
-        );
         await adminProductApi.updateAvailability(
           product.id,
           {
@@ -310,8 +302,9 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, categories, onSaved
               <FormField label="Минимальное количество" required>
                 <TextInput defaultValue={product.min_quantity} inputMode="decimal" name="min_quantity" />
               </FormField>
-              <FormField label="Остаток" required>
-                <TextInput defaultValue={product.stock_quantity} inputMode="decimal" name="stock_quantity" />
+              <FormField label="Общий остаток по магазинам">
+                <input className="border-border h-11 w-full rounded-lg border bg-bg-secondary px-3 text-sm" value={product.stock_quantity} readOnly aria-describedby="product-stock-help" />
+                <span id="product-stock-help" className="text-text-secondary mt-1 block text-xs">Рассчитывается автоматически. Измените остатки в нужном магазине ниже.</span>
               </FormField>
               <FormField label="Порог низкого остатка" required>
                 <TextInput
@@ -557,7 +550,6 @@ const buildUpdatePayload = (formData: FormData): AdminProductUpdateRequest => {
         : null,
     sku: getOptionalString(formData, "sku"),
     slug: getRequiredString(formData, "slug"),
-    stock_quantity: getRequiredString(formData, "stock_quantity"),
     unit: getRequiredString(formData, "unit"),
   };
 };

@@ -11,9 +11,11 @@ import { toPriceFormat, formatPaymentStatus, formatOrderStatus, formatDeliveryTy
 interface AdminOrderPrintViewProps {
   orderId: number;
   printData: AdminOrderPrintResponse;
+  backHref?: string;
+  backLabel?: string;
 }
 
-export const AdminOrderPrintView = ({ orderId, printData }: AdminOrderPrintViewProps) => {
+export const AdminOrderPrintView = ({ orderId, printData, backHref, backLabel = "К заказу" }: AdminOrderPrintViewProps) => {
   const html = getHtml(printData);
   const order = getOrder(printData);
   const printFrameRef = useRef<HTMLIFrameElement>(null);
@@ -52,9 +54,9 @@ export const AdminOrderPrintView = ({ orderId, printData }: AdminOrderPrintViewP
         <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
           <Link
             className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
-            href={ROUTES.ADMIN_ORDER(orderId)}
+            href={backHref ?? ROUTES.ADMIN_ORDER(orderId)}
           >
-            <ArrowLeft size={16} />К заказу
+            <ArrowLeft size={16} />{backLabel}
           </Link>
           <button
             className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-60"

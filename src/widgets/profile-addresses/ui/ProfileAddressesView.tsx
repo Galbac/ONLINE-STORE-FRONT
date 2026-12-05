@@ -145,7 +145,7 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
   };
 
   const handleDelete = (address: Address) => {
-    if (isPending) return;
+    if (isPending || !window.confirm("Удалить сохранённый адрес доставки?")) return;
     startTransition(async () => {
       setErrorMessage(null);
       try {

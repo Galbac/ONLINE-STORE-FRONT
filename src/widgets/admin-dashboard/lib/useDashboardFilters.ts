@@ -47,6 +47,17 @@ const formatReadableDate = (isoDate: string): string => {
   return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" });
 };
 
+export const formatSalesTimelineDate = (isoDate: string, groupBy: "day" | "month"): string => {
+  const value = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(value.getTime())) return isoDate;
+  return groupBy === "month"
+    ? value.toLocaleDateString("ru-RU", { month: "short", year: "numeric" })
+    : `${value.getDate()} ${value.toLocaleDateString("ru-RU", { month: "short" }).slice(0, 3)}`;
+};
+
+export const getNewOrdersCount = (funnel: { status: string; count: number }[]): number =>
+  funnel.reduce((total, item) => total + (item.status === "new" || item.status === "created" ? item.count : 0), 0);
+
 export const calculateDatesForPreset = (
   preset: DashboardPeriodPreset,
 ): { dateFrom: string; dateTo: string; label: string } => {

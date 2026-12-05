@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Edit2, Save, Trash2, X } from "lucide-react";
 import {
   adminDeliveryApi,
@@ -209,10 +209,17 @@ const PickupPointRow = ({
   pending: boolean;
   point: AdminPickupPointResponse;
 }) => {
+  const editorRef = useRef<HTMLTableCellElement>(null);
+  useEffect(() => {
+    if (!editing) return;
+    editorRef.current?.querySelector("input")?.focus({ preventScroll: true });
+    editorRef.current?.querySelector("form")?.scrollIntoView({ block: "nearest", inline: "start", behavior: "instant" });
+  }, [editing]);
+
   if (editing) {
     return (
       <tr className="border-border border-t">
-        <td className="p-4" colSpan={7}>
+        <td className="p-4" colSpan={7} ref={editorRef}>
           <PickupPointForm
             disabled={pending}
             onSubmit={onUpdate}
@@ -279,7 +286,7 @@ const PickupPointForm = ({
   point?: AdminPickupPointResponse;
   submitText: string;
 }) => (
-  <form className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4" onSubmit={onSubmit}>
+  <form className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${point ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={onSubmit}>
     <Input defaultValue={point?.city} label="Город" name="city" required />
     <Input defaultValue={point?.name} label="Название" name="name" required />
     <Input defaultValue={point?.address} label="Адрес" name="address" required />

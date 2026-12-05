@@ -235,7 +235,7 @@ export const VerifyOtpForm = () => {
       ) : null}
 
       {errorMessage ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
           {errorMessage}
         </div>
       ) : null}

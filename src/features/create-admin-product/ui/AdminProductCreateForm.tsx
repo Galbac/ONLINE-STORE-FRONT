@@ -23,7 +23,6 @@ const defaultDecimal = {
   lowStockThreshold: "0",
   minQuantity: "1",
   quantityStep: "1",
-  stockQuantity: "0",
 };
 
 export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormProps) => {
@@ -197,13 +196,9 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
                   name="min_quantity"
                 />
               </FormField>
-              <FormField label="Остаток" required>
-                <TextInput
-                  defaultValue={defaultDecimal.stockQuantity}
-                  inputMode="decimal"
-                  name="stock_quantity"
-                />
-              </FormField>
+              <p className="text-text-secondary text-sm md:col-span-2 xl:col-span-3">
+                После создания укажите остатки в разделе «Цены и остатки по магазинам».
+              </p>
               <FormField label="Порог низкого остатка" required>
                 <TextInput
                   defaultValue={defaultDecimal.lowStockThreshold}
@@ -352,7 +347,7 @@ const buildCreatePayload = (formData: FormData): AdminProductCreateRequest => {
     product_type: getRequiredString(formData, "product_type"),
     quantity_step: getRequiredString(formData, "quantity_step"),
     slug: getRequiredString(formData, "slug"),
-    stock_quantity: getRequiredString(formData, "stock_quantity"),
+    stock_quantity: "0",
     unit: getRequiredString(formData, "unit"),
   };
 

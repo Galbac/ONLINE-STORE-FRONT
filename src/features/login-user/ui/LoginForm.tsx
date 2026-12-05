@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Loader2, LockKeyhole, UserRound } from "lucide-react";
 import { authApi } from "@/entities/auth";
+import { useDynamicStoreInfo } from "@/entities/settings";
 import { extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
@@ -27,6 +28,7 @@ const initialValues: LoginFormValues = {
 type LoginStatus = "idle" | "submitting" | "success";
 
 export const LoginForm = () => {
+  const { offerHref, privacyHref } = useDynamicStoreInfo();
   const searchParams = useSearchParams();
   const [values, setValues] = useState<LoginFormValues>(initialValues);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -50,11 +52,7 @@ export const LoginForm = () => {
     setAuthCheckComplete(true);
   }, [hasNextPath, nextPath]);
 
-  const isLoading = status === "submitting" || status === "success";
-
-  if (!authCheckComplete) {
-    return <p role="status" className="rounded-2xl bg-white p-6 text-center text-sm font-semibold text-slate-600">{hasNextPath ? "Открываем нужную страницу…" : "Загрузка формы входа…"}</p>;
-  }
+  const isLoading = !authCheckComplete || status === "submitting" || status === "success";
 
   const handleChange = (field: keyof LoginFormValues, value: string | boolean): void => {
     setValues((currentValues) => ({
@@ -114,6 +112,7 @@ export const LoginForm = () => {
 
   return (
     <form
+      aria-busy={isLoading}
       className="space-y-6 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-10 transition-all"
       onSubmit={handleSubmit}
     >
@@ -149,6 +148,10 @@ export const LoginForm = () => {
             <input
               className="h-12 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={Boolean(errorMessage)}
+              aria-describedby={errorMessage ? "login-user-error" : undefined}
               id="login-user-login"
               name="login"
               disabled={isLoading}
@@ -193,6 +196,8 @@ export const LoginForm = () => {
             <input
               className="h-12 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none disabled:cursor-not-allowed"
               autoComplete="current-password"
+              aria-invalid={Boolean(errorMessage)}
+              aria-describedby={errorMessage ? "login-user-error" : undefined}
               id="login-user-password"
               name="password"
               disabled={isLoading}
@@ -233,18 +238,18 @@ export const LoginForm = () => {
       </div>
 
       {errorMessage ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
+        <div id="login-user-error" role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
           {errorMessage}
         </div>
       ) : null}
 
       <p className="text-[11px] text-center text-slate-400 leading-relaxed px-1">
         Нажимая «Войти», вы соглашаетесь с{" "}
-        <Link className="underline hover:text-emerald-700" href={ROUTES.OFFER} target="_blank">
+        <Link className="underline hover:text-emerald-700" href={offerHref} target="_blank">
           условиями Оферты
         </Link>{" "}
         и{" "}
-        <Link className="underline hover:text-emerald-700" href="/privacy" target="_blank">
+        <Link className="underline hover:text-emerald-700" href={privacyHref} target="_blank">
           Политикой обработки персональных данных (152-ФЗ)
         </Link>
       </p>

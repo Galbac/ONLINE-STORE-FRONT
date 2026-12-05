@@ -22,6 +22,7 @@ import {
   type OrderItemResponse,
   type OrderReceiptResponse,
   type OrderStatusResponse,
+  type OrderTrackingResponse,
 } from "@/entities/order";
 import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { extractErrorMessage } from "@/shared/api";
@@ -38,6 +39,7 @@ interface ProfileOrderDetailsViewProps {
   initialPayment: PaymentDetailResponse | null;
   initialPaymentUnavailable?: boolean;
   initialStatus: OrderStatusResponse;
+  initialTracking?: OrderTrackingResponse | null;
 }
 
 export const ProfileOrderDetailsView = ({
@@ -45,6 +47,7 @@ export const ProfileOrderDetailsView = ({
   initialPayment,
   initialPaymentUnavailable = false,
   initialStatus,
+  initialTracking = null,
 }: ProfileOrderDetailsViewProps) => {
   const [order, setOrder] = useState<OrderDetailResponse>(initialOrder);
   const [orderStatus, setOrderStatus] = useState<OrderStatusResponse>(initialStatus);
@@ -367,7 +370,7 @@ export const ProfileOrderDetailsView = ({
         ) : null}
 
         <div className="mb-8">
-          <OrderTrackingTimeline orderId={order.id} />
+          <OrderTrackingTimeline initialTracking={initialTracking} orderId={order.id} />
         </div>
 
         {order.status === "delivered" ? <OrderCourierTips orderId={order.id} /> : null}

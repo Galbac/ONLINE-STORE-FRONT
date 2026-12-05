@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { adminOrderApi } from "@/entities/admin-order";
+import { adminAuthApi } from "@/entities/admin-auth";
 import { ROUTES } from "@/shared/config";
 import { AdminOrderPrintView } from "@/widgets/admin-order-print";
 
@@ -28,9 +29,18 @@ export default async function Page({ params }: AdminOrderPrintRouteProps) {
   }
 
   try {
-    const printData = await adminOrderApi.getPrint(parsedOrderId, accessToken);
+    const [printData, currentUser] = await Promise.all([
+      adminOrderApi.getPrint(parsedOrderId, accessToken),
+      adminAuthApi.getMe(accessToken),
+    ]);
+    const canReadOrder = currentUser.role === "admin" || currentUser.permissions.some(permission => ["*", "admin:orders:read"].includes(permission));
 
-    return <AdminOrderPrintView orderId={parsedOrderId} printData={printData} />;
+    return <AdminOrderPrintView
+      orderId={parsedOrderId}
+      printData={printData}
+      backHref={canReadOrder ? ROUTES.ADMIN_ORDER(parsedOrderId) : ROUTES.ADMIN_ORDERS_ASSEMBLY}
+      backLabel={canReadOrder ? "К заказу" : "К сборке"}
+    />;
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">

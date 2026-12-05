@@ -618,7 +618,7 @@ export default function FeedbackPage() {
                     )}
 
                     {photoError && (
-                      <p className="text-[11px] font-medium text-rose-500 flex items-center gap-1">
+                      <p role="alert" className="text-[11px] font-medium text-rose-500 flex items-center gap-1">
                         <AlertCircle size={12} />
                         {photoError}
                       </p>

@@ -6,7 +6,8 @@ import { extractErrorMessage } from "@/shared/api";
 
 import { useState, useTransition } from "react";
 import { Heart, Minus, Plus, ShoppingCart } from "lucide-react";
-import { cartApi } from "@/entities/cart";
+import { cartApi, useCartStore } from "@/entities/cart";
+import { useStoreBranch } from "@/entities/delivery";
 import { StockAlertButton } from "@/features/catalog-product-actions";
 import { useFavoritesStore, useFavoritesHydrated } from "@/entities/favorite";
 import { cn } from "@/shared/config";
@@ -81,12 +82,16 @@ export const ProductPurchaseActions = ({
   };
 
   const handleAddToCart = (): void => {
+    const storeId = useStoreBranch.getState().selectedStore?.id;
     startCartTransition(async () => {
       try {
         const response = await cartApi.addItem({
           product_id: productId,
           quantity: formatQuantityValue(quantity),
         });
+        if (storeId === useStoreBranch.getState().selectedStore?.id) {
+          useCartStore.setState({ cart: response.cart });
+        }
         notifyCartChanged({ itemsCount: response.cart.items_count });
         toast.success(`«${productName}» добавлен в корзину`);
       } catch (error) {

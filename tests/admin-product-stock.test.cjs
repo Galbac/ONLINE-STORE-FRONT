@@ -1,0 +1,71 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+const ts = require("typescript");
+
+function formFixture(kind) {
+  const calls = [];
+  const tasks = [];
+  const product = { id: 45, name: "Яблоки", slug: "apples", unit: "шт", price: "100", stock_quantity: "7", low_stock_threshold: "2", images: [], is_active: true, is_available: true };
+  const api = Object.fromEntries(["create", "update", "updateStock", "updateAvailability"].map(method => [method, async (...args) => { calls.push({ method, args }); return product; }]));
+  const noop = () => null;
+  const imports = {
+    react: { useState: initial => [initial, noop], useTransition: () => [false, callback => tasks.push(callback())] },
+    "react/jsx-runtime": require("react/jsx-runtime"),
+    "next/link": { default: noop },
+    "lucide-react": new Proxy({}, { get: () => noop }),
+    "@/entities/admin-product": { adminProductApi: api },
+    "@/shared/api": { getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error", AdminApiError: class extends Error {} },
+    "@/shared/config": { cn: (...args) => args.filter(Boolean).join(" "), ROUTES: { ADMIN_PRODUCT_EDIT: id => `/admin/products/${id}` } },
+    "@/shared/lib/format": { formatSyncStatus: value => value },
+    "@/shared/lib/hooks": { useIsHydrated: () => true },
+  };
+  const module = { exports: {} };
+  const component = kind === "create" ? "AdminProductCreateForm" : "AdminProductEditForm";
+  const file = `../src/features/${kind}-admin-product/ui/${component}.tsx`;
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, file), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+  }).outputText, {
+    module, exports: module.exports,
+    require: name => { assert.ok(name in imports, name); return imports[name]; },
+    FormData: class { constructor(values) { this.values = values; } get(key) { return this.values[key] ?? null; } },
+    window: { location: { replace: url => calls.push({ method: "navigate", url }) } },
+  });
+  const tree = module.exports[component]({ canUpdate: true, canDelete: true, categories: [], product, onSaved: async () => { calls.push({ method: "saved" }); } });
+  const form = tree.type === "form" ? tree : tree.props.children.find(child => child?.type === "form");
+  const values = { name: "Яблоки", slug: "apples", unit: "шт", price: "100", category_id: "1", product_type: "piece", quantity_step: "1", min_quantity: "1", low_stock_threshold: "2", is_available: "true", is_active: "true", stock_quantity: "99" };
+  return {
+    calls,
+    submit: async extra => {
+      form.props.onSubmit({ preventDefault() {}, currentTarget: { ...values, ...extra } });
+      await Promise.all(tasks);
+    },
+  };
+}
+
+test("metadata save cannot overwrite store aggregate with stale stock from a form", async () => {
+  const f = formFixture("edit");
+  await f.submit();
+  const update = f.calls.find(call => call.method === "update");
+  assert.ok(update);
+  assert.equal(update.args[1].low_stock_threshold, "2");
+  assert.equal(Object.hasOwn(update.args[1], "stock_quantity"), false);
+  assert.equal(f.calls.some(call => call.method === "updateStock"), false);
+  assert.equal(f.calls.filter(call => call.method === "saved").length, 1);
+});
+
+test("new product starts at zero until stocks are assigned to a specific store", async () => {
+  const f = formFixture("create");
+  await f.submit();
+  const created = f.calls.find(call => call.method === "create");
+  assert.equal(created.args[0].stock_quantity, "0");
+  assert.equal(f.calls.find(call => call.method === "navigate").url, "/admin/products/45");
+});
+
+test("invalid creation data never sends a product mutation", async () => {
+  const f = formFixture("create");
+  await f.submit({ name: "  " });
+  assert.equal(f.calls.length, 0);
+});

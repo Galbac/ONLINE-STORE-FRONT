@@ -190,6 +190,9 @@ export const AddressModal = ({
               <input
                 type="text"
                 id={`${formId}-street`}
+                aria-required="true"
+                aria-invalid={Boolean(errors.street)}
+                aria-describedby={errors.street ? `${formId}-street-error` : undefined}
               value={formData.street}
                 onChange={(e) => {
                   setFormData({ ...formData, street: e.target.value });
@@ -207,7 +210,7 @@ export const AddressModal = ({
                 placeholder="ул. Ленина"
               />
               {errors.street && (
-                <span className="mt-1 block text-xs text-rose-500">{errors.street}</span>
+                <span id={`${formId}-street-error`} role="alert" className="mt-1 block text-xs text-rose-500">{errors.street}</span>
               )}
             </div>
 
@@ -218,6 +221,9 @@ export const AddressModal = ({
               <input
                 type="text"
                 id={`${formId}-house`}
+                aria-required="true"
+                aria-invalid={Boolean(errors.house)}
+                aria-describedby={errors.house ? `${formId}-house-error` : undefined}
               value={formData.house}
                 onChange={(e) => {
                   setFormData({ ...formData, house: e.target.value });
@@ -235,7 +241,7 @@ export const AddressModal = ({
                 placeholder="12"
               />
               {errors.house && (
-                <span className="mt-1 block text-xs text-rose-500">{errors.house}</span>
+                <span id={`${formId}-house-error`} role="alert" className="mt-1 block text-xs text-rose-500">{errors.house}</span>
               )}
             </div>
           </div>

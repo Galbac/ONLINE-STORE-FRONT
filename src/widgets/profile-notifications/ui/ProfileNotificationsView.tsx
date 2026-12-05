@@ -27,6 +27,7 @@ import {
 import { cn, ROUTES } from "@/shared/config";
 import { Button, Container, getStoredAccessToken } from "@/shared/ui";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
+import { NotificationSoundControl } from "@/shared/ui/notification-sound";
 import { extractErrorMessage } from "@/shared/api";
 
 type NotificationFilter = "all" | "unread" | "order" | "payment" | "delivery";
@@ -313,6 +314,9 @@ export const ProfileNotificationsView = () => {
                   </Button>
                 )}
               </div>
+            </div>
+            <div className="mt-4 border-t border-emerald-200/60 pt-4">
+              <NotificationSoundControl />
             </div>
           </section>
 

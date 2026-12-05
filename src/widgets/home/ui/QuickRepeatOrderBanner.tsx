@@ -1,15 +1,17 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { ArrowRight, RotateCcw } from "lucide-react";
 import { orderApi, type OrderShortResponse } from "@/entities/order";
 import { getStoredAccessToken } from "@/shared/ui";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
 import { openCartDrawer } from "@/widgets/cart-drawer";
+import { extractErrorMessage } from "@/shared/api";
 
 export const QuickRepeatOrderBanner = ({ lastOrder }: { lastOrder: OrderShortResponse | null }) => {
   const [isPending, startTransition] = useTransition();
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   if (!lastOrder) return null;
 
@@ -25,12 +27,13 @@ export const QuickRepeatOrderBanner = ({ lastOrder }: { lastOrder: OrderShortRes
     }
 
     startTransition(async () => {
+      setErrorMessage(null);
       try {
         const response = await orderApi.repeatProfile(lastOrder.id, { replace_cart: false }, token);
         notifyCartChanged({ itemsCount: response.cart.items.length });
         openCartDrawer(trigger);
-      } catch {
-        // silent
+      } catch (error) {
+        setErrorMessage(extractErrorMessage(error, "Не удалось повторить заказ. Попробуйте снова."));
       }
     });
   };
@@ -81,6 +84,7 @@ export const QuickRepeatOrderBanner = ({ lastOrder }: { lastOrder: OrderShortRes
           <ArrowRight size={14} />
         </button>
       </div>
+      {errorMessage ? <p role="alert" className="mt-3 text-sm font-medium text-rose-700">{errorMessage}</p> : null}
     </section>
   );
 };

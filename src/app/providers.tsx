@@ -13,10 +13,11 @@ import { BottomNav } from "@/widgets/bottom-nav";
 import { ScrollRestorationKeeper } from "@/shared/ui/scroll-keeper";
 import { CartDrawer } from "@/widgets/cart-drawer";
 import { CookieBanner } from "@/shared/ui/cookie-banner";
-import { PwaInstallPrompt, PwaInstallModal } from "@/shared/ui/pwa-install";
+import { PwaInstallPrompt, PwaInstallModal, PwaFirstLaunchSetup } from "@/shared/ui/pwa-install";
 import { OfflineIndicator } from "@/shared/ui/offline-indicator";
 import { PushPermissionPrompt } from "@/shared/ui/push-permission-prompt";
 import { Header } from "@/components/layout/Header";
+import { NotificationSoundMonitor } from "@/widgets/notification-sound";
 
 interface AppProvidersProps {
   children: React.ReactNode;
@@ -34,6 +35,7 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isInstallRoute = pathname === "/install";
   const previousPathnameRef = useRef(pathname);
   const previousHrefRef = useRef(
     typeof window === "undefined" ? pathname : `${window.location.pathname}${window.location.search}`,
@@ -83,17 +85,20 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
   }, [pathname]);
 
   useEffect(() => {
-    if (isAdminRoute) return;
+    if (isAdminRoute || isInstallRoute) return;
     useCartStore.setState({ cart: emptyCartResponse, summary: emptyCartSummaryResponse, pendingAction: null, isLoading: false, errorMessage: null });
     useFavoritesStore.setState({ items: [], pendingProductId: null, isLoading: false, isClearing: false, isAddingAllToCart: false, errorMessage: null });
     if (getStoredAccessToken() || getStoredRefreshToken()) {
       void useCartStore.getState().fetchCart();
       void useFavoritesStore.getState().fetchFavorites();
     }
-  }, [selectedStoreId, isAdminRoute]);
+  }, [selectedStoreId, isAdminRoute, isInstallRoute]);
+
+  if (isInstallRoute) return <>{children}<PwaFirstLaunchSetup /></>;
 
   return (
     <StoreSettingsProvider>
+      <PwaFirstLaunchSetup />
       {showStoreHeader && <Header hideSearchOnMobile={pathname === "/feedback"} />}
       <PullToRefresh>{children}</PullToRefresh>
       {!isAuthRoute && (
@@ -104,6 +109,7 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
           {!isAdminRoute && <CartDrawer />}
           <CookieBanner />
           <PushPermissionPrompt />
+          {!isAdminRoute && <NotificationSoundMonitor />}
           {mounted && (
             <>
               <PwaInstallPrompt />

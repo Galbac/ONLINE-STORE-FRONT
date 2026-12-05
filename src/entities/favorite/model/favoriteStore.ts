@@ -6,7 +6,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { safeJsonStorage } from "@/shared/lib/safe-storage";
 import { favoriteApi } from "../api/favoriteApi";
-import { cartApi } from "@/entities/cart";
+import { cartApi, useCartStore } from "@/entities/cart";
 import type { FavoriteProductResponse } from "../types";
 import { notifyFavoritesChanged } from "@/shared/lib/favorite-events";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
@@ -67,11 +67,22 @@ export const useFavoritesStore = create<FavoriteState>()(
         };
         set({ isLoading: true, errorMessage: null });
         try {
-          const response = await favoriteApi.getList({ page: 1, limit: 100 });
-          set({ items: response.items, isLoading: false });
-          if (storeId === useStoreBranch.getState().selectedStore?.id) notifyFavoritesChanged({ itemsCount: response.items.length });
-        } catch {
-          set({ isLoading: false });
+          const items = new Map<number, FavoriteProductResponse>();
+          let page = 1;
+          let pages = 1;
+          do {
+            const response = await favoriteApi.getList({ page, limit: 100 });
+            if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
+            response.items.forEach(item => items.set(item.id, item));
+            pages = response.pages;
+            page += 1;
+            if (response.items.length === 0) break;
+          } while (page <= pages);
+          const nextItems = [...items.values()];
+          set({ items: nextItems, isLoading: false });
+          if (storeId === useStoreBranch.getState().selectedStore?.id) notifyFavoritesChanged({ itemsCount: nextItems.length });
+        } catch (error) {
+          set({ isLoading: false, errorMessage: extractErrorMessage(error, "Не удалось загрузить избранное. Попробуйте снова.") });
         }
       },
 
@@ -191,11 +202,14 @@ export const useFavoritesStore = create<FavoriteState>()(
           if (storeId !== useStoreBranch.getState().selectedStore?.id) break;
           if (!item.is_available) { failedCount++; continue; }
           try {
-            const step = item.quantity_step ? Number(item.quantity_step) : 1;
+            const minimum = Number(item.min_quantity ?? item.quantity_step ?? 1);
             const res = await cartApi.addItem({
               product_id: item.id,
-              quantity: Number.isFinite(step) && step > 0 ? step : 1,
+              quantity: Number.isFinite(minimum) && minimum > 0 ? minimum : 1,
             });
+            if (storeId === useStoreBranch.getState().selectedStore?.id) {
+              useCartStore.setState({ cart: res.cart });
+            }
             latestCartItemsCount = res.cart.items_count;
             addedCount++;
           } catch {
@@ -203,7 +217,9 @@ export const useFavoritesStore = create<FavoriteState>()(
           }
         }
 
-        set({ isAddingAllToCart: false });
+        set({ isAddingAllToCart: false, errorMessage: failedCount > 0
+          ? `Добавлено товаров: ${addedCount}. Не удалось добавить: ${failedCount}. Проверьте наличие и повторите попытку.`
+          : null });
 
         if (latestCartItemsCount > 0) {
           if (storeId === useStoreBranch.getState().selectedStore?.id) notifyCartChanged({ itemsCount: latestCartItemsCount });

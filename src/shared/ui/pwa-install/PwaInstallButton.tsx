@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Download, Smartphone, Sparkles } from "lucide-react";
 import { cn } from "@/shared/config";
-import { isAppStandalone, isIosDevice, getGlobalDeferredPrompt, openPwaInstallModal, triggerInstallPrompt } from "@/shared/lib/pwa-install";
+import { isAppStandalone, isIosDevice, getGlobalDeferredPrompt, triggerInstallPrompt } from "@/shared/lib/pwa-install";
 
 interface PwaInstallButtonProps {
   variant?: "card" | "compact" | "footer" | "header";
@@ -11,6 +12,7 @@ interface PwaInstallButtonProps {
 }
 
 export const PwaInstallButton = ({ variant = "compact", className }: PwaInstallButtonProps) => {
+  const router = useRouter();
   const [isStandalone, setIsStandalone] = useState(false);
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export const PwaInstallButton = ({ variant = "compact", className }: PwaInstallB
       }
     }
     // На iPhone или если браузер еще не выдал prompt - открываем подробную инструкцию
-    openPwaInstallModal();
+    router.push("/install");
   };
 
   if (variant === "card") {

@@ -8,6 +8,7 @@ import { Bell, Check, Loader2, X } from "lucide-react";
 import { apiClient, extractErrorMessage } from "@/shared/api";
 import { handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { Button } from "@/shared/ui/button";
+import { useDynamicStoreInfo } from "@/entities/settings";
 
 interface StockAlertButtonProps {
   productId: number;
@@ -20,6 +21,7 @@ export const StockAlertButton = ({
   productName,
   className,
 }: StockAlertButtonProps) => {
+  const { privacyHref } = useDynamicStoreInfo();
   const [isOpen, setIsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -135,7 +137,7 @@ export const StockAlertButton = ({
 
                 <p className="text-[11px] text-slate-400 leading-tight pt-1">
                   Нажимая «Подписаться», вы даете{" "}
-                  <Link href="/privacy" target="_blank" className="underline hover:text-emerald-700">
+                  <Link href={privacyHref} target="_blank" className="underline hover:text-emerald-700">
                     согласие на обработку персональных данных (152-ФЗ)
                   </Link>
                 </p>

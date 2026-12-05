@@ -40,9 +40,7 @@ export const AdminLoginForm = () => {
     setIsHydrated(true);
   }, []);
 
-  if (!isHydrated) {
-    return <p role="status" className="rounded-3xl bg-white p-7 text-center text-sm font-semibold text-slate-600">Загрузка формы входа…</p>;
-  }
+  const isBusy = !isHydrated || isPending;
 
   const handleChange = (field: keyof AdminLoginFormValues, value: string | boolean): void => {
     setValues((currentValues) => ({
@@ -95,6 +93,7 @@ export const AdminLoginForm = () => {
 
   return (
     <form
+      aria-busy={isBusy}
       className="w-full rounded-3xl border border-slate-200/80 bg-white/95 p-7 shadow-[0_12px_40px_rgba(0,0,0,0.06)] backdrop-blur-xl sm:p-9"
       onSubmit={handleSubmit}
     >
@@ -118,6 +117,10 @@ export const AdminLoginForm = () => {
             <input
               className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={Boolean(errorMessage)}
+              aria-describedby={errorMessage ? "admin-login-error" : undefined}
               name="login"
               placeholder="user@example.com или +7 (___) ___-__-__"
               type="text"
@@ -140,6 +143,8 @@ export const AdminLoginForm = () => {
             <input
               className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
               autoComplete="current-password"
+              aria-invalid={Boolean(errorMessage)}
+              aria-describedby={errorMessage ? "admin-login-error" : undefined}
               name="password"
               placeholder="Введите пароль"
               type={showPassword ? "text" : "password"}
@@ -172,7 +177,7 @@ export const AdminLoginForm = () => {
 
       {/* Сообщения об ошибках */}
       {errorMessage ? (
-        <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200/80 bg-rose-50/80 px-3.5 py-2.5 text-xs font-medium text-rose-700 animate-in fade-in slide-in-from-top-1">
+        <div id="admin-login-error" role="alert" className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200/80 bg-rose-50/80 px-3.5 py-2.5 text-xs font-medium text-rose-700 animate-in fade-in slide-in-from-top-1">
           <AlertCircle className="size-4 shrink-0 text-rose-500" />
           <span>{errorMessage}</span>
         </div>
@@ -185,7 +190,7 @@ export const AdminLoginForm = () => {
           isPending && "cursor-wait opacity-80",
         )}
         type="submit"
-        disabled={isPending}
+        disabled={isBusy}
       >
         {isPending ? (
           <>

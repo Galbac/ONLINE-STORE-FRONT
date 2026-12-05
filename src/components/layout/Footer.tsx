@@ -13,20 +13,19 @@ interface FooterLink {
   label: string;
 }
 
-const helpAndDocLinks: FooterLink[] = [
-  { href: ROUTES.FEEDBACK, label: "Служба поддержки" },
-  { href: ROUTES.OFFER, label: "Публичная оферта" },
-  { href: ROUTES.PRIVACY, label: "Политика конфиденциальности" },
-  { href: ROUTES.PERSONAL_DATA_CONSENT, label: "Обработка персональных данных" },
-  { href: ROUTES.COOKIE_POLICY, label: "Использование cookie" },
-];
-
 export interface FooterProps {
   showAdvantages?: boolean | undefined;
 }
 
 export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) => {
-  const { name, phone, phoneHref, email, city, legalName, inn, ogrn } = useDynamicStoreInfo();
+  const { name, phone, phoneHref, email, city, legalName, inn, ogrn, offerHref, privacyHref, personalDataConsentHref } = useDynamicStoreInfo();
+  const helpAndDocLinks: FooterLink[] = [
+    { href: ROUTES.FEEDBACK, label: "Служба поддержки" },
+    { href: offerHref, label: "Публичная оферта" },
+    { href: privacyHref, label: "Политика конфиденциальности" },
+    { href: personalDataConsentHref, label: "Обработка персональных данных" },
+    { href: ROUTES.COOKIE_POLICY, label: "Использование cookie" },
+  ];
   return (
     <footer className="hidden lg:block mt-16 border-t border-slate-200 bg-white text-slate-600">
       <Container className="py-12">

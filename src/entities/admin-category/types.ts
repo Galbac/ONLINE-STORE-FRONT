@@ -69,7 +69,7 @@ export interface AdminCategoryPayload {
 export type AdminCategoryUpdatePayload = Partial<AdminCategoryPayload>;
 
 export interface AdminCategorySortItem {
-  id: number;
+  category_id: number;
   parent_id?: number | null;
   sort_order: number;
 }

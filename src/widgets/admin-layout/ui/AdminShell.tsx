@@ -7,7 +7,7 @@ import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { LayoutDashboard, Menu, Store, X } from "lucide-react";
 
 import type { AdminMeResponse, AdminRoleResponse } from "@/entities/admin-auth";
-import { AdminOrderSoundMonitor } from "@/widgets/admin-order-sound";
+import { AdminOrderSoundControl, AdminOrderSoundMonitor } from "@/widgets/admin-order-sound";
 import { AdminLogoutButton } from "@/features/logout-admin";
 import { cn, ROUTES, STORE_INFO } from "@/shared/config";
 import { adminNavigationGroups, adminNavigationItems } from "../config/navigation";
@@ -152,6 +152,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
           <span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800 hidden sm:inline-block">
             {roleLabel}
           </span>
+          {canMonitorNewOrders && <AdminOrderSoundControl />}
           <AdminLogoutButton />
         </div>
       </div>
@@ -291,6 +292,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
                   <Store size={14} className="text-emerald-600" />
                   <span>В магазин</span>
                 </Link>
+                {canMonitorNewOrders && <AdminOrderSoundControl />}
                 <AdminLogoutButton />
               </div>
             </div>

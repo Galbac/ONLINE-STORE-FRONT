@@ -449,6 +449,7 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => (
 
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => (
   <div
+    role={tone === "error" ? "alert" : "status"}
     className={
       tone === "success"
         ? "border-border bg-bg-primary text-success rounded-lg border p-4 text-sm font-bold"
@@ -499,6 +500,9 @@ const getSettingsPayload = (
     robokassa_is_test: getBooleanFormValue(formData, "robokassa_is_test"),
     yookassa_shop_id: getNullableFormValue(formData, "yookassa_shop_id"),
     yookassa_secret_key: getNullableFormValue(formData, "yookassa_secret_key"),
+    privacy_policy_url: getNullableFormValue(formData, "privacy_policy_url"),
+    user_agreement_url: getNullableFormValue(formData, "user_agreement_url"),
+    personal_data_consent_url: getNullableFormValue(formData, "personal_data_consent_url"),
   };
   const payload: AdminSettingsPayload = {};
 
@@ -541,7 +545,7 @@ const getSettingsPayload = (
     nextSettings.pay_on_delivery_enabled,
     currentSettings.pay_on_delivery_enabled,
   );
-  addChangedField(payload, "phone", nextSettings.phone, currentSettings.phone ?? null);
+  addChangedField(payload, "phone", nextSettings.phone, normalizePhoneNumber(currentSettings.phone ?? "") || null);
   addChangedField(
     payload,
     "pickup_enabled",
@@ -556,6 +560,9 @@ const getSettingsPayload = (
     currentSettings.working_hours ?? null,
   );
   addChangedField(payload, "payment_provider", nextSettings.payment_provider, currentSettings.payment_provider ?? "yookassa");
+  addChangedField(payload, "privacy_policy_url", nextSettings.privacy_policy_url, currentSettings.privacy_policy_url ?? null);
+  addChangedField(payload, "user_agreement_url", nextSettings.user_agreement_url, currentSettings.user_agreement_url ?? null);
+  addChangedField(payload, "personal_data_consent_url", nextSettings.personal_data_consent_url, currentSettings.personal_data_consent_url ?? null);
   if (formData.has("robokassa_merchant_login")) addChangedField(payload, "robokassa_merchant_login", nextSettings.robokassa_merchant_login, currentSettings.robokassa_merchant_login ?? null);
   if (formData.has("robokassa_password_1")) addChangedField(payload, "robokassa_password_1", nextSettings.robokassa_password_1, currentSettings.robokassa_password_1 ?? null);
   if (formData.has("robokassa_password_2")) addChangedField(payload, "robokassa_password_2", nextSettings.robokassa_password_2, currentSettings.robokassa_password_2 ?? null);

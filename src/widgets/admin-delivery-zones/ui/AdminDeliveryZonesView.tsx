@@ -2,7 +2,7 @@
 
 import { AdminAutoFiltersForm } from "@/shared/ui";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { Edit2, Save, Trash2, X } from "lucide-react";
 import {
@@ -210,10 +210,17 @@ const ZoneRow = ({
   pending: boolean;
   zone: AdminDeliveryZoneResponse;
 }) => {
+  const editorRef = useRef<HTMLTableCellElement>(null);
+  useEffect(() => {
+    if (!editing) return;
+    editorRef.current?.querySelector("input")?.focus({ preventScroll: true });
+    editorRef.current?.querySelector("form")?.scrollIntoView({ block: "nearest", inline: "start", behavior: "instant" });
+  }, [editing]);
+
   if (editing) {
     return (
       <tr className="border-border border-t">
-        <td colSpan={7} className="p-4">
+        <td colSpan={7} className="p-4" ref={editorRef}>
           <ZoneForm disabled={pending} onSubmit={onUpdate} submitText="Сохранить" zone={zone} />
           <button
             className="text-text-secondary hover:text-accent-primary mt-3 inline-flex items-center gap-2 text-sm font-bold"
@@ -272,7 +279,7 @@ const ZoneForm = ({
   submitText: string;
   zone?: AdminDeliveryZoneResponse;
 }) => (
-  <form className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4" onSubmit={onSubmit}>
+  <form className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${zone ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={onSubmit}>
     <Input defaultValue={zone?.city} label="Город" name="city" required />
     <Input defaultValue={zone?.name} label="Название зоны" name="name" required />
     <Input

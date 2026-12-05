@@ -15,6 +15,7 @@ const guestAccessiblePaths = [
   "/cookies",
   "/personal-data-consent",
   "/offline.html",
+  "/install",
 ] as const;
 
 const isGuestAccessiblePath = (pathname: string): boolean => {
@@ -119,6 +120,6 @@ export const config = {
   matcher: [
     "/api/admin/products/export",
     "/api/admin/orders/export",
-    "/((?!api|_next/static|_next/image|favicon.ico|icons/|.*\\.(?:svg|png|jpg|jpeg|webp|ico|js|txt|xml|webmanifest)$).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|icons/|.*\\.(?:svg|png|jpg|jpeg|webp|ico|js|txt|xml|webmanifest|mp3)$).*)",
   ],
 };

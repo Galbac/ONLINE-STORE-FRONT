@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Copy, Send, Share2, Sparkles } from "lucide-react";
 import { apiClient, extractErrorMessage } from "@/shared/api";
@@ -8,6 +8,7 @@ import { ensureAccessToken } from "@/shared/api/client";
 import { ROUTES } from "@/shared/config";
 import { Button, Container, getStoredAccessToken } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
+import { useDynamicStoreInfo } from "@/entities/settings";
 
 interface LoyaltyTransaction {
   id: number;
@@ -31,12 +32,20 @@ interface TelegramConnectResponse {
 }
 
 export const ProfileLoyaltyPage = () => {
+  const { settings } = useDynamicStoreInfo();
   const [loyalty, setLoyalty] = useState<LoyaltyResponse | null>(null);
   const [tgConnected, setTgConnected] = useState(false);
   const [copied, setCopied] = useState(false);
   const [referral, setReferral] = useState<{ code: string; link: string; reward_amount: number } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [isCopying, setIsCopying] = useState(false);
+  const programDisabled = settings?.loyalty_program_enabled === false || loyalty?.cashback_percent === 0;
+
+  useEffect(() => () => {
+    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+  }, []);
 
   const loadData = async () => {
     setErrorMessage(null);
@@ -56,9 +65,7 @@ export const ProfileLoyaltyPage = () => {
       ]);
       setLoyalty(loyaltyData);
       setTgConnected(tgStatus.is_connected);
-      if (refData) {
-        setReferral(refData);
-      }
+      setReferral(refData);
     } catch (error: unknown) {
       setErrorMessage(extractErrorMessage(error, "Не удалось загрузить бонусный счёт."));
     }
@@ -112,7 +119,7 @@ export const ProfileLoyaltyPage = () => {
             </Link>
             <div>
               <h1 className="text-2xl sm:text-3xl font-black text-slate-900">Программа лояльности</h1>
-              <p className="text-xs text-slate-500">Копите бонусы за каждый заказ и оплачивайте ими покупки</p>
+              <p className="text-xs text-slate-500">{programDisabled ? "Начисление и списание временно отключены. Баланс и история сохранены." : "Копите бонусы за каждый заказ и оплачивайте ими покупки"}</p>
             </div>
           </div>
 
@@ -131,12 +138,12 @@ export const ProfileLoyaltyPage = () => {
                   </span>
                   <span className="text-xl font-bold text-emerald-300">бонусов</span>
                 </div>
-                <p className="mt-2 text-xs text-slate-300">1 бонус = 1 ₽ скидки. Бонусы можно списать при оформлении заказа; доставка оплачивается отдельно.</p>
+                <p className="mt-2 text-xs text-slate-300">{programDisabled ? "Бонусы сохраняются на счёте до возобновления программы." : "1 бонус = 1 ₽ скидки. Бонусы можно списать при оформлении заказа; доставка оплачивается отдельно."}</p>
               </div>
 
               <div className="rounded-2xl bg-white/10 p-5 backdrop-blur-md border border-white/10 text-center">
-                <span className="block text-2xl font-black text-emerald-400">{loyalty?.cashback_percent ?? 5}%</span>
-                <span className="mt-0.5 block text-xs font-medium text-slate-300">Кэшбэк на заказы</span>
+                <span className="block text-2xl font-black text-emerald-400">{programDisabled ? 0 : loyalty?.cashback_percent ?? 0}%</span>
+                <span className="mt-0.5 block text-xs font-medium text-slate-300">{programDisabled ? "Начисление приостановлено" : "Кэшбэк на заказы"}</span>
               </div>
             </div>
           </div>
@@ -190,10 +197,19 @@ export const ProfileLoyaltyPage = () => {
                   {referral.reward_amount > 0 ? referral.code : "Ссылка на магазин"}
                 </span>
                 <Button
-                  onClick={() => {
-                    navigator.clipboard.writeText(referral.link);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 2000);
+                  disabled={isCopying}
+                  onClick={async () => {
+                    setIsCopying(true);
+                    setCopied(false);
+                    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+                    try {
+                      const link = referral.reward_amount > 0 ? new URL(referral.link, window.location.origin).href : window.location.origin;
+                      await navigator.clipboard.writeText(link);
+                      setCopied(true);
+                      copyTimer.current = setTimeout(() => setCopied(false), 2000);
+                    } catch {
+                      setErrorMessage("Не удалось скопировать ссылку. Проверьте доступ браузера к буферу обмена.");
+                    } finally { setIsCopying(false); }
                   }}
                   variant="secondary"
                   className="h-9 px-3 text-xs gap-1.5"

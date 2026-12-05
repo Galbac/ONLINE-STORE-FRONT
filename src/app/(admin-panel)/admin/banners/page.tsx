@@ -78,7 +78,11 @@ export default function AdminBannersPage() {
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     const token = getStoredAdminAccessToken();
-    if (!token || !title.trim()) return;
+    if (!token) return;
+    if (!title.trim()) {
+      setError("Введите заголовок баннера.");
+      return;
+    }
 
     startTransition(async () => {
       try {
@@ -111,6 +115,7 @@ export default function AdminBannersPage() {
   };
 
   const handleDelete = (bannerId: number) => {
+    if (!window.confirm("Удалить баннер?")) return;
     const token = getStoredAdminAccessToken();
     if (!token) return;
 
@@ -119,6 +124,10 @@ export default function AdminBannersPage() {
         await adminApiClient.delete(`/api/admin/banners/${bannerId}`, {
           Authorization: `Bearer ${token}`,
         });
+        if (editingId === bannerId) {
+          resetForm();
+          setShowCreate(false);
+        }
         await loadBanners();
       } catch (error: unknown) {
         setError(getAdminErrorMessage(error, "Не удалось удалить баннер"));
@@ -149,8 +158,10 @@ export default function AdminBannersPage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Заголовок *</label>
+              <label htmlFor="banner-title" className="block text-xs font-semibold text-slate-700 mb-1">Заголовок *</label>
               <input
+                id="banner-title"
+                maxLength={255}
                 className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
                 placeholder="Свежие яблоки со скидкой 20%"
                 value={title}
@@ -159,8 +170,10 @@ export default function AdminBannersPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Подзаголовок</label>
+              <label htmlFor="banner-subtitle" className="block text-xs font-semibold text-slate-700 mb-1">Подзаголовок</label>
               <input
+                id="banner-subtitle"
+                maxLength={255}
                 className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
                 placeholder="Только до конца недели"
                 value={subtitle}
@@ -171,8 +184,10 @@ export default function AdminBannersPage() {
 
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Текст бейджа</label>
+              <label htmlFor="banner-badge" className="block text-xs font-semibold text-slate-700 mb-1">Текст бейджа</label>
               <input
+                id="banner-badge"
+                maxLength={100}
                 className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
                 placeholder="Хит сезона"
                 value={badge}
@@ -180,8 +195,10 @@ export default function AdminBannersPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Ссылка</label>
+              <label htmlFor="banner-link" className="block text-xs font-semibold text-slate-700 mb-1">Ссылка</label>
               <input
+                id="banner-link"
+                maxLength={500}
                 className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
                 placeholder="/catalog"
                 value={link}
@@ -189,8 +206,10 @@ export default function AdminBannersPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Цвет подложки</label>
+              <label htmlFor="banner-bg-color" className="block text-xs font-semibold text-slate-700 mb-1">Цвет подложки</label>
               <input
+                id="banner-bg-color"
+                maxLength={50}
                 className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
                 placeholder="#059669"
                 value={bgColor}
@@ -204,7 +223,7 @@ export default function AdminBannersPage() {
               <input className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" name="image_url" value={imageUrl} maxLength={500} onChange={(e) => setImageUrl(e.target.value)} />
             </label>
             <label className="text-xs font-semibold">Порядок
-              <input className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" name="sort_order" type="number" min={0} value={sortOrder} onChange={(e) => setSortOrder(Number(e.target.value))} />
+              <input className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" name="sort_order" type="number" min={0} max={2147483647} value={sortOrder} onChange={(e) => setSortOrder(Number(e.target.value))} />
             </label>
             <label className="flex items-center gap-2 text-xs font-semibold">
               <input name="is_active" type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} /> Активен

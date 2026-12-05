@@ -6,6 +6,7 @@ import { Check, Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { authApi } from "@/entities/auth";
 import { cn, ROUTES } from "@/shared/config";
 import { extractErrorMessage } from "@/shared/api";
+import { clearStoredAuth } from "@/shared/ui/auth-guard";
 
 interface ChangePasswordFormValues {
   currentPassword: string;
@@ -74,6 +75,7 @@ export const ChangePasswordForm = () => {
           accessToken,
         );
 
+        clearStoredAuth();
         setValues(initialValues);
         setIsSuccess(true);
       } catch (error: unknown) {
@@ -154,9 +156,9 @@ export const ChangePasswordForm = () => {
             </p>
             <Link
               className="text-accent-primary hover:text-accent-hover mt-5 inline-block font-bold transition"
-              href={ROUTES.PROFILE}
+              href={`${ROUTES.LOGIN}?mode=form`}
             >
-              Перейти в профиль
+              Войти с новым паролем
             </Link>
           </div>
         </div>

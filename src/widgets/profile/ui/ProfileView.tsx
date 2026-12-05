@@ -68,7 +68,7 @@ const serviceBenefits = [
 ] as const;
 
 export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) => {
-  const { name, legalName, inn, ogrn, city, phone } = useDynamicStoreInfo();
+  const { name, legalName, inn, ogrn, city, phone, offerHref, privacyHref, personalDataConsentHref } = useDynamicStoreInfo();
   const [currentUser, setCurrentUser] = useState<UserMeResponse>(initialUser);
   const recentOrdersTotal = profile.recent_orders.reduce((total, order) => {
     return total + Number(order.final_price);
@@ -154,7 +154,7 @@ export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) =>
               </summary>
               <div className="divide-y divide-slate-100 border-t border-slate-100">
                 <Link
-                  href={ROUTES.OFFER}
+                  href={offerHref}
                   className="flex items-center justify-between p-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
                   <div className="flex items-center gap-3">
@@ -167,7 +167,7 @@ export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) =>
                 </Link>
 
                 <Link
-                  href={ROUTES.PRIVACY}
+                  href={privacyHref}
                   className="flex items-center justify-between p-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
                   <div className="flex items-center gap-3">
@@ -180,7 +180,7 @@ export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) =>
                 </Link>
 
                 <Link
-                  href={ROUTES.PERSONAL_DATA_CONSENT}
+                  href={personalDataConsentHref}
                   className="flex items-center justify-between p-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
                   <div className="flex items-center gap-3">
@@ -445,7 +445,7 @@ const StatsCard = ({
           </div>
           <h3 className="text-base font-bold text-slate-900">Вы еще не совершали покупок</h3>
           <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-slate-600">
-            Дарим скидку 10% на ваш первый заказ свежих фермерских продуктов с быстрой доставкой!
+            Выберите товары в каталоге и оформите первый заказ. Здесь появятся история и статусы покупок.
           </p>
           <Link
             href={ROUTES.CATALOG}

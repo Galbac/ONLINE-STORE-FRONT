@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { adminProductApi, type AdminProductStoreResponse } from "@/entities/admin-product";
 import { getAdminErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
 
-export const AdminProductStores = ({ canUpdate, productId }: { canUpdate: boolean; productId: number }) => {
+export const AdminProductStores = ({ canUpdate, productId, onSaved }: { canUpdate: boolean; productId: number; onSaved?: () => Promise<void> }) => {
   const [stores, setStores] = useState<AdminProductStoreResponse[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -34,14 +34,14 @@ export const AdminProductStores = ({ canUpdate, productId }: { canUpdate: boolea
         <p className="text-text-secondary mt-4 text-sm">Добавьте действующий магазин в настройках доставки.</p>
       ) : (
         <div className="mt-5 space-y-4">
-          {stores.map((store) => <StoreForm canUpdate={canUpdate} key={store.store_id} productId={productId} store={store} />)}
+          {stores.map((store) => <StoreForm canUpdate={canUpdate} key={store.store_id} productId={productId} store={store} onSaved={onSaved} />)}
         </div>
       )}
     </section>
   );
 };
 
-const StoreForm = ({ canUpdate, productId, store }: { canUpdate: boolean; productId: number; store: AdminProductStoreResponse }) => {
+const StoreForm = ({ canUpdate, productId, store, onSaved }: { canUpdate: boolean; productId: number; store: AdminProductStoreResponse; onSaved: (() => Promise<void>) | undefined }) => {
   const [savedStore, setSavedStore] = useState(store);
   const [useBasePrice, setUseBasePrice] = useState(store.uses_base_price);
   const [isSaving, setIsSaving] = useState(false);
@@ -63,6 +63,7 @@ const StoreForm = ({ canUpdate, productId, store }: { canUpdate: boolean; produc
       }, getStoredAdminAccessToken());
       setSavedStore(response);
       setUseBasePrice(response.uses_base_price);
+      await onSaved?.();
       setMessage("Сохранено");
     } catch (reason: unknown) {
       setError(getAdminErrorMessage(reason, "Не удалось сохранить"));

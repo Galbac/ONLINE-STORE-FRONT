@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, Loader2, LockKeyhole, Mail, Phone, UserRound } from "lucide-react";
 import { authApi } from "@/entities/auth";
+import { useDynamicStoreInfo } from "@/entities/settings";
 import { extractErrorMessage } from "@/shared/api";
 import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { cn, ROUTES } from "@/shared/config";
@@ -32,6 +33,7 @@ const initialValues: RegisterDraftData & { confirmPassword: string } = {
 };
 
 export const RegisterForm = () => {
+  const { offerHref, personalDataConsentHref } = useDynamicStoreInfo();
   const [values, setValues] = useState(initialValues);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -334,11 +336,11 @@ export const RegisterForm = () => {
           <label htmlFor="reg-agreement" className="text-xs text-slate-600 leading-normal cursor-pointer select-none">
             <span className="text-rose-500 font-bold">* </span>
             Я даю{" "}
-            <Link href={ROUTES.PERSONAL_DATA_CONSENT} className="text-emerald-600 font-semibold underline hover:text-emerald-700">
+            <Link href={personalDataConsentHref} className="text-emerald-600 font-semibold underline hover:text-emerald-700">
               согласие на обработку персональных данных
             </Link>{" "}
             и принимаю{" "}
-            <Link href={ROUTES.OFFER} className="text-emerald-600 font-semibold underline hover:text-emerald-700">
+            <Link href={offerHref} className="text-emerald-600 font-semibold underline hover:text-emerald-700">
               публичную оферту
             </Link>
           </label>
@@ -360,7 +362,7 @@ export const RegisterForm = () => {
       </div>
 
       {errorMessage ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
           {errorMessage}
         </div>
       ) : null}

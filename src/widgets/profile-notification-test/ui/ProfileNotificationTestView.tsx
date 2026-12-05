@@ -201,6 +201,7 @@ const Textarea = ({ label, name }: { label: string; name: string }) => {
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => {
   return (
     <div
+      role={tone === "error" ? "alert" : "status"}
       className={
         tone === "success"
           ? "border-border bg-bg-secondary text-success mb-5 rounded-lg border p-4 text-sm font-bold"

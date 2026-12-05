@@ -364,7 +364,8 @@ const CartItemCard = ({
 
   const handleMinus = () => {
     const next = roundQty(quantity - step);
-    onQuantityChange(next);
+    const minimum = Number(item.min_quantity ?? step);
+    onQuantityChange(next < minimum ? 0 : next);
   };
 
   const handlePlus = () => {

@@ -303,6 +303,7 @@ const Input = ({
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => {
   return (
     <div
+      role={tone === "error" ? "alert" : "status"}
       className={
         tone === "success"
           ? "border-border bg-bg-primary text-success rounded-lg border p-4 text-sm font-bold"

@@ -27,6 +27,9 @@ type ActionName =
   | "sync";
 
 const ORDER_STATUS_TRANSITIONS: Record<string, string[]> = {
+  created: ["confirmed", "awaiting_confirmation", "assembling"],
+  paid: ["assembling"],
+  in_delivery: ["delivered", "completed"],
   pending_payment: ["new"],
   new: ["confirmed", "awaiting_confirmation", "assembling"],
   confirmed: ["assembling"],
@@ -60,8 +63,8 @@ export const AdminOrderDetailsView = ({
       (order.delivery_type !== "pickup" || !["delivering", "delivered"].includes(status)) &&
       (order.delivery_type !== "delivery" || status !== "ready_for_pickup")
     ));
-  const canEditComments = ["pending_payment", "new", "confirmed", "awaiting_confirmation", "assembling", "assembled", "ready_for_pickup"].includes(order.status);
-  const canConfirmOrder = ["new", "awaiting_confirmation"].includes(order.status) ||
+  const canEditComments = ["created", "paid", "pending_payment", "new", "confirmed", "awaiting_confirmation", "assembling", "assembled", "ready_for_pickup"].includes(order.status);
+  const canConfirmOrder = ["created", "new", "awaiting_confirmation"].includes(order.status) ||
     (order.status === "pending_payment" && order.payment_method === "on_delivery" && order.payment_status !== "paid");
 
   useEffect(() => {

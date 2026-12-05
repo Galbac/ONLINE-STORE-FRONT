@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Bell, Download, HelpCircle, Smartphone, Sparkles, X } from "lucide-react";
 import { STORE_INFO } from "@/shared/config";
 import { registerServiceWorker, subscribeToPush } from "@/shared/lib/push-notifications";
 import {
   isAppStandalone,
   isIosDevice,
-  openPwaInstallModal,
   setGlobalDeferredPrompt,
   triggerInstallPrompt,
   type BeforeInstallPromptEvent,
@@ -15,6 +15,7 @@ import {
 import { Button } from "../button/Button";
 
 export const PwaInstallPrompt = () => {
+  const router = useRouter();
   const [showPrompt, setShowPrompt] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [hasPrompt, setHasPrompt] = useState(false);
@@ -61,7 +62,7 @@ export const PwaInstallPrompt = () => {
 
   const handleInstallClick = async () => {
     if (isIos || !hasPrompt) {
-      openPwaInstallModal();
+      router.push("/install");
       setShowPrompt(false);
       return;
     }
@@ -71,13 +72,13 @@ export const PwaInstallPrompt = () => {
       setShowPrompt(false);
       
     } else if (outcome === "unsupported") {
-      openPwaInstallModal();
+      router.push("/install");
       setShowPrompt(false);
     }
   };
 
   const handleOpenHelp = () => {
-    openPwaInstallModal();
+    router.push("/install");
     setShowPrompt(false);
   };
 

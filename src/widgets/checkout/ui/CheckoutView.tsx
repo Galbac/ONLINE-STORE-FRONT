@@ -81,6 +81,7 @@ export const CheckoutView = ({
   const { settings, isMaintenance, statusText } = useDynamicStoreInfo();
   const onlinePaymentEnabled = settings?.online_payment_enabled ?? true;
   const payOnDeliveryEnabled = settings?.pay_on_delivery_enabled ?? true;
+  const loyaltyEnabled = settings?.loyalty_program_enabled ?? false;
   const isPaymentAvailable = onlinePaymentEnabled || payOnDeliveryEnabled;
   const defaultAddress =
     addresses.items.find((address) => address.is_default) ?? addresses.items[0];
@@ -305,7 +306,7 @@ export const CheckoutView = ({
   const itemsCount = cart.items.filter((item) => item.is_available).length;
   const itemsTotal = Number(summary.final_price || summary.subtotal || 0);
   const maxPoints = Math.min(loyaltyBalance ?? 0, Math.max(0, Math.floor(itemsTotal) - 1));
-  const pointsToSpend = Math.min(requestedPoints, maxPoints);
+  const pointsToSpend = loyaltyEnabled ? Math.min(requestedPoints, maxPoints) : 0;
   const deliveryPrice = hasCurrentQuote && !isCalculatingDelivery && activeCalculation.available
     ? activeCalculation.delivery_price ?? null
     : null;
@@ -754,7 +755,7 @@ export const CheckoutView = ({
                 <Button type="button" className="mt-3" onClick={() => setDeliveryRetry(value => value + 1)} disabled={isCalculatingDelivery}>Повторить расчёт</Button>
               </div>
             )}
-            {loyaltyBalance !== null && (
+            {loyaltyEnabled && loyaltyBalance !== null && (
               <label className="block rounded-2xl border border-slate-200 bg-white p-5 text-sm font-semibold">
                 Списать бонусы · доступно {loyaltyBalance}
                 <input className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-3" name="use_points" type="number" min={0} max={maxPoints} step={1} value={pointsToSpend} onChange={(event) => setRequestedPoints(Math.max(0, Math.floor(Number(event.target.value) || 0)))} />
@@ -1195,7 +1196,7 @@ const OrderSummary = ({
   onMarketingConsentChange,
   pointsToSpend,
 }: OrderSummaryProps) => {
-  const { isMaintenance } = useDynamicStoreInfo();
+  const { isMaintenance, offerHref, personalDataConsentHref, privacyHref } = useDynamicStoreInfo();
   const feedbackRef = useRef<HTMLDivElement>(null);
   const hasInvalidPromo = Boolean(onRemoveInvalidPromo);
   useEffect(() => {
@@ -1438,7 +1439,7 @@ const OrderSummary = ({
         Нажимая «Создать заказ», вы соглашаетесь с условиями{" "}
         <Link
           className="font-semibold text-emerald-700 hover:underline"
-          href={ROUTES.OFFER}
+          href={offerHref}
           target="_blank"
         >
           Публичной оферты
@@ -1446,7 +1447,7 @@ const OrderSummary = ({
         и даете{" "}
         <Link
           className="font-semibold text-emerald-700 hover:underline"
-          href={ROUTES.PERSONAL_DATA_CONSENT}
+          href={personalDataConsentHref}
           target="_blank"
         >
           Согласие на обработку персональных данных
@@ -1454,7 +1455,7 @@ const OrderSummary = ({
         в соответствии с{" "}
         <Link
           className="font-semibold text-emerald-700 hover:underline"
-          href={ROUTES.PRIVACY}
+          href={privacyHref}
           target="_blank"
         >
           Политикой конфиденциальности

@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Minus, Plus, ShoppingBag, Sparkles, Trash2, Truck, X } from "lucide-react";
-import { cartApi, type CartResponse } from "@/entities/cart";
+import { cartApi, useCartStore, type CartResponse } from "@/entities/cart";
 import { productApi, type ProductShortResponse } from "@/entities/product";
 import { apiClient } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
@@ -47,7 +47,10 @@ export const CartDrawer = () => {
     const storeId = useStoreBranch.getState().selectedStore?.id;
     try {
       const data = await cartApi.get();
-      if (storeId === useStoreBranch.getState().selectedStore?.id) setCart(data);
+      if (storeId === useStoreBranch.getState().selectedStore?.id) {
+        setCart(data);
+        useCartStore.setState({ cart: data });
+      }
     } catch {
       if (storeId === useStoreBranch.getState().selectedStore?.id) setCart(null);
     }
@@ -114,7 +117,7 @@ export const CartDrawer = () => {
   const handleUpdateQty = (itemId: number, newQty: number) => {
     startTransition(async () => {
       try {
-        if (newQty <= 0.001) {
+        if (newQty <= 0) {
           const res = await cartApi.deleteItem(itemId);
           setCart(res.cart);
           notifyCartChanged({ itemsCount: res.cart.items_count });
@@ -144,13 +147,13 @@ export const CartDrawer = () => {
     });
   };
 
-  const handleQuickAdd = (productId: number) => {
+  const handleQuickAdd = (product: ProductShortResponse) => {
     if (typeof window !== "undefined" && "vibrate" in navigator) {
       try { navigator.vibrate(15); } catch (_) {}
     }
     startTransition(async () => {
       try {
-        const res = await cartApi.addItem({ product_id: productId, quantity: 1 });
+        const res = await cartApi.addItem({ product_id: product.id, quantity: Number(product.min_quantity ?? product.quantity_step ?? 1) });
         setCart(res.cart);
         notifyCartChanged({ itemsCount: res.cart.items_count });
       } catch (error) {
@@ -313,7 +316,8 @@ export const CartDrawer = () => {
                           const step = item.quantity_step ? Number(item.quantity_step) : 1;
                           const current = Number(item.quantity) || 1;
                           const next = Math.max(0, Math.round((current - step) * 1000) / 1000);
-                          handleUpdateQty(item.id, next);
+                          const minimum = Number(item.min_quantity ?? step);
+                          handleUpdateQty(item.id, next < minimum ? 0 : next);
                         }}
                         className="flex size-5 items-center justify-center rounded text-slate-600 hover:bg-white hover:text-slate-900 transition"
                       >
@@ -404,7 +408,7 @@ export const CartDrawer = () => {
                     <button
                       type="button"
                       disabled={isPending}
-                      onClick={() => handleQuickAdd(product.id)}
+                      onClick={() => handleQuickAdd(product)}
                       className="flex size-6 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 active:scale-90 transition"
                       aria-label={`Добавить ${product.name}`}
                     >

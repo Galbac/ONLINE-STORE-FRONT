@@ -21,10 +21,14 @@ export const AdminProductEditPage = ({ canUpdate, canDelete, categories, product
     setCurrentProduct(saved);
     setStoresRevision(value => value + 1);
   };
+  const handleStoreSaved = async (): Promise<void> => {
+    const saved = await adminProductApi.getById(product.id, getStoredAdminAccessToken());
+    setCurrentProduct(saved);
+  };
   return (
     <div className="space-y-6">
       <AdminProductEditForm canUpdate={canUpdate} canDelete={canDelete} categories={categories} onSaved={handleSaved} product={currentProduct} />
-      <AdminProductStores key={storesRevision} canUpdate={canUpdate} productId={product.id} />
+      <AdminProductStores key={storesRevision} canUpdate={canUpdate} productId={product.id} onSaved={handleStoreSaved} />
     </div>
   );
 };

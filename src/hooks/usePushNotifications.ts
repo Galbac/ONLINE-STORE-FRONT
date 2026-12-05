@@ -10,6 +10,7 @@ import {
   unsubscribeFromPush,
 } from "@/shared/lib/push-notifications";
 import { getStoredAccessToken, getStoredRefreshToken } from "@/shared/ui";
+import { PWA_SETUP_CHANGED_EVENT, hasPwaPushOptIn, setPwaPushOptIn } from "@/shared/lib/pwa-setup";
 
 export type PushPermissionStatus = "loading" | "default" | "granted" | "denied" | "unsupported";
 
@@ -39,22 +40,23 @@ export function usePushNotifications(): UsePushNotificationsReturn {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    try {
+      const storedDismissal = localStorage.getItem(STORAGE_BANNER_KEY);
+      const dismissedAt = storedDismissal === "true" ? Date.now() : Number(storedDismissal);
+      if (storedDismissal === "true") localStorage.setItem(STORAGE_BANNER_KEY, String(dismissedAt));
+      setIsBannerDismissed(
+        Number.isFinite(dismissedAt) && dismissedAt > 0 &&
+          Date.now() - dismissedAt < 3 * 24 * 60 * 60 * 1000,
+      );
+    } catch {
+      setIsBannerDismissed(false);
+    }
+
     if (!isPushSupported()) {
       setPermission("unsupported");
       return;
     }
-
-    const currentPermission = Notification.permission as PushPermissionStatus;
-    setPermission(currentPermission);
-
-    const storedDismissal = localStorage.getItem(STORAGE_BANNER_KEY);
-    const dismissedAt = storedDismissal === "true" ? Date.now() : Number(storedDismissal);
-    if (storedDismissal === "true") localStorage.setItem(STORAGE_BANNER_KEY, String(dismissedAt));
-    setIsBannerDismissed(
-      Number.isFinite(dismissedAt) &&
-        dismissedAt > 0 &&
-        Date.now() - dismissedAt < 3 * 24 * 60 * 60 * 1000,
-    );
+    setPermission(Notification.permission);
 
     void (async () => {
       try {
@@ -77,7 +79,7 @@ export function usePushNotifications(): UsePushNotificationsReturn {
       if (
         (getStoredAccessToken() || getStoredRefreshToken()) &&
         Notification.permission === "granted" &&
-        (await getPushSubscription())
+        (hasPwaPushOptIn() || (await getPushSubscription()))
       ) {
         await subscribeToPush();
       }
@@ -85,10 +87,12 @@ export function usePushNotifications(): UsePushNotificationsReturn {
     };
     void syncAccount();
     window.addEventListener("grocery-auth-changed", syncAccount);
+    window.addEventListener(PWA_SETUP_CHANGED_EVENT, syncAccount);
     window.addEventListener("focus", sync);
     window.addEventListener("grocery-push-changed", sync);
     return () => {
       window.removeEventListener("grocery-auth-changed", syncAccount);
+      window.removeEventListener(PWA_SETUP_CHANGED_EVENT, syncAccount);
       window.removeEventListener("focus", sync);
       window.removeEventListener("grocery-push-changed", sync);
     };
@@ -97,7 +101,7 @@ export function usePushNotifications(): UsePushNotificationsReturn {
   const dismissBanner = useCallback(() => {
     setIsBannerDismissed(true);
     if (typeof window !== "undefined") {
-      localStorage.setItem(STORAGE_BANNER_KEY, String(Date.now()));
+      try { localStorage.setItem(STORAGE_BANNER_KEY, String(Date.now())); } catch { /* Dismiss for this session. */ }
     }
   }, []);
 
@@ -115,7 +119,6 @@ export function usePushNotifications(): UsePushNotificationsReturn {
 
       if (res.success) {
         setIsSubscribed(true);
-        dismissBanner();
         setFeedback("Уведомления включены на этом устройстве.");
         return true;
       } else {
@@ -128,7 +131,7 @@ export function usePushNotifications(): UsePushNotificationsReturn {
     } finally {
       setIsLoading(false);
     }
-  }, [dismissBanner]);
+  }, []);
 
   const togglePush = useCallback(async () => {
     if (typeof window === "undefined" || !isPushSupported()) return;
@@ -139,6 +142,7 @@ export function usePushNotifications(): UsePushNotificationsReturn {
       if (isSubscribed) {
         const ok = await unsubscribeFromPush();
         if (ok) {
+          setPwaPushOptIn(false);
           setIsSubscribed(false);
           setFeedback("Уведомления отключены на этом устройстве.");
         } else {
@@ -150,7 +154,6 @@ export function usePushNotifications(): UsePushNotificationsReturn {
         setPermission(currentPermission);
         if (res.success) {
           setIsSubscribed(true);
-          dismissBanner();
         } else {
           setFeedback("Не удалось изменить подписку. Попробуйте ещё раз.");
         }
@@ -158,7 +161,7 @@ export function usePushNotifications(): UsePushNotificationsReturn {
     } finally {
       setIsLoading(false);
     }
-  }, [isSubscribed, dismissBanner]);
+  }, [isSubscribed]);
 
   const sendTestPush = useCallback(async () => {
     setFeedback(null);

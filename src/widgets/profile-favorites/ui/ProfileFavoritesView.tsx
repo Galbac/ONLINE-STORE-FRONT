@@ -41,6 +41,7 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
     isClearing,
     isAddingAllToCart,
     pendingProductId,
+    errorMessage,
     fetchFavorites,
     removeFavorite,
     clearFavorites,
@@ -62,7 +63,7 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
     void fetchFavorites();
   }, [fetchFavorites, selectedStoreId]);
 
-  if (!isHydrated) {
+  if (!isHydrated || (isLoading && items.length === 0)) {
     return <FavoritesSkeleton />;
   }
 
@@ -137,6 +138,14 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
           )}
         </div>
 
+        {errorMessage ? (
+          <div role="alert" className="mb-5 space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+            <p>{errorMessage}</p>
+            <button type="button" disabled={isLoading} onClick={() => void fetchFavorites()} className="min-h-11 rounded-lg border border-rose-200 px-4 font-semibold">
+              Обновить список
+            </button>
+          </div>
+        ) : null}
         {/* Основной контент */}
         {hasItems ? (
           <section
@@ -152,14 +161,14 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
                 onAddToCart={() =>
                   addCartItem({
                     product_id: product.id,
-                    quantity: product.quantity_step ? Number(product.quantity_step) : 1,
+                    quantity: Number(product.min_quantity ?? product.quantity_step ?? 1),
                     name: product.name,
                   })
                 }
               />
             ))}
           </section>
-        ) : (
+        ) : !errorMessage ? (
           <div className="space-y-12">
             {/* Единственный аккуратный блок пустого состояния БЕЗ дублирования кнопок */}
             <EmptyFavoritesState />
@@ -169,13 +178,13 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
               onAddToCart={(product) =>
                 addCartItem({
                   product_id: product.id,
-                  quantity: 1,
+                  quantity: Number(product.min_quantity ?? product.quantity_step ?? 1),
                   name: product.name,
                 })
               }
             />
           </div>
-        )}
+        ) : null}
       </Container>
     </main>
   );

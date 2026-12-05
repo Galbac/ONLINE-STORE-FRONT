@@ -40,7 +40,7 @@ export const OfflineIndicator = () => {
       className="fixed top-3 left-3 right-3 z-50 mx-auto max-w-sm rounded-2xl border border-amber-200 bg-amber-50/95 px-4 py-2.5 text-center text-xs font-bold text-amber-900 shadow-lg backdrop-blur-md animate-in slide-in-from-top-3 flex items-center justify-center gap-2"
     >
       <WifiOff size={15} className="shrink-0 text-amber-700 animate-pulse" />
-      <span>Нет подключения к интернету. Работаем в офлайн-режиме.</span>
+      <span>Нет подключения к интернету. Для актуальных данных и оформления заказа нужно соединение.</span>
     </div>
   );
 };

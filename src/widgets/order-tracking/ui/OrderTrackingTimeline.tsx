@@ -7,16 +7,17 @@ import { getStoredAccessToken } from "@/shared/ui";
 
 interface OrderTrackingTimelineProps {
   orderId: number;
+  initialTracking?: OrderTrackingResponse | null;
 }
 
-export const OrderTrackingTimeline = ({ orderId }: OrderTrackingTimelineProps) => {
-  const [tracking, setTracking] = useState<OrderTrackingResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+export const OrderTrackingTimeline = ({ orderId, initialTracking = null }: OrderTrackingTimelineProps) => {
+  const [tracking, setTracking] = useState<OrderTrackingResponse | null>(initialTracking);
+  const [isLoading, setIsLoading] = useState(!initialTracking);
   const [error, setError] = useState(false);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const retryRequested = useRef(false);
-  const trackingStatus = useRef<string | null>(null);
+  const trackingStatus = useRef<string | null>(initialTracking?.current_status ?? null);
 
   useEffect(() => {
     let isMounted = true;
@@ -42,7 +43,7 @@ export const OrderTrackingTimeline = ({ orderId }: OrderTrackingTimelineProps) =
         }
       }
     };
-    void load();
+    if (!initialTracking || retryAttempt > 0) void load();
     const refresh = () => {
       if (document.visibilityState === "hidden") return;
       if (["delivered", "completed", "cancelled"].includes(trackingStatus.current ?? "")) {
@@ -58,7 +59,7 @@ export const OrderTrackingTimeline = ({ orderId }: OrderTrackingTimelineProps) =
       clearInterval(interval);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [orderId, retryAttempt]);
+  }, [initialTracking, orderId, retryAttempt]);
 
   useEffect(() => {
     if (!error && !isLoading && tracking && retryRequested.current) {

@@ -1,5 +1,5 @@
 // Service Worker for GroceryStore PWA & Web Push
-const CACHE_NAME = "grocery-store-cache-v6";
+const CACHE_NAME = "grocery-store-cache-v7";
 const STATIC_ASSETS = [
   "/offline.html",
   "/favicon.svg?v=20261129",
@@ -39,7 +39,6 @@ self.addEventListener("fetch", (event) => {
     url.origin !== self.location.origin ||
     request.method !== "GET" ||
     url.pathname.startsWith("/api") ||
-    url.pathname.startsWith("/admin") ||
     url.pathname.startsWith("/_next") ||
     url.pathname.includes("/sw.js")
   ) {
@@ -47,7 +46,18 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).catch(() => caches.match("/offline.html")));
+    event.respondWith(fetch(request).catch(async () => {
+      try {
+        const offline = await caches.match("/offline.html");
+        if (offline) return offline;
+      } catch {
+        // Storage can be unavailable or evicted while the app is offline.
+      }
+      return new Response("Нет подключения к интернету. Проверьте соединение и обновите страницу.", {
+        status: 503,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }));
     return;
   }
 

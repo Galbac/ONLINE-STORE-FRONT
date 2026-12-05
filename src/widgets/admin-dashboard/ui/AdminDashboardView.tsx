@@ -50,7 +50,7 @@ import { toPriceFormat, ORDER_STATUS_LABELS } from "@/shared/lib/format";
 import { getStoredAdminAccessToken } from "@/shared/api/adminClient";
 import { getAdminErrorMessage } from "@/shared/api";
 import { OrderStatusBadge } from "@/shared/ui";
-import { PRESET_OPTIONS, useDashboardFilters } from "../lib/useDashboardFilters";
+import { PRESET_OPTIONS, formatSalesTimelineDate, getNewOrdersCount, useDashboardFilters } from "../lib/useDashboardFilters";
 import { DonutChart, type DonutChartItem } from "./DonutChart";
 
 interface AdminDashboardViewProps {
@@ -397,8 +397,8 @@ export const AdminDashboardView = ({
             />
             <KpiCard
               icon={PackageX}
-              label="Склад и остатки сейчас"
-              value={`${analytics?.inventory.out_of_stock_count ?? 0} OOS`}
+              label="Нет в наличии сейчас"
+              value={(analytics?.inventory.out_of_stock_count ?? 0).toLocaleString("ru-RU")}
               subLabel={analytics?.inventory.estimated_lost_revenue != null ? `Упущенная выручка: ${toPriceFormat(analytics.inventory.estimated_lost_revenue)}` : "Упущенная выручка: нет данных"}
               gradient="from-amber-500/10 to-orange-500/10 border-amber-200"
               iconColor="bg-amber-600 text-white"
@@ -445,7 +445,7 @@ export const AdminDashboardView = ({
             {canReadOrders ? <RecentOrdersWidget
               orders={recentOrders}
               fallbackOrders={dashboard.recent_orders || []}
-              newOrdersCount={analytics.status_funnel.find((item) => item.status === "new")?.count ?? 0}
+              newOrdersCount={getNewOrdersCount(analytics.status_funnel)}
               periodLabel={filters.label}
               hasFilteredOrders={hasFilteredOrders}
             /> : null}
@@ -623,8 +623,7 @@ function SalesTimelineChart({
             const amt = Number(item.amount);
             const heightPct = amountRange > 0 ? Math.abs(amt) / amountRange * 100 : 0;
             const bottomPct = amt < 0 ? zeroPct - heightPct : zeroPct;
-            const dateObj = new Date(item.date);
-            const shortDate = groupBy === "month" ? dateObj.toLocaleDateString("ru-RU", { month: "short", year: "numeric" }) : `${dateObj.getDate()} ${dateObj.toLocaleDateString("ru-RU", { month: "short" }).slice(0, 3)}`;
+            const shortDate = formatSalesTimelineDate(item.date, groupBy);
 
             return (
               <div
@@ -1053,6 +1052,7 @@ function RecentOrdersWidget({
                 <p className="text-[10px] text-slate-400">
                   {o.created_at
                     ? new Date(o.created_at).toLocaleString("ru-RU", {
+                        timeZone: "Europe/Moscow",
                         day: "numeric",
                         month: "short",
                         hour: "2-digit",

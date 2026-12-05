@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { orderApi, type OrderDetailResponse, type OrderStatusResponse } from "@/entities/order";
+import { orderApi, type OrderDetailResponse, type OrderStatusResponse, type OrderTrackingResponse } from "@/entities/order";
 import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { isApiErrorStatus } from "@/shared/api";
 import { ensureAccessToken, redirectToLogin } from "@/shared/api/client";
@@ -23,6 +23,7 @@ interface ProfileOrderDetailsPageState {
   payment: PaymentDetailResponse | null;
   paymentUnavailable: boolean;
   status: OrderStatusResponse | null;
+  tracking: OrderTrackingResponse | null;
   viewStatus: "loading" | "ready" | "error";
 }
 
@@ -33,6 +34,7 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
     payment: null,
     paymentUnavailable: false,
     status: null,
+    tracking: null,
     viewStatus: "loading",
   });
 
@@ -43,9 +45,10 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
       try {
         const accessToken = await ensureAccessToken();
         if (!accessToken || !isActive) return;
-        let [order, status] = await Promise.all([
+        let [order, status, tracking] = await Promise.all([
           orderApi.getById(orderId, accessToken),
           orderApi.getStatus(orderId, accessToken),
+          orderApi.getTracking(orderId, accessToken).catch(() => null),
         ]);
         let payment: PaymentDetailResponse | null = null;
         let paymentUnavailable = false;
@@ -66,7 +69,7 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
         }
 
         if (isActive) {
-          setState({ order, payment, paymentUnavailable, status, viewStatus: "ready" });
+          setState({ order, payment, paymentUnavailable, status, tracking, viewStatus: "ready" });
         }
       } catch (error) {
         if (!isActive) {
@@ -93,10 +96,12 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
   const content =
     state.viewStatus === "ready" && state.order && state.status ? (
       <ProfileOrderDetailsView
+        key={state.order.id}
         initialOrder={state.order}
         initialPayment={state.payment}
         initialPaymentUnavailable={state.paymentUnavailable}
         initialStatus={state.status}
+        initialTracking={state.tracking}
       />
     ) : (
       <ProfileOrderDetailsStateView

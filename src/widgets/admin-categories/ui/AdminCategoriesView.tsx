@@ -809,7 +809,7 @@ const normalizeSortOrders = (
 const toSortPayload = (categories: AdminCategoryListItemResponse[]): AdminCategorySortPayload => {
   return {
     items: categories.map((category) => ({
-      id: category.id,
+      category_id: category.id,
       parent_id: category.parent_id ?? null,
       sort_order: category.sort_order,
     })),

@@ -89,12 +89,15 @@ export async function subscribeToPush(): Promise<{ success: boolean; error?: str
   }
 
   try {
-    await ensureAccessToken();
+    // Keep the permission request in the original click gesture (required on iOS).
     const permission =
       Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
     if (permission !== "granted") {
-      return { success: false, error: "Доступ к уведомлениям отклонен пользователем" };
+      return { success: false, error: permission === "denied"
+        ? "Уведомления заблокированы. Разрешите их в настройках браузера или приложения на телефоне."
+        : "Разрешение не выдано. Вы можете включить уведомления позже." };
     }
+    await ensureAccessToken();
 
     const registration = await waitForPushOperation(registerServiceWorker());
     if (!registration) {

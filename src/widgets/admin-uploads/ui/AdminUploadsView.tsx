@@ -98,6 +98,8 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
 
   const handleLookup = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    setCurrentFile(null);
+    setStatusMessage(null);
     const parsedFileId = toPositiveInteger(fileId);
 
     if (parsedFileId === null) {
@@ -124,7 +126,7 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
   };
 
   const handleDelete = (): void => {
-    if (!currentFile) {
+    if (!currentFile || !window.confirm("Удалить файл из хранилища? Действие нельзя отменить.")) {
       return;
     }
 

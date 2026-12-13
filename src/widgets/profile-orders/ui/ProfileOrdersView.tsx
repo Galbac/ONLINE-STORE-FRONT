@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { authApi } from "@/entities/auth";
-import { orderApi, type OrderShortResponse, type ProfileOrderListParams } from "@/entities/order";
+import { formatRepeatOrderMessage, orderApi, type OrderShortResponse, type ProfileOrderListParams } from "@/entities/order";
 import { isApiErrorStatus, extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
@@ -217,13 +217,8 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
           { replace_cart: false },
           accessToken,
         );
-        const warningText =
-          response.warnings.length > 0
-            ? ` Добавлено с предупреждениями: ${response.warnings.length}.`
-            : "";
-
         notifyCartChanged({ itemsCount: response.cart.items.length });
-        setStatusMessage(`${response.message}${warningText} Товары добавлены в корзину.`);
+        setStatusMessage(formatRepeatOrderMessage(response));
       } catch (err: unknown) {
         setStatusMessage(null);
         setErrorMessage(
@@ -513,8 +508,8 @@ const getStatusStepIndex = (status: string, deliveryType?: string | null): numbe
   if (normalized === "delivered" || normalized === "completed" || normalized === "done") return 4;
   if (normalized === "assembled" && deliveryType === "pickup") return 3;
   if (["in_delivery", "delivering", "ready_for_pickup"].includes(normalized)) return 3;
-  if (["assembling", "processing", "assembled"].includes(normalized)) return 2;
-  if (normalized === "confirmed") return 1;
+  if (["assembling", "processing", "in_progress", "assembled"].includes(normalized)) return 2;
+  if (["confirmed", "paid"].includes(normalized)) return 1;
   return 0;
 };
 
@@ -558,7 +553,7 @@ const OrderStatusStepper = ({ order }: { order: OrderShortResponse }) => {
       ? order.delivery_type === "pickup" ? "Заказ готов к выдаче в магазине" : "Курьер в пути"
       : normalized === "assembled"
         ? "Заказ собран и ожидает курьера"
-        : normalized === "confirmed"
+        : currentIdx === 1
           ? "Заказ подтверждён, готовимся к сборке"
           : currentIdx === 2
             ? "Собираем ваш заказ"
@@ -742,11 +737,11 @@ const OrderCard = ({ isPending, onCancel, onRepeat, order }: OrderCardProps) => 
 };
 
 const canCustomerCancelOrder = (order: OrderShortResponse): boolean => {
-  const allowedStatuses = ["new", "pending_payment", "confirmed", "awaiting_confirmation"];
-  const unpaidStatuses = ["paid", "succeeded", "success"];
+  const allowedStatuses = ["new", "created", "pending_payment", "confirmed", "awaiting_confirmation"];
+  const blockedPayments = ["paid", "succeeded", "success", "partial_refunded", "authorized", "waiting_for_capture", "pending"];
   return (
     allowedStatuses.includes(order.status.toLowerCase()) &&
-    !unpaidStatuses.includes((order.payment_status ?? "").toLowerCase())
+    !blockedPayments.includes((order.payment_status ?? "").toLowerCase())
   );
 };
 
@@ -760,7 +755,7 @@ const StatusPanel = ({ text, tone }: StatusPanelProps) => {
     <div
       role={tone === "error" ? "alert" : "status"}
       className={cn(
-        "mb-5 rounded-2xl border px-4.5 py-3.5 text-xs font-bold shadow-2xs",
+        "mb-5 rounded-2xl border px-4.5 py-3.5 text-xs font-bold whitespace-pre-line shadow-2xs [overflow-wrap:anywhere]",
         tone === "error" && "border-rose-200 bg-rose-50 text-rose-700",
         tone === "success" && "border-emerald-200 bg-emerald-50 text-emerald-800",
       )}
@@ -845,7 +840,7 @@ const matchesFilter = (status: string, filter: OrderFilter): boolean => {
   }
 
   if (filter === "processing") {
-    return ["processing", "assembling", "assembled", "ready_for_pickup", "confirmed", "awaiting_confirmation", "in_delivery", "delivering"].includes(normalizedStatus);
+    return ["processing", "in_progress", "paid", "assembling", "assembled", "ready_for_pickup", "confirmed", "awaiting_confirmation", "in_delivery", "delivering"].includes(normalizedStatus);
   }
 
   if (filter === "completed") {
@@ -873,7 +868,7 @@ const getStatusMeta = (status: string): { className: string; label: string } => 
     };
   }
 
-  if (["processing", "assembling", "assembled", "ready_for_pickup", "confirmed", "awaiting_confirmation", "in_delivery", "delivering"].includes(normalizedStatus)) {
+  if (["processing", "in_progress", "paid", "assembling", "assembled", "ready_for_pickup", "confirmed", "awaiting_confirmation", "in_delivery", "delivering"].includes(normalizedStatus)) {
     return {
       className: "bg-blue-100 text-blue-800",
       label: label ?? "В обработке",

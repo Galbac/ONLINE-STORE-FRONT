@@ -165,7 +165,7 @@ export const VerifyOtpForm = () => {
         <div className="inline-flex size-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 mb-3 shadow-2xs">
           <KeyRound size={22} />
         </div>
-        <h2 className="text-xl font-bold text-slate-900">Подтверждение почты</h2>
+        <h1 className="text-xl font-bold text-slate-900">Подтверждение почты</h1>
         <p className="mt-1 text-xs text-slate-500 leading-relaxed">
           Мы отправили 4-значный проверочный код на{" "}
           <strong className="text-slate-800 font-semibold">{draft.email}</strong>.
@@ -252,7 +252,7 @@ export const VerifyOtpForm = () => {
           type="submit"
           disabled={isPending}
           className={cn(
-            "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-xs font-extrabold uppercase tracking-wider text-white shadow-lg shadow-emerald-600/20 hover:from-emerald-500 hover:to-teal-500 hover:shadow-emerald-600/30 active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer",
+            "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-xs font-extrabold uppercase tracking-wider text-white shadow-lg shadow-emerald-600/20 hover:from-emerald-700 hover:to-teal-800 hover:shadow-emerald-600/30 active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer",
             isPending && "cursor-wait opacity-75",
           )}
         >

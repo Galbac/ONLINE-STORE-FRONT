@@ -1,6 +1,9 @@
 export const ORDER_STATUS_LABELS: Record<string, string> = {
   pending_payment: "Ожидает оплаты",
   created: "Создан",
+  pending: "Ожидает подтверждения",
+  processing: "В обработке",
+  in_progress: "В обработке",
   new: "Новый",
   confirmed: "Подтверждён",
   awaiting_confirmation: "Ожидает подтверждения",
@@ -14,6 +17,7 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
   on_the_way: "В пути",
   delivered: "Доставлен",
   completed: "Выполнен",
+  done: "Выполнен",
   cancelled: "Отменён",
   canceled: "Отменён",
   rejected: "Отклонён",

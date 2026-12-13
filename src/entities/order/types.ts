@@ -54,6 +54,7 @@ export interface OrderCreateResponse {
   subtotal: string;
   discount_amount: string;
   promo_discount_amount: string;
+  points_spent?: number;
   delivery_price: string;
   final_price: string;
   payment_url?: string | null;
@@ -121,6 +122,7 @@ export interface OrderDetailResponse {
   subtotal: string;
   discount_amount: string;
   promo_discount_amount: string;
+  points_spent?: number;
   delivery_price: string;
   final_price: string;
   comment?: string | null;

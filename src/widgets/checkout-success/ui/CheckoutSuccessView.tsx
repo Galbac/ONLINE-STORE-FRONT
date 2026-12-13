@@ -24,7 +24,9 @@ export const CheckoutSuccessView = ({ order, payment, status }: CheckoutSuccessV
     ["online", "sbp"].includes(order.payment_method ?? "") &&
     ["pending_payment", "new"].includes(orderStatus) &&
     !["paid", "succeeded", "refunded", "partial_refunded", "refund_pending", "authorized", "waiting_for_capture"].includes(paymentStatus ?? "");
-  const paymentUrl = payment?.order_id === order.id ? payment.payment_url : null;
+  const paymentUrl = payment?.order_id === order.id && payment.id === order.payment?.id && payment.status === "pending"
+    ? payment.payment_url
+    : null;
   const orderHref = `/profile/orders/${order.id}`;
   const description = canPayOrder
     ? "Заказ создан. Завершите онлайн-оплату, чтобы мы могли начать его обработку."

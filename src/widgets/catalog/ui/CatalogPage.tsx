@@ -121,9 +121,10 @@ export const CatalogPage = async ({ searchParams }: CatalogPageProps) => {
       categoryApi.getList(storeId),
       getCatalogProducts(productParams, page, pageSize),
       getCatalogProducts(allCategoriesProductParams, 1, 1),
-      fallbackOnUnauthorized(cartApi.get(accessToken, storeId), emptyCartResponse),
+      fallbackOnUnauthorized(accessToken, (token) => cartApi.get(token, storeId), emptyCartResponse),
       fallbackOnUnauthorized(
-        favoriteApi.getList({ page: 1, limit: 100 }, accessToken, storeId),
+        accessToken,
+        (token) => favoriteApi.getList({ page: 1, limit: 100 }, token, storeId),
         emptyFavoritesResponse,
       ),
       productApi.getFacets({

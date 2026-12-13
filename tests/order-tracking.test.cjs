@@ -5,7 +5,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function fixture(initialTracking) {
+function fixture(initialTracking, props = {}) {
   const slots = [];
   const effects = [];
   const intervals = new Map();
@@ -30,15 +30,42 @@ function fixture(initialTracking) {
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText, {
     module, exports: module.exports,
     require: name => { assert.ok(name in imports, name); return imports[name]; },
-    document, setInterval: callback => { intervals.set(1, callback); return 1; }, clearInterval: id => intervals.delete(id),
+    document, AbortController, setInterval: callback => { intervals.set(1, callback); return 1; }, clearInterval: id => intervals.delete(id),
   });
-  const render = () => { cursor = 0; return module.exports.OrderTrackingTimeline({ orderId: 45, initialTracking }); };
+  const render = () => { cursor = 0; return module.exports.OrderTrackingTimeline({ orderId: 45, initialTracking, ...props }); };
   render();
   const cleanups = effects.splice(0).map(callback => callback());
   return { calls, document, intervals, render, cleanups, setData: data => { nextData = data; }, tick: async () => { intervals.get(1)?.(); await new Promise(setImmediate); } };
 }
 
 const initial = { order_id: 45, order_number: "INITIAL", current_status: "new", delivery_type: "pickup", steps: [] };
+
+test("tracking updates the order view and cancels pending work on unmount", async () => {
+  const updates = [];
+  const f = fixture(initial, { onUpdate: async (data, signal) => updates.push({ data, signal }) });
+  await f.tick();
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].data.current_status, "assembling");
+  assert.equal(updates[0].signal.aborted, false);
+  for (const cleanup of f.cleanups) cleanup?.();
+  assert.equal(updates[0].signal.aborted, true);
+  const pending = fixture(initial, { paused: true });
+  await pending.tick();
+  assert.equal(pending.calls.length, 0);
+});
+
+test("a failed order refresh retries before considering delivery final", async () => {
+  let attempts = 0;
+  const f = fixture(initial, { onUpdate: async () => {
+    if (++attempts === 1) throw new Error("offline");
+  } });
+  f.setData({ ...initial, current_status: "delivered" });
+  await f.tick();
+  await f.tick();
+  await f.tick();
+  assert.equal(attempts, 2);
+  assert.equal(f.calls.length, 2);
+});
 
 test("preloaded tracking is rendered immediately without a duplicate initial request", () => {
   const f = fixture(initial);

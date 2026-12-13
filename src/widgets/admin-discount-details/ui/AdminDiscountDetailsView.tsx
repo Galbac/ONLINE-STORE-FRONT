@@ -154,7 +154,7 @@ export const AdminDiscountDetailsView = ({ discount, onDiscountChange }: AdminDi
           </Card>
         </div>
 
-        <aside className="space-y-6">
+        <div className="space-y-6">
           <Card title="Статус">
             {isActive ? (
               <button
@@ -190,7 +190,7 @@ export const AdminDiscountDetailsView = ({ discount, onDiscountChange }: AdminDi
               Удалить
             </button>
           </Card>
-        </aside>
+        </div>
       </section>
     </div>
   );
@@ -272,6 +272,7 @@ const StatusPill = ({
 const getTargetTypeLabel = (type: string): string => {
   const labels: Record<string, string> = {
     cart: "Корзина",
+    catalog: "Товары и категории",
     category: "Категория",
     product: "Товар",
   };

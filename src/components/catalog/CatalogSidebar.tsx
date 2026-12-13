@@ -137,7 +137,7 @@ export const CatalogSidebar = ({
 
       {/* 2. Компактный блок диапазона цен */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-        <h3 className="mb-3.5 text-sm font-bold text-slate-900">Цена, ₽</h3>
+        <h2 className="mb-3.5 text-sm font-bold text-slate-900">Цена, ₽</h2>
         <CatalogPriceFilter
           currentParams={currentParams}
           maxPrice={maxPrice}
@@ -149,7 +149,7 @@ export const CatalogSidebar = ({
       {/* 3. Быстрые переключатели: «Товары со скидкой», «Халяль» — отображаются динамически, когда реально есть такие товары */}
       {showParamsSection && (
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
-          <h3 className="text-sm font-bold text-slate-900">Параметры</h3>
+          <h2 className="text-sm font-bold text-slate-900">Параметры</h2>
 
           {/* Товары со скидкой */}
           {showDiscountToggle && (

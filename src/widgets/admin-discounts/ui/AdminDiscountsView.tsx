@@ -1,6 +1,6 @@
 "use client";
 
-import { AdminAutoFiltersForm } from "@/shared/ui";
+import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -84,11 +84,11 @@ export const AdminDiscountsView = ({ discounts, filters }: AdminDiscountsViewPro
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 md:space-y-6">
       <section className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Скидки</h1>
-          <p className="text-text-secondary mt-2">
+          <p className="text-text-secondary mt-2 hidden md:block">
             Управление скидками на товары, категории и корзину.
           </p>
         </div>
@@ -105,7 +105,7 @@ export const AdminDiscountsView = ({ discounts, filters }: AdminDiscountsViewPro
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="hidden gap-4 md:grid md:grid-cols-3">
         <SummaryCard label="Всего найдено" value={discounts.total.toLocaleString("ru-RU")} />
         <SummaryCard label="На странице" value={items.length.toLocaleString("ru-RU")} />
         <SummaryCard label="Страниц" value={(discounts.pages || 1).toLocaleString("ru-RU")} />
@@ -127,9 +127,9 @@ export const AdminDiscountsView = ({ discounts, filters }: AdminDiscountsViewPro
         </div>
 
         {items.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1040px] border-collapse text-left">
-              <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
+          <div className="@container overflow-x-auto">
+            <table className="w-full border-collapse text-left @max-5xl:block">
+              <thead className="@max-5xl:sr-only bg-bg-secondary text-text-muted text-xs uppercase">
                 <tr>
                   <TableHeader>Скидка</TableHeader>
                   <TableHeader>Тип</TableHeader>
@@ -140,7 +140,7 @@ export const AdminDiscountsView = ({ discounts, filters }: AdminDiscountsViewPro
                   <TableHeader>Действия</TableHeader>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="@max-5xl:block">
                 {items.map((discount) => (
                   <DiscountRow
                     discount={discount}
@@ -166,7 +166,7 @@ export const AdminDiscountsView = ({ discounts, filters }: AdminDiscountsViewPro
 
 const DiscountFilters = ({ filters }: { filters: AdminDiscountFilters }) => {
   return (
-    <AdminAutoFiltersForm action={ROUTES.ADMIN_DISCOUNTS} resetHref={ROUTES.ADMIN_DISCOUNTS}>
+    <AdminAutoFiltersForm mobileFilters={filters} action={ROUTES.ADMIN_DISCOUNTS} resetHref={ROUTES.ADMIN_DISCOUNTS}>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <label className="xl:col-span-2">
           <span className="mb-2 block text-sm font-bold">Поиск</span>
@@ -213,36 +213,36 @@ const DiscountRow = ({
   pendingAction: PendingAction | null;
 }) => {
   return (
-    <tr className="border-border border-t align-top">
-      <TableCell>
+    <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
+      <TableCell className="@max-5xl:col-span-2">
         <Link
           prefetch={false}
-          className="hover:text-accent-primary block max-w-[280px] truncate font-bold transition"
+          className="hover:text-accent-primary block font-bold transition @max-5xl:py-1 @max-5xl:text-emerald-800 @5xl:max-w-[280px] @5xl:truncate"
           href={ROUTES.ADMIN_DISCOUNT_EDIT(discount.id)}
         >
           {discount.name}
         </Link>
         <p className="text-text-muted mt-1 text-xs">ID: {discount.id}</p>
       </TableCell>
-      <TableCell>
+      <TableCell label="Тип" className="@max-5xl:col-span-2">
         <p>{getTargetTypeLabel(discount.type)}</p>
         
       </TableCell>
-      <TableCell>{formatDiscountValue(discount.discount_type, discount.discount_value)}</TableCell>
-      <TableCell>
+      <TableCell label="Значение">{formatDiscountValue(discount.discount_type, discount.discount_value)}</TableCell>
+      <TableCell label="Активность">
         <StatusPill active={discount.is_active} falseLabel="Неактивна" trueLabel="Активна" />
       </TableCell>
-      <TableCell>
+      <TableCell label="Период">
         <p>{formatNullableDate(discount.starts_at)}</p>
         <p className="text-text-muted mt-1 text-xs">до {formatNullableDate(discount.ends_at)}</p>
       </TableCell>
-      <TableCell>{formatDate(discount.created_at)}</TableCell>
-      <TableCell>
-        <div className="flex flex-wrap gap-2">
+      <TableCell label="Создана">{formatDate(discount.created_at)}</TableCell>
+      <TableCell className="@max-5xl:col-span-2 @max-5xl:self-end @max-5xl:text-right @xl:col-end-5">
+        <div className="flex flex-wrap gap-2 @max-5xl:justify-end">
           <Link
             prefetch={false}
             aria-label={`Открыть скидку ${discount.name}`}
-            className="border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition"
+            className="border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9"
             href={ROUTES.ADMIN_DISCOUNT_EDIT(discount.id)}
           >
             <Eye size={17} />
@@ -293,8 +293,8 @@ const ActionButton = ({
       aria-label={ariaLabel}
       className={
         tone === "danger"
-          ? "border-border text-error hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition disabled:opacity-60"
-          : "border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition disabled:opacity-60"
+          ? "border-border text-error hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9 disabled:opacity-60"
+          : "border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9 disabled:opacity-60"
       }
       disabled={disabled}
       onClick={onClick}
@@ -440,10 +440,6 @@ const TableHeader = ({ children }: { children?: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
 };
 
-const TableCell = ({ children }: { children: ReactNode }) => {
-  return <td className="px-4 py-4 text-sm">{children}</td>;
-};
-
 const createDiscountsHref = (filters: AdminDiscountFilters, page: number): string => {
   const params = new URLSearchParams();
 
@@ -461,6 +457,7 @@ const createDiscountsHref = (filters: AdminDiscountFilters, page: number): strin
 const getTargetTypeLabel = (type: string): string => {
   const labels: Record<string, string> = {
     cart: "Корзина",
+    catalog: "Товары и категории",
     category: "Категория",
     product: "Товар",
   };

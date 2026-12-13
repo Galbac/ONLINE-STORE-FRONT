@@ -37,7 +37,15 @@ export default async function Page({ params }: AdminProductEditRouteProps) {
     ]);
 
     const can = (permission: string) => currentUser.role === "admin" || currentUser.permissions.includes(permission);
-    return <AdminProductEditPage canUpdate={can("admin:products:update") && can("admin:products:stock:update")} canDelete={can("admin:products:delete")} categories={categories} product={product} />;
+    return (
+      <AdminProductEditPage
+        canUpdate={can("admin:products:update") && can("admin:products:stock:update")}
+        canDelete={can("admin:products:delete")}
+        canDeleteUpload={can("admin:uploads:delete")}
+        categories={categories}
+        product={product}
+      />
+    );
   } catch {
     return (
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">

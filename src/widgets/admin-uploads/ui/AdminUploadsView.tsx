@@ -51,6 +51,9 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
     const file = event.target.files?.[0] ?? null;
     setSelectedFile(file);
+    event.target.value = "";
+    setCurrentFile(null);
+    setFileId("");
     setStatusMessage(null);
     setErrorMessage(null);
 
@@ -85,6 +88,7 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
         );
 
         setCurrentFile(response);
+        setSelectedFile(null);
         setFileId(String(response.id));
         setStatusMessage("Изображение загружено.");
       } catch (err: unknown) {
@@ -140,6 +144,7 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
         );
 
         setCurrentFile(null);
+        setFileId("");
         setSelectedFile(null);
         setStatusMessage(response.message || "Файл удалён.");
       } catch (err: unknown) {
@@ -180,7 +185,7 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
               <label className="border-border hover:border-accent-primary block cursor-pointer rounded-lg border border-dashed p-5 transition">
                 <span className="text-text-primary flex items-center gap-3 font-bold">
                   <FileImage className="text-accent-primary" size={24} />
-                  {selectedFile?.name ?? "Выберите файл"}
+                  <span className="min-w-0 wrap-anywhere">{selectedFile?.name ?? "Выберите файл"}</span>
                 </span>
                 {selectedFileMeta ? (
                   <span className="text-text-secondary mt-2 block text-sm">{selectedFileMeta}</span>
@@ -231,7 +236,13 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
             <input
               className="border-border focus:border-accent-primary bg-bg-primary h-11 min-w-0 flex-1 rounded-lg border px-3 text-sm transition outline-none"
               inputMode="numeric"
-              onChange={(event) => setFileId(event.target.value)}
+              disabled={isBusy}
+              onChange={(event) => {
+                setFileId(event.target.value);
+                setCurrentFile(null);
+                setStatusMessage(null);
+                setErrorMessage(null);
+              }}
               aria-label="ID файла"
               placeholder="ID файла"
               value={fileId}
@@ -346,7 +357,7 @@ const useObjectUrl = (file: File | null): string | null => {
 const toPositiveInteger = (value: string): number | null => {
   const parsed = Number(value);
 
-  if (!Number.isInteger(parsed) || parsed < 1) {
+  if (!/^\d+$/.test(value.trim()) || !Number.isSafeInteger(parsed) || parsed < 1) {
     return null;
   }
 

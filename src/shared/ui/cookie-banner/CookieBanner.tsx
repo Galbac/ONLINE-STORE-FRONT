@@ -25,7 +25,7 @@ export const CookieBanner = () => {
   }
 
   return (
-    <section className="fixed right-4 bottom-4 left-4 z-50 mx-auto max-w-5xl rounded-lg border border-border bg-bg-primary p-4 shadow-[0_18px_60px_rgb(20_28_18/0.18)] md:right-6 md:bottom-6 md:left-auto md:w-[520px]">
+    <section data-store-prompt="cookie" className="fixed right-4 bottom-4 left-4 z-50 mx-auto max-h-[calc(100dvh-2rem)] max-w-5xl overflow-y-auto rounded-lg border border-border bg-bg-primary p-4 shadow-[0_18px_60px_rgb(20_28_18/0.18)] md:right-6 md:bottom-6 md:left-auto md:w-[520px]">
       <div className="grid gap-4 md:grid-cols-[32px_1fr_auto] md:items-start">
         <span className="text-accent-primary hidden md:block">
           <Cookie size={28} />

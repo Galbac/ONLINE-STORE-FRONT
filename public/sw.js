@@ -87,11 +87,11 @@ self.addEventListener("push", (event) => {
         ? { body: payload }
         : payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
     } catch (e) {
-      data = { title: "Супермаркет", body: event.data.text() };
+      data = { body: event.data.text() };
     }
   }
 
-  const title = data.title || "Супермаркет «Свежие продукты»";
+  const title = data.title || "Супермаркет «Победа»";
   const options = {
     body: data.body || "Новое уведомление о вашем заказе",
     icon: data.icon || "/icons/icon-192x192.png?v=20261129",
@@ -129,19 +129,25 @@ self.addEventListener("notificationclick", (event) => {
     // Invalid notification links open the storefront.
   }
 
-  event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if ("focus" in client) {
-          if (new URL(client.url).origin === self.location.origin) {
-            client.navigate(targetUrl.href);
-            return client.focus();
-          }
-        }
-      }
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl.href);
-      }
-    })
-  );
+  const isAdmin = (url) => url.pathname === "/admin" || url.pathname.startsWith("/admin/");
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const candidates = windows.filter((client) => {
+      const url = new URL(client.url);
+      return url.origin === targetUrl.origin && isAdmin(url) === isAdmin(targetUrl);
+    });
+    const exact = candidates.find((client) => client.url === targetUrl.href);
+    if (exact) return exact.focus();
+
+    // Never navigate away from an operator's form or a checkout in progress.
+    const shop = candidates.find((client) => {
+      const url = new URL(client.url);
+      return !isAdmin(url) && ["/", "/catalog", "/search", "/profile", "/profile/notifications", "/profile/orders"].includes(url.pathname);
+    });
+    if (shop) {
+      const navigated = await shop.navigate(targetUrl.href).catch(() => null);
+      if (navigated) return navigated.focus();
+    }
+    return self.clients.openWindow(targetUrl.href);
+  })());
 });

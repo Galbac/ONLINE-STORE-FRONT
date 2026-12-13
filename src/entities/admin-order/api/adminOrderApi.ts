@@ -41,11 +41,13 @@ export const adminOrderApi = {
   getById: async (
     orderId: number,
     accessToken?: string | null,
+    signal?: AbortSignal,
   ): Promise<AdminOrderDetailResponse> => {
     return adminApiClient.get<AdminOrderDetailResponse>(
       API_ENDPOINTS.ADMIN.ORDER_BY_ID(orderId),
       undefined,
       getAuthHeaders(accessToken),
+      signal,
     );
   },
 

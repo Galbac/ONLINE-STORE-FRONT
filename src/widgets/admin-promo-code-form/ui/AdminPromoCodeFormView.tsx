@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Save } from "lucide-react";
 import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
@@ -29,13 +29,13 @@ export const AdminPromoCodeFormView = ({
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedProductIds = useMemo(() => {
-    return new Set((promoCode?.products ?? []).map((product) => product.id));
-  }, [promoCode?.products]);
+  const [selectedProductIds, setSelectedProductIds] = useState(
+    () => new Set((promoCode?.products ?? []).map((product) => product.id)),
+  );
 
-  const selectedCategoryIds = useMemo(() => {
-    return new Set((promoCode?.categories ?? []).map((category) => category.id));
-  }, [promoCode?.categories]);
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState(
+    () => new Set((promoCode?.categories ?? []).map((category) => category.id)),
+  );
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -193,6 +193,7 @@ export const AdminPromoCodeFormView = ({
             <Card title="Ограничения по товарам">
               <MultiSelect
                 name="product_ids"
+                onSelectionChange={setSelectedProductIds}
                 options={products.map((product) => ({
                   id: product.id,
                   label: `${product.name} · ${product.price} ₽`,
@@ -204,6 +205,7 @@ export const AdminPromoCodeFormView = ({
             <Card title="Ограничения по категориям">
               <MultiSelect
                 name="category_ids"
+                onSelectionChange={setSelectedCategoryIds}
                 options={categories.map((category) => ({
                   id: category.id,
                   label: category.name,
@@ -213,11 +215,11 @@ export const AdminPromoCodeFormView = ({
             </Card>
           </div>
 
-          <aside className="space-y-6">
+          <div className="space-y-6">
             <Card title="Сводка">
               <div className="space-y-3">
-                <DetailRow label="Товаров" value={products.length.toLocaleString("ru-RU")} />
-                <DetailRow label="Категорий" value={categories.length.toLocaleString("ru-RU")} />
+                <DetailRow label="Выбрано товаров" value={selectedProductIds.size.toLocaleString("ru-RU")} />
+                <DetailRow label="Выбрано категорий" value={selectedCategoryIds.size.toLocaleString("ru-RU")} />
                 {promoCode ? (
                   <>
                     <DetailRow label="ID" value={String(promoCode.id)} />
@@ -244,7 +246,7 @@ export const AdminPromoCodeFormView = ({
                 Отмена
               </Link>
             </Card>
-          </aside>
+          </div>
         </section>
       </form>
     </div>
@@ -253,9 +255,11 @@ export const AdminPromoCodeFormView = ({
 
 const MultiSelect = ({
   name,
+  onSelectionChange,
   options,
 }: {
   name: string;
+  onSelectionChange: (ids: Set<number>) => void;
   options: Array<{
     id: number;
     label: string;
@@ -269,7 +273,8 @@ const MultiSelect = ({
   return (
     <select
       className="border-border focus:border-accent-primary bg-bg-primary min-h-48 w-full rounded-lg border px-3 py-2 text-sm transition outline-none"
-      defaultValue={options.filter((option) => option.selected).map((option) => String(option.id))}
+      value={options.filter((option) => option.selected).map((option) => String(option.id))}
+      onChange={(event) => onSelectionChange(new Set(Array.from(event.currentTarget.selectedOptions, (option) => Number(option.value))))}
       multiple
       aria-label={name === "product_ids" ? "Товары промокода" : "Категории промокода"}
       name={name}

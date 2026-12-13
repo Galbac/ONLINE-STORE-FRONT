@@ -10,7 +10,7 @@ import { ROUTES } from "@/shared/config";
 import { OrderStatusBadge, PaymentStatusBadge, SyncStatusBadge } from "@/shared/ui";
 import { toPriceFormat, formatOrderStatus, formatPaymentStatus, formatSyncStatus, formatDeliveryType, formatUnit, ORDER_STATUS_LABELS } from "@/shared/lib/format";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
-import { useIsHydrated } from "@/shared/lib/hooks";
+import { useIsHydrated, useVisibleRefresh } from "@/shared/lib/hooks";
 
 interface AdminOrderDetailsViewProps {
   initialOrder: AdminOrderDetailResponse;
@@ -70,6 +70,20 @@ export const AdminOrderDetailsView = ({
   useEffect(() => {
     setSelectedStatus(order.status);
   }, [order.status]);
+
+  const refreshFailed = useVisibleRefresh(async (signal) => {
+    const token = getStoredAdminAccessToken();
+    if (!token) return;
+    const updated = await adminOrderApi.getById(order.id, token, signal);
+    if (signal.aborted || token !== getStoredAdminAccessToken()) return;
+
+    setCommentDraft((draft) => draft === (order.comment ?? "") ? updated.comment ?? "" : draft);
+    setInternalCommentDraft((draft) => draft === (order.internal_comment ?? "") ? updated.internal_comment ?? "" : draft);
+    setPayment((current) =>
+      current && current.id === updated.payment?.id && current.status === updated.payment.status ? current : null,
+    );
+    setOrder(updated);
+  }, pendingAction === null);
 
   const runAction = async (action: ActionName, handler: () => Promise<void>): Promise<void> => {
     setPendingAction(action);
@@ -210,33 +224,47 @@ export const AdminOrderDetailsView = ({
     });
   };
 
+  const paymentSummary = payment ?? order.payment;
+  const refundStatus = order.payment?.refund_status;
+  const refundableAmount = order.payment?.refundable_amount;
+  const canCancelPayment = paymentSummary && ["pending", "waiting_for_capture", "authorized"].includes(paymentSummary.status);
+  const canRefundPayment = paymentSummary?.status === "paid" && paymentSummary.id === order.payment?.id &&
+    !["pending", "refunded"].includes(refundStatus ?? "") && Number(refundableAmount) > 0;
+
   const handlePaymentRefund = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    const currentPayment = payment ?? order.payment;
+    if (!canRefundPayment || !paymentSummary || !refundableAmount || pendingAction) return;
 
-    if (!currentPayment) {
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const amount = getNullableFormValue(formData, "amount")?.replace(",", ".") ?? refundableAmount;
+    setMessage(null);
+    if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
+      setError("Введите положительную сумму с точностью до копейки.");
       return;
     }
-
-    const formData = new FormData(event.currentTarget);
+    if (Number(amount) > Number(refundableAmount)) {
+      setError(`Сумма превышает доступный остаток. Можно вернуть до ${toPriceFormat(refundableAmount)}.`);
+      return;
+    }
+    if (!window.confirm(`Вернуть ${toPriceFormat(amount)} по заказу №${order.order_number}?`)) return;
 
     void runAction("refund", async () => {
       const response = await paymentApi.refund(
-        currentPayment.id,
+        paymentSummary.id,
         {
-          amount: getNullableFormValue(formData, "amount"),
+          amount,
           reason: getNullableFormValue(formData, "reason"),
         },
         getStoredAdminAccessToken(),
       );
+      form.reset();
+      setOrder(current => current.payment
+        ? { ...current, payment: { ...current.payment, refundable_amount: "0" } }
+        : current);
       setMessage(response.message);
     });
   };
-
-  const paymentSummary = payment ?? order.payment;
-  const refundStatus = order.payment?.refund_status;
-  const canCancelPayment = paymentSummary && ["pending", "waiting_for_capture", "authorized"].includes(paymentSummary.status);
-  const canRefundPayment = paymentSummary?.status === "paid" && !["pending", "refunded"].includes(refundStatus ?? "");
 
   return (
     <div className="space-y-6">
@@ -301,6 +329,7 @@ export const AdminOrderDetailsView = ({
 
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
+      {refreshFailed && <p role="status" className="text-sm text-amber-800">Не удалось обновить заказ. Повторим автоматически.</p>}
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <SummaryCard label="Статус заказа" value={<OrderStatusBadge size="md" status={order.status} />} />
@@ -324,7 +353,7 @@ export const AdminOrderDetailsView = ({
           </Card>
 
           <Card title="Товары">
-            <div className="overflow-x-auto" tabIndex={0} aria-label="Товары заказа: горизонтальная прокрутка">
+            <div className="overflow-x-auto" role="region" tabIndex={0} aria-label="Товары заказа: горизонтальная прокрутка">
               <table className="w-full min-w-[720px] border-collapse text-left">
                 <thead className="text-text-muted bg-bg-secondary text-xs uppercase">
                   <tr>
@@ -390,12 +419,15 @@ export const AdminOrderDetailsView = ({
           </Card>
         </div>
 
-        <aside className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card title="Суммы">
             <div className="space-y-3">
               <DetailRow label="Товары" value={toPriceFormat(order.subtotal)} />
               <DetailRow label="Скидка" value={toPriceFormat(order.discount_amount)} />
               <DetailRow label="Промокод" value={toPriceFormat(order.promo_discount_amount)} />
+              {order.points_spent ? (
+                <DetailRow label="Оплата бонусами" value={toPriceFormat(-order.points_spent)} />
+              ) : null}
               <DetailRow label="Доставка" value={toPriceFormat(order.delivery_price)} />
               <div className="border-border border-t pt-3">
                 <DetailRow label="Итого" value={toPriceFormat(order.final_price)} strong />
@@ -512,8 +544,17 @@ export const AdminOrderDetailsView = ({
                 </form>
 
                 <form className="space-y-3" onSubmit={handlePaymentRefund}>
-                  <Input label="Сумма возврата" name="amount" placeholder={paymentSummary.amount} />
-                  <Textarea label="Причина возврата" name="reason" />
+                  {canRefundPayment ? (
+                    <p className="text-text-secondary text-sm">
+                      Доступно к возврату {toPriceFormat(refundableAmount)}. Оставьте сумму пустой, чтобы вернуть весь остаток.
+                    </p>
+                  ) : paymentSummary.provider === "robokassa" && paymentSummary.status === "paid" && !refundStatus ? (
+                    <p className="text-text-secondary text-sm">Возврат через админку для этого провайдера недоступен.</p>
+                  ) : null}
+                  <fieldset disabled={!canRefundPayment} className="min-w-0 space-y-3 disabled:opacity-60">
+                    <Input label="Сумма возврата" name="amount" placeholder={canRefundPayment && refundableAmount ? refundableAmount : ""} />
+                    <Textarea label="Причина возврата" name="reason" />
+                  </fieldset>
                   <SubmitButton
                     disabled={pendingAction === "refund" || !canRefundPayment}
                     icon={<RefreshCw size={16} />}
@@ -526,7 +567,7 @@ export const AdminOrderDetailsView = ({
               <p className="text-text-secondary">Платеж не привязан к заказу.</p>
             )}
           </Card>
-        </aside>
+        </div>
       </section>
       </fieldset>
     </div>
@@ -594,6 +635,7 @@ const Input = ({
         className="border-border focus:border-accent-primary placeholder:text-text-muted h-11 w-full rounded-lg border bg-transparent px-3 text-sm transition outline-none"
         defaultValue={defaultValue}
         name={name}
+        inputMode={name === "amount" ? "decimal" : undefined}
         placeholder={placeholder}
         required={required}
         type="text"

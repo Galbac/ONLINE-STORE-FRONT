@@ -8,9 +8,11 @@ import { getStoredAccessToken } from "@/shared/ui";
 interface OrderTrackingTimelineProps {
   orderId: number;
   initialTracking?: OrderTrackingResponse | null;
+  onUpdate?: (tracking: OrderTrackingResponse, signal: AbortSignal) => Promise<void>;
+  paused?: boolean;
 }
 
-export const OrderTrackingTimeline = ({ orderId, initialTracking = null }: OrderTrackingTimelineProps) => {
+export const OrderTrackingTimeline = ({ orderId, initialTracking = null, onUpdate, paused }: OrderTrackingTimelineProps) => {
   const [tracking, setTracking] = useState<OrderTrackingResponse | null>(initialTracking);
   const [isLoading, setIsLoading] = useState(!initialTracking);
   const [error, setError] = useState(false);
@@ -20,25 +22,28 @@ export const OrderTrackingTimeline = ({ orderId, initialTracking = null }: Order
   const trackingStatus = useRef<string | null>(initialTracking?.current_status ?? null);
 
   useEffect(() => {
-    let isMounted = true;
+    if (paused) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     let inFlight = false;
     const load = async () => {
-      if (inFlight || !isMounted) return;
+      if (inFlight || signal.aborted) return;
       inFlight = true;
       setIsLoading(true);
       try {
         const token = getStoredAccessToken();
         const data = await orderApi.getTracking(orderId, token);
-        if (isMounted) {
+        if (!signal.aborted && onUpdate) await onUpdate(data, signal);
+        if (!signal.aborted) {
           trackingStatus.current = data.current_status;
           setTracking(data);
           setError(false);
         }
       } catch {
-        if (isMounted) setError(true);
+        if (!signal.aborted) setError(true);
       } finally {
         inFlight = false;
-        if (isMounted) {
+        if (!signal.aborted) {
           setIsLoading(false);
         }
       }
@@ -55,11 +60,11 @@ export const OrderTrackingTimeline = ({ orderId, initialTracking = null }: Order
     document.addEventListener("visibilitychange", refresh);
 
     return () => {
-      isMounted = false;
+      controller.abort();
       clearInterval(interval);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [initialTracking, orderId, retryAttempt]);
+  }, [initialTracking, orderId, retryAttempt, onUpdate, paused]);
 
   useEffect(() => {
     if (!error && !isLoading && tracking && retryRequested.current) {
@@ -108,9 +113,9 @@ export const OrderTrackingTimeline = ({ orderId, initialTracking = null }: Order
       {errorMessage}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
         <div>
-          <h3 ref={headingRef} tabIndex={-1} className="text-lg font-extrabold text-slate-900">
+          <h2 ref={headingRef} tabIndex={-1} className="text-lg font-extrabold text-slate-900">
             Трекинг заказа {tracking.order_number}
-          </h3>
+          </h2>
           <p className="text-xs text-slate-500">
             Способ получения: {tracking.delivery_type === "pickup" ? "Самовывоз" : "Курьерская доставка"}
           </p>
@@ -147,7 +152,7 @@ export const OrderTrackingTimeline = ({ orderId, initialTracking = null }: Order
 
               <div className="flex-1 min-w-0 pt-0.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h4
+                  <h3
                     className={`text-sm font-bold ${
                       step.is_current
                         ? "text-emerald-700 font-extrabold"
@@ -157,7 +162,7 @@ export const OrderTrackingTimeline = ({ orderId, initialTracking = null }: Order
                     }`}
                   >
                     {step.title}
-                  </h4>
+                  </h3>
                   {step.timestamp ? (
                     <span className="text-[11px] font-medium text-slate-400">
                       {new Intl.DateTimeFormat("ru-RU", {

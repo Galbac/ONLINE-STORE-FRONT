@@ -5,12 +5,18 @@ const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function fixture() {
+const formatter = { exports: {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, "../src/entities/order/model/formatRepeatOrderMessage.ts"), "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { module: formatter, exports: formatter.exports });
+
+function fixture(warnings = []) {
   const slots = [];
   let cursor = 0;
   let pending;
   let fail = true;
   let opened = 0;
+  let notice;
   const notifications = [];
   const imports = {
     react: {
@@ -19,11 +25,11 @@ function fixture() {
     },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": { ArrowRight: "ArrowRight", RotateCcw: "RotateCcw" },
-    "@/entities/order": { orderApi: { repeatProfile: async () => { if (fail) throw new Error("Товары заказа закончились"); return { cart: { items: [{ id: 1 }] }, warnings: [] }; } } },
+    "@/entities/order": { ...formatter.exports, orderApi: { repeatProfile: async () => { if (fail) throw new Error("Товары заказа закончились"); return { cart: { items: [{ id: 1 }] }, warnings }; } } },
     "@/shared/ui": { getStoredAccessToken: () => "test-token" },
     "@/shared/lib/cart-events": { notifyCartChanged: detail => notifications.push(detail) },
     "@/shared/lib/format": { toPriceFormat: value => String(value) },
-    "@/widgets/cart-drawer": { openCartDrawer: () => { opened++; } },
+    "@/widgets/cart-drawer": { openCartDrawer: (_, message) => { opened++; notice = message; } },
     "@/shared/api": { extractErrorMessage: error => error.message },
   };
   const module = { exports: {} };
@@ -40,6 +46,7 @@ function fixture() {
     click: async () => { render().find(node => node.type === "button").props.onClick({ currentTarget: {} }); await pending; },
     recover: () => { fail = false; }, notifications,
     get opened() { return opened; },
+    get notice() { return notice; },
   };
 }
 
@@ -59,4 +66,22 @@ test("successful retry clears previous error and opens the refreshed cart", asyn
   assert.equal(f.alert(), undefined);
   assert.equal(f.opened, 1);
   assert.equal(f.notifications[0].itemsCount, 1);
+  assert.equal(f.notice, undefined);
+});
+
+test("partial repeat shows unavailable items, reasons and current quantities in the drawer", async () => {
+  const f = fixture([
+    { product_name: "Молоко", reason: "Товар сейчас недоступен" },
+    { product_name: "Яблоки", reason: "Недостаточно остатка", requested_quantity: "1.5", added_quantity: "0.125" },
+  ]);
+  f.recover();
+  await f.click();
+  assert.equal(f.opened, 1);
+  assert.match(f.notice, /Молоко — Товар сейчас недоступен/);
+  assert.match(f.notice, /Яблоки — Недостаточно остатка \(добавлено 0,125 из 1,5\)/);
+});
+
+test("complete repeat preserves the API confirmation once", () => {
+  const message = "Заказ добавлен в корзину";
+  assert.equal(formatter.exports.formatRepeatOrderMessage({ message, warnings: [] }), message);
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Save } from "lucide-react";
 import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
@@ -29,17 +29,23 @@ export const AdminDiscountFormView = ({
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedProductIds = useMemo(() => {
-    return new Set((discount?.products ?? []).map((product) => product.id));
-  }, [discount?.products]);
+  const [selectedProductIds, setSelectedProductIds] = useState(
+    () => new Set((discount?.products ?? []).map((product) => product.id)),
+  );
 
-  const selectedCategoryIds = useMemo(() => {
-    return new Set((discount?.categories ?? []).map((category) => category.id));
-  }, [discount?.categories]);
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState(
+    () => new Set((discount?.categories ?? []).map((category) => category.id)),
+  );
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
+    if (targetType !== "cart" && !formData.has("product_ids") && !formData.has("category_ids")) {
+      setError(targetType === "product" ? "Выберите хотя бы один товар." :
+        targetType === "category" ? "Выберите хотя бы одну категорию." : "Выберите товар или категорию.");
+      event.currentTarget.querySelector<HTMLSelectElement>("select[multiple]:enabled")?.focus();
+      return;
+    }
     const payload = createDiscountPayload(formData);
 
     setIsPending(true);
@@ -101,6 +107,7 @@ export const AdminDiscountFormView = ({
                     <option value="product">Товар</option>
                     <option value="category">Категория</option>
                     <option value="cart">Корзина</option>
+                    {targetType === "catalog" && <option value="catalog">Товары и категории</option>}
                   </select>
                 </label>
                 <label className="block">
@@ -155,6 +162,7 @@ export const AdminDiscountFormView = ({
               <MultiSelect
                 disabled={targetType === "cart" || targetType === "category"}
                 name="product_ids"
+                onSelectionChange={setSelectedProductIds}
                 options={products.map((product) => ({
                   id: product.id,
                   label: `${product.name} · ${product.price} ₽`,
@@ -167,6 +175,7 @@ export const AdminDiscountFormView = ({
               <MultiSelect
                 disabled={targetType === "cart" || targetType === "product"}
                 name="category_ids"
+                onSelectionChange={setSelectedCategoryIds}
                 options={categories.map((category) => ({
                   id: category.id,
                   label: category.name,
@@ -176,11 +185,11 @@ export const AdminDiscountFormView = ({
             </Card>
           </div>
 
-          <aside className="space-y-6">
+          <div className="space-y-6">
             <Card title="Сводка">
               <div className="space-y-3">
-                <DetailRow label="Товаров" value={products.length.toLocaleString("ru-RU")} />
-                <DetailRow label="Категорий" value={categories.length.toLocaleString("ru-RU")} />
+                <DetailRow label="Выбрано товаров" value={(targetType === "cart" || targetType === "category" ? 0 : selectedProductIds.size).toLocaleString("ru-RU")} />
+                <DetailRow label="Выбрано категорий" value={(targetType === "cart" || targetType === "product" ? 0 : selectedCategoryIds.size).toLocaleString("ru-RU")} />
                 {discount ? (
                   <>
                     <DetailRow label="ID" value={String(discount.id)} />
@@ -207,7 +216,7 @@ export const AdminDiscountFormView = ({
                 Отмена
               </Link>
             </Card>
-          </aside>
+          </div>
         </section>
       </form>
     </div>
@@ -217,10 +226,12 @@ export const AdminDiscountFormView = ({
 const MultiSelect = ({
   disabled,
   name,
+  onSelectionChange,
   options,
 }: {
   disabled: boolean;
   name: string;
+  onSelectionChange: (ids: Set<number>) => void;
   options: Array<{
     id: number;
     label: string;
@@ -234,7 +245,8 @@ const MultiSelect = ({
   return (
     <select
       className="border-border focus:border-accent-primary bg-bg-primary min-h-48 w-full rounded-lg border px-3 py-2 text-sm transition outline-none disabled:opacity-50"
-      defaultValue={options.filter((option) => option.selected).map((option) => String(option.id))}
+      value={options.filter((option) => option.selected).map((option) => String(option.id))}
+      onChange={(event) => onSelectionChange(new Set(Array.from(event.currentTarget.selectedOptions, (option) => Number(option.value))))}
       disabled={disabled}
       multiple
       aria-label={name === "product_ids" ? "Товары скидки" : "Категории скидки"}
@@ -340,6 +352,11 @@ const createDiscountPayload = (formData: FormData): AdminDiscountPayload => {
   if (type === "cart") {
     payload.category_ids = [];
     payload.product_ids = [];
+  }
+
+  if (type === "catalog") {
+    payload.product_ids = getNumberArrayFormValue(formData, "product_ids");
+    payload.category_ids = getNumberArrayFormValue(formData, "category_ids");
   }
 
   return payload;

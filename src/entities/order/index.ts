@@ -1,4 +1,5 @@
 export { orderApi } from "./api/orderApi";
+export { formatRepeatOrderMessage } from "./model/formatRepeatOrderMessage";
 export type {
   OrderAddressResponse,
   OrderCancelRequest,

@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Loader2, RotateCcw } from "lucide-react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ChevronDown, Loader2, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/shared/config/cn";
 
 export interface AdminAutoFiltersFormProps {
@@ -11,7 +13,10 @@ export interface AdminAutoFiltersFormProps {
   className?: string;
   showReset?: boolean;
   debounceMs?: number;
+  mobileFilters?: { page: string; q: string };
 }
+
+let pendingFocus: { url: string; name: string; start: number | null; end: number | null } | null = null;
 
 export const AdminAutoFiltersForm = ({
   action,
@@ -20,10 +25,17 @@ export const AdminAutoFiltersForm = ({
   className,
   showReset = true,
   debounceMs = 300,
+  mobileFilters,
 }: AdminAutoFiltersFormProps) => {
   const formRef = useRef<HTMLFormElement>(null);
+  const fieldsId = useId();
+  const activeCount = Object.entries(mobileFilters ?? {}).filter(
+    ([key, value]) => key !== "page" && typeof value === "string" && value.trim(),
+  ).length;
+  const [expanded, setExpanded] = useState(activeCount > 0);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const [isPending, setIsPending] = useState(false);
+  const [isPending, startTransition] = useTransition();
+  const router = useRouter();
 
   // Функция автоматического сбора и применения параметров
   const applyFilters = () => {
@@ -47,9 +59,12 @@ export const AdminAutoFiltersForm = ({
     const query = params.toString();
     const newUrl = query ? `${action}?${query}` : action;
 
-    // Same-route RSC transitions can stall in production; use the GET form URL.
-    setIsPending(true);
-    window.location.assign(newUrl);
+    if (newUrl === window.location.pathname + window.location.search) return;
+    const active = document.activeElement;
+    pendingFocus = active instanceof HTMLInputElement && active.form === formRef.current
+      ? { url: newUrl, name: active.name, start: active.selectionStart, end: active.selectionEnd }
+      : null;
+    startTransition(() => router.push(newUrl, { scroll: false }));
   };
 
   // Мгновенная отправка по нажатию Enter
@@ -94,9 +109,17 @@ export const AdminAutoFiltersForm = ({
   };
 
   useEffect(() => {
+    const focus = pendingFocus;
+    pendingFocus = null;
+    if (focus?.url === window.location.pathname + window.location.search && document.activeElement === document.body) {
+      const input = formRef.current?.elements.namedItem(focus.name);
+      if (input instanceof HTMLInputElement) {
+        input.focus({ preventScroll: true });
+        if (focus.start !== null && focus.end !== null) input.setSelectionRange(focus.start, focus.end);
+      }
+    }
     const handlePageShow = () => {
       formRef.current?.reset();
-      setIsPending(false);
     };
     window.addEventListener("pageshow", handlePageShow);
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
@@ -119,6 +142,7 @@ export const AdminAutoFiltersForm = ({
       onInput={handleInput}
       className={cn(
         "border-border bg-bg-primary rounded-xl border p-4 shadow-soft relative transition-opacity",
+        mobileFilters && "max-md:p-3",
         isPending && "opacity-85",
         className,
       )}
@@ -126,8 +150,27 @@ export const AdminAutoFiltersForm = ({
     >
       <input name="page" type="hidden" value="1" />
 
-      {children}
+      {mobileFilters && (
+        <button
+          type="button"
+          className="flex min-h-11 w-full items-center gap-2 text-sm font-bold md:hidden"
+          aria-controls={fieldsId}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          <SlidersHorizontal aria-hidden size={17} />
+          Поиск и фильтры
+          {activeCount > 0 && (
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800">
+              <span className="sr-only">Применено условий </span>{activeCount}
+            </span>
+          )}
+          <ChevronDown aria-hidden size={18} className={cn("ml-auto", expanded && "rotate-180")} />
+        </button>
+      )}
 
+      <div id={fieldsId} className={cn(mobileFilters && (expanded ? "max-md:pt-3" : "max-md:hidden"))}>
+        {children}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="flex items-center gap-2 text-xs text-text-muted">
             {isPending ? (
@@ -138,21 +181,23 @@ export const AdminAutoFiltersForm = ({
             ) : null}
           </div>
 
-        {showReset && resetHref && (
-          <a
-            className="border-border hover:bg-bg-hover inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition text-slate-600 hover:text-slate-900"
-            href={resetHref}
-            onClick={() => {
-              if (debounceTimerRef.current) {
-                clearTimeout(debounceTimerRef.current);
-                debounceTimerRef.current = null;
-              }
-            }}
-          >
-            <RotateCcw size={12} />
-            Сбросить фильтры
-          </a>
-        )}
+          {showReset && resetHref && (
+            <Link
+              scroll={false}
+              className="border-border hover:bg-bg-hover inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition text-slate-600 hover:text-slate-900 md:min-h-8"
+              href={resetHref}
+              onClick={() => {
+                if (debounceTimerRef.current) {
+                  clearTimeout(debounceTimerRef.current);
+                  debounceTimerRef.current = null;
+                }
+              }}
+            >
+              <RotateCcw size={12} />
+              Сбросить фильтры
+            </Link>
+          )}
+        </div>
       </div>
     </form>
   );

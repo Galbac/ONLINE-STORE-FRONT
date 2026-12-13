@@ -2,7 +2,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ApiError, ensureAccessToken } from "@/shared/api/client";
+import { ApiError, clearBrowserAuth, ensureAccessToken } from "@/shared/api/client";
 import { ROUTES } from "@/shared/config";
 import { isAccessTokenValid } from "@/shared/lib/auth-token";
 
@@ -57,17 +57,7 @@ export const getStoredRefreshToken = (): string | null => {
   );
 };
 
-export const clearStoredAuth = (): void => {
-  if (typeof window === "undefined") return;
-  window.localStorage.removeItem("access_token");
-  window.localStorage.removeItem("refresh_token");
-  window.sessionStorage.removeItem("access_token");
-  window.sessionStorage.removeItem("refresh_token");
-  document.cookie = "access_token=; path=/; max-age=0; samesite=lax";
-  document.cookie = "refresh_token=; path=/; max-age=0; samesite=lax";
-  document.cookie = "grocery_session=; path=/; max-age=0; samesite=lax";
-  window.dispatchEvent(new Event("grocery-auth-changed"));
-};
+export const clearStoredAuth = clearBrowserAuth;
 
 export const storeAuthTokens = ({ accessToken, remember = true }: AuthTokens): void => {
   if (typeof window === "undefined") return;

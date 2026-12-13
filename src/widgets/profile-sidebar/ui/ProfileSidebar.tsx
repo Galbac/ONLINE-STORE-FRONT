@@ -95,7 +95,7 @@ export const ProfileSidebar = ({ activeItem, className }: ProfileSidebarProps) =
             Личный кабинет
           </span>
         </div>
-        <nav className="space-y-1">
+        <nav aria-label="Личный кабинет" className="space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isCurrent(item);

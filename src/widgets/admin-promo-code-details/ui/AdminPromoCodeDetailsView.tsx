@@ -116,7 +116,7 @@ export const AdminPromoCodeDetailsView = ({ promoCode }: AdminPromoCodeDetailsVi
           </Card>
         </div>
 
-        <aside className="space-y-6">
+        <div className="space-y-6">
           <Card title="Статистика">
             <div className="space-y-3">
               <DetailRow
@@ -138,7 +138,7 @@ export const AdminPromoCodeDetailsView = ({ promoCode }: AdminPromoCodeDetailsVi
               Удалить
             </button>
           </Card>
-        </aside>
+        </div>
       </section>
     </div>
   );

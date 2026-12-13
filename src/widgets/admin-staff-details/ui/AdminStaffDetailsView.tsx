@@ -147,7 +147,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
 
       <section className="grid gap-4 md:grid-cols-3">
         <SummaryCard label="Роль" value={currentRole?.name ?? staff.role} />
-        <SummaryCard label="Permissions" value={permissions.length.toLocaleString("ru-RU")} />
+        <SummaryCard label="Права" value={permissions.length.toLocaleString("ru-RU")} />
         <SummaryCard label="Последний вход" value={formatNullableDate(staff.last_login_at)} />
       </section>
 
@@ -169,7 +169,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
             </div>
           </Card>
 
-          <Card title="Permissions">
+          <Card title="Права">
             {permissions.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 {permissions.map((permission) => (
@@ -182,12 +182,12 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
                 ))}
               </div>
             ) : (
-              <p className="text-text-secondary">Permissions для роли не заданы.</p>
+              <p className="text-text-secondary">Для роли не заданы права.</p>
             )}
           </Card>
         </div>
 
-        <aside className="space-y-6">
+        <div className="space-y-6">
           <Card title="Редактирование">
             <form className="space-y-3" onSubmit={handleUpdate}>
               <fieldset className="space-y-3" disabled={!canUpdate || pendingAction !== null}>
@@ -262,7 +262,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
               </button> : null}
             </div>
           </Card>
-        </aside>
+        </div>
       </section>
     </div>
   );

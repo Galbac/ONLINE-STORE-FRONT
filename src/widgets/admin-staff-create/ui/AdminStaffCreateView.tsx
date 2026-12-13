@@ -13,8 +13,7 @@ interface AdminStaffCreateViewProps {
 }
 
 export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
-  const defaultRole = roles[0]?.code ?? "";
-  const [selectedRoleCode, setSelectedRoleCode] = useState(defaultRole);
+  const [selectedRoleCode, setSelectedRoleCode] = useState("");
   const [isPending, setIsPending] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,13 +21,22 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
   useEffect(() => { setIsReady(true); }, []);
 
   const selectedRole = useMemo(() => {
-    return roles.find((role) => role.code === selectedRoleCode) ?? roles[0] ?? null;
+    return roles.find((role) => role.code === selectedRoleCode) ?? null;
   }, [roles, selectedRoleCode]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (!isReady || isPending) return;
     const formData = new FormData(event.currentTarget);
+    const password = formData.get("password");
+    if (!selectedRole) {
+      setError("Выберите роль сотрудника.");
+      return;
+    }
+    if (typeof password !== "string" || Array.from(password).length > 255) {
+      setError("Пароль должен содержать не более 255 символов.");
+      return;
+    }
 
     setIsPending(true);
     setError(null);
@@ -38,9 +46,9 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
         email: getNullableFormValue(formData, "email"),
         is_active: formData.get("is_active") === "true",
         name: getRequiredFormValue(formData, "name"),
-        password: getRequiredFormValue(formData, "password"),
+        password,
         phone: normalizePhoneNumber(getRequiredFormValue(formData, "phone")),
-        role: getRequiredFormValue(formData, "role"),
+        role: selectedRole.code,
       })
       .then((staff) => {
         window.location.assign(ROUTES.ADMIN_STAFF_DETAILS(staff.id));
@@ -95,6 +103,7 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
                 required
                 value={selectedRoleCode}
               >
+                <option value="" disabled>Выберите роль</option>
                 {roles.map((role) => (
                   <option key={role.code} value={role.code}>
                     {role.name}
@@ -141,8 +150,8 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
 
 const RolePermissionsCard = ({ role }: { role: AdminRoleResponse | null }) => {
   return (
-    <aside className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-      <h2 className="text-text-primary text-lg font-bold">Permissions роли</h2>
+    <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
+      <h2 className="text-text-primary text-lg font-bold">Права роли</h2>
       {role ? (
         <>
           <p className="text-text-secondary mt-2 text-sm">{role.description}</p>
@@ -157,14 +166,14 @@ const RolePermissionsCard = ({ role }: { role: AdminRoleResponse | null }) => {
                 </span>
               ))
             ) : (
-              <p className="text-text-secondary text-sm">Для роли permissions не заданы.</p>
+              <p className="text-text-secondary text-sm">Для роли не заданы права.</p>
             )}
           </div>
         </>
       ) : (
-        <p className="text-text-secondary mt-2 text-sm">Роли не загружены.</p>
+        <p className="text-text-secondary mt-2 text-sm">Выберите роль, чтобы посмотреть права сотрудника.</p>
       )}
-    </aside>
+    </section>
   );
 };
 
@@ -194,7 +203,7 @@ const Input = ({
         type={isPhone ? "tel" : type}
         placeholder={isPhone ? "+7 (___) ___-__-__" : undefined}
         maxLength={isPhone ? 18 : undefined}
-        autoComplete={isPhone ? "tel" : undefined}
+        autoComplete={isPhone ? "tel" : type === "password" ? "new-password" : undefined}
         value={val}
         onChange={(e) => {
           if (isPhone) {

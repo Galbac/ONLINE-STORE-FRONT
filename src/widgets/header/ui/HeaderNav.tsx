@@ -66,7 +66,7 @@ export const HeaderNav = () => {
     : baseNavItems;
 
   return (
-    <nav className="mt-3 hidden items-center gap-6 border-t border-slate-100 pt-2 text-xs font-semibold text-slate-600 lg:flex">
+    <nav aria-label="Разделы магазина" className="mt-3 hidden items-center gap-6 border-t border-slate-100 pt-2 text-xs font-semibold text-slate-600 lg:flex">
       {items.map((item) => {
         const isActive =
           item.href === ROUTES.PROFILE_ORDERS

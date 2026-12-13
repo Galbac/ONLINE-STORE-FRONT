@@ -24,9 +24,10 @@ export default async function Page({ searchParams }: AdminOrdersPageProps) {
   const filters = getFilters(await searchParams);
 
   try {
-    const orders = await adminOrderApi.getList(getOrderListParams(filters), accessToken);
+    const params = getOrderListParams(filters);
+    const orders = await adminOrderApi.getList(params, accessToken);
 
-    return <AdminOrdersView filters={filters} orders={orders} />;
+    return <AdminOrdersView filters={filters} orders={orders} params={params} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">

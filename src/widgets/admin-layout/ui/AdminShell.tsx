@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
+import { QueryResults } from "@/shared/ui/query-results";
 import { LayoutDashboard, Menu, Store, X } from "lucide-react";
 
 import type { AdminMeResponse, AdminRoleResponse } from "@/entities/admin-auth";
@@ -46,7 +47,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
   const pathname = rawPathname || "";
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isMobileScreen, setIsMobileScreen] = useState(false);
-  const navigationRef = useModalFocus<HTMLElement>(isMobileScreen && isMobileMenuOpen, () => setIsMobileMenuOpen(false));
+  const navigationRef = useModalFocus<HTMLDivElement>(isMobileScreen && isMobileMenuOpen, () => setIsMobileMenuOpen(false));
   useEffect(() => {
     const query = window.matchMedia("(max-width: 1023px)");
     const update = () => setIsMobileScreen(query.matches);
@@ -114,7 +115,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
     <div className="bg-bg-secondary text-text-primary min-h-screen">
       {canMonitorNewOrders ? <AdminOrderSoundMonitor /> : null}
       {/* Mobile Sticky Header (всегда зафиксирован на планшетах и смартфонах) */}
-      <div className="lg:hidden sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md px-3.5 py-2.5 shadow-2xs flex items-center justify-between gap-2">
+      <header className="lg:hidden sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md px-3.5 py-2.5 shadow-2xs flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
@@ -155,7 +156,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
           {canMonitorNewOrders && <AdminOrderSoundControl />}
           <AdminLogoutButton />
         </div>
-      </div>
+      </header>
 
       {/* Mobile Drawer Overlay */}
       {isMobileMenuOpen && (
@@ -167,11 +168,11 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
 
       <div className="lg:flex lg:min-h-screen">
         {/* Desktop & Mobile Sidebar (на десктопе всегда зафиксирован sticky top-0 h-screen, на мобилках выезжает по кнопке) */}
-        <aside
+        <div
           ref={navigationRef}
           id="admin-navigation-panel"
           inert={isMobileScreen && !isMobileMenuOpen}
-          role={isMobileScreen && isMobileMenuOpen ? "dialog" : undefined}
+          role={isMobileScreen && isMobileMenuOpen ? "dialog" : "complementary"}
           aria-hidden={isMobileScreen && !isMobileMenuOpen ? true : undefined}
           aria-modal={isMobileScreen && isMobileMenuOpen ? true : undefined}
           aria-label="Навигация админки"
@@ -211,7 +212,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
           </div>
 
           {/* Grouped Sidebar Navigation с плавным внутренним скроллом */}
-          <nav className="flex-1 w-full space-y-4 px-3 py-3 overflow-y-auto overscroll-contain">
+          <nav aria-label="Разделы админки" className="flex-1 w-full space-y-4 px-3 py-3 overflow-y-auto overscroll-contain">
             {visibleGroups.map((group) => (
               <div key={group.id} className="w-full space-y-1">
                 <div className="px-3 pt-1.5 pb-1 text-[10px] font-black uppercase tracking-wider text-slate-400">
@@ -242,7 +243,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
               </div>
             ))}
           </nav>
-        </aside>
+        </div>
 
         {/* Right Main Content Area */}
         <div className="min-w-0 flex-1 flex flex-col">
@@ -299,7 +300,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
           </header>
 
           <main className="min-w-0 flex-1 overflow-x-hidden px-4 py-5 lg:px-6 lg:py-7">
-            {canAccessCurrentRoute ? children : <AdminAccessDenied />}
+            {canAccessCurrentRoute ? <QueryResults>{children}</QueryResults> : <AdminAccessDenied />}
           </main>
         </div>
       </div>

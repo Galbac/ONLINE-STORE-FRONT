@@ -114,7 +114,7 @@ export const BottomNav = () => {
       }
     };
 
-    fetchCartCount();
+    if (!getStoredAccessToken()) setCartCount(0);
 
     const handleCartChanged = (event: Event) => {
       const customEvent = event as CustomEvent<CartChangedDetail>;

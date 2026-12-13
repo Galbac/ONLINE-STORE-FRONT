@@ -40,6 +40,9 @@ export const ProfileUploadsView = () => {
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
     setSelectedFile(event.target.files?.[0] ?? null);
+    event.target.value = "";
+    setCurrentFile(null);
+    setFileId("");
     setStatusMessage(null);
     setErrorMessage(null);
   };
@@ -72,6 +75,7 @@ export const ProfileUploadsView = () => {
         );
 
         setCurrentFile(response);
+        setSelectedFile(null);
         setFileId(String(response.id));
         setStatusMessage("Изображение загружено.");
       } catch (err: unknown) {
@@ -85,6 +89,8 @@ export const ProfileUploadsView = () => {
 
   const handleLookup = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    setCurrentFile(null);
+    setStatusMessage(null);
 
     const parsedFileId = toPositiveInteger(fileId);
 
@@ -102,6 +108,7 @@ export const ProfileUploadsView = () => {
         const response = await uploadApi.getById(parsedFileId, accessToken);
 
         setCurrentFile(response);
+        setSelectedFile(null);
         setStatusMessage("Информация о файле обновлена.");
       } catch (err: unknown) {
         setStatusMessage(null);
@@ -113,7 +120,7 @@ export const ProfileUploadsView = () => {
   };
 
   const handleDelete = (): void => {
-    if (!currentFile) {
+    if (!currentFile || !window.confirm(`Удалить файл №${currentFile.id} из хранилища? Действие нельзя отменить.`)) {
       return;
     }
 
@@ -126,6 +133,7 @@ export const ProfileUploadsView = () => {
         const response = await uploadApi.deleteById(currentFile.id, accessToken);
 
         setCurrentFile(null);
+        setFileId("");
         setSelectedFile(null);
         setStatusMessage(response.message || "Файл удалён.");
       } catch (err: unknown) {
@@ -160,12 +168,12 @@ export const ProfileUploadsView = () => {
         </header>
 
         {statusMessage ? (
-          <p className="text-success mb-4 rounded-lg bg-green-50 px-4 py-3 text-sm">
+          <p role="status" className="text-success mb-4 rounded-lg bg-green-50 px-4 py-3 text-sm">
             {statusMessage}
           </p>
         ) : null}
         {errorMessage ? (
-          <p className="text-error mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm">{errorMessage}</p>
+          <p role="alert" className="text-error mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm">{errorMessage}</p>
         ) : null}
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(360px,0.65fr)]">
@@ -179,15 +187,16 @@ export const ProfileUploadsView = () => {
               <label className="border-border hover:border-accent-primary block cursor-pointer rounded-lg border border-dashed p-6 transition">
                 <span className="text-text-primary flex items-center gap-3 font-bold">
                   <FileImage className="text-accent-primary" size={28} />
-                  {selectedFile?.name ?? "Выберите файл"}
+                  <span className="min-w-0 wrap-anywhere">{selectedFile?.name ?? "Выберите файл"}</span>
                 </span>
                 <span className="text-text-secondary mt-2 block text-sm">
-                  Поддерживаются изображения, которые принимает backend.
+                  Выберите изображение в формате JPG, PNG или WebP.
                 </span>
                 <input
                   className="sr-only"
                   type="file"
                   accept="image/*"
+                  disabled={isBusy}
                   onChange={handleFileChange}
                 />
               </label>
@@ -214,9 +223,15 @@ export const ProfileUploadsView = () => {
                 className="border-border h-12 min-w-0 flex-1 rounded-lg border px-4 text-sm outline-none"
                 inputMode="numeric"
                 aria-label="ID файла"
-              placeholder="ID файла"
+                placeholder="ID файла"
                 value={fileId}
-                onChange={(event) => setFileId(event.target.value)}
+                disabled={isBusy}
+                onChange={(event) => {
+                  setFileId(event.target.value);
+                  setCurrentFile(null);
+                  setStatusMessage(null);
+                  setErrorMessage(null);
+                }}
               />
               <Button className="h-12 gap-2" type="submit" disabled={isBusy}>
                 <Search size={18} />
@@ -270,7 +285,7 @@ export const ProfileUploadsView = () => {
             </div>
           ) : (
             <div className="text-text-secondary bg-bg-hover mt-6 rounded-lg p-6 text-sm">
-              Загрузите изображение или найдите файл по ID.
+              {canManage ? "Загрузите изображение или найдите файл по ID." : "Введите ID файла для просмотра."}
             </div>
           )}
         </section>
@@ -296,7 +311,7 @@ const FileInfo = ({ label, value }: FileInfoProps) => {
 const toPositiveInteger = (value: string): number | null => {
   const parsed = Number(value);
 
-  if (!Number.isInteger(parsed) || parsed < 1) {
+  if (!/^\d+$/.test(value.trim()) || !Number.isSafeInteger(parsed) || parsed < 1) {
     return null;
   }
 

@@ -1,4 +1,4 @@
-import { apiClient, API_ENDPOINTS } from "@/shared/api";
+import { adminApiClient, apiClient, API_ENDPOINTS } from "@/shared/api";
 import type {
   NotificationListParams,
   NotificationListResponse,
@@ -48,33 +48,32 @@ export const notificationApi = {
     );
   },
 
-  markAllAsRead: async (accessToken?: string | null): Promise<{ updated_count: number }> => {
-    return apiClient.patch<undefined, { updated_count: number }>(
+  markAllAsRead: async (
+    accessToken?: string | null,
+    notificationIds?: number[],
+  ): Promise<{ updated_count: number }> => {
+    return apiClient.patch<number[] | undefined, { updated_count: number }>(
       API_ENDPOINTS.NOTIFICATION.READ_ALL,
-      undefined,
+      notificationIds,
       getAuthHeaders(accessToken),
     );
   },
 
   sendTestEmail: async (
     data: TestEmailNotificationRequest,
-    accessToken?: string | null,
   ): Promise<TestNotificationResponse> => {
-    return apiClient.post<TestEmailNotificationRequest, TestNotificationResponse>(
+    return adminApiClient.post<TestEmailNotificationRequest, TestNotificationResponse>(
       API_ENDPOINTS.NOTIFICATION.TEST_EMAIL,
       data,
-      getAuthHeaders(accessToken),
     );
   },
 
   sendTestTelegram: async (
     data: TestTelegramNotificationRequest,
-    accessToken?: string | null,
   ): Promise<TestNotificationResponse> => {
-    return apiClient.post<TestTelegramNotificationRequest, TestNotificationResponse>(
+    return adminApiClient.post<TestTelegramNotificationRequest, TestNotificationResponse>(
       API_ENDPOINTS.NOTIFICATION.TEST_TELEGRAM,
       data,
-      getAuthHeaders(accessToken),
     );
   },
 };

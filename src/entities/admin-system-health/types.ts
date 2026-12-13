@@ -14,6 +14,12 @@ export interface HealthDbResponse {
   status: string;
 }
 
+export interface HealthRedisResponse {
+  service: string;
+  status: string;
+  latency_ms: number;
+}
+
 export interface HealthStorageResponse {
   available?: boolean | null;
   latency_ms?: number | null;
@@ -32,20 +38,21 @@ export interface HealthOneCResponse {
   status: string;
 }
 
-export type AdminHealthCheckKey = "api" | "database" | "one_c" | "root" | "storage";
+export type AdminHealthCheckKey = "api" | "database" | "one_c" | "redis" | "root" | "storage";
 
 export interface AdminHealthCheckResult<TData> {
   data: TData | null;
   error?: string;
   key: AdminHealthCheckKey;
   responseTimeMs: number;
-  status: "down" | "ok" | "warning";
+  status: "disabled" | "down" | "ok" | "restricted" | "warning";
 }
 
 export interface AdminSystemHealthResponse {
   api: AdminHealthCheckResult<HealthResponse>;
   database: AdminHealthCheckResult<HealthDbResponse>;
   one_c: AdminHealthCheckResult<HealthOneCResponse>;
+  redis: AdminHealthCheckResult<HealthRedisResponse>;
   root: AdminHealthCheckResult<RootHealthResponse>;
   storage: AdminHealthCheckResult<HealthStorageResponse>;
 }

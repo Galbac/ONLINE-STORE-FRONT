@@ -41,9 +41,9 @@ export const BenefitsSection = () => {
                 <Icon size={24} className="stroke-[2.2]" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-base font-bold text-slate-900 tracking-tight">
+                <h2 className="text-base font-bold text-slate-900 tracking-tight">
                   {item.title}
-                </h3>
+                </h2>
                 <p className="mt-1 text-xs sm:text-sm leading-relaxed text-slate-500">
                   {item.description}
                 </p>

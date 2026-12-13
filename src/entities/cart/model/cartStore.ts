@@ -50,6 +50,23 @@ export interface CartState {
   setCart: (cart: CartResponse, summary: CartSummaryResponse) => void;
 }
 
+const summaryFromCart = (cart: CartResponse): CartSummaryResponse => ({
+  items_count: cart.items_count,
+  total_quantity: cart.total_quantity,
+  subtotal: cart.subtotal,
+  discount_amount: cart.discount_amount,
+  promo_discount_amount: cart.promo_discount_amount,
+  delivery_price: cart.delivery_price ?? null,
+  final_price: cart.final_price,
+  has_warnings: cart.warnings.length > 0 || Boolean(cart.promo_code_invalid),
+  warnings_count: cart.warnings.length + Number(Boolean(cart.promo_code_invalid)),
+  promo_code: cart.promo_code?.code ?? null,
+});
+
+const notifySummary = (summary: CartSummaryResponse) => {
+  notifyCartChanged({ itemsCount: summary.items_count, finalPrice: summary.final_price });
+};
+
 export const useCartStore = create<CartState>()(
   persist(
     (setState, get) => {
@@ -75,7 +92,7 @@ export const useCartStore = create<CartState>()(
 
       setCart: (cart: CartResponse, summary: CartSummaryResponse) => {
         set({ cart, summary });
-        notifyCartChanged({ itemsCount: summary.items_count });
+        notifySummary(summary);
       },
 
       fetchCart: async () => {
@@ -90,7 +107,7 @@ export const useCartStore = create<CartState>()(
             cartApi.getSummary(),
           ]);
           set({ cart, summary, isLoading: false });
-          if (storeId === useStoreBranch.getState().selectedStore?.id) notifyCartChanged({ itemsCount: summary.items_count });
+          if (storeId === useStoreBranch.getState().selectedStore?.id) notifySummary(summary);
         } catch {
           set({ isLoading: false });
         }
@@ -104,12 +121,7 @@ export const useCartStore = create<CartState>()(
         set({ pendingAction: 'add-' + product_id, errorMessage: null });
         try {
           const res = await cartApi.addItem({ product_id, quantity });
-          const nextSummary = await cartApi.getSummary().catch(() => ({
-            ...get().summary,
-            items_count: res.cart.items_count,
-            final_price: res.cart.final_price,
-            subtotal: res.cart.subtotal,
-          }));
+          const nextSummary = await cartApi.getSummary().catch(() => summaryFromCart(res.cart));
 
           set({
             cart: res.cart,
@@ -117,7 +129,7 @@ export const useCartStore = create<CartState>()(
             pendingAction: null,
           });
 
-          if (storeId === useStoreBranch.getState().selectedStore?.id) notifyCartChanged({ itemsCount: res.cart.items_count });
+          if (storeId === useStoreBranch.getState().selectedStore?.id) notifySummary(nextSummary);
           
           return true;
         } catch (error: unknown) {
@@ -149,20 +161,14 @@ export const useCartStore = create<CartState>()(
           const response = await cartApi.updateItem(cartItemId, {
             quantity: normalizedQty,
           });
-          const nextSummary = await cartApi.getSummary().catch(() => ({
-            ...get().summary,
-            ...response.cart,
-            has_warnings: response.cart.warnings.length > 0,
-            warnings_count: response.cart.warnings.length,
-            promo_code: response.cart.promo_code?.code ?? null,
-          }));
+          const nextSummary = await cartApi.getSummary().catch(() => summaryFromCart(response.cart));
 
           set({
             cart: response.cart,
             summary: nextSummary,
             pendingAction: null,
           });
-          if (storeId === useStoreBranch.getState().selectedStore?.id) notifyCartChanged({ itemsCount: nextSummary.items_count });
+          if (storeId === useStoreBranch.getState().selectedStore?.id) notifySummary(nextSummary);
         } catch (error: unknown) {
           const msg = extractErrorMessage(error, "Не удалось обновить количество");
           set({
@@ -182,20 +188,14 @@ export const useCartStore = create<CartState>()(
 
         try {
           const response = await cartApi.deleteItem(cartItemId);
-          const nextSummary = await cartApi.getSummary().catch(() => ({
-            ...get().summary,
-            ...response.cart,
-            has_warnings: response.cart.warnings.length > 0,
-            warnings_count: response.cart.warnings.length,
-            promo_code: response.cart.promo_code?.code ?? null,
-          }));
+          const nextSummary = await cartApi.getSummary().catch(() => summaryFromCart(response.cart));
 
           set({
             cart: response.cart,
             summary: nextSummary,
             pendingAction: null,
           });
-          if (storeId === useStoreBranch.getState().selectedStore?.id) notifyCartChanged({ itemsCount: nextSummary.items_count });
+          if (storeId === useStoreBranch.getState().selectedStore?.id) notifySummary(nextSummary);
         } catch (error: unknown) {
           const msg = extractErrorMessage(error, "Не удалось удалить товар");
           set({
@@ -220,7 +220,7 @@ export const useCartStore = create<CartState>()(
             summary,
             pendingAction: null,
           });
-          if (storeId === useStoreBranch.getState().selectedStore?.id) notifyCartChanged({ itemsCount: 0 });
+          if (storeId === useStoreBranch.getState().selectedStore?.id) notifySummary(summary);
         } catch (error: unknown) {
           const msg = extractErrorMessage(error, "Не удалось очистить корзину");
           set({
@@ -239,13 +239,14 @@ export const useCartStore = create<CartState>()(
         set({ pendingAction: 'promo-apply', errorMessage: null });
         try {
           const response = await cartApi.applyPromoCodeToCart({ code });
-          const nextSummary = await cartApi.getSummary();
+          const nextSummary = summaryFromCart(response.cart);
           set({
             cart: response.cart,
             summary: nextSummary,
             pendingAction: null,
           });
           
+          if (storeId === useStoreBranch.getState().selectedStore?.id) notifySummary(nextSummary);
           return { success: true, message: response.message || "Промокод применен" };
         } catch (error: unknown) {
           const message = extractErrorMessage(error, "Не удалось применить промокод");
@@ -266,13 +267,14 @@ export const useCartStore = create<CartState>()(
         set({ pendingAction: 'promo-remove', errorMessage: null });
         try {
           const response = await cartApi.removePromoCode();
-          const nextSummary = await cartApi.getSummary();
+          const nextSummary = summaryFromCart(response.cart);
           set({
             cart: response.cart,
             summary: nextSummary,
             pendingAction: null,
           });
           
+          if (storeId === useStoreBranch.getState().selectedStore?.id) notifySummary(nextSummary);
           return { success: true, message: response.message || "Промокод удален" };
         } catch (error: unknown) {
           const message = extractErrorMessage(error, "Не удалось удалить промокод");

@@ -1,4 +1,4 @@
-import { AdminAutoFiltersForm } from "@/shared/ui";
+import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import Link from "next/link";
 import { Download, Edit, PackagePlus, Search } from "lucide-react";
 import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
@@ -34,11 +34,11 @@ export const AdminProductsView = ({
   products,
 }: AdminProductsViewProps) => {
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 md:space-y-6">
       <section className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-text-primary sm:text-3xl">Товары</h1>
-          <p className="text-text-secondary mt-2">
+          <p className="text-text-secondary mt-2 hidden md:block">
             Каталог, остатки, доступность и статусы синхронизации.
           </p>
         </div>
@@ -62,10 +62,13 @@ export const AdminProductsView = ({
         </div>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="grid grid-cols-3 gap-2 md:gap-4">
         <SummaryCard label="Всего найдено" value={products.total.toLocaleString("ru-RU")} />
-        <SummaryCard label="Низкий остаток" value={lowStock.total.toLocaleString("ru-RU")} />
-        <SummaryCard label="Категории" value={categories.length.toLocaleString("ru-RU")} />
+        <SummaryCard
+          label={filters.category_id ? "Низкий остаток в категории" : "Низкий остаток по каталогу"}
+          value={lowStock.total.toLocaleString("ru-RU")}
+        />
+        <SummaryCard label="Всего категорий" value={categories.length.toLocaleString("ru-RU")} />
       </section>
 
       <ProductsFilters categories={categories} filters={filters} />
@@ -84,9 +87,9 @@ export const AdminProductsView = ({
         </div>
 
         {products.items.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] border-collapse text-left">
-              <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
+          <div className="@container overflow-x-auto">
+            <table className="w-full border-collapse text-left @max-5xl:block">
+              <thead className="@max-5xl:sr-only bg-bg-secondary text-text-muted text-xs uppercase">
                 <tr>
                   <TableHeader>Товар</TableHeader>
                   <TableHeader>Категория</TableHeader>
@@ -95,10 +98,10 @@ export const AdminProductsView = ({
                   <TableHeader>Активность</TableHeader>
                   <TableHeader>Наличие</TableHeader>
                   <TableHeader>Синхронизация 1С</TableHeader>
-                  <TableHeader />
+                  <TableHeader><span className="sr-only">Действия</span></TableHeader>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="@max-5xl:block">
                 {products.items.map((product) => (
                   <ProductRow key={product.id} product={product} />
                 ))}
@@ -115,6 +118,10 @@ export const AdminProductsView = ({
       {lowStock.items.length > 0 ? (
         <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft">
           <h2 className="text-xl font-bold text-text-primary">Требуют пополнения</h2>
+          <p className="mt-1 text-sm text-text-secondary">
+            {filters.category_id ? "По выбранной категории" : "По всему каталогу"}, без учёта поиска и других фильтров.
+            {" "}Показано {lowStock.items.length} из {lowStock.total}.
+          </p>
           <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {lowStock.items.map((product) => (
               <div className="border-border rounded-lg border p-4" key={product.id}>
@@ -138,9 +145,9 @@ export const AdminProductsView = ({
 
 const SummaryCard = ({ label, value }: { label: string; value: string }) => {
   return (
-    <article className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft">
-      <p className="text-text-secondary text-sm">{label}</p>
-      <p className="mt-2 text-2xl font-bold text-text-primary">{value}</p>
+    <article className="border-border bg-bg-primary shadow-soft flex min-w-0 flex-col justify-between rounded-lg border p-2 md:p-5">
+      <p className="text-text-secondary text-xs [overflow-wrap:anywhere] md:text-sm">{label}</p>
+      <p className="text-text-primary mt-1 text-lg font-bold [overflow-wrap:anywhere] md:mt-2 md:text-2xl">{value}</p>
     </article>
   );
 };
@@ -153,8 +160,8 @@ const ProductsFilters = ({
   filters: AdminProductFilters;
 }) => {
   return (
-    <AdminAutoFiltersForm action={ROUTES.ADMIN_PRODUCTS} resetHref={ROUTES.ADMIN_PRODUCTS}>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
+    <AdminAutoFiltersForm mobileFilters={filters} action={ROUTES.ADMIN_PRODUCTS} resetHref={ROUTES.ADMIN_PRODUCTS}>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
         <label className="xl:col-span-2">
           <span className="mb-2 block text-sm font-bold">Поиск</span>
           <span className="border-border focus-within:border-accent-primary flex h-11 items-center gap-2 rounded-lg border px-3 transition">
@@ -184,7 +191,13 @@ const ProductsFilters = ({
           <option value="false">Неактивные</option>
         </FilterSelect>
 
-        <FilterSelect defaultValue={filters.in_stock} label="В наличии" name="in_stock">
+        <FilterSelect defaultValue={filters.is_available} label="Доступность" name="is_available">
+          <option value="">Все</option>
+          <option value="true">Доступные</option>
+          <option value="false">Недоступные</option>
+        </FilterSelect>
+
+        <FilterSelect defaultValue={filters.in_stock} label="Остаток" name="in_stock">
           <option value="">Все</option>
           <option value="true">Есть остаток</option>
           <option value="false">Нет остатка</option>
@@ -227,40 +240,40 @@ const ProductRow = ({ product }: { product: AdminProductListItemResponse }) => {
   const isLowStock = Number(product.stock_quantity) <= Number(product.low_stock_threshold);
 
   return (
-    <tr className="border-border border-t align-top">
-      <TableCell>
+    <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
+      <TableCell className="@max-5xl:col-span-2">
         <div className="min-w-0">
           <Link
             prefetch={false}
-            className="hover:text-accent-primary block max-w-[280px] truncate font-bold transition"
+            className="hover:text-accent-primary block font-bold transition @max-5xl:py-1 @max-5xl:text-emerald-800 @5xl:max-w-[280px] @5xl:truncate"
             href={ROUTES.ADMIN_PRODUCT_EDIT(product.id)}
           >
             {product.name}
           </Link>
           <p className="text-text-muted mt-1 text-xs">
-            SKU: {product.sku ?? "-"} · Barcode: {product.barcode ?? "-"}
+            SKU: {product.sku ?? "-"} · Штрихкод: {product.barcode ?? "-"}
           </p>
         </div>
       </TableCell>
-      <TableCell>{product.category?.name ?? "-"}</TableCell>
-      <TableCell>{toPriceFormat(product.price)}</TableCell>
-      <TableCell>
+      <TableCell label="Категория" className="@max-5xl:col-span-2">{product.category?.name ?? "-"}</TableCell>
+      <TableCell label="Цена" className="@max-5xl:font-bold">{toPriceFormat(product.price)}</TableCell>
+      <TableCell label="Остаток">
         <span className={isLowStock ? "font-bold text-error" : "text-text-primary"}>
           {formatQuantity(product.stock_quantity)} {product.unit}
         </span>
         <p className="text-text-muted mt-1 text-xs">порог {formatQuantity(product.low_stock_threshold)}</p>
       </TableCell>
-      <TableCell>
+      <TableCell label="Активность">
         <StatusPill active={product.is_active} falseLabel="Неактивен" trueLabel="Активен" />
       </TableCell>
-      <TableCell>
+      <TableCell label="Наличие">
         <StatusPill active={product.is_available} falseLabel="Недоступен" trueLabel="Доступен" />
       </TableCell>
-      <TableCell>{formatSyncStatus(product.sync_status)}</TableCell>
-      <TableCell>
+      <TableCell label="Синхронизация 1С">{formatSyncStatus(product.sync_status)}</TableCell>
+      <TableCell className="@max-5xl:self-end @max-5xl:text-right @xl:col-end-5">
         <Link
           prefetch={false}
-          className="border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition"
+          className="border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9"
           href={ROUTES.ADMIN_PRODUCT_EDIT(product.id)}
           aria-label={`Редактировать ${product.name}`}
         >
@@ -358,10 +371,6 @@ const PaginationLink = ({
 
 const TableHeader = ({ children }: { children?: React.ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
-};
-
-const TableCell = ({ children }: { children: React.ReactNode }) => {
-  return <td className="px-4 py-4 text-sm">{children}</td>;
 };
 
 const createProductsHref = (filters: AdminProductFilters, page: number): string => {

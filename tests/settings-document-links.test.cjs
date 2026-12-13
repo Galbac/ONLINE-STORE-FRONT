@@ -58,3 +58,15 @@ test("saving unrelated settings does not rewrite an unchanged formatted phone", 
   data.set("phone", "+7 (999) 000-00-01");
   assert.equal("phone" in getSettingsPayload(data, { phone: "+7 (999) 000-00-01" }, null), false);
 });
+
+test("checkout and footer only advertise currently enabled payment methods", () => {
+  const { paymentMethodsText } = moduleFor("src/entities/settings/model/paymentMethods.ts", {});
+  for (const online of [true, false]) {
+    for (const onDelivery of [true, false]) {
+      const text = paymentMethodsText(online, onDelivery);
+      assert.equal(text.includes("СБП"), online);
+      assert.equal(text.includes("при получении"), onDelivery);
+      assert.equal(text.includes("недоступна"), !online && !onDelivery);
+    }
+  }
+});

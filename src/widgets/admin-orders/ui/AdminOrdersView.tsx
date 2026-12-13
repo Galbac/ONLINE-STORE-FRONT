@@ -1,8 +1,12 @@
-import { AdminAutoFiltersForm } from "@/shared/ui";
-import type { ReactNode } from "react";
+"use client";
+
+import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Download, Eye, Search } from "lucide-react";
-import type { AdminOrderListItemResponse, AdminOrderListResponse } from "@/entities/admin-order";
+import { adminOrderApi, type AdminOrderListItemResponse, type AdminOrderListParams, type AdminOrderListResponse } from "@/entities/admin-order";
+import { getStoredAdminAccessToken } from "@/shared/api";
+import { useVisibleRefresh } from "@/shared/lib/hooks";
 import { ROUTES } from "@/shared/config";
 import { OrderStatusBadge, PaymentStatusBadge, SyncStatusBadge } from "@/shared/ui";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
@@ -30,15 +34,28 @@ export interface AdminOrderFilters {
 interface AdminOrdersViewProps {
   filters: AdminOrderFilters;
   orders: AdminOrderListResponse;
+  params: AdminOrderListParams;
 }
 
-export const AdminOrdersView = ({ filters, orders }: AdminOrdersViewProps) => {
+export const AdminOrdersView = ({ filters, orders: initialOrders, params }: AdminOrdersViewProps) => {
+  const [updated, setUpdated] = useState<{ initial: AdminOrderListResponse; data: AdminOrderListResponse } | null>(null);
+  const orders = updated?.initial === initialOrders ? updated.data : initialOrders;
+  const refreshFailed = useVisibleRefresh(async (signal) => {
+    const token = getStoredAdminAccessToken();
+    if (!token) return;
+    const data = await adminOrderApi.getList(params, token, signal);
+    if (!signal.aborted && token === getStoredAdminAccessToken()) {
+      setUpdated({ initial: initialOrders, data });
+    }
+  });
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 md:space-y-6">
+      {refreshFailed && <p role="status" className="text-sm text-amber-800">Не удалось обновить список заказов. Повторим автоматически.</p>}
       <section className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Заказы</h1>
-          <p className="text-text-secondary mt-2">
+          <p className="text-text-secondary mt-2 hidden md:block">
             Поиск, фильтры, оплата, доставка и статусы синхронизации 1С.
           </p>
         </div>
@@ -52,7 +69,7 @@ export const AdminOrdersView = ({ filters, orders }: AdminOrdersViewProps) => {
         </a>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="hidden gap-4 md:grid md:grid-cols-3">
         <SummaryCard label="Всего найдено" value={orders.total.toLocaleString("ru-RU")} />
         <SummaryCard label="На странице" value={orders.items.length.toLocaleString("ru-RU")} />
         <SummaryCard label="Страниц" value={(orders.pages || 1).toLocaleString("ru-RU")} />
@@ -74,9 +91,9 @@ export const AdminOrdersView = ({ filters, orders }: AdminOrdersViewProps) => {
         </div>
 
         {orders.items.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1120px] border-collapse text-left">
-              <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
+          <div className="@container overflow-x-auto">
+            <table className="w-full border-collapse text-left @max-5xl:block">
+              <thead className="bg-bg-secondary text-text-muted text-xs uppercase @max-5xl:sr-only">
                 <tr>
                   <TableHeader>Заказ</TableHeader>
                   <TableHeader>Клиент</TableHeader>
@@ -86,10 +103,10 @@ export const AdminOrdersView = ({ filters, orders }: AdminOrdersViewProps) => {
                   <TableHeader>Получение</TableHeader>
                   <TableHeader>Синхронизация 1С</TableHeader>
                   <TableHeader>Создан</TableHeader>
-                  <TableHeader />
+                  <TableHeader><span className="sr-only">Действия</span></TableHeader>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="@max-5xl:block">
                 {orders.items.map((order) => (
                   <OrderRow key={order.id} order={order} />
                 ))}
@@ -117,7 +134,7 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => {
 
 const OrdersFilters = ({ filters }: { filters: AdminOrderFilters }) => {
   return (
-    <AdminAutoFiltersForm action={ROUTES.ADMIN_ORDERS} resetHref={ROUTES.ADMIN_ORDERS}>
+    <AdminAutoFiltersForm mobileFilters={filters} action={ROUTES.ADMIN_ORDERS} resetHref={ROUTES.ADMIN_ORDERS}>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-8">
         <label className="md:col-span-2">
           <span className="mb-2 block text-sm font-bold">Поиск</span>
@@ -234,42 +251,43 @@ const FilterInput = ({
 
 const OrderRow = ({ order }: { order: AdminOrderListItemResponse }) => {
   return (
-    <tr className="border-border border-t align-top">
-      <TableCell>
+    <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
+      <TableCell className="@xl:col-span-2">
         <Link
           prefetch={false}
-          className="hover:text-accent-primary font-bold transition"
+          className="hover:text-accent-primary inline-block font-bold transition @max-5xl:py-1 @max-5xl:text-emerald-800 @5xl:max-w-44"
           href={ROUTES.ADMIN_ORDER(order.id)}
         >
           {order.order_number}
         </Link>
         <p className="text-text-muted mt-1 text-xs">ID: {order.id}</p>
       </TableCell>
-      <TableCell>
-        <p className="text-text-primary max-w-[220px] truncate font-bold">{order.customer_name}</p>
+      <TableCell className="@max-5xl:col-span-2 @max-xl:row-start-2">
+        <p className="text-text-primary font-bold @5xl:max-w-[220px] @5xl:truncate">{order.customer_name}</p>
         <p className="text-text-muted mt-1 text-xs">{formatPhoneMask(order.customer_phone)}</p>
       </TableCell>
-      <TableCell>{toPriceFormat(order.final_price)}</TableCell>
-      <TableCell>
-        <OrderStatusBadge status={order.status} />
+      <TableCell className="@max-5xl:py-1 @max-5xl:text-right @max-5xl:font-bold">{toPriceFormat(order.final_price)}</TableCell>
+      <TableCell label="Статус заказа">
+        <OrderStatusBadge status={order.status} className="@max-5xl:max-w-full @max-5xl:whitespace-normal" />
       </TableCell>
-      <TableCell>
-        <PaymentStatusBadge status={order.payment_status} />
+      <TableCell label="Оплата">
+        <PaymentStatusBadge status={order.payment_status} className="@max-5xl:max-w-full @max-5xl:whitespace-normal" />
         <p className="text-text-muted mt-1 text-xs">{formatPaymentMethod(order.payment_method)}</p>
       </TableCell>
-      <TableCell>{formatDeliveryType(order.delivery_type)}</TableCell>
-      <TableCell>
-        <SyncStatusBadge status={order.sync_status} />
+      <TableCell label="Получение">{formatDeliveryType(order.delivery_type)}</TableCell>
+      <TableCell label="Синхронизация 1С">
+        <SyncStatusBadge status={order.sync_status} className="@max-5xl:max-w-full @max-5xl:whitespace-normal" />
       </TableCell>
-      <TableCell>{formatDate(order.created_at)}</TableCell>
-      <TableCell>
+      <TableCell label="Создан">{formatDate(order.created_at)}</TableCell>
+      <TableCell className="@max-5xl:self-end @max-5xl:text-right @xl:col-end-5">
         <Link
           prefetch={false}
           aria-label={`Открыть заказ ${order.order_number}`}
-          className="border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition"
+          className="border-border hover:bg-bg-hover inline-flex h-11 w-full items-center justify-center gap-1 rounded-lg border transition @max-5xl:text-xs @max-5xl:font-bold @5xl:size-9"
           href={ROUTES.ADMIN_ORDER(order.id)}
         >
           <Eye size={17} />
+          <span className="@5xl:hidden">Открыть</span>
         </Link>
       </TableCell>
     </tr>
@@ -341,10 +359,6 @@ const PaginationLink = ({
 
 const TableHeader = ({ children }: { children?: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
-};
-
-const TableCell = ({ children }: { children: ReactNode }) => {
-  return <td className="px-4 py-4 text-sm">{children}</td>;
 };
 
 const createOrdersHref = (filters: AdminOrderFilters, page: number): string => {

@@ -9,11 +9,12 @@ import { AdminProductEditForm, AdminProductStores } from "@/features/edit-admin-
 interface AdminProductEditPageProps {
   canUpdate: boolean;
   canDelete: boolean;
+  canDeleteUpload: boolean;
   categories: AdminCategoryListItemResponse[];
   product: AdminProductDetailResponse;
 }
 
-export const AdminProductEditPage = ({ canUpdate, canDelete, categories, product }: AdminProductEditPageProps) => {
+export const AdminProductEditPage = ({ canUpdate, canDelete, canDeleteUpload, categories, product }: AdminProductEditPageProps) => {
   const [currentProduct, setCurrentProduct] = useState(product);
   const [storesRevision, setStoresRevision] = useState(0);
   const handleSaved = async (): Promise<void> => {
@@ -27,7 +28,14 @@ export const AdminProductEditPage = ({ canUpdate, canDelete, categories, product
   };
   return (
     <div className="space-y-6">
-      <AdminProductEditForm canUpdate={canUpdate} canDelete={canDelete} categories={categories} onSaved={handleSaved} product={currentProduct} />
+      <AdminProductEditForm
+        canUpdate={canUpdate}
+        canDelete={canDelete}
+        canDeleteUpload={canDeleteUpload}
+        categories={categories}
+        onSaved={handleSaved}
+        product={currentProduct}
+      />
       <AdminProductStores key={storesRevision} canUpdate={canUpdate} productId={product.id} onSaved={handleStoreSaved} />
     </div>
   );

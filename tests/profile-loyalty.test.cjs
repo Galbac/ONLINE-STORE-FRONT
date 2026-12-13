@@ -5,14 +5,14 @@ const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function fixture({ enabled = true, reward = 0, writeText = async () => {} } = {}) {
+function fixture({ enabled = true, reward = 0, writeText = async () => {}, connect, open } = {}) {
   const slots = [];
   let cursor = 0;
   const effects = [];
   const timers = new Map();
   const initial = [
     { balance: 123, level: "Базовый", cashback_percent: 5, transactions: [] },
-    false, false, { code: "REF", link: "/register?ref=REF", reward_amount: reward }, null,
+    false, null, false, { code: "REF", link: "/register?ref=REF", reward_amount: reward }, null,
   ];
   const react = {
     useState(value) {
@@ -29,10 +29,10 @@ function fixture({ enabled = true, reward = 0, writeText = async () => {} } = {}
     react, "react/jsx-runtime": require("react/jsx-runtime"),
     "next/link": { default: noop },
     "lucide-react": Object.fromEntries(["ArrowLeft", "CheckCircle2", "Copy", "Send", "Share2", "Sparkles"].map(name => [name, noop])),
-    "@/shared/api": { apiClient: {}, extractErrorMessage: () => "error" },
+    "@/shared/api": { apiClient: { post: connect }, extractErrorMessage: () => "error" },
     "@/shared/api/client": { ensureAccessToken: async () => null },
     "@/shared/config": { ROUTES: { PROFILE: "/profile" } },
-    "@/shared/ui": { Button: "button", Container: "section", getStoredAccessToken: () => null },
+    "@/shared/ui": { Button: "button", Container: "section", getStoredAccessToken: () => connect ? "test" : null },
     "@/widgets/footer": { Footer: noop },
     "@/entities/settings": { useDynamicStoreInfo: () => ({ settings: { loyalty_program_enabled: enabled } }) },
   };
@@ -43,7 +43,7 @@ function fixture({ enabled = true, reward = 0, writeText = async () => {} } = {}
     module, exports: module.exports,
     require: name => { assert.ok(name in imports, name); return imports[name]; },
     navigator: { clipboard: { writeText } }, URL,
-    window: { location: { origin: "https://new-shop.example" } },
+    window: { location: { origin: "https://new-shop.example" }, open },
     setTimeout: callback => { const id = timers.size + 1; timers.set(id, callback); return id; },
     clearTimeout: id => timers.delete(id),
   });
@@ -59,10 +59,41 @@ function fixture({ enabled = true, reward = 0, writeText = async () => {} } = {}
   }
   return {
     render, timers,
+    connect: () => render().find(node => node?.props?.onClick && flatten(node.props.children).includes("Подключить бота")),
     copy: () => render().find(node => node?.props?.onClick && flatten(node.props.children).some(child => typeof child === "string" && child.includes("Скопировать"))),
     text: () => render().filter(node => typeof node === "string").join(" "),
   };
 }
+
+test("Telegram link remains available when the browser blocks the popup", async () => {
+  const url = "https://t.me/shop_bot?start=test";
+  const calls = [];
+  const f = fixture({
+    connect: async path => {
+      assert.equal(path, "/api/profile/telegram/connect");
+      return { is_connected: false, connect_url: url, expires_in_seconds: 600 };
+    },
+    open: (...args) => { calls.push(args); return null; },
+  });
+  f.connect().props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, [[url, "_blank", "noopener,noreferrer"]]);
+  const link = f.render().find(node => node?.type === "a" && node.props.href === url);
+  assert.equal(link.props.rel, "noopener noreferrer");
+  assert.match(f.text(), /Запустить/);
+  assert.doesNotMatch(f.text(), /Подключено/);
+});
+
+test("Telegram connected in another tab updates locally without opening an empty URL", async () => {
+  const f = fixture({
+    connect: async () => ({ is_connected: true, connect_url: "", expires_in_seconds: 0 }),
+    open: () => assert.fail("unexpected popup"),
+  });
+  f.connect().props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(f.text(), /Подключено/);
+  assert.equal(f.connect(), undefined);
+});
 
 test("clipboard rejection never reports success and offers a readable error", async () => {
   const f = fixture({ writeText: async () => { throw new Error("Permission denied"); } });

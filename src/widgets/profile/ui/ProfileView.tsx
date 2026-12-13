@@ -17,6 +17,7 @@ import {
   Headphones,
   KeyRound,
   MapPin,
+  Pencil,
   Percent,
   ReceiptText,
   ShoppingBag,
@@ -38,6 +39,9 @@ import { Container } from "@/shared/ui";
 import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 import { ProfileLogoutButton } from "./ProfileLogoutButton";
 import { DeleteAccountModal } from "./DeleteAccountModal";
+import { PhoneVerificationModal } from "./PhoneVerificationModal";
+import { ProfileEditModal } from "./ProfileEditModal";
+import { profilePhone } from "../model/profileEdit";
 
 interface ProfileViewProps {
   profile: ProfileSummaryResponse;
@@ -70,18 +74,12 @@ const serviceBenefits = [
 export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) => {
   const { name, legalName, inn, ogrn, city, phone, offerHref, privacyHref, personalDataConsentHref } = useDynamicStoreInfo();
   const [currentUser, setCurrentUser] = useState<UserMeResponse>(initialUser);
-  const recentOrdersTotal = profile.recent_orders.reduce((total, order) => {
-    return total + Number(order.final_price);
-  }, 0);
-  const averageRecentOrder =
-    profile.recent_orders.length > 0 ? recentOrdersTotal / profile.recent_orders.length : 0;
   const lastOrder = profile.recent_orders[0] ?? profile.active_order ?? null;
-  const displayEmail = currentUser.email ?? profile.user.email ?? "";
 
   return (
     <main className="bg-bg-primary min-h-[70vh] animate-in fade-in-0 duration-200">
-      <Container className="py-6 md:py-8">
-        <nav className="text-text-secondary mb-8 flex items-center gap-2 text-sm">
+      <Container className="py-4 md:py-8">
+        <nav className="text-text-secondary mb-4 flex items-center gap-2 text-sm md:mb-8">
           <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
             Главная
           </Link>
@@ -89,24 +87,17 @@ export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) =>
           <span>Профиль</span>
         </nav>
 
-        <div className="mb-10 flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-          <h1 className="text-text-primary text-4xl font-bold md:text-5xl">Мой профиль</h1>
+        <div className="mb-5 flex items-center justify-between gap-2 md:mb-10 md:gap-5">
+          <h1 className="text-text-primary text-2xl font-bold min-[380px]:text-3xl md:text-5xl">Мой профиль</h1>
           <ProfileLogoutButton />
         </div>
 
         <section className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.9fr)]">
           <ProfileCard
             user={currentUser}
-            email={displayEmail}
             onUserUpdated={(updated) => setCurrentUser(updated)}
           />
-          <StatsCard
-            ordersCount={profile.stats.orders_count}
-            addressesCount={profile.stats.addresses_count}
-            recentOrdersTotal={recentOrdersTotal}
-            averageRecentOrder={averageRecentOrder}
-            lastOrderDate={lastOrder?.created_at ?? null}
-          />
+          <StatsCard stats={profile.stats} lastOrderDate={lastOrder?.created_at ?? null} />
         </section>
 
         <section className="border-border mt-12 hidden gap-5 rounded-lg border bg-white p-5 shadow-[0_12px_34px_rgb(20_28_18/0.05)] md:grid md:grid-cols-2 xl:grid-cols-4">
@@ -220,12 +211,17 @@ export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) =>
 };
 
 interface ProfileCardProps {
-  email: string;
   user: UserMeResponse;
   onUserUpdated: (user: UserMeResponse) => void;
 }
 
-const ProfileCard = ({ email, user, onUserUpdated }: ProfileCardProps) => {
+const profileRowClass = "grid grid-cols-[76px_minmax(0,1fr)] min-[380px]:grid-cols-[96px_minmax(0,1fr)] sm:grid-cols-[116px_minmax(0,1fr)] items-center gap-1 text-[13px] min-[380px]:gap-2 min-[380px]:text-sm";
+
+const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
+  const email = user.email ?? "";
+  const [isEditing, setIsEditing] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [saved, setSaved] = useState(false);
   const unreadNotificationCount = useUnreadNotifications();
   const [showPhone, setShowPhone] = useState(false);
   const [showEmail, setShowEmail] = useState(false);
@@ -250,27 +246,33 @@ const ProfileCard = ({ email, user, onUserUpdated }: ProfileCardProps) => {
   };
 
   return (
-    <section className="border-border rounded-lg border bg-white p-6 shadow-[0_14px_40px_rgb(20_28_18/0.06)] md:p-9">
-      <div className="grid gap-8 md:grid-cols-[112px_minmax(0,1fr)]">
-        <span className="bg-accent-primary text-accent-contrast grid size-24 place-items-center rounded-full md:size-28 shrink-0">
-          <UserRound size={58} />
+    <section className="border-border rounded-lg border bg-white p-4 shadow-[0_14px_40px_rgb(20_28_18/0.06)] sm:p-6 xl:p-9">
+      <div className="grid min-w-0 grid-cols-1 gap-6 md:grid-cols-[80px_minmax(0,1fr)] xl:grid-cols-[112px_minmax(0,1fr)]">
+        <span className="bg-accent-primary text-accent-contrast hidden size-20 shrink-0 place-items-center rounded-full md:grid xl:size-28">
+          <UserRound size={58} className="size-11 xl:size-14" />
         </span>
-        <div className="space-y-4">
-          <div className="grid grid-cols-[90px_minmax(0,1fr)] sm:grid-cols-[140px_minmax(0,1fr)] items-center gap-2 text-sm">
-            <span className="text-text-secondary">Имя:</span>
-            <span className="text-text-primary font-bold break-words">{user.name}</span>
+        <div className="min-w-0 space-y-4">
+          <div className={profileRowClass}>
+            <span className="text-text-secondary">
+              <span className="sr-only md:not-sr-only">Имя:</span>
+              <span className="bg-accent-primary text-accent-contrast grid size-11 place-items-center rounded-full md:hidden">
+                <UserRound size={24} />
+              </span>
+            </span>
+            <span className="text-text-primary text-base font-bold [overflow-wrap:anywhere] md:text-sm">{user.name}</span>
           </div>
 
-          <div className="grid grid-cols-[90px_minmax(0,1fr)] sm:grid-cols-[140px_minmax(0,1fr)] items-center gap-2 text-sm">
+          <div className={profileRowClass}>
             <span className="text-text-secondary">Телефон:</span>
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-text-primary font-bold font-mono text-xs sm:text-sm">
-                {showPhone ? formatPhoneMask(user.phone) : maskPhone(user.phone)}
+            <div className="flex min-w-0 items-center justify-between gap-1 min-[380px]:gap-2 sm:justify-start">
+              <span className="text-text-primary font-bold font-mono text-xs [overflow-wrap:anywhere] sm:text-sm">
+                {showPhone ? profilePhone(user.phone) : maskPhone(user.phone)}
               </span>
               <button
                 type="button"
                 onClick={() => setShowPhone(!showPhone)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-md hover:bg-slate-100 transition cursor-pointer"
+                className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100"
+                aria-pressed={showPhone}
                 title={showPhone ? "Скрыть номер" : "Показать номер"}
               >
                 {showPhone ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -278,9 +280,9 @@ const ProfileCard = ({ email, user, onUserUpdated }: ProfileCardProps) => {
             </div>
           </div>
 
-          <div className="grid grid-cols-[90px_minmax(0,1fr)] sm:grid-cols-[140px_minmax(0,1fr)] items-center gap-2 text-sm">
+          <div className={profileRowClass}>
             <span className="text-text-secondary">Email:</span>
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex min-w-0 items-center justify-between gap-1 min-[380px]:gap-2 sm:justify-start">
               <span className="text-text-primary font-bold break-all text-xs sm:text-sm">
                 {email ? (showEmail ? email : maskEmail(email)) : "Не указан"}
               </span>
@@ -288,7 +290,8 @@ const ProfileCard = ({ email, user, onUserUpdated }: ProfileCardProps) => {
                 <button
                   type="button"
                   onClick={() => setShowEmail(!showEmail)}
-                  className="text-slate-400 hover:text-slate-600 p-1 rounded-md hover:bg-slate-100 transition cursor-pointer"
+                  className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100"
+                  aria-pressed={showEmail}
                   title={showEmail ? "Скрыть email" : "Показать email"}
                 >
                   {showEmail ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -297,14 +300,42 @@ const ProfileCard = ({ email, user, onUserUpdated }: ProfileCardProps) => {
             </div>
           </div>
 
-          <div className="grid grid-cols-[90px_minmax(0,1fr)] sm:grid-cols-[140px_minmax(0,1fr)] items-center gap-2 text-sm">
+          <div className={profileRowClass}>
             <span className="text-text-secondary">Дата регистрации:</span>
             <span className="text-text-primary font-medium text-xs sm:text-sm">
               {formatDateTime(user.created_at)}
             </span>
           </div>
 
-          
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <button type="button" disabled={isUpdatingMarketing}
+              onClick={() => { setSaved(false); setIsEditing(true); }}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-800 hover:bg-slate-50">
+              <Pencil size={16} /> Изменить данные
+            </button>
+            {(user.is_phone_verified ?? user.is_verified) ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+                <BadgeCheck size={16} /> Номер подтверждён
+              </span>
+            ) : (
+              <button type="button" disabled={isUpdatingMarketing} onClick={() => setIsVerifying(true)}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-semibold text-emerald-800 hover:underline">
+                <ShieldCheck size={16} /> Подтвердить номер
+              </button>
+            )}
+          </div>
+          {saved && <p role="status" className="text-sm font-semibold text-emerald-800">Данные сохранены</p>}
+          {isEditing && (
+            <ProfileEditModal user={user} onClose={() => setIsEditing(false)} onSaved={(updated) => {
+              onUserUpdated(updated);
+              setShowEmail(false);
+              setShowPhone(false);
+              setIsEditing(false);
+              setSaved(true);
+            }} />
+          )}
+          <PhoneVerificationModal key={user.phone} isOpen={isVerifying} phone={user.phone}
+            onClose={() => setIsVerifying(false)} onSuccess={onUserUpdated} />
 
           {/* Маркетинговые рассылки с интерактивным переключателем 38-ФЗ */}
           <div className="pt-3 border-t border-slate-100">
@@ -411,34 +442,24 @@ const ProfileCard = ({ email, user, onUserUpdated }: ProfileCardProps) => {
       </div>
 
       {/* Модалки верификации и удаления */}
-      <DeleteAccountModal
-        isOpen={isDeleteModalOpen}
-        onClose={() => setIsDeleteModalOpen(false)}
-      />
+      {isDeleteModalOpen && (
+        <DeleteAccountModal isOpen onClose={() => setIsDeleteModalOpen(false)} />
+      )}
     </section>
   );
 };
 
 interface StatsCardProps {
-  addressesCount: number;
-  averageRecentOrder: number;
+  stats: ProfileSummaryResponse["stats"];
   lastOrderDate: string | null;
-  ordersCount: number;
-  recentOrdersTotal: number;
 }
 
-const StatsCard = ({
-  addressesCount,
-  averageRecentOrder,
-  lastOrderDate,
-  ordersCount,
-  recentOrdersTotal,
-}: StatsCardProps) => {
+const StatsCard = ({ stats, lastOrderDate }: StatsCardProps) => {
   return (
-    <section className="border-border rounded-lg border bg-white p-6 shadow-[0_14px_40px_rgb(20_28_18/0.06)] md:p-9 flex flex-col">
+    <section className="border-border rounded-lg border bg-white p-4 shadow-[0_14px_40px_rgb(20_28_18/0.06)] sm:p-6 xl:p-9 flex flex-col">
       <h2 className="text-text-primary text-2xl font-bold">Статистика заказов</h2>
 
-      {ordersCount === 0 ? (
+      {stats.orders_count === 0 ? (
         <div className="my-auto flex flex-col items-center justify-center rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 p-6 sm:p-8 text-center mt-6">
           <div className="flex size-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 mb-3 shadow-xs">
             <ShoppingBag size={28} />
@@ -459,17 +480,17 @@ const StatsCard = ({
           <StatRow
             icon={<ReceiptText size={28} />}
             label="Всего заказов"
-            value={String(ordersCount)}
+            value={String(stats.orders_count)}
           />
           <StatRow
             icon={<WalletCards size={28} />}
-            label="Сумма последних заказов"
-            value={toPriceFormat(recentOrdersTotal)}
+            label="Оплачено за вычетом возвратов"
+            value={stats.total_spent == null ? "—" : toPriceFormat(stats.total_spent)}
           />
           <StatRow
             icon={<ClipboardList size={28} />}
-            label="Средний чек"
-            value={toPriceFormat(averageRecentOrder)}
+            label="Средний чек до возвратов"
+            value={stats.paid_orders_count > 0 ? toPriceFormat(stats.average_order_value) : "—"}
           />
           <StatRow
             icon={<CalendarClock size={28} />}
@@ -479,7 +500,7 @@ const StatsCard = ({
           <StatRow
             icon={<MapPin size={28} />}
             label="Сохранено адресов"
-            value={String(addressesCount)}
+            value={String(stats.addresses_count)}
           />
         </div>
       )}
@@ -510,7 +531,7 @@ const StatRow = ({ icon, label, value }: StatRowProps) => {
 const maskPhone = (phone: string): string => {
   if (!phone) return "";
   const digits = phone.replace(/\D/g, "");
-  if (digits.length < 10) return phone;
+  if (!/^\+7\d{10}$/.test(phone)) return `***${digits.slice(-2)}`;
   const start = digits.slice(-10, -7);
   const end = digits.slice(-2);
   return `+7 (${start}) ***-**-${end}`;

@@ -59,9 +59,10 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
         in_stock: true,
       })
       .catch(() => ({ items: [] as any[] })),
-    fallbackOnUnauthorized(cartApi.get(accessToken, storeParams.store_id), emptyCartResponse),
+    fallbackOnUnauthorized(accessToken, (token) => cartApi.get(token, storeParams.store_id), emptyCartResponse),
     fallbackOnUnauthorized(
-      favoriteApi.getList({ page: 1, limit: 100 }, accessToken, storeParams.store_id),
+      accessToken,
+      (token) => favoriteApi.getList({ page: 1, limit: 100 }, token, storeParams.store_id),
       emptyFavoritesResponse,
     ),
     productApi.getReviewSummary(product.id).catch(() => null),

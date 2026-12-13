@@ -80,7 +80,7 @@ export const ProductCard = ({
           {/* Бейджи скидок и халяль */}
           <div className="absolute top-3 left-3 z-10 flex flex-col items-start gap-1.5 pointer-events-none">
             {product.discount_percent ? (
-              <span className="pointer-events-auto rounded-lg bg-gradient-to-r from-rose-500 to-pink-500 px-2 py-0.5 text-xs font-black text-white shadow-sm shadow-rose-500/30">
+              <span className="pointer-events-auto rounded-lg bg-gradient-to-r from-rose-500 to-pink-700 px-2 py-0.5 text-xs font-black text-white shadow-sm shadow-rose-500/30">
                 -{product.discount_percent}%
               </span>
             ) : null}
@@ -218,7 +218,7 @@ export const ProductCard = ({
           {/* Бейджи скидок и халяль слева вверху */}
           <div className="absolute top-2 left-2 z-10 flex flex-col items-start gap-1 pointer-events-none">
             {product.discount_percent ? (
-              <span className="pointer-events-auto rounded-lg bg-gradient-to-r from-rose-500 to-pink-500 px-2 py-0.5 text-[11px] sm:text-xs font-black text-white shadow-sm shadow-rose-500/30">
+              <span className="pointer-events-auto rounded-lg bg-gradient-to-r from-rose-500 to-pink-700 px-2 py-0.5 text-[11px] sm:text-xs font-black text-white shadow-sm shadow-rose-500/30">
                 -{product.discount_percent}%
               </span>
             ) : null}
@@ -251,7 +251,7 @@ export const ProductCard = ({
                 alt={cleanName}
                 className="object-cover transition-transform duration-300 group-hover:scale-105"
                 fill
-                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                sizes="(max-width: 640px) calc(50vw - 32px), (max-width: 1024px) 33vw, 25vw"
                 src={imgSrc}
                 onError={handleImageError}
                 loading="lazy"

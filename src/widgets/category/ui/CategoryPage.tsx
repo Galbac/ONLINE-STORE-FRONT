@@ -16,11 +16,13 @@ import { fallbackOnUnauthorized } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { AutoSubmitSelect, Container, ViewModeToggle } from "@/shared/ui";
 import type { ProductViewMode } from "@/shared/ui";
+import { formatFoundProducts, formatProductsCount } from "@/utils/pluralize";
 import { CatalogPriceFilter } from "@/widgets/catalog/ui/CatalogPriceFilter";
 import { CatalogProductFeed } from "@/widgets/catalog/ui/CatalogProductFeed";
 import { DietaryFilter } from "@/widgets/catalog/ui/DietaryFilter";
 import { ProductTypeFilter } from "@/widgets/catalog/ui/ProductTypeFilter";
 import { QuickFilterChips } from "@/widgets/catalog/ui/QuickFilterChips";
+import { ProductFilters } from "@/widgets/catalog/ui/ProductFilters";
 import { Footer } from "@/widgets/footer";
 
 interface CategoryPageProps {
@@ -108,9 +110,10 @@ export const CategoryPage = async ({ searchParams, slug }: CategoryPageProps) =>
 
   const [products, cart, favorites, facets] = await Promise.all([
     productApi.getList(productParams),
-    fallbackOnUnauthorized(cartApi.get(accessToken, storeId), emptyCartResponse),
+    fallbackOnUnauthorized(accessToken, (token) => cartApi.get(token, storeId), emptyCartResponse),
     fallbackOnUnauthorized(
-      favoriteApi.getList({ page: 1, limit: 100 }, accessToken, storeId),
+      accessToken,
+      (token) => favoriteApi.getList({ page: 1, limit: 100 }, token, storeId),
       emptyFavoritesResponse,
     ),
     productApi.getFacets({
@@ -146,7 +149,7 @@ export const CategoryPage = async ({ searchParams, slug }: CategoryPageProps) =>
   return (
     <>
       <main className="pb-20 md:pb-8">
-        <Container className="py-6">
+        <Container className="py-4 sm:py-6">
           <CategoryBreadcrumbs breadcrumbs={category.breadcrumbs} categoryName={category.name} />
           <CategoryHero category={category} />
 
@@ -161,19 +164,24 @@ export const CategoryPage = async ({ searchParams, slug }: CategoryPageProps) =>
             </section>
           ) : null}
 
-          <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[260px_minmax(0,1fr)]">
-            <CategoryFilters
-              currentParams={urlParamsRecord}
-              hasDiscount={hasDiscount}
-              hasDiscountAvailable={facets.has_discounts}
-              hasHalalAvailable={facets.has_halal}
-              maxPrice={maxPrice}
-              minPrice={minPrice}
-              productType={productType}
-              sliderMax={sliderMax}
-              slug={slug}
-              subcategories={childCategories}
-            />
+          <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-4 lg:mt-8 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8">
+            <ProductFilters
+              activeCount={[!inStock, hasDiscount, minPrice || maxPrice, productType, tag].filter(Boolean).length}
+              key={JSON.stringify(urlParamsRecord)}
+            >
+              <CategoryFilters
+                currentParams={urlParamsRecord}
+                hasDiscount={hasDiscount}
+                hasDiscountAvailable={facets.has_discounts}
+                hasHalalAvailable={facets.has_halal}
+                maxPrice={maxPrice}
+                minPrice={minPrice}
+                productType={productType}
+                sliderMax={sliderMax}
+                slug={slug}
+                subcategories={childCategories}
+              />
+            </ProductFilters>
 
             <section className="min-w-0">
               <CategoryToolbar
@@ -428,24 +436,25 @@ interface CategoryHeroProps {
 const CategoryHero = ({ category }: CategoryHeroProps) => {
   const heroStyle: CSSProperties | undefined = category.image_url
     ? {
-        backgroundImage: `linear-gradient(90deg, rgb(255 255 255 / 0.98) 0%, rgb(255 255 255 / 0.86) 40%, rgb(255 255 255 / 0.08) 70%), url("${category.image_url}")`,
+        backgroundImage: `linear-gradient(90deg, rgb(255 255 255 / 0.98) 0%, rgb(255 255 255 / 0.86) min(60%, 35rem), rgb(255 255 255 / 0.08) min(90%, 54rem)), url("${category.image_url}")`,
       }
     : undefined;
 
   return (
     <section
       className={cn(
-        "border-border shadow-soft min-h-[200px] overflow-hidden rounded-lg border px-7 py-8 md:px-9",
+        "border-border shadow-soft relative min-h-24 overflow-hidden rounded-lg border p-4 sm:min-h-[200px] sm:px-7 sm:py-8 md:px-9",
         category.image_url ? "bg-cover bg-center" : "hero-fruit",
       )}
       style={heroStyle}
     >
-      <div className="max-w-lg">
-        <h1 className="text-text-primary text-3xl leading-tight font-bold md:text-4xl">
+      {category.image_url ? <div aria-hidden="true" className="absolute inset-0 bg-white/80 sm:hidden" /> : null}
+      <div className={cn("relative max-w-lg wrap-anywhere", category.image_url && "sm:max-w-[min(32rem,60%)]")}>
+        <h1 className="text-text-primary text-2xl leading-tight font-bold sm:text-3xl md:text-4xl">
           {category.name}
         </h1>
         {category.description ? (
-          <p className="text-text-secondary mt-3 text-sm leading-6 md:text-base">
+          <p className="text-text-secondary mt-1.5 text-sm leading-5 sm:mt-3 sm:leading-6 md:text-base">
             {category.description}
           </p>
         ) : null}
@@ -483,7 +492,7 @@ const SubcategoryCard = ({ subcategory }: SubcategoryCardProps) => {
             {subcategory.name}
           </p>
           <p className="text-text-secondary mt-1 text-xs">
-            {subcategory.products_count ?? 0} товаров
+            {formatProductsCount(subcategory.products_count ?? 0)}
           </p>
         </div>
         <ChevronRight
@@ -513,10 +522,10 @@ const CategoryToolbar = ({
   viewMode,
 }: CategoryToolbarProps) => {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-      <p className="text-text-secondary text-sm font-medium">Найдено {productsTotal} товаров</p>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-4 sm:gap-4">
+      <p className="text-text-secondary text-sm font-medium">{formatFoundProducts(productsTotal)}</p>
 
-      <div className="flex max-w-full flex-wrap items-center gap-4">
+      <div className="flex max-w-full flex-wrap items-center gap-2 sm:gap-4">
         <AutoSubmitSelect
           action={ROUTES.CATEGORY(category.slug)}
           defaultValue={sort}

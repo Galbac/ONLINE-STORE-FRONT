@@ -20,6 +20,7 @@ import { CatalogPriceFilter } from "@/widgets/catalog/ui/CatalogPriceFilter";
 import { DietaryFilter } from "@/widgets/catalog/ui/DietaryFilter";
 import { ProductTypeFilter } from "@/widgets/catalog/ui/ProductTypeFilter";
 import { QuickFilterChips } from "@/widgets/catalog/ui/QuickFilterChips";
+import { ProductFilters } from "@/widgets/catalog/ui/ProductFilters";
 import { Footer } from "@/widgets/footer";
 
 interface SearchPageProps {
@@ -196,28 +197,37 @@ export const SearchPage = async ({ searchParams }: SearchPageProps) => {
 
   const [products, cart, favorites] = await Promise.all([
     getSearchProducts(searchPayload, query, page, pageSize),
-    fallbackOnUnauthorized(cartApi.get(accessToken, storeId), emptyCartResponse),
+    fallbackOnUnauthorized(accessToken, (token) => cartApi.get(token, storeId), emptyCartResponse),
     fallbackOnUnauthorized(
-      favoriteApi.getList({ page: 1, limit: 100 }, accessToken, storeId),
+      accessToken,
+      (token) => favoriteApi.getList({ page: 1, limit: 100 }, token, storeId),
       emptyFavoritesResponse,
     ),
   ]);
 
   const prices = products.items.map((item) => Number(item.price)).filter(Number.isFinite);
-  const maxSearchPrice = Math.max(100, ...prices, Number(maxPrice || 0));
+  const maxSearchPrice = Math.max(
+    100, ...prices, Number(products.price_upper_bound ?? 0), Number(maxPrice || 0), Number(minPrice || 0),
+  );
   const sliderMax = Math.ceil(maxSearchPrice / 100) * 100;
 
   const favoriteProductIds = new Set(favorites.items.map((product) => product.id));
   const cartProductIds = new Set(cart.items.map((item) => item.product_id));
   const categories = categoryListResponse.items;
   const selectedCategory = categories.find((category) => category.id === categoryId);
-  const visibleCategories = getVisibleCategories(categories, selectedCategory);
+  const visibleCategories = categories
+    .map(category => ({ ...category, products_count: products.category_counts?.[category.id] ?? 0 }))
+    .filter(category => category.products_count > 0 || category.id === categoryId);
+  const activeFilters = [categoryId, !inStock, hasDiscount, minPrice || maxPrice, productType, tag, article].filter(Boolean).length;
   const urlParams = toSearchUrlParams(searchParams);
+  if (page > Math.max(1, products.pages)) {
+    redirect(buildSearchHref({ ...urlParams, page: products.pages > 1 ? String(products.pages) : undefined }));
+  }
 
   return (
     <>
       <main className="pb-20 md:pb-8">
-        <Container className="py-6">
+        <Container className="py-4 sm:py-6">
           <nav className="text-text-secondary mb-5 flex items-center gap-2 text-sm">
             <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
               Главная
@@ -226,10 +236,10 @@ export const SearchPage = async ({ searchParams }: SearchPageProps) => {
             <span>Поиск</span>
           </nav>
 
-          <div className="mb-6 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="mb-4 flex flex-col gap-5 sm:mb-6 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-text-primary text-3xl leading-tight font-bold md:text-4xl">
+                <h1 className="text-text-primary text-2xl leading-tight font-bold sm:text-3xl md:text-4xl">
                   Результаты поиска
                 </h1>
                 {query ? <FilterChip label={`«${query}»`} /> : null}
@@ -240,24 +250,25 @@ export const SearchPage = async ({ searchParams }: SearchPageProps) => {
             </div>
           </div>
 
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[260px_minmax(0,1fr)]">
-            <SearchFilters
-              categories={visibleCategories}
-              currentParams={urlParams}
-              currentCategoryId={categoryId}
-              hasDiscount={hasDiscount}
-              maxPrice={maxPrice}
-              minPrice={minPrice}
-              productType={productType}
-              query={query}
-              sliderMax={sliderMax}
-            />
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8">
+            <ProductFilters activeCount={activeFilters} key={JSON.stringify(urlParams)}>
+              <SearchFilters
+                categories={visibleCategories}
+                currentParams={urlParams}
+                currentCategoryId={categoryId}
+                hasDiscount={hasDiscount}
+                maxPrice={maxPrice}
+                minPrice={minPrice}
+                productType={productType}
+                query={query}
+                sliderMax={sliderMax}
+              />
+            </ProductFilters>
 
             <section className="min-w-0">
               <SearchToolbar
                 currentCategoryId={categoryId}
                 hasDiscount={hasDiscount}
-                productsTotal={products.total}
                 query={query}
                 searchParams={searchParams}
                 selectedCategoryName={selectedCategory?.name}
@@ -265,20 +276,17 @@ export const SearchPage = async ({ searchParams }: SearchPageProps) => {
                 viewMode={viewMode}
               />
 
-              <div className="my-6">
+              <div className="my-3 sm:my-6">
                 <QuickFilterChips
                   chips={[
                     {
                       id: "all",
                       label: "Все результаты",
-                      active: !hasDiscount && !productType && inStock && sort === "relevance",
+                      active: activeFilters === 0 && sort === "relevance",
                       href: buildSearchHref({
-                        ...urlParams,
-                        has_discount: undefined,
-                        product_type: undefined,
-                        in_stock: undefined,
-                        sort: undefined,
-                        page: undefined,
+                        q: query,
+                        limit: urlParams.limit,
+                        view: urlParams.view,
                       }),
                     },
                     {
@@ -410,7 +418,7 @@ const SearchFilters = ({
   return (
     <aside className="min-w-0 space-y-4">
       <FilterPanel title="Категории">
-        <ul className="space-y-3">
+        <ul className="max-h-80 space-y-3 overflow-y-auto">
           <li>
             <Link
               className={cn(
@@ -431,7 +439,7 @@ const SearchFilters = ({
               </span>
             </Link>
           </li>
-          {categories.slice(0, 7).map((category) => (
+          {categories.map((category) => (
             <li key={category.id}>
               <Link
                 className={cn(
@@ -564,7 +572,6 @@ const ToggleFilter = ({ active, href, label }: ToggleFilterProps) => {
 };
 
 interface SearchToolbarProps {
-  productsTotal: number;
   query: string;
   currentCategoryId?: number | undefined;
   selectedCategoryName?: string | undefined;
@@ -577,7 +584,6 @@ interface SearchToolbarProps {
 const SearchToolbar = ({
   currentCategoryId,
   hasDiscount,
-  productsTotal,
   query,
   searchParams,
   selectedCategoryName,
@@ -585,16 +591,14 @@ const SearchToolbar = ({
   viewMode,
 }: SearchToolbarProps) => {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-text-secondary text-sm font-medium">
-          Показано {productsTotal} {getProductCountLabel(productsTotal)}
-        </span>
-        {selectedCategoryName ? <FilterChip label={selectedCategoryName} /> : null}
-
-        {hasDiscount ? <FilterChip label="Со скидкой" /> : null}
-      </div>
-      <div className="flex max-w-full flex-wrap items-center gap-4">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 sm:mb-4">
+      {selectedCategoryName || hasDiscount ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedCategoryName ? <FilterChip label={selectedCategoryName} /> : null}
+          {hasDiscount ? <FilterChip label="Со скидкой" /> : null}
+        </div>
+      ) : null}
+      <div className="flex w-full max-w-full items-center justify-between gap-2 sm:w-auto sm:flex-wrap sm:gap-4">
         <AutoSubmitSelect
           action={ROUTES.SEARCH}
           defaultValue={sort ?? "relevance"}
@@ -677,15 +681,19 @@ const SearchPagination = ({
   searchParams,
   totalPages,
 }: SearchPaginationProps) => {
-  const pages = Array.from({ length: Math.min(totalPages, 5) }, (_, index) => index + 1);
+  const first = Math.max(1, Math.min(currentPage - 1, totalPages - 2));
+  const pages = Array.from({ length: Math.min(totalPages, 3) }, (_, index) => first + index);
+  const last = first + pages.length - 1;
   const currentParams = toSearchUrlParams(searchParams);
 
   return (
     <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
-      <div className="flex flex-wrap items-center justify-center gap-2">
+      <nav aria-label="Страницы поиска" className="flex flex-wrap items-center justify-center gap-0.5 sm:gap-2">
         <PageLink disabled={currentPage <= 1} page={currentPage - 1} searchParams={currentParams}>
           ‹
         </PageLink>
+        {first > 1 ? <PageLink page={1} searchParams={currentParams}>1</PageLink> : null}
+        {first > 2 ? <span aria-hidden="true" className="text-text-muted">…</span> : null}
         {pages.map((page) => (
           <PageLink
             active={page === currentPage}
@@ -696,8 +704,8 @@ const SearchPagination = ({
             {page}
           </PageLink>
         ))}
-        {totalPages > 6 ? <span className="text-text-muted px-2">...</span> : null}
-        {totalPages > 5 ? (
+        {totalPages > last + 1 ? <span aria-hidden="true" className="text-text-muted">…</span> : null}
+        {totalPages > last ? (
           <PageLink page={totalPages} searchParams={currentParams}>
             {totalPages}
           </PageLink>
@@ -709,7 +717,7 @@ const SearchPagination = ({
         >
           ›
         </PageLink>
-      </div>
+      </nav>
       <div className="text-text-secondary flex items-center gap-3 text-sm">
         <AutoSubmitSelect
           action={ROUTES.SEARCH}
@@ -745,7 +753,7 @@ interface PageLinkProps {
 const PageLink = ({ active, children, disabled, page, searchParams }: PageLinkProps) => {
   if (disabled) {
     return (
-      <span className="border-border text-text-muted grid size-10 place-items-center rounded-lg border">
+      <span aria-hidden="true" className="border-border text-text-muted grid size-9 place-items-center rounded-lg border sm:size-10">
         {children}
       </span>
     );
@@ -753,8 +761,10 @@ const PageLink = ({ active, children, disabled, page, searchParams }: PageLinkPr
 
   return (
     <Link
+      aria-current={active ? "page" : undefined}
+      aria-label={children === "‹" ? "Предыдущая страница" : children === "›" ? "Следующая страница" : undefined}
       className={cn(
-        "border-border grid size-10 place-items-center rounded-lg border text-sm font-semibold transition",
+        "border-border grid size-9 place-items-center rounded-lg border text-sm font-semibold transition sm:size-10",
         active
           ? "border-accent-primary bg-accent-primary text-white"
           : "bg-bg-primary hover:bg-bg-hover",
@@ -765,20 +775,6 @@ const PageLink = ({ active, children, disabled, page, searchParams }: PageLinkPr
       {children}
     </Link>
   );
-};
-
-const getVisibleCategories = (
-  categories: CategoryShortResponse[],
-  selectedCategory?: CategoryShortResponse | undefined,
-): CategoryShortResponse[] => {
-  if (!selectedCategory) {
-    return categories;
-  }
-  const hasSelectedCategory = categories.some((category) => category.id === selectedCategory.id);
-  if (hasSelectedCategory) {
-    return categories;
-  }
-  return [selectedCategory, ...categories];
 };
 
 const getSearchProducts = async (

@@ -63,11 +63,11 @@ export const AddressCard = ({
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex min-w-0 items-start gap-1.5">
                 <MapPin size={18} className={`shrink-0 ${address.isDefault ? "text-emerald-600" : "text-slate-400"}`} />
-                <h3 className="min-w-0 text-base sm:text-lg font-bold text-slate-900 leading-snug break-words">
+                <h2 className="min-w-0 text-base sm:text-lg font-bold text-slate-900 leading-snug break-words">
                   {address.city}, ул. {address.street}, д. {address.house}
                   {address.building ? `, к. ${address.building}` : ""}
                   {address.apartment ? `, кв. ${address.apartment}` : ""}
-                </h3>
+                </h2>
               </div>
               {address.isDefault ? (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100/90 text-emerald-800 border border-emerald-200/60">

@@ -8,7 +8,7 @@ import { usePathname } from "next/navigation";
 import { ShoppingBag } from "lucide-react";
 import { cartApi } from "@/entities/cart";
 import { ROUTES } from "@/shared/config";
-import { CART_CHANGED_EVENT } from "@/shared/lib/cart-events";
+import { CART_CHANGED_EVENT, type CartChangedDetail } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
 import { useIsHydrated } from "@/shared/lib/hooks";
 import { getStoredAccessToken, getStoredRefreshToken } from "@/shared/ui";
@@ -23,8 +23,10 @@ export const HeaderCartLink = () => {
 
   useEffect(() => {
     let isMounted = true;
+    let requestId = 0;
 
     const loadCartSummary = async (): Promise<void> => {
+      const request = ++requestId;
       if (!hasValidStoredAccessToken()) {
         if (isMounted) {
           setItemsCount(0);
@@ -35,23 +37,31 @@ export const HeaderCartLink = () => {
 
       try {
         const summary = await cartApi.getSummary();
-        if (isMounted) {
+        if (isMounted && request === requestId) {
           setItemsCount(summary.items_count);
-          setCartTotal(summary.final_price || summary.subtotal || "0");
+          setCartTotal(summary.final_price ?? summary.subtotal ?? "0");
         }
       } catch {
-        if (isMounted) {
+        if (isMounted && request === requestId) {
           setItemsCount(0);
           setCartTotal("0");
         }
       }
     };
 
-    const handleCartChanged = (): void => {
+    const handleCartChanged = (event: Event): void => {
+      const detail = (event as CustomEvent<CartChangedDetail>).detail;
+      if (typeof detail?.itemsCount === "number" && (detail.itemsCount === 0 || detail.finalPrice != null)) {
+        requestId++;
+        setItemsCount(detail.itemsCount);
+        setCartTotal(detail.finalPrice ?? "0");
+        return;
+      }
       void loadCartSummary();
     };
 
-    void loadCartSummary();
+    setItemsCount(0);
+    setCartTotal("0");
     window.addEventListener(CART_CHANGED_EVENT, handleCartChanged);
     window.addEventListener("focus", loadCartSummary);
 
@@ -72,7 +82,7 @@ export const HeaderCartLink = () => {
         isActive ? "bg-emerald-50 text-emerald-700" : "text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
       }`}
       href={isAuth ? ROUTES.CART : `${ROUTES.LOGIN}?next=${encodeURIComponent(ROUTES.CART)}`}
-      aria-label={hasItems ? `Корзина: ${itemsCount} товаров на ${toPriceFormat(cartTotal)}` : "Корзина"}
+      aria-label={hasItems ? `Корзина на ${toPriceFormat(cartTotal)}, позиций — ${itemsCount}` : "Корзина"}
     >
       <span className="relative mb-0.5 block">
         <ShoppingBag size={20} className="transition-transform group-hover:scale-110" />

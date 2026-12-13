@@ -27,20 +27,22 @@ const defaultDecimal = {
 
 export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormProps) => {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [created, setCreated] = useState<{ id: number; uploaded: number } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const handleFilesChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
     setSelectedFiles(Array.from(event.target.files ?? []));
+    event.target.value = "";
   };
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
 
-    const formData = new FormData(event.currentTarget);
-    const payload = buildCreatePayload(formData);
-    const validationMessage = validatePayload(payload);
+    if (isPending) return;
+    const payload = created ? null : buildCreatePayload(new FormData(event.currentTarget));
+    const validationMessage = payload && validatePayload(payload);
 
     if (validationMessage) {
       setErrorMessage(validationMessage);
@@ -49,32 +51,34 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
     }
 
     startTransition(async () => {
+      let productId = created?.id;
+      let uploaded = created?.uploaded ?? 0;
       try {
         setErrorMessage(null);
         setSuccessMessage(null);
 
         const accessToken = getStoredAdminAccessToken();
-        const product = await adminProductApi.create(payload, accessToken);
-
-        for (let index = 0; index < selectedFiles.length; index += 1) {
-          const file = selectedFiles[index];
-          if (!file) {
-            continue;
-          }
+        if (payload) productId = (await adminProductApi.create(payload, accessToken)).id;
+        if (!productId) return;
+        for (const file of selectedFiles) {
           await adminProductApi.addImage(
-            product.id,
-            {
-              file,
-              is_main: index === 0,
-              sort_order: index,
-            },
+            productId,
+            { file, is_main: uploaded === 0, sort_order: uploaded },
             accessToken,
           );
+          uploaded += 1;
+          setSelectedFiles((current) => current.filter((item) => item !== file));
         }
 
         setSuccessMessage("Товар создан.");
-        window.location.replace(ROUTES.ADMIN_PRODUCT_EDIT(product.id));
+        window.location.replace(ROUTES.ADMIN_PRODUCT_EDIT(productId));
       } catch (error: unknown) {
+        if (productId) {
+          setCreated({ id: productId, uploaded });
+          const reason = getAdminErrorMessage(error, "Не удалось загрузить изображение.");
+          setErrorMessage(`Товар создан. ${reason.replace(/[.]+$/, "")}. Выберите другой файл или повторите загрузку.`);
+          return;
+        }
         setErrorMessage(getAdminErrorMessage(error, "Не удалось создать товар. Проверьте поля и попробуйте снова."));
       }
     });
@@ -85,16 +89,20 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-text-primary sm:text-3xl">Создание товара</h1>
-            <p className="text-text-secondary mt-2">Основные данные, остатки, SEO и изображения.</p>
+            <h1 className="text-2xl font-bold text-text-primary sm:text-3xl">
+              {created ? "Изображения товара" : "Создание товара"}
+            </h1>
+            <p className="text-text-secondary mt-2">
+              {created ? `Товар №${created.id}. Загружено фото — ${created.uploaded}.` : "Основные данные, остатки, SEO и изображения."}
+            </p>
           </div>
           <div className="flex flex-wrap gap-3">
             <Link
               prefetch={false}
               className="border-border hover:bg-bg-hover inline-flex h-11 items-center justify-center rounded-lg border px-4 text-sm font-bold transition"
-              href={ROUTES.ADMIN_PRODUCTS}
+              href={created ? ROUTES.ADMIN_PRODUCT_EDIT(created.id) : ROUTES.ADMIN_PRODUCTS}
             >
-              Отмена
+              {created ? "Открыть товар" : "Отмена"}
             </Link>
             <button
               className={cn(
@@ -102,10 +110,10 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
                 isPending && "opacity-75",
               )}
               type="submit"
-              disabled={isPending}
+              disabled={isPending || (created !== null && selectedFiles.length === 0)}
             >
               <Save size={18} />
-              {isPending ? "Сохраняем..." : "Создать"}
+              {isPending ? "Сохраняем..." : created ? "Повторить загрузку" : "Создать"}
             </button>
           </div>
         </div>
@@ -120,8 +128,8 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
         ) : null}
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-6">
+      <section className={cn("grid gap-6", !created && "xl:grid-cols-[minmax(0,1fr)_360px]")}>
+        <fieldset className="min-w-0 space-y-6" disabled={!!created} hidden={!!created}>
           <FormSection title="Основное">
             <div className="grid gap-4 md:grid-cols-2">
               <FormField label="Название" required>
@@ -219,25 +227,30 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
               </FormField>
             </div>
           </FormSection>
-        </div>
+        </fieldset>
 
-        <aside className="space-y-6">
-          <FormSection title="Статусы">
-            <div className="space-y-4">
-              <CheckboxField defaultChecked label="Активность" name="is_active" />
-              <CheckboxField defaultChecked label="Доступность" name="is_available" />
-            </div>
-          </FormSection>
+        <div className="min-w-0 space-y-6">
+          {!created && (
+            <FormSection title="Статусы">
+              <div className="space-y-4">
+                <CheckboxField defaultChecked label="Активность" name="is_active" />
+                <CheckboxField defaultChecked label="Доступность" name="is_available" />
+              </div>
+            </FormSection>
+          )}
 
           <FormSection title="Изображения">
             <label className="border-border hover:bg-bg-hover flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-5 text-center transition">
               <ImagePlus className="text-accent-primary" size={28} />
               <span className="mt-3 text-sm font-bold text-text-primary">Загрузить изображения</span>
-              <span className="text-text-muted mt-1 text-xs">Первое изображение станет главным</span>
+              <span className="text-text-muted mt-1 text-xs">
+                {created?.uploaded ? "Обложка уже сохранена" : "Первое изображение станет главным"}
+              </span>
               <input
                 className="sr-only"
                 multiple
                 name="images"
+                disabled={isPending}
                 type="file"
                 accept="image/*"
                 onChange={handleFilesChange}
@@ -266,7 +279,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
               </div>
             ) : null}
           </FormSection>
-        </aside>
+        </div>
       </section>
     </form>
   );

@@ -126,6 +126,7 @@ export const API_ENDPOINTS = {
     API: "/api/health",
     DB: "/api/health/db",
     ONE_C: "/api/health/1c",
+    REDIS: "/api/health/redis",
     ROOT: "/health",
     STORAGE: "/api/health/storage",
   },

@@ -129,6 +129,8 @@ export interface ProductSearchParams {
 export interface ProductSearchResponse {
   query: string;
   items: ProductShortResponse[];
+  category_counts?: Record<number, number>;
+  price_upper_bound?: string | null;
   total: number;
   page: number;
   limit: number;

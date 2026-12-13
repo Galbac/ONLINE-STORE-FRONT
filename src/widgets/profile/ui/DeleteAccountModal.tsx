@@ -27,7 +27,7 @@ export const DeleteAccountModal = ({ isOpen, onClose }: DeleteAccountModalProps)
 
   const handleDelete = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!password.trim()) {
+    if (!password) {
       setError("Введите пароль для подтверждения удаления");
       return;
     }
@@ -39,7 +39,7 @@ export const DeleteAccountModal = ({ isOpen, onClose }: DeleteAccountModalProps)
     setError(null);
     startDeleting(async () => {
       try {
-        await userApi.deleteMe({ password: password.trim(), confirm: true });
+        await userApi.deleteMe({ password, confirm: true });
         try {
           await authApi.logout({ refresh_token: getStoredRefreshToken() ?? "__cookie__" });
         } catch {

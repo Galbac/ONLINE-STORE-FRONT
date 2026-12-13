@@ -70,6 +70,7 @@ export const AdminOrderPrintView = ({ orderId, printData, backHref, backLabel = 
           </button>
         </div>
 
+        {html && <h1 className="sr-only">Печатная версия заказа</h1>}
         {html ? (
           <iframe
             className="border-border h-[calc(100vh-120px)] w-full rounded-lg border bg-white print:h-screen print:border-0"
@@ -167,6 +168,7 @@ const PrintableOrder = ({ order }: { order: AdminOrderDetailResponse }) => {
           <PrintRow label="Товары" value={toPriceFormat(order.subtotal)} />
           <PrintRow label="Скидка" value={toPriceFormat(order.discount_amount)} />
           <PrintRow label="Промокод" value={toPriceFormat(order.promo_discount_amount)} />
+          {order.points_spent ? <PrintRow label="Оплата бонусами" value={toPriceFormat(-order.points_spent)} /> : null}
           <PrintRow label="Доставка" value={toPriceFormat(order.delivery_price)} />
           <div className="mt-3 border-t border-neutral-300 pt-3">
             <PrintRow label="Итого" value={toPriceFormat(order.final_price)} strong />

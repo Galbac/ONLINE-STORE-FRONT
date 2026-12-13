@@ -51,7 +51,7 @@ export const ForgotPasswordForm = () => {
         <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-700/20">
           <CheckCircle2 size={32} />
         </span>
-        <h3 className="mt-4 text-xl font-bold text-slate-900">Инструкция отправлена</h3>
+        <h1 className="mt-4 text-xl font-bold text-slate-900">Инструкция отправлена</h1>
         <p className="mt-2 text-xs text-slate-600 leading-relaxed max-w-sm mx-auto">
           Если аккаунт с указанным адресом или телефоном существует, мы выслали ссылку для сброса пароля.
         </p>
@@ -73,7 +73,7 @@ export const ForgotPasswordForm = () => {
       onSubmit={handleSubmit}
     >
       <div>
-        <h2 className="text-xl font-bold text-slate-900">Восстановление доступа</h2>
+        <h1 className="text-xl font-bold text-slate-900">Восстановление доступа</h1>
         <p className="mt-1 text-xs text-slate-500">
           Мы пришлем вам ссылку или код для создания нового пароля
         </p>
@@ -115,7 +115,7 @@ export const ForgotPasswordForm = () => {
       <button
         type="submit"
         disabled={isPending}
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-xs font-extrabold uppercase tracking-wider text-white shadow-lg shadow-emerald-600/20 hover:from-emerald-500 hover:to-teal-500 hover:shadow-emerald-600/30 active:scale-[0.99] transition-all disabled:opacity-60"
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-xs font-extrabold uppercase tracking-wider text-white shadow-lg shadow-emerald-600/20 hover:from-emerald-700 hover:to-teal-800 hover:shadow-emerald-600/30 active:scale-[0.99] transition-all disabled:opacity-60"
       >
         {isPending ? (
           <>

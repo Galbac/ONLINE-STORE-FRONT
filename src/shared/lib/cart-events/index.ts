@@ -2,6 +2,7 @@ export const CART_CHANGED_EVENT = "cart-changed";
 
 export interface CartChangedDetail {
   itemsCount?: number;
+  finalPrice?: string;
 }
 
 export const notifyCartChanged = (detail: CartChangedDetail = {}): void => {

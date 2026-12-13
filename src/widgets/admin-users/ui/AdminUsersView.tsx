@@ -1,4 +1,4 @@
-import { AdminAutoFiltersForm } from "@/shared/ui";
+import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Eye, Search } from "lucide-react";
@@ -21,15 +21,15 @@ interface AdminUsersViewProps {
 
 export const AdminUsersView = ({ filters, users }: AdminUsersViewProps) => {
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 md:space-y-6">
       <section>
         <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Пользователи</h1>
-        <p className="text-text-secondary mt-2">
+        <p className="text-text-secondary mt-2 hidden md:block">
           Покупатели, контакты, активность, блокировки и статистика заказов.
         </p>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="hidden gap-4 md:grid md:grid-cols-3">
         <SummaryCard label="Всего найдено" value={users.total.toLocaleString("ru-RU")} />
         <SummaryCard label="На странице" value={users.items.length.toLocaleString("ru-RU")} />
         <SummaryCard label="Страниц" value={(users.pages || 1).toLocaleString("ru-RU")} />
@@ -51,21 +51,21 @@ export const AdminUsersView = ({ filters, users }: AdminUsersViewProps) => {
         </div>
 
         {users.items.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] border-collapse text-left">
-              <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
+          <div className="@container overflow-x-auto">
+            <table className="w-full border-collapse text-left @max-5xl:block">
+              <thead className="@max-5xl:sr-only bg-bg-secondary text-text-muted text-xs uppercase">
                 <tr>
                   <TableHeader>Покупатель</TableHeader>
                   <TableHeader>Контакты</TableHeader>
                   <TableHeader>Активность</TableHeader>
                   <TableHeader>Блокировка</TableHeader>
-                  <TableHeader>Заказы</TableHeader>
+                  <TableHeader>Заказы без отмен</TableHeader>
                   <TableHeader>Оплачено за вычетом возвратов</TableHeader>
                   <TableHeader>Регистрация</TableHeader>
-                  <TableHeader />
+                  <TableHeader><span className="sr-only">Действия</span></TableHeader>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="@max-5xl:block">
                 {users.items.map((user) => (
                   <UserRow key={user.id} user={user} />
                 ))}
@@ -93,7 +93,7 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => {
 
 const UsersFilters = ({ filters }: { filters: AdminUserFilters }) => {
   return (
-    <AdminAutoFiltersForm action={ROUTES.ADMIN_USERS} resetHref={ROUTES.ADMIN_USERS}>
+    <AdminAutoFiltersForm mobileFilters={filters} action={ROUTES.ADMIN_USERS} resetHref={ROUTES.ADMIN_USERS}>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <label className="xl:col-span-2">
           <span className="mb-2 block text-sm font-bold">Поиск</span>
@@ -149,39 +149,39 @@ const FilterSelect = ({ children, defaultValue, label, name }: FilterSelectProps
 
 const UserRow = ({ user }: { user: AdminUserListItemResponse }) => {
   return (
-    <tr className="border-border border-t align-top">
-      <TableCell>
+    <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
+      <TableCell className="@max-5xl:col-span-2">
         <Link
           prefetch={false}
-          className="hover:text-accent-primary block max-w-[240px] truncate font-bold transition"
+          className="hover:text-accent-primary block font-bold transition @max-5xl:py-1 @max-5xl:text-emerald-800 @5xl:max-w-[240px] @5xl:truncate"
           href={ROUTES.ADMIN_USER(user.id)}
         >
           {user.name}
         </Link>
         <p className="text-text-muted mt-1 text-xs">ID: {user.id}</p>
       </TableCell>
-      <TableCell>
+      <TableCell label="Контакты" className="@max-5xl:col-span-2">
         <p className="text-text-primary font-bold">{formatPhoneMask(user.phone)}</p>
         <p className="text-text-muted mt-1 text-xs">{user.email ?? "-"}</p>
       </TableCell>
-      <TableCell>
+      <TableCell label="Активность">
         <StatusPill active={user.is_active} falseLabel="Неактивен" trueLabel="Активен" />
       </TableCell>
-      <TableCell>
+      <TableCell label="Блокировка">
         <StatusPill
           active={!user.is_blocked}
           falseLabel="Заблокирован"
           trueLabel="Не заблокирован"
         />
       </TableCell>
-      <TableCell>{user.orders_count.toLocaleString("ru-RU")}</TableCell>
-      <TableCell>{toPriceFormat(user.total_spent)}</TableCell>
-      <TableCell>{formatDate(user.created_at)}</TableCell>
-      <TableCell>
+      <TableCell label="Заказы без отмен">{user.orders_count.toLocaleString("ru-RU")}</TableCell>
+      <TableCell label="Оплачено за вычетом возвратов">{toPriceFormat(user.total_spent)}</TableCell>
+      <TableCell label="Регистрация">{formatDate(user.created_at)}</TableCell>
+      <TableCell className="@max-5xl:self-end @max-5xl:text-right @xl:col-end-5">
         <Link
           prefetch={false}
           aria-label={`Открыть покупателя ${user.name}`}
-          className="border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition"
+          className="border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9"
           href={ROUTES.ADMIN_USER(user.id)}
         >
           <Eye size={17} />
@@ -278,10 +278,6 @@ const PaginationLink = ({
 
 const TableHeader = ({ children }: { children?: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
-};
-
-const TableCell = ({ children }: { children: ReactNode }) => {
-  return <td className="px-4 py-4 text-sm">{children}</td>;
 };
 
 const createUsersHref = (filters: AdminUserFilters, page: number): string => {

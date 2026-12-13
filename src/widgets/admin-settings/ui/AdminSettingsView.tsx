@@ -78,7 +78,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         <SummaryCard label="Город" value={settings.default_city ?? "Не указан"} />
         <SummaryCard label="Режим работы" value={workingHours || settings.working_hours || "Ежедневно 08:00–22:00"} />
         <SummaryCard
-          label="Maintenance"
+          label="Технические работы"
           value={settings.maintenance_mode ? "Включен" : "Отключен"}
         />
       </section>
@@ -158,7 +158,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         {/* График работы магазина по дням недели */}
         <div className="mt-6 border-t border-border pt-5">
           <WeeklyScheduleEditor
-            initialSchedule={settings.schedule}
+            schedule={schedule}
             workingHoursSummary={settings.working_hours}
             onChange={(newSchedule, summaryText) => {
               setSchedule(newSchedule);

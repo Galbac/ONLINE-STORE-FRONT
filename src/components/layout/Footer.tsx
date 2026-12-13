@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { ROUTES, STORE_INFO } from "@/shared/config";
-import { useDynamicStoreInfo } from "@/entities/settings";
+import { paymentMethodsText, useDynamicStoreInfo } from "@/entities/settings";
 import { Container } from "@/shared/ui";
 import { StoreScheduleBadge } from "@/widgets/footer/ui/StoreScheduleBadge";
 
@@ -18,7 +18,7 @@ export interface FooterProps {
 }
 
 export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) => {
-  const { name, phone, phoneHref, email, city, legalName, inn, ogrn, offerHref, privacyHref, personalDataConsentHref } = useDynamicStoreInfo();
+  const { name, phone, phoneHref, email, city, legalName, inn, ogrn, offerHref, privacyHref, personalDataConsentHref, settings } = useDynamicStoreInfo();
   const helpAndDocLinks: FooterLink[] = [
     { href: ROUTES.FEEDBACK, label: "Служба поддержки" },
     { href: offerHref, label: "Публичная оферта" },
@@ -58,7 +58,7 @@ export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) =>
         {/* Нижняя часть футера: реквизиты, контакты, платежные системы */}
         <div className="mt-12 flex flex-col gap-6 border-t border-slate-100 pt-8 text-xs text-slate-500 lg:flex-row lg:items-center lg:justify-between">
           {/* Копирайт и реквизиты: исправлен лишний пробел "© 2026 {name}." */}
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
             <p className="font-semibold text-slate-700">© 2026 {name}. Все права защищены.</p>
             <p className="text-[11px] text-slate-400">
               {legalName} · ИНН {inn} · ОГРНИП {ogrn}
@@ -66,7 +66,7 @@ export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) =>
           </div>
 
           {/* Контакты */}
-          <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
+          <div className="flex min-w-0 flex-wrap items-center gap-4 text-xs font-medium [overflow-wrap:anywhere]">
             {phone ? <a
               className="inline-flex items-center gap-1.5 text-slate-700 transition hover:text-emerald-700"
               href={phoneHref}
@@ -80,7 +80,7 @@ export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) =>
               href={`mailto:${email}`}
             >
               <Mail size={14} className="text-emerald-600 shrink-0" />
-              <span>{email}</span>
+              <span className="min-w-0">{email}</span>
             </a> : null}
             {phone || email ? <span className="text-slate-300">•</span> : null}
             <span className="inline-flex items-center gap-1.5 text-slate-500">
@@ -89,9 +89,8 @@ export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) =>
             </span>
           </div>
 
-          {/* Платежные системы: строго в одну аккуратную строку без переноса Mastercard */}
-          <div className="flex flex-col items-start lg:items-end gap-1.5">
-            <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+          {settings && <div className="flex min-w-0 flex-col items-start gap-1.5 lg:items-end">
+            {settings.online_payment_enabled && <div className="flex flex-wrap items-center justify-end gap-1.5 py-0.5">
               {/* МИР */}
               <div className="inline-flex h-6.5 shrink-0 items-center justify-center rounded-md border border-emerald-200 bg-white px-2 py-0.5 shadow-2xs">
                 <span className="font-black italic tracking-tighter text-emerald-600 text-[11px] leading-none">МИР</span>
@@ -121,11 +120,11 @@ export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) =>
                 </div>
                 <span className="font-bold text-[9px] tracking-tight text-slate-700 leading-none">Mastercard</span>
               </div>
-            </div>
-            <p className="text-[10px] text-slate-400 lg:text-right">
-              Принимаются карты банков РФ и оплата через СБП
+            </div>}
+            <p className="text-[11px] text-slate-600 lg:text-right">
+              {paymentMethodsText(settings.online_payment_enabled, settings.pay_on_delivery_enabled)}
             </p>
-          </div>
+          </div>}
         </div>
       </Container>
     </footer>
@@ -140,7 +139,7 @@ interface FooterColumnProps {
 const FooterColumn = ({ title, links }: FooterColumnProps) => {
   return (
     <div>
-      <h3 className="mb-3.5 text-xs font-bold tracking-wider text-slate-900 uppercase">{title}</h3>
+      <h2 className="mb-3.5 text-xs font-bold tracking-wider text-slate-900 uppercase">{title}</h2>
       <ul className="space-y-2 text-xs">
         {links.map((link) => (
           <li key={link.href}>

@@ -29,7 +29,7 @@ export const ProfileLogoutButton = () => {
   return (
     <button
       className={cn(
-        "inline-flex h-12 min-w-36 items-center justify-center gap-2.5 rounded-xl border border-rose-200/90 bg-rose-50 px-5 text-sm font-bold text-rose-700 shadow-xs transition-all hover:border-rose-300 hover:bg-rose-100 hover:text-rose-800 active:scale-[0.98] disabled:cursor-wait disabled:opacity-70",
+        "inline-flex h-11 shrink-0 items-center justify-center gap-1.5 sm:h-12 sm:min-w-36 sm:gap-2.5 rounded-xl border border-rose-200/90 bg-rose-50 px-3 text-sm sm:px-5 font-bold text-rose-700 shadow-xs transition-all hover:border-rose-300 hover:bg-rose-100 hover:text-rose-800 active:scale-[0.98] disabled:cursor-wait disabled:opacity-70",
         isPending && "cursor-wait opacity-70",
       )}
       type="button"

@@ -14,7 +14,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
   const origin = request.headers.get("origin");
   if (
     request.headers.get("sec-fetch-site") === "cross-site" ||
-    (origin && new URL(origin).host !== request.headers.get("host"))
+    (origin && (!URL.canParse(origin) || new URL(origin).host !== request.headers.get("host")))
   ) {
     return NextResponse.json({ detail: "Запрос с другого сайта запрещён" }, { status: 403 });
   }
@@ -26,11 +26,18 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
         httpOnly: true, secure, sameSite: "strict", path: "/api/session", maxAge: 0,
       });
       response.cookies.set("grocery_session", "", { path: "/", maxAge: 0 });
+      response.cookies.set("grocery_remember", "", { path: "/", maxAge: 0 });
     }
     return response;
   };
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ detail: "Ожидается объект JSON" }, { status: 400 });
+  }
+  if (body.remember !== undefined && typeof body.remember !== "boolean") {
+    return NextResponse.json({ detail: "Параметр remember должен быть логическим значением" }, { status: 400 });
+  }
   try {
-    const body = await request.json();
     const remember = action === "refresh"
       ? request.cookies.get("grocery_remember")?.value !== "0"
       : body.remember !== false;
@@ -66,12 +73,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
         path: "/api/session",
         ...(remember ? { maxAge: 31536000 } : {}),
       });
-      response.cookies.set("grocery_session", "1", {
+      const markerOptions = {
         secure,
-        sameSite: "lax",
+        sameSite: "lax" as const,
         path: "/",
         ...(remember ? { maxAge: 31536000 } : {}),
-      });
+      };
+      response.cookies.set("grocery_session", "1", markerOptions);
+      response.cookies.set("grocery_remember", remember ? "1" : "0", markerOptions);
       response.cookies.set("refresh_token", "", { path: "/", maxAge: 0 });
     }
     return finalizeResponse(response, action === "refresh" && [401, 403, 404].includes(upstream.status));

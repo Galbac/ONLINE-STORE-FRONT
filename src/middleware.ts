@@ -1,26 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { isAccessTokenValid } from "@/shared/lib/auth-token";
+import { isGuestAccessiblePath } from "@/shared/lib/auth-token/guestPages";
 import { isMobileUserAgent } from "@/shared/lib/device/isMobileUserAgent";
 
 const protectedPathPrefixes = ["/profile", "/cart", "/checkout"] as const;
 const protectedAdminPathPrefix = "/admin";
 const adminLoginPath = "/admin/login";
-const guestAccessiblePaths = [
-  "/login",
-  "/register",
-  "/forgot-password",
-  "/reset-password",
-  "/privacy",
-  "/offer",
-  "/cookies",
-  "/personal-data-consent",
-  "/offline.html",
-  "/install",
-] as const;
-
-const isGuestAccessiblePath = (pathname: string): boolean => {
-  return guestAccessiblePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
-};
 
 export const middleware = (request: NextRequest) => {
   const requestUrl = request.nextUrl.clone();
@@ -38,6 +23,11 @@ export const middleware = (request: NextRequest) => {
     }
   }
   const { pathname } = requestUrl;
+
+  if (pathname === "/profile/notifications/test") {
+    const token = request.cookies.get("admin_access_token")?.value;
+    if (token && isAccessTokenValid(token)) return NextResponse.next();
+  }
 
   if (pathname === "/api/admin/products/export" || pathname === "/api/admin/orders/export") {
     const token = request.cookies.get("admin_access_token")?.value;
@@ -81,7 +71,7 @@ export const middleware = (request: NextRequest) => {
   if (
     isMobileDevice &&
     !pathname.startsWith(`${protectedAdminPathPrefix}/`) &&
-    !isGuestAccessiblePath(pathname) &&
+    !isGuestAccessiblePath(pathname, isMobileDevice) &&
     !hasCustomerSession
   ) {
     const loginUrl = new URL(requestUrl.toString());

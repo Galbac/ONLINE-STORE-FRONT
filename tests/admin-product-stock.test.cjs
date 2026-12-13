@@ -69,3 +69,23 @@ test("invalid creation data never sends a product mutation", async () => {
   await f.submit({ name: "  " });
   assert.equal(f.calls.length, 0);
 });
+
+test("editing store prices or stock sends only changed values, including explicit resets", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../src/features/edit-admin-product/model/buildStoreUpdate.ts"), "utf8");
+  const result = {};
+  vm.runInNewContext(ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, { exports: result });
+  const store = { stock_quantity: "7.000", price: "90.00", old_price: "120.00", uses_base_price: false };
+  const build = (extra, base = false, original = store) => {
+    const fields = { stock_quantity: "7", price: "90", old_price: "120", ...extra };
+    return { ...result.buildStoreUpdate({ get: key => fields[key] }, original, base) };
+  };
+  assert.deepEqual(build({}), {});
+  assert.deepEqual(build({ price: "95.65" }), { price: "95.65" });
+  assert.deepEqual(build({ stock_quantity: "0" }), { stock_quantity: "0" });
+  assert.deepEqual(build({ old_price: "" }), { old_price: null });
+  assert.deepEqual(build({}, true), { price: null });
+  assert.deepEqual(build({ stock_quantity: "2.5" }, true, { ...store, uses_base_price: true }), { stock_quantity: "2.5" });
+  assert.deepEqual(build({}, false, { ...store, uses_base_price: true }), { price: "90", old_price: "120" });
+});

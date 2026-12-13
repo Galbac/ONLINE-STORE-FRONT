@@ -57,6 +57,7 @@ export interface AdminOrderPaymentResponse {
   provider?: string | null;
   provider_payment_id?: string | null;
   refund_status?: string | null;
+  refundable_amount?: string;
   status: string;
   payment_url?: string | null;
   created_at?: string | null;
@@ -93,6 +94,7 @@ export interface AdminOrderDetailResponse {
   payment_status?: string | null;
   pickup_point?: AdminOrderPickupPointResponse | null;
   promo_discount_amount: string;
+  points_spent?: number;
   status: string;
   status_history?: AdminOrderStatusHistoryItemResponse[];
   subtotal: string;

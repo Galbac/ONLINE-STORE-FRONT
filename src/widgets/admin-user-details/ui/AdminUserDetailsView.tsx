@@ -137,7 +137,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
       </section>
 
       <section className="grid gap-4 md:grid-cols-3">
-        <SummaryCard label="Заказов" value={user.orders_count.toLocaleString("ru-RU")} />
+        <SummaryCard label="Заказов без отмен" value={user.orders_count.toLocaleString("ru-RU")} />
         <SummaryCard label="Оплачено за вычетом возвратов" value={toPriceFormat(user.total_spent)} />
         <SummaryCard label="Адресов" value={user.addresses.length.toLocaleString("ru-RU")} />
       </section>
@@ -192,7 +192,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
           </Card>
         </div>
 
-        <aside className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card title="Редактирование">
             <form className="space-y-3" onSubmit={handleUpdate}>
               <Input defaultValue={user.name} label="Имя" name="name" required />
@@ -256,7 +256,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
               <p className="text-text-secondary">Последних заказов нет.</p>
             )}
           </Card>
-        </aside>
+        </div>
       </section>
     </div>
   );

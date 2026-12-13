@@ -24,3 +24,20 @@ test("business and validation errors retain their meaning", () => {
   assert.equal(localizeErrorMessage("Недостаточно товара на складе"), "Недостаточно товара на складе");
   assert.equal(localizeErrorMessage("Field required"), "Поле обязательно для заполнения.");
 });
+
+test("admin requests localize network failures and preserve API details", () => {
+  const exports = {};
+  const deps = {
+    "../lib/format/localize-error": { localizeErrorMessage },
+    "../lib/auth-token/logout": {},
+    "./endpoints": { API_BASE_URL: "" },
+  };
+  const source = fs.readFileSync(path.join(__dirname, "../src/shared/api/adminClient.ts"), "utf8");
+  vm.runInNewContext(ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, { exports, Error, require: name => deps[name] });
+  const { getAdminErrorMessage, AdminApiError } = exports;
+  assert.match(getAdminErrorMessage(new TypeError("Failed to fetch"), "Ошибка"), /Проверьте подключение к интернету/);
+  assert.equal(getAdminErrorMessage(new AdminApiError(409, "Conflict", "Цена изменилась"), "Ошибка"), "Цена изменилась");
+  assert.equal(getAdminErrorMessage(new AdminApiError(500, "Internal Server Error"), "Нет данных"), "Нет данных");
+});

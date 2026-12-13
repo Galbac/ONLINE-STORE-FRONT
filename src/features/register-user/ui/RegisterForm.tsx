@@ -182,7 +182,7 @@ export const RegisterForm = () => {
       noValidate
     >
       <div>
-        <h2 className="text-xl font-bold text-slate-900">Создание аккаунта</h2>
+        <h1 className="text-xl font-bold text-slate-900">Создание аккаунта</h1>
         <p className="mt-1 text-xs text-slate-500">Заполните данные для начисления кэшбэка и быстрой доставки</p>
       </div>
 
@@ -373,7 +373,7 @@ export const RegisterForm = () => {
         className={cn(
           "flex h-12 w-full items-center justify-center gap-2 rounded-xl text-xs font-extrabold uppercase tracking-wider text-white shadow-lg transition-all",
           isFormComplete && !isPending
-            ? "bg-gradient-to-r from-emerald-600 to-teal-600 shadow-emerald-600/20 hover:from-emerald-500 hover:to-teal-500 hover:shadow-emerald-600/30 active:scale-[0.99] cursor-pointer"
+            ? "bg-gradient-to-r from-emerald-600 to-teal-700 shadow-emerald-600/20 hover:from-emerald-700 hover:to-teal-800 hover:shadow-emerald-600/30 active:scale-[0.99] cursor-pointer"
             : "bg-slate-300 text-slate-500 cursor-not-allowed shadow-none opacity-60"
         )}
       >

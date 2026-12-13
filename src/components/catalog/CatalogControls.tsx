@@ -195,7 +195,7 @@ export const CatalogControls = ({
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal size={18} className="text-emerald-700" />
-                <h3 id="catalog-filters-title" className="text-base font-extrabold text-slate-900">Фильтры каталога</h3>
+                <h2 id="catalog-filters-title" className="text-base font-extrabold text-slate-900">Фильтры каталога</h2>
               </div>
               <button
                 type="button"

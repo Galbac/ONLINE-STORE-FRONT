@@ -108,6 +108,7 @@ test("anonymous mobile users can open install while customer and admin routes re
         },
       },
       "@/shared/lib/auth-token": { isAccessTokenValid: () => false },
+      "@/shared/lib/auth-token/guestPages": load("src/shared/lib/auth-token/guestPages.ts"),
       "@/shared/lib/device/isMobileUserAgent": load("src/shared/lib/device/isMobileUserAgent.ts"),
     },
   );
@@ -123,6 +124,22 @@ test("anonymous mobile users can open install while customer and admin routes re
   const matcher = new RegExp(`^${api.config.matcher.at(-1)}$`);
   assert.equal(matcher.test("/sounds/new-order.mp3"), false);
   assert.equal(matcher.test("/checkout"), true);
+});
+
+test("expired sessions preserve guest pages but still require login for personal data", () => {
+  const { isGuestAccessiblePath } = load("src/shared/lib/auth-token/guestPages.ts");
+  for (const mobile of [false, true]) {
+    for (const path of ["/privacy", "/offer", "/install", "/register/verify"]) {
+      assert.equal(isGuestAccessiblePath(path, mobile), true);
+    }
+    for (const path of ["/profile", "/profile/orders/17", "/checkout", "/cart", "/admin", "/favorites"]) {
+      assert.equal(isGuestAccessiblePath(path, mobile), false);
+    }
+  }
+  for (const path of ["/", "/product/apples", "/catalog/fruit", "/search"]) {
+    assert.equal(isGuestAccessiblePath(path, false), true);
+    assert.equal(isGuestAccessiblePath(path, true), false);
+  }
 });
 
 test("QR payload uses the current origin and ignores the old domain", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 import Image from "next/image";
 import Link from "next/link";
@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  formatRepeatOrderMessage,
   orderApi,
   type OrderDetailResponse,
   type OrderItemResponse,
@@ -66,7 +67,8 @@ export const ProfileOrderDetailsView = ({
   >(null);
   const [isPending, startTransition] = useTransition();
   const statusMeta = getStatusMeta(orderStatus.status || order.status);
-  const paymentStatus = ["refunded", "partial_refunded"].includes(order.payment_status ?? "")
+  const paymentStatus = ["refunded", "partial_refunded", "refund_pending"].includes(order.payment_status ?? "") ||
+    ["cancelled", "failed"].includes(payment?.status ?? "")
     ? order.payment_status
     : payment?.status ?? order.payment_status ?? order.payment?.status ?? null;
   const hasActivePayment = payment ? isPaymentCancelable(payment.status) : false;
@@ -80,7 +82,7 @@ export const ProfileOrderDetailsView = ({
     !paymentUnavailable &&
     ["online", "sbp"].includes((order.payment_method ?? "").toLowerCase()) &&
     ["pending_payment", "new"].includes((orderStatus.status || order.status).toLowerCase()) &&
-    !["paid", "succeeded", "success", "refunded", "partial_refunded", "authorized", "waiting_for_capture"].includes((paymentStatus ?? "").toLowerCase());
+    !["paid", "succeeded", "success", "refunded", "partial_refunded", "refund_pending", "authorized", "waiting_for_capture"].includes((paymentStatus ?? "").toLowerCase());
 
   useEffect(() => {
     if (!paymentUnavailable && paymentRetried.current) {
@@ -88,6 +90,27 @@ export const ProfileOrderDetailsView = ({
       paymentRetried.current = false;
     }
   }, [paymentUnavailable]);
+
+  const refreshOrder = useCallback(async (tracking: OrderTrackingResponse, signal: AbortSignal) => {
+    if (tracking.current_status === orderStatus.status && tracking.payment_status === orderStatus.payment_status) return;
+    const token = getAccessToken();
+    if (!token) return;
+    const [currentOrder, currentStatus] = await Promise.all([
+      orderApi.getById(order.id, token),
+      orderApi.getStatus(order.id, token),
+    ]);
+    if (signal.aborted || token !== getAccessToken()) return;
+    const summary = currentOrder.payment;
+    const needsPayment = summary && (payment?.id !== summary.id || payment?.status !== summary.status);
+    const detail = needsPayment ? await paymentApi.getById(summary.id, token).catch(() => null) : null;
+    if (signal.aborted || token !== getAccessToken()) return;
+    setOrder(currentOrder);
+    setOrderStatus(currentStatus);
+    if (!summary || needsPayment) {
+      setPayment(detail);
+      setPaymentUnavailable(Boolean(summary && !detail));
+    }
+  }, [order.id, orderStatus.status, orderStatus.payment_status, payment?.id, payment?.status]);
 
   const handleReloadPayment = (): void => {
     const paymentId = order.payment?.id ?? payment?.id;
@@ -120,34 +143,25 @@ export const ProfileOrderDetailsView = ({
         setPendingAction("create-payment");
         setErrorMessage(null);
         const response = await paymentApi.create({ order_id: order.id });
-        if (response.status === "paid" || response.status === "succeeded") {
-          const paidAt = new Date().toISOString();
-          setPayment((currentPayment) =>
-            currentPayment
-              ? { ...currentPayment, status: "paid", paid_at: paidAt }
-              : {
-                  id: response.id,
-                  order_id: response.order_id,
-                  order_number: response.order_number,
-                  amount: response.amount,
-                  currency: response.currency,
-                  status: "paid",
-                  provider: response.provider,
-                  payment_url: null,
-                  paid_at: paidAt,
-                  created_at: response.created_at,
-                  updated_at: paidAt,
-                },
-          );
-          setOrder((currentOrder) => ({ ...currentOrder, payment_status: "paid", status: "new" }));
-          setOrderStatus((currentStatus) => ({
-            ...currentStatus,
-            payment_status: "paid",
-            status: "new",
-            status_label: getStatusMeta("new").label,
-            updated_at: paidAt,
+        const isPaid = ["paid", "succeeded", "success"].includes(response.status);
+        if (isPaid || ["authorized", "waiting_for_capture"].includes(response.status)) {
+          const status = isPaid ? "paid" : response.status;
+          const nextStatus = isPaid && order.status === "pending_payment" ? "new" : order.status;
+          const currentPayment = { ...response, status, payment_url: null, updated_at: response.created_at };
+          setPayment(currentPayment);
+          setOrder((current) => ({
+            ...current,
+            payment: currentPayment,
+            payment_status: status,
+            status: nextStatus,
           }));
-          setMessage("Оплата успешно проведена.");
+          setOrderStatus((current) => ({
+            ...current,
+            payment_status: status,
+            status: nextStatus,
+            status_label: getStatusMeta(nextStatus).label,
+          }));
+          setMessage(isPaid ? "Оплата успешно проведена." : "Средства зарезервированы.");
           return;
         }
         if (!response.payment_url) {
@@ -172,12 +186,7 @@ export const ProfileOrderDetailsView = ({
         setErrorMessage(null);
         const response = await orderApi.repeat(order.id, { replace_cart: false }, accessToken);
         notifyCartChanged({ itemsCount: response.cart.items_count });
-        const warningText =
-          response.warnings.length > 0
-            ? ` Добавлено с предупреждениями: ${response.warnings.length}.`
-            : "";
-
-        setMessage(`${response.message}${warningText}`);
+        setMessage(formatRepeatOrderMessage(response));
       } catch (err: unknown) {
         setMessage(null);
         setErrorMessage(
@@ -269,10 +278,17 @@ export const ProfileOrderDetailsView = ({
             ? {
                 ...currentPayment,
                 status: response.payment.status,
+                payment_url: null,
                 updated_at: response.payment.cancelled_at ?? currentPayment.updated_at,
               }
             : currentPayment,
         );
+        setOrder((current) => ({
+          ...current,
+          payment_status: "unpaid",
+          payment: { ...response.payment, payment_url: null },
+        }));
+        setOrderStatus((current) => ({ ...current, payment_status: "unpaid" }));
         setMessage(response.message);
       } catch (err: unknown) {
         setMessage(null);
@@ -356,7 +372,9 @@ export const ProfileOrderDetailsView = ({
               statusMeta.className,
             )}
           >
-            {orderStatus.status_label || statusMeta.label}
+            {orderStatus.status_label && orderStatus.status_label !== orderStatus.status
+              ? orderStatus.status_label
+              : statusMeta.label}
           </span>
           <span className="text-text-secondary text-sm">
             Обновлен {formatDateTime(orderStatus.updated_at || order.updated_at)}
@@ -370,7 +388,12 @@ export const ProfileOrderDetailsView = ({
         ) : null}
 
         <div className="mb-8">
-          <OrderTrackingTimeline initialTracking={initialTracking} orderId={order.id} />
+          <OrderTrackingTimeline
+            initialTracking={initialTracking}
+            orderId={order.id}
+            onUpdate={refreshOrder}
+            paused={pendingAction !== null}
+          />
         </div>
 
         {order.status === "delivered" ? <OrderCourierTips orderId={order.id} /> : null}
@@ -425,7 +448,7 @@ export const ProfileOrderDetailsView = ({
             </InfoCard>
 
             <InfoCard icon={CreditCard} title="Оплата">
-              <div ref={paymentInfoRef} tabIndex={-1} aria-label="Сведения об оплате" className="space-y-4">
+              <div ref={paymentInfoRef} tabIndex={-1} role="group" aria-label="Сведения об оплате" className="space-y-4">
                 {paymentUnavailable ? (
                   <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
                     <p>Не удалось загрузить сведения об оплате. Показано сохранённое состояние заказа.</p>
@@ -459,7 +482,7 @@ export const ProfileOrderDetailsView = ({
                 </div>
 
                 {canPayOrder ? (
-                  payment?.payment_url && ["pending", "waiting_for_capture", "authorized"].includes(payment.status) ? (
+                  payment?.payment_url && payment.id === order.payment?.id && payment.status === "pending" ? (
                     <a
                       className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 text-sm font-bold text-white shadow-xs transition hover:bg-amber-600"
                       href={payment.payment_url}
@@ -484,8 +507,11 @@ export const ProfileOrderDetailsView = ({
                   <DetailRow
                     label="Скидки"
                     tone="danger"
-                    value={`-${toPriceFormat(getTotalDiscount(order))}`}
+                    value={toPriceFormat(-getTotalDiscount(order) || 0)}
                   />
+                  {order.points_spent ? (
+                    <DetailRow label="Оплата бонусами" value={`-${toPriceFormat(order.points_spent)}`} />
+                  ) : null}
                   <DetailRow label="Доставка" value={toPriceFormat(order.delivery_price)} />
                   <DetailRow
                     label="Итого по заказу"
@@ -504,6 +530,7 @@ export const ProfileOrderDetailsView = ({
                   <div className="border-border space-y-3 border-t pt-4">
                     <p className="text-text-primary font-bold">Платеж</p>
                     <DetailRow label="N° платежа" value={`PAY-${payment.id}`} />
+                    <DetailRow label="Статус платежа" value={formatPaymentStatus(payment.status)} />
                     <DetailRow label="Провайдер" value={formatPaymentProvider(payment.provider)} />
                     <DetailRow
                       label={payment.paid_at ? "Дата оплаты" : "Дата создания"}
@@ -712,7 +739,7 @@ const OrderSummary = ({ order }: OrderSummaryProps) => {
         <DetailRow
           label="Скидка"
           tone="danger"
-          value={`-${toPriceFormat(order.discount_amount)}`}
+          value={toPriceFormat(-Number(order.discount_amount) || 0)}
         />
         <DetailRow
           label="Промокод"
@@ -723,6 +750,9 @@ const OrderSummary = ({ order }: OrderSummaryProps) => {
               : "Не применен"
           }
         />
+        {order.points_spent ? (
+          <DetailRow label="Оплата бонусами" tone="success" value={`-${toPriceFormat(order.points_spent)}`} />
+        ) : null}
         <DetailRow label="Доставка" value={toPriceFormat(order.delivery_price)} />
       </div>
       <div className="border-border mt-5 flex items-center justify-between border-t pt-5">
@@ -802,7 +832,7 @@ const StatusPanel = ({ text, tone }: StatusPanelProps) => {
       aria-atomic="true"
       tabIndex={-1}
       className={cn(
-        "mb-5 scroll-mt-[calc(var(--store-header-height,144px)+16px)] rounded-lg border px-5 py-4 text-sm font-bold",
+        "mb-5 scroll-mt-[calc(var(--store-header-height,144px)+16px)] rounded-lg border px-5 py-4 text-sm font-bold whitespace-pre-line [overflow-wrap:anywhere]",
         tone === "error" && "text-error border-red-100 bg-red-50",
         tone === "success" && "bg-bg-hover text-accent-primary border-green-100",
       )}
@@ -822,9 +852,7 @@ const isOrderCancelable = (status: string): boolean => {
   return [
     "new",
     "created",
-    "pending",
     "pending_payment",
-    "processing",
     "confirmed",
     "awaiting_confirmation",
   ].includes(status.toLowerCase());
@@ -845,7 +873,7 @@ const getStatusMeta = (status: string): { className: string; label: string } => 
     };
   }
 
-  if (["processing", "assembling", "assembled", "ready_for_pickup", "confirmed", "awaiting_confirmation", "in_delivery", "delivering"].includes(normalizedStatus)) {
+  if (["processing", "in_progress", "paid", "assembling", "assembled", "ready_for_pickup", "confirmed", "awaiting_confirmation", "in_delivery", "delivering"].includes(normalizedStatus)) {
     return {
       className: "bg-blue-100 text-blue-700",
       label: label ?? "В обработке",
@@ -952,7 +980,7 @@ const formatQuantity = (value: string): string => {
     return value;
   }
 
-  return Number.isInteger(numberValue) ? String(numberValue) : numberValue.toFixed(2);
+  return numberValue.toLocaleString("ru-RU", { maximumFractionDigits: 3 });
 };
 
 const formatUnit = (item: OrderItemResponse): string => {

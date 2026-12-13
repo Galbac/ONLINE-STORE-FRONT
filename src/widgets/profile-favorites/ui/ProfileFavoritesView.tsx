@@ -224,7 +224,7 @@ const FavoriteItemCard = ({
       {/* Бейджи Халяль и Скидка */}
       <div className="absolute top-3 left-3 z-10 flex flex-col items-start gap-1.5 pointer-events-none">
         {product.discount_percent ? (
-          <span className="pointer-events-auto rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 px-2 py-0.5 text-[11px] font-black text-white shadow-xs">
+          <span className="pointer-events-auto rounded-xl bg-gradient-to-r from-rose-500 to-pink-700 px-2 py-0.5 text-[11px] font-black text-white shadow-xs">
             -{product.discount_percent}%
           </span>
         ) : null}

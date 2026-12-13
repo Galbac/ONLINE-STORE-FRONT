@@ -187,7 +187,7 @@ export const QuickViewModal = ({
         <div className="relative flex shrink-0 flex-col items-center justify-center border-b border-slate-100 bg-gradient-to-b from-slate-50 via-slate-50/80 to-slate-100/60 p-3 sm:p-8 md:w-1/2 md:border-r md:border-b-0">
           {/* Discount badge */}
           {currentProduct.discount_percent ? (
-            <span className="absolute top-4 left-4 z-20 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 px-3 py-1 text-xs font-black text-white shadow-sm shadow-rose-500/20">
+            <span className="absolute top-4 left-4 z-20 rounded-xl bg-gradient-to-r from-rose-500 to-pink-700 px-3 py-1 text-xs font-black text-white shadow-sm shadow-rose-500/20">
               -{currentProduct.discount_percent}%
             </span>
           ) : null}

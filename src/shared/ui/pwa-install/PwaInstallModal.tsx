@@ -160,7 +160,7 @@ export const PwaInstallModal = () => {
                   type="button"
                   onClick={handleInstallClick}
                   disabled={isInstalling}
-                  className="flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 px-6 text-sm font-extrabold tracking-wide text-white uppercase shadow-xl shadow-emerald-600/25 transition-all hover:from-emerald-500 hover:to-teal-500 active:scale-[0.99] disabled:opacity-60"
+                  className="flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 px-6 text-sm font-extrabold tracking-wide text-white uppercase shadow-xl shadow-emerald-600/25 transition-all hover:from-emerald-700 hover:to-teal-800 active:scale-[0.99] disabled:opacity-60"
                 >
                   <Download size={20} className="animate-bounce" />
                   <span>{isInstalling ? "Устанавливаем..." : "Установить в 1 нажатие"}</span>

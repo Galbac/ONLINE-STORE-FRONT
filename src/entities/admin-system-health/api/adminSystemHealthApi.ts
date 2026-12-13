@@ -1,10 +1,11 @@
-import { adminApiClient, API_ENDPOINTS } from "@/shared/api";
+import { adminApiClient, AdminApiError, API_ENDPOINTS } from "@/shared/api";
 import type {
   AdminHealthCheckKey,
   AdminHealthCheckResult,
   AdminSystemHealthResponse,
   HealthDbResponse,
   HealthOneCResponse,
+  HealthRedisResponse,
   HealthResponse,
   HealthStorageResponse,
   RootHealthResponse,
@@ -12,10 +13,11 @@ import type {
 
 export const adminSystemHealthApi = {
   getAll: async (accessToken?: string | null): Promise<AdminSystemHealthResponse> => {
-    const [api, root, database, storage, oneC] = await Promise.all([
+    const [api, root, database, redis, storage, oneC] = await Promise.all([
       measureHealthCheck("api", () => getApiHealth(accessToken), getGenericStatus),
       measureHealthCheck("root", () => getRootHealth(accessToken), getRootStatus),
       measureHealthCheck("database", () => getDbHealth(accessToken), getGenericStatus),
+      measureHealthCheck("redis", () => getRedisHealth(accessToken), getGenericStatus),
       measureHealthCheck("storage", () => getStorageHealth(accessToken), getStorageStatus),
       measureHealthCheck("one_c", () => getOneCHealth(accessToken), getOneCStatus),
     ]);
@@ -24,6 +26,7 @@ export const adminSystemHealthApi = {
       api,
       database,
       one_c: oneC,
+      redis,
       root,
       storage,
     };
@@ -49,6 +52,14 @@ const getRootHealth = async (accessToken?: string | null): Promise<RootHealthRes
 const getDbHealth = async (accessToken?: string | null): Promise<HealthDbResponse> => {
   return adminApiClient.get<HealthDbResponse>(
     API_ENDPOINTS.HEALTH.DB,
+    undefined,
+    getAuthHeaders(accessToken),
+  );
+};
+
+const getRedisHealth = async (accessToken?: string | null): Promise<HealthRedisResponse> => {
+  return adminApiClient.get<HealthRedisResponse>(
+    API_ENDPOINTS.HEALTH.REDIS,
     undefined,
     getAuthHeaders(accessToken),
   );
@@ -87,12 +98,16 @@ const measureHealthCheck = async <TData>(
       status: getStatus(data),
     };
   } catch (error) {
+    const status = error instanceof AdminApiError ? error.status : null;
+    const restricted = status === 401 || status === 403;
     return {
       data: null,
-      error: error instanceof Error ? error.message : "Health check failed",
+      error: restricted
+        ? "Внутренняя проверка защищена. Состояние сервиса неизвестно."
+        : status ? `Проверка вернула HTTP ${status}.` : "Не удалось выполнить проверку.",
       key,
       responseTimeMs: Date.now() - startedAt,
-      status: "down",
+      status: restricted ? "restricted" : "down",
     };
   }
 };
@@ -112,8 +127,7 @@ const getGenericStatus = (data: { status: string }): "down" | "ok" | "warning" =
 };
 
 const getRootStatus = (data: RootHealthResponse): "down" | "ok" | "warning" => {
-  const status = data.status?.toLowerCase();
-  return status === "ok" || status === "healthy" ? "ok" : "warning";
+  return data.status ? getGenericStatus({ status: data.status }) : "warning";
 };
 
 const getStorageStatus = (data: HealthStorageResponse): "down" | "ok" | "warning" => {
@@ -124,9 +138,9 @@ const getStorageStatus = (data: HealthStorageResponse): "down" | "ok" | "warning
   return getGenericStatus(data);
 };
 
-const getOneCStatus = (data: HealthOneCResponse): "down" | "ok" | "warning" => {
+const getOneCStatus = (data: HealthOneCResponse): AdminHealthCheckResult<HealthOneCResponse>["status"] => {
   if (!data.enabled) {
-    return "warning";
+    return "disabled";
   }
 
   if (!data.available) {

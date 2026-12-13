@@ -5,8 +5,8 @@ import Link from "next/link";
 import { Mail, Send } from "lucide-react";
 import { notificationApi } from "@/entities/notification";
 import { ROUTES } from "@/shared/config";
-import { Button, Container, getStoredAccessToken } from "@/shared/ui";
-import { extractErrorMessage } from "@/shared/api";
+import { Button, Container } from "@/shared/ui";
+import { getAdminErrorMessage } from "@/shared/api";
 
 type PendingChannel = "email" | "telegram";
 
@@ -27,7 +27,7 @@ export const ProfileNotificationTestView = () => {
       const message = await handler();
       setStatusMessage(message);
     } catch (err: unknown) {
-      setErrorMessage(extractErrorMessage(err, "Не удалось отправить тестовое уведомление."));
+      setErrorMessage(getAdminErrorMessage(err, "Не удалось отправить тестовое уведомление."));
     } finally {
       setPendingChannel(null);
     }
@@ -36,7 +36,6 @@ export const ProfileNotificationTestView = () => {
   const handleEmailSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
-    const accessToken = getStoredAccessToken();
 
     void runAction("email", async () => {
       const response = await notificationApi.sendTestEmail(
@@ -45,7 +44,6 @@ export const ProfileNotificationTestView = () => {
           message: getNullableFormValue(formData, "message"),
           subject: getNullableFormValue(formData, "subject"),
         },
-        accessToken,
       );
 
       return response.email ? `${response.message}: ${response.email}` : response.message;
@@ -55,7 +53,6 @@ export const ProfileNotificationTestView = () => {
   const handleTelegramSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
-    const accessToken = getStoredAccessToken();
 
     void runAction("telegram", async () => {
       const response = await notificationApi.sendTestTelegram(
@@ -63,7 +60,6 @@ export const ProfileNotificationTestView = () => {
           chat_id: getNullableFormValue(formData, "chat_id"),
           message: getNullableFormValue(formData, "message"),
         },
-        accessToken,
       );
 
       return response.chat_id ? `${response.message}: ${response.chat_id}` : response.message;
@@ -74,15 +70,11 @@ export const ProfileNotificationTestView = () => {
     <main className="bg-bg-primary min-h-[70vh]">
       <Container className="py-6 md:py-8">
         <nav className="text-text-secondary mb-8 flex flex-wrap items-center gap-2 text-sm">
-          <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
-            Главная
+          <Link className="hover:text-accent-primary" href={ROUTES.ADMIN_DASHBOARD}>
+            Админка
           </Link>
           <span>/</span>
-          <Link className="hover:text-accent-primary" href={ROUTES.PROFILE}>
-            Профиль
-          </Link>
-          <span>/</span>
-          <Link className="hover:text-accent-primary" href={ROUTES.PROFILE_NOTIFICATIONS}>
+          <Link className="hover:text-accent-primary" href={ROUTES.ADMIN_NOTIFICATION_SETTINGS}>
             Уведомления
           </Link>
           <span>/</span>
@@ -92,7 +84,7 @@ export const ProfileNotificationTestView = () => {
         <header className="mb-8">
           <h1 className="text-text-primary text-3xl font-bold sm:text-4xl">Тест уведомлений</h1>
           <p className="text-text-secondary mt-3 max-w-2xl">
-            Страница доступна только в development или для admin-сессии.
+            Отправьте пробное сообщение, чтобы проверить настройки почты или Telegram.
           </p>
         </header>
 
@@ -204,8 +196,8 @@ const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "succe
       role={tone === "error" ? "alert" : "status"}
       className={
         tone === "success"
-          ? "border-border bg-bg-secondary text-success mb-5 rounded-lg border p-4 text-sm font-bold"
-          : "border-border bg-bg-secondary text-error mb-5 rounded-lg border p-4 text-sm font-bold"
+          ? "border-border bg-bg-secondary text-success mb-5 rounded-lg border p-4 text-sm font-bold [overflow-wrap:anywhere]"
+          : "border-border bg-bg-secondary text-error mb-5 rounded-lg border p-4 text-sm font-bold [overflow-wrap:anywhere]"
       }
     >
       {children}

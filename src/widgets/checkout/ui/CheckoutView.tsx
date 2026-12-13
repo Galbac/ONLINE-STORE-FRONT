@@ -30,7 +30,7 @@ import {
 import { orderApi, type OrderCreateRequest, type OrderCreateResponse } from "@/entities/order";
 import { paymentApi, type PaymentCreateResponse } from "@/entities/payment";
 import type { AddressListResponse, AddressResponse } from "@/entities/profile";
-import { useDynamicStoreInfo } from "@/entities/settings";
+import { paymentMethodsText, useDynamicStoreInfo } from "@/entities/settings";
 import { userApi, type UserMeResponse } from "@/entities/user";
 import { ApiError, apiClient, extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
@@ -92,6 +92,8 @@ export const CheckoutView = ({
 
   const [slotsData, setSlotsData] = useState<DeliveryTimeSlotsResponse>(timeSlots);
   const [isLoadingSlots, setIsLoadingSlots] = useState<boolean>(false);
+  const [slotsError, setSlotsError] = useState(false);
+  const [slotsRetry, setSlotsRetry] = useState(0);
   const isInitialSlotsMount = useRef(true);
 
   const firstAvailableSlot = useMemo(() => {
@@ -144,6 +146,7 @@ export const CheckoutView = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [isPromoInvalid, setIsPromoInvalid] = useState(false);
+  const invalidPromo = isPromoInvalid || cart.promo_code_invalid;
   const [isRemovingPromo, setIsRemovingPromo] = useState(false);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -236,11 +239,13 @@ export const CheckoutView = ({
   }, [quoteKey, deliveryType, hasSelectedLocation, selectedAddress?.id, selectedPickupPoint?.id, summary.final_price, summary.subtotal, isRepricing, deliveryRetry]);
 
   const selectedSlot = useMemo(() => {
-    return slotsData.items.find((slot) => slot.id === selectedSlotId) ?? firstAvailableSlot;
-  }, [firstAvailableSlot, selectedSlotId, slotsData.items]);
+    if (slotsData.date !== selectedDate || slotsData.delivery_type !== deliveryType) return null;
+    return slotsData.items.find((slot) => slot.id === selectedSlotId) ?? null;
+  }, [deliveryType, selectedDate, selectedSlotId, slotsData]);
 
   // Динамическая подгрузка слотов при смене типа доставки, даты или точки получения
   useEffect(() => {
+    setSlotsError(false);
     if (!slotsEnabled) {
       setIsLoadingSlots(false);
       return;
@@ -276,8 +281,12 @@ export const CheckoutView = ({
             return isPrevValid ? prevId : (firstAvail?.id ?? null);
           });
         }
-      } catch (err) {
-        console.error("Не удалось обновить временные интервалы:", err);
+      } catch {
+        if (isActive) {
+          setSlotsData({ date: selectedDate, delivery_type: deliveryType, items: [] });
+          setSelectedSlotId(null);
+          setSlotsError(true);
+        }
       } finally {
         if (isActive) {
           setIsLoadingSlots(false);
@@ -299,6 +308,7 @@ export const CheckoutView = ({
     selectedPickupPoint?.city,
     timeSlots.date,
     slotsEnabled,
+    slotsRetry,
   ]);
 
   const isDeliveryUnavailable = deliveryType === "delivery" && hasCurrentQuote && !activeCalculation.available && !deliveryError;
@@ -337,6 +347,7 @@ export const CheckoutView = ({
 
   const handleCreateOrder = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    if (invalidPromo) return;
     setNoticeMessage(null);
     if (isMaintenance || !isPaymentAvailable) {
       setErrorMessage(isMaintenance
@@ -507,6 +518,12 @@ export const CheckoutView = ({
         if (err instanceof ApiError && err.status === 403 && err.data?.code === "PHONE_VERIFICATION_REQUIRED") {
           setIsVerifyModalOpen(true);
           setErrorMessage("Необходимо подтвердить номер телефона по SMS перед созданием заказа.");
+        } else if (err instanceof ApiError && err.status === 409 && err.data?.code === "LOYALTY_BALANCE_CHANGED") {
+          const available = Number(err.data.available_points);
+          const balance = Number.isSafeInteger(available) && available >= 0 ? available : 0;
+          setLoyaltyBalance(balance);
+          setRequestedPoints(balance);
+          setErrorMessage("Баланс бонусов изменился. Проверьте новую сумму и подтвердите заказ ещё раз.");
         } else if (err instanceof ApiError && err.status === 409 && (err.data?.code === "PROMO_CODE_INVALID" || err.data?.detail === "Промокод больше недействителен")) {
           setIsPromoInvalid(true);
           setErrorMessage("Промокод больше недействителен. Удалите его, проверьте итоговую сумму и подтвердите заказ снова.");
@@ -719,6 +736,8 @@ export const CheckoutView = ({
                 selectedSlotId={selectedSlotId}
                 slots={slotsData.items}
                 isLoading={isLoadingSlots}
+                hasError={slotsError}
+                onRetry={() => setSlotsRetry((value) => value + 1)}
                 onDateChange={setSelectedDate}
                 onSlotChange={setSelectedSlotId}
               /> : <p className="text-sm text-slate-600">Оформление без выбора даты и времени получения.</p>}
@@ -730,14 +749,14 @@ export const CheckoutView = ({
                   checked={isPaymentAvailable && paymentMethod === "online"}
                   disabled={!onlinePaymentEnabled}
                   title="Онлайн"
-                  text="Карта или СБП на странице оплаты"
+                  text={onlinePaymentEnabled ? "Карта или СБП на странице оплаты" : "Временно недоступно"}
                   onClick={() => setPaymentMethod("online")}
                 />
                 <ChoiceCard
                   checked={isPaymentAvailable && paymentMethod === "on_delivery"}
                   disabled={!payOnDeliveryEnabled}
                   title="При получении"
-                  text="Наличными или курьеру"
+                  text={!payOnDeliveryEnabled ? "Временно недоступно" : deliveryType === "pickup" ? "В пункте самовывоза" : "Курьеру при доставке"}
                   onClick={() => setPaymentMethod("on_delivery")}
                 />
               </div>
@@ -769,9 +788,9 @@ export const CheckoutView = ({
               deliveryPrice={deliveryPrice}
               deliveryType={deliveryType}
               isPending={isPending}
-              errorMessage={errorMessage}
+              errorMessage={errorMessage || (invalidPromo ? "Промокод больше не действует. Итог пересчитан без него." : null)}
               noticeMessage={noticeMessage}
-              onRemoveInvalidPromo={isPromoInvalid ? () => { void handleRemoveInvalidPromo(); } : undefined}
+              onRemoveInvalidPromo={invalidPromo ? () => { void handleRemoveInvalidPromo(); } : undefined}
               isPaymentAvailable={isPaymentAvailable}
               isRepricing={isRepricing || isCalculatingDelivery || (hasSelectedLocation && !hasCurrentQuote) || isRemovingPromo || (slotsEnabled && isLoadingSlots)}
               order={order}
@@ -785,6 +804,7 @@ export const CheckoutView = ({
               onMarketingConsentChange={setMarketingConsent}
             />
             <CheckoutBenefits
+              paymentText={paymentMethodsText(onlinePaymentEnabled, payOnDeliveryEnabled)}
               itemsTotal={itemsTotal}
               freeFrom={deliveryType === "delivery" && hasCurrentQuote && !isCalculatingDelivery && activeCalculation.available && activeCalculation.free_delivery_from != null ? Number(activeCalculation.free_delivery_from) : null}
             />
@@ -969,6 +989,8 @@ interface DateAndSlotPickerProps {
   selectedSlotId: number | null;
   slots: DeliveryTimeSlotResponse[];
   isLoading?: boolean;
+  hasError: boolean;
+  onRetry: () => void;
   onDateChange: (date: string) => void;
   onSlotChange: (slotId: number) => void;
 }
@@ -976,6 +998,8 @@ interface DateAndSlotPickerProps {
 const DateAndSlotPicker = ({
   onDateChange,
   onSlotChange,
+  hasError,
+  onRetry,
   selectedDate,
   selectedSlotId,
   slots,
@@ -1110,6 +1134,11 @@ const DateAndSlotPicker = ({
                 />
               ))}
             </div>
+          ) : hasError ? (
+            <div role="alert" className="text-sm text-rose-800">
+              <p>Не удалось загрузить интервалы на выбранную дату.</p>
+              <Button className="mt-3" type="button" onClick={onRetry}>Повторить загрузку интервалов</Button>
+            </div>
           ) : processedSlots.some((slot) => slot.available) ? (
             <div className="grid grid-cols-2 gap-2">
               {processedSlots
@@ -1126,6 +1155,7 @@ const DateAndSlotPicker = ({
                           : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300",
                       )}
                       key={slot.id}
+                      aria-pressed={isSelected}
                       onClick={() => onSlotChange(slot.id)}
                       type="button"
                     >
@@ -1136,15 +1166,9 @@ const DateAndSlotPicker = ({
             </div>
           ) : (
             <p className="rounded-lg bg-white p-3 text-[11px] leading-relaxed text-slate-500">
-              На выбранную дату нет доступных интервалов. Выберите другой день.
+              {isToday ? "На сегодня свободных интервалов больше нет." : "На выбранную дату нет доступных интервалов."} Выберите другой день.
             </p>
           )}
-
-          {!isLoading && isToday && processedSlots.length > 0 && processedSlots.every((slot) => !slot.available) ? (
-            <p className="mt-2 text-[10px] leading-relaxed text-amber-700">
-              На сегодня свободных интервалов больше нет. Выберите другой день.
-            </p>
-          ) : null}
         </div>
       </div>
     </div>
@@ -1497,9 +1521,10 @@ const SummaryLine = ({ danger = false, label, value }: SummaryLineProps) => {
 interface CheckoutBenefitsProps {
   itemsTotal: number;
   freeFrom: number | null;
+  paymentText: string;
 }
 
-const CheckoutBenefits = ({ itemsTotal, freeFrom }: CheckoutBenefitsProps) => {
+const CheckoutBenefits = ({ itemsTotal, freeFrom, paymentText }: CheckoutBenefitsProps) => {
   const amountLeft = freeFrom === null ? 0 : Math.max(0, freeFrom - itemsTotal);
   const isFree = freeFrom !== null && itemsTotal >= freeFrom;
 
@@ -1527,8 +1552,8 @@ const CheckoutBenefits = ({ itemsTotal, freeFrom }: CheckoutBenefitsProps) => {
       </div>}
       <Benefit
         icon={<ShieldCheck size={24} />}
-        title="Безопасная оплата"
-        text="СБП, банковская карта или оплата при получении"
+        title="Способы оплаты"
+        text={paymentText}
       />
       <Benefit
         icon={<PackageCheck size={24} />}
@@ -1611,7 +1636,7 @@ const formatQuantity = (value: number | string): string => {
     return String(value);
   }
 
-  return Number.isInteger(numberValue) ? String(numberValue) : numberValue.toFixed(1);
+  return numberValue.toLocaleString("ru-RU", { maximumFractionDigits: 3 });
 };
 
 const getCartItemPriceBreakdown = (item: CartItemResponse) => {

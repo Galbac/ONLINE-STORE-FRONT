@@ -95,6 +95,10 @@ const getProductListParams = (filters: AdminProductFilters): AdminProductListPar
     params.in_stock = filters.in_stock;
   }
 
+  if (filters.is_available) {
+    params.is_available = filters.is_available;
+  }
+
   if (filters.is_active) {
     params.is_active = filters.is_active;
   }

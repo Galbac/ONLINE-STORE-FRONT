@@ -82,7 +82,7 @@ export const ProfileNotificationsView = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
-  const didAutoReadOnEntry = useRef(false);
+  const isFirstLoad = useRef(true);
 
   const {
     feedback,
@@ -115,12 +115,26 @@ export const ProfileNotificationsView = () => {
         setIsLoading(true);
         setErrorMessage(null);
 
-        if (!didAutoReadOnEntry.current) {
-          await notificationApi.markAllAsRead(accessToken);
-          didAutoReadOnEntry.current = true;
-          window.dispatchEvent(new CustomEvent("customer-notifications-read"));
+        const params = { ...toNotificationParams(activeFilter), page };
+        let response = await notificationApi.getList(params, accessToken);
+        if (!active) return;
+
+        const autoRead = isFirstLoad.current && activeFilter === "all" && page === 1
+          && response.total === response.items.length && response.unread_count > 0;
+        isFirstLoad.current = false;
+        if (autoRead) {
+          const ids = response.items.filter(item => !item.is_read).map(item => item.id);
+          if (ids.length > 0) {
+            try {
+              await notificationApi.markAllAsRead(accessToken, ids);
+              window.dispatchEvent(new CustomEvent("customer-notifications-changed"));
+              if (!active) return;
+              response = await notificationApi.getList(params, accessToken);
+            } catch (error: unknown) {
+              if (active) setErrorMessage(extractErrorMessage(error, "Не удалось обновить статус уведомлений."));
+            }
+          }
         }
-        const response = await notificationApi.getList({ ...toNotificationParams(activeFilter), page }, accessToken);
 
         if (active) {
           const lastPage = Math.max(1, response.pages);
@@ -241,7 +255,7 @@ export const ProfileNotificationsView = () => {
                   aria-live="polite"
                   className="inline-flex items-center justify-center px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
                 >
-                  {unreadCount} новых
+                  {unreadCount} {unreadCount % 10 === 1 && unreadCount % 100 !== 11 ? "новое" : "новых"}
                 </span>
               )}
             </div>

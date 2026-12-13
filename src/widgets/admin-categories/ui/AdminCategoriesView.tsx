@@ -315,7 +315,7 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
                     <TableHeader>Slug</TableHeader>
                     <TableHeader>Товары</TableHeader>
                     <TableHeader>Статус</TableHeader>
-                    <TableHeader />
+                    <TableHeader><span className="sr-only">Действия</span></TableHeader>
                   </tr>
                 </thead>
                 <tbody>

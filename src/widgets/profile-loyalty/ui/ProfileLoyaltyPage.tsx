@@ -29,12 +29,19 @@ interface LoyaltyResponse {
 interface TelegramConnectResponse {
   connect_url: string;
   is_connected: boolean;
+  expires_in_seconds: number;
 }
+
+const getTelegramStatus = (token: string) =>
+  apiClient.get<{ is_connected: boolean }>("/api/profile/telegram/status", undefined, {
+    Authorization: `Bearer ${token}`,
+  });
 
 export const ProfileLoyaltyPage = () => {
   const { settings } = useDynamicStoreInfo();
   const [loyalty, setLoyalty] = useState<LoyaltyResponse | null>(null);
-  const [tgConnected, setTgConnected] = useState(false);
+  const [tgConnected, setTgConnected] = useState<boolean | null>(null);
+  const [telegramLink, setTelegramLink] = useState<TelegramConnectResponse | null>(null);
   const [copied, setCopied] = useState(false);
   const [referral, setReferral] = useState<{ code: string; link: string; reward_amount: number } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -56,15 +63,13 @@ export const ProfileLoyaltyPage = () => {
         apiClient.get<LoyaltyResponse>("/api/profile/loyalty", undefined, {
           Authorization: `Bearer ${token}`,
         }),
-        apiClient.get<{ is_connected: boolean }>("/api/profile/telegram/status", undefined, {
-          Authorization: `Bearer ${token}`,
-        }),
+        getTelegramStatus(token).catch(() => null),
         apiClient.get<{ code: string; link: string; reward_amount: number }>("/api/profile/referral", undefined, {
           Authorization: `Bearer ${token}`,
         }).catch(() => null),
       ]);
       setLoyalty(loyaltyData);
-      setTgConnected(tgStatus.is_connected);
+      setTgConnected(tgStatus?.is_connected ?? null);
       setReferral(refData);
     } catch (error: unknown) {
       setErrorMessage(extractErrorMessage(error, "Не удалось загрузить бонусный счёт."));
@@ -75,19 +80,51 @@ export const ProfileLoyaltyPage = () => {
     void loadData();
   }, []);
 
+  useEffect(() => {
+    if (!telegramLink) return;
+    let active = true;
+    let checking = false;
+    const refresh = async () => {
+      const token = getStoredAccessToken();
+      if (!token || checking || document.hidden) return;
+      checking = true;
+      const status = await getTelegramStatus(token).catch(() => null);
+      checking = false;
+      if (!active || token !== getStoredAccessToken()) return;
+      setTgConnected(status?.is_connected ?? null);
+      if (status?.is_connected) setTelegramLink(null);
+    };
+    const timer = window.setTimeout(() => setTelegramLink(null), telegramLink.expires_in_seconds * 1000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [telegramLink]);
+
   const handleConnectTelegram = () => {
     const token = getStoredAccessToken();
     if (!token) return;
 
     startTransition(async () => {
       try {
+        setErrorMessage(null);
         const res = await apiClient.post<unknown, TelegramConnectResponse>(
           "/api/profile/telegram/connect",
           {},
           { Authorization: `Bearer ${token}` },
         );
-        if (res.connect_url) {
-          window.open(res.connect_url, "_blank");
+        if (res.is_connected) {
+          setTgConnected(true);
+          setTelegramLink(null);
+        } else if (res.connect_url.startsWith("https://t.me/")) {
+          setTelegramLink(res);
+          window.open(res.connect_url, "_blank", "noopener,noreferrer");
+        } else {
+          setErrorMessage("Не удалось получить ссылку на Telegram. Попробуйте ещё раз.");
         }
       } catch (error: unknown) {
         setErrorMessage(extractErrorMessage(error, "Не удалось подключить Telegram"));
@@ -155,11 +192,13 @@ export const ProfileLoyaltyPage = () => {
                 <Send size={22} />
               </span>
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Уведомления о заказах в Telegram</h3>
+                <h2 className="text-sm font-bold text-slate-900">Уведомления о заказах в Telegram</h2>
                 <p className="text-xs text-slate-500">
-                  {tgConnected
+                  {tgConnected === null
+                    ? "Не удалось проверить подключение Telegram. Попробуйте ещё раз."
+                    : tgConnected
                     ? "Ваш Telegram привязан. Мы отправляем статусы доставки прямо в мессенджер."
-                    : "Подключите Telegram, чтобы получать пуши, когда курьер выехал."}
+                    : "Подключите Telegram, чтобы узнать, когда курьер выедет к вам."}
                 </p>
               </div>
             </div>
@@ -169,10 +208,15 @@ export const ProfileLoyaltyPage = () => {
                 <CheckCircle2 size={16} />
                 Подключено
               </span>
+            ) : telegramLink ? (
+              <p role="status" className="text-sm text-slate-700">
+                <a className="font-semibold text-sky-800 underline underline-offset-2" href={telegramLink.connect_url}
+                  target="_blank" rel="noopener noreferrer">Откройте Telegram</a> и нажмите «Запустить». Затем вернитесь в магазин.
+              </p>
             ) : (
               <Button onClick={handleConnectTelegram} disabled={isPending} className="gap-2">
                 <Send size={15} />
-                Подключить бота
+                {tgConnected === null ? "Повторить" : "Подключить бота"}
               </Button>
             )}
           </div>
@@ -185,7 +229,7 @@ export const ProfileLoyaltyPage = () => {
                   <Share2 size={22} />
                 </span>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">{referral.reward_amount > 0 ? `Пригласите друга — получите ${referral.reward_amount} бонусов` : "Поделиться магазином"}</h3>
+                  <h2 className="text-sm font-bold text-slate-900">{referral.reward_amount > 0 ? `Пригласите друга — получите ${referral.reward_amount} бонусов` : "Поделиться магазином"}</h2>
                   <p className="text-xs text-slate-500">
                     {referral.reward_amount > 0 ? `Вы получите ${referral.reward_amount} бонусов после доставки заказа друга.` : "Отправьте ссылку на магазин друзьям."}
                   </p>
@@ -222,7 +266,7 @@ export const ProfileLoyaltyPage = () => {
 
           {/* Transactions history */}
           <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
-            <h3 className="text-lg font-extrabold text-slate-900 mb-6">История операций</h3>
+            <h2 className="text-lg font-extrabold text-slate-900 mb-6">История операций</h2>
             {loyalty?.transactions && loyalty.transactions.length > 0 ? (
               <div className="divide-y divide-slate-100">
                 {loyalty.transactions.map((t) => (
@@ -236,7 +280,7 @@ export const ProfileLoyaltyPage = () => {
                         {t.amount > 0 ? "+" : "-"}
                       </span>
                       <div>
-                        <h4 className="text-xs font-bold text-slate-800">{t.description}</h4>
+                        <h3 className="text-xs font-bold text-slate-800">{t.description}</h3>
                         <span className="text-[10px] text-slate-400">
                           {new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(t.created_date))}
                         </span>

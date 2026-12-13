@@ -119,39 +119,41 @@ export const CatalogProductFeed = ({
           />
         ))}
       </div>
-      <div
-        ref={sentinelRef}
-        className="mt-6 flex min-h-[80vh] flex-col items-center justify-center gap-3 [overflow-anchor:none]"
-        role="status"
-        aria-live="polite"
-      >
-        {error ? (
-          <>
-            <p className="text-sm text-slate-500">Не удалось загрузить следующие товары.</p>
+      {hasMore ? (
+        <div
+          ref={sentinelRef}
+          className="mt-6 flex min-h-16 flex-col items-center justify-center gap-3 [overflow-anchor:none]"
+          role="status"
+          aria-live="polite"
+        >
+          {error ? (
+            <>
+              <p className="text-sm text-slate-500">Не удалось загрузить следующие товары.</p>
+              <button
+                type="button"
+                onClick={() => void loadMore()}
+                className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-700"
+              >
+                Повторить загрузку
+              </button>
+            </>
+          ) : (
             <button
               type="button"
               onClick={() => void loadMore()}
-              className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-700"
+              disabled={loading}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-70"
             >
-              Повторить загрузку
+              {loading ? (
+                <>
+                  <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                  Загружаем товары…
+                </>
+              ) : "Показать ещё"}
             </button>
-          </>
-        ) : hasMore ? (
-          <button
-            type="button"
-            onClick={() => void loadMore()}
-            disabled={loading}
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-70"
-          >
-            {loading ? (
-              <>
-                <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                Загружаем товары…
-              </>
-            ) : "Показать ещё"}
-          </button>
-        ) : null}
-      </div>
+          )}
+        </div>
+      ) : null}
     </>
   );
 };

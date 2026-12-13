@@ -1,4 +1,7 @@
 import { isAccessTokenValid } from "../lib/auth-token";
+import { isGuestAccessiblePath } from "../lib/auth-token/guestPages";
+import { notifyLogout } from "../lib/auth-token/logout";
+import { isMobileUserAgent } from "../lib/device/isMobileUserAgent";
 import { localizeErrorMessage } from "../lib/format/localize-error";
 import { API_BASE_URL, API_ENDPOINTS } from "./endpoints";
 
@@ -88,7 +91,7 @@ const storeBrowserAuthTokens = ({
   window.dispatchEvent(new Event("grocery-auth-changed"));
 };
 
-const clearBrowserAuth = (): void => {
+export const clearBrowserAuth = (): void => {
   if (typeof window === "undefined") {
     return;
   }
@@ -100,6 +103,8 @@ const clearBrowserAuth = (): void => {
   document.cookie = "access_token=; path=/; max-age=0; samesite=lax";
   document.cookie = "refresh_token=; path=/; max-age=0; samesite=lax";
   document.cookie = "grocery_session=; path=/; max-age=0; samesite=lax";
+  document.cookie = "grocery_remember=; path=/; max-age=0; samesite=lax";
+  notifyLogout("customer");
   window.dispatchEvent(new Event("grocery-auth-changed"));
 };
 
@@ -352,7 +357,11 @@ class ApiClient {
       const rejectedToken = new Headers(init.headers).get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] ?? null;
       tokens = await this.refreshBrowserTokens(rejectedToken);
     } catch (error) {
-      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) redirectToLogin();
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status) && typeof window !== "undefined") {
+        const guestRead = (init.method ?? "GET") === "GET" &&
+          isGuestAccessiblePath(window.location.pathname, isMobileUserAgent(navigator.userAgent));
+        if (!guestRead) redirectToLogin();
+      }
       throw error;
     }
 

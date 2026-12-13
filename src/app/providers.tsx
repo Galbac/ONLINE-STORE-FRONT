@@ -6,9 +6,11 @@ import { useStoreBranch } from "@/entities/delivery";
 import { useCartStore, emptyCartResponse, emptyCartSummaryResponse } from "@/entities/cart";
 import { useFavoritesStore } from "@/entities/favorite";
 import { getStoredAccessToken, getStoredRefreshToken } from "@/shared/ui";
+import { watchLogout } from "@/shared/lib/auth-token/logout";
 import { Toaster } from "sonner";
 import { StoreSettingsProvider } from "@/entities/settings/model/StoreSettingsProvider";
 import { PullToRefresh } from "@/shared/ui/pull-to-refresh";
+import { QueryResults } from "@/shared/ui/query-results";
 import { BottomNav } from "@/widgets/bottom-nav";
 import { ScrollRestorationKeeper } from "@/shared/ui/scroll-keeper";
 import { CartDrawer } from "@/widgets/cart-drawer";
@@ -36,6 +38,8 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
   const pathname = usePathname();
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isInstallRoute = pathname === "/install";
+  const hasCatalogFilters =
+    pathname === "/search" || pathname === "/catalog" || pathname.startsWith("/catalog/");
   const previousPathnameRef = useRef(pathname);
   const previousHrefRef = useRef(
     typeof window === "undefined" ? pathname : `${window.location.pathname}${window.location.search}`,
@@ -55,8 +59,7 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
 
   useEffect(() => {
     setMounted(true);
-
-
+    return watchLogout();
   }, []);
 
   useEffect(() => {
@@ -85,14 +88,14 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
   }, [pathname]);
 
   useEffect(() => {
-    if (isAdminRoute || isInstallRoute) return;
+    if (!mounted || isAdminRoute || isInstallRoute || isAuthRoute) return;
     useCartStore.setState({ cart: emptyCartResponse, summary: emptyCartSummaryResponse, pendingAction: null, isLoading: false, errorMessage: null });
     useFavoritesStore.setState({ items: [], pendingProductId: null, isLoading: false, isClearing: false, isAddingAllToCart: false, errorMessage: null });
     if (getStoredAccessToken() || getStoredRefreshToken()) {
       void useCartStore.getState().fetchCart();
       void useFavoritesStore.getState().fetchFavorites();
     }
-  }, [selectedStoreId, isAdminRoute, isInstallRoute]);
+  }, [mounted, selectedStoreId, isAdminRoute, isInstallRoute, isAuthRoute]);
 
   if (isInstallRoute) return <>{children}<PwaFirstLaunchSetup /></>;
 
@@ -100,7 +103,10 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
     <StoreSettingsProvider>
       <PwaFirstLaunchSetup />
       {showStoreHeader && <Header hideSearchOnMobile={pathname === "/feedback"} />}
-      <PullToRefresh>{children}</PullToRefresh>
+      {!isAuthRoute && !isAdminRoute && <PushPermissionPrompt />}
+      <PullToRefresh>
+        {hasCatalogFilters ? <QueryResults>{children}</QueryResults> : children}
+      </PullToRefresh>
       {!isAuthRoute && (
         <>
           <Toaster richColors position="top-center" closeButton />
@@ -108,7 +114,6 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
           <ScrollRestorationKeeper />
           {!isAdminRoute && <CartDrawer />}
           <CookieBanner />
-          <PushPermissionPrompt />
           {!isAdminRoute && <NotificationSoundMonitor />}
           {mounted && (
             <>

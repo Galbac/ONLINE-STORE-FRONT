@@ -1,4 +1,4 @@
-import { AdminAutoFiltersForm } from "@/shared/ui";
+import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Eye, Plus, Search } from "lucide-react";
@@ -21,11 +21,11 @@ interface AdminPromoCodesViewProps {
 
 export const AdminPromoCodesView = ({ filters, promoCodes }: AdminPromoCodesViewProps) => {
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 md:space-y-6">
       <section className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Промокоды</h1>
-          <p className="text-text-secondary mt-2">
+          <p className="text-text-secondary mt-2 hidden md:block">
             Коды, ограничения, лимиты использования и статистика применений.
           </p>
         </div>
@@ -39,7 +39,7 @@ export const AdminPromoCodesView = ({ filters, promoCodes }: AdminPromoCodesView
         </Link>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="hidden gap-4 md:grid md:grid-cols-3">
         <SummaryCard label="Всего найдено" value={promoCodes.total.toLocaleString("ru-RU")} />
         <SummaryCard label="На странице" value={promoCodes.items.length.toLocaleString("ru-RU")} />
         <SummaryCard label="Страниц" value={(promoCodes.pages || 1).toLocaleString("ru-RU")} />
@@ -61,9 +61,9 @@ export const AdminPromoCodesView = ({ filters, promoCodes }: AdminPromoCodesView
         </div>
 
         {promoCodes.items.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1080px] border-collapse text-left">
-              <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
+          <div className="@container overflow-x-auto">
+            <table className="w-full border-collapse text-left @max-5xl:block">
+              <thead className="@max-5xl:sr-only bg-bg-secondary text-text-muted text-xs uppercase">
                 <tr>
                   <TableHeader>Код</TableHeader>
                   <TableHeader>Название</TableHeader>
@@ -73,10 +73,10 @@ export const AdminPromoCodesView = ({ filters, promoCodes }: AdminPromoCodesView
                   <TableHeader>Использований</TableHeader>
                   <TableHeader>Активность</TableHeader>
                   <TableHeader>Период</TableHeader>
-                  <TableHeader />
+                  <TableHeader><span className="sr-only">Действия</span></TableHeader>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="@max-5xl:block">
                 {promoCodes.items.map((promoCode) => (
                   <PromoCodeRow key={promoCode.id} promoCode={promoCode} />
                 ))}
@@ -95,7 +95,7 @@ export const AdminPromoCodesView = ({ filters, promoCodes }: AdminPromoCodesView
 
 const PromoCodeFilters = ({ filters }: { filters: AdminPromoCodeFilters }) => {
   return (
-    <AdminAutoFiltersForm action={ROUTES.ADMIN_PROMO_CODES} resetHref={ROUTES.ADMIN_PROMO_CODES}>
+    <AdminAutoFiltersForm mobileFilters={filters} action={ROUTES.ADMIN_PROMO_CODES} resetHref={ROUTES.ADMIN_PROMO_CODES}>
       <div className="grid gap-3 md:grid-cols-3">
         <label className="md:col-span-2">
           <span className="mb-2 block text-sm font-bold">Поиск</span>
@@ -123,8 +123,8 @@ const PromoCodeFilters = ({ filters }: { filters: AdminPromoCodeFilters }) => {
 
 const PromoCodeRow = ({ promoCode }: { promoCode: AdminPromoCodeListItemResponse }) => {
   return (
-    <tr className="border-border border-t align-top">
-      <TableCell>
+    <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
+      <TableCell className="@max-5xl:col-span-2">
         <Link
           prefetch={false}
           className="hover:text-accent-primary font-bold transition"
@@ -134,30 +134,30 @@ const PromoCodeRow = ({ promoCode }: { promoCode: AdminPromoCodeListItemResponse
         </Link>
         <p className="text-text-muted mt-1 text-xs">ID: {promoCode.id}</p>
       </TableCell>
-      <TableCell>{promoCode.name ?? "-"}</TableCell>
-      <TableCell>
+      <TableCell label="Название" className="@max-5xl:col-span-2">{promoCode.name ?? "-"}</TableCell>
+      <TableCell label="Скидка">
         {formatDiscountValue(promoCode.discount_type, promoCode.discount_value)}
       </TableCell>
-      <TableCell>{promoCode.min_order_amount ? `${promoCode.min_order_amount} ₽` : "-"}</TableCell>
-      <TableCell>
+      <TableCell label="Мин. заказ">{promoCode.min_order_amount ? `${promoCode.min_order_amount} ₽` : "-"}</TableCell>
+      <TableCell label="Лимиты">
         <p>Всего: {formatLimit(promoCode.usage_limit)}</p>
         <p className="text-text-muted mt-1 text-xs">
           На пользователя: {formatLimit(promoCode.user_usage_limit)}
         </p>
       </TableCell>
-      <TableCell>{promoCode.usage_count.toLocaleString("ru-RU")}</TableCell>
-      <TableCell>
+      <TableCell label="Использований">{promoCode.usage_count.toLocaleString("ru-RU")}</TableCell>
+      <TableCell label="Активность">
         <StatusPill active={promoCode.is_active} falseLabel="Неактивен" trueLabel="Активен" />
       </TableCell>
-      <TableCell>
+      <TableCell label="Период">
         <p>{formatNullableDate(promoCode.starts_at)}</p>
         <p className="text-text-muted mt-1 text-xs">до {formatNullableDate(promoCode.ends_at)}</p>
       </TableCell>
-      <TableCell>
+      <TableCell className="@max-5xl:col-span-2 @max-5xl:self-end @max-5xl:text-right @xl:col-end-5">
         <Link
           prefetch={false}
           aria-label={`Открыть промокод ${promoCode.code}`}
-          className="border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition"
+          className="border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9"
           href={ROUTES.ADMIN_PROMO_CODE_EDIT(promoCode.id)}
         >
           <Eye size={17} />
@@ -285,10 +285,6 @@ const PaginationLink = ({
 
 const TableHeader = ({ children }: { children?: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
-};
-
-const TableCell = ({ children }: { children: ReactNode }) => {
-  return <td className="px-4 py-4 text-sm">{children}</td>;
 };
 
 const createPromoCodesHref = (filters: AdminPromoCodeFilters, page: number): string => {

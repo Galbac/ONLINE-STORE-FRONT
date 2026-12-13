@@ -5,6 +5,7 @@ export type {
   AdminSystemHealthResponse,
   HealthDbResponse,
   HealthOneCResponse,
+  HealthRedisResponse,
   HealthResponse,
   HealthStorageResponse,
   RootHealthResponse,

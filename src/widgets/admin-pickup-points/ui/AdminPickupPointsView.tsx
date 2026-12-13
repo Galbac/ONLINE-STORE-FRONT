@@ -8,10 +8,11 @@ import {
   type AdminPickupPointResponse,
 } from "@/entities/admin-delivery";
 import { ROUTES } from "@/shared/config";
+import { AdminTableCell as TableCell } from "@/shared/ui";
 import { getAdminErrorMessage } from "@/shared/api";
 import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { DeliveryTabs } from "@/widgets/admin-delivery-settings";
-import { Filters, Pagination, type AdminDeliveryFilters } from "@/widgets/admin-delivery-zones";
+import { DeliveryCreatePanel, Filters, Pagination, type AdminDeliveryFilters } from "@/widgets/admin-delivery-zones";
 
 interface AdminPickupPointsViewProps {
   canUpdate: boolean;
@@ -111,11 +112,11 @@ export const AdminPickupPointsView = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 md:space-y-6">
       <DeliveryTabs />
       <section>
         <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Точки самовывоза</h1>
-        <p className="text-text-secondary mt-2">
+        <p className="text-text-secondary mt-2 hidden md:block">
           Адреса, график работы, контакты, координаты и активность пунктов.
         </p>
       </section>
@@ -125,15 +126,14 @@ export const AdminPickupPointsView = ({
 
       <Filters filters={filters} route={ROUTES.ADMIN_DELIVERY_PICKUP_POINTS} />
 
-      <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-        <h2 className="text-text-primary text-lg font-bold">Создание точки</h2>
+      <DeliveryCreatePanel title="Создание точки">
         <PickupPointForm
           key={createFormKey}
           disabled={pendingId === "create"}
           onSubmit={handleCreate}
           submitText="Создать"
         />
-      </section>
+      </DeliveryCreatePanel>
 
       <section className="border-border bg-bg-primary shadow-soft overflow-hidden rounded-lg border">
         <div className="border-border flex flex-wrap items-center justify-between gap-3 border-b p-4">
@@ -143,9 +143,9 @@ export const AdminPickupPointsView = ({
           </span>
         </div>
         {pickupPoints.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1160px] border-collapse text-left">
-              <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
+          <div className="@container overflow-x-auto">
+            <table className="w-full border-collapse text-left @max-5xl:block">
+              <thead className="@max-5xl:sr-only bg-bg-secondary text-text-muted text-xs uppercase">
                 <tr>
                   <TableHeader>Город</TableHeader>
                   <TableHeader>Название и адрес</TableHeader>
@@ -156,7 +156,7 @@ export const AdminPickupPointsView = ({
                   <TableHeader>Действия</TableHeader>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="@max-5xl:block">
                 {pickupPoints.map((point) => (
                   <PickupPointRow
                     canUpdate={canUpdate}
@@ -218,8 +218,8 @@ const PickupPointRow = ({
 
   if (editing) {
     return (
-      <tr className="border-border border-t">
-        <td className="p-4" colSpan={7} ref={editorRef}>
+      <tr className="border-border border-t @max-5xl:block">
+        <td className="p-4 @max-5xl:block" colSpan={7} ref={editorRef}>
           <PickupPointForm
             disabled={pending}
             onSubmit={onUpdate}
@@ -240,22 +240,22 @@ const PickupPointRow = ({
   }
 
   return (
-    <tr className="border-border border-t align-top">
-      <TableCell>{point.city}</TableCell>
-      <TableCell>
+    <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
+      <TableCell label="Город" className="@max-5xl:col-span-2">{point.city}</TableCell>
+      <TableCell label="Название и адрес" className="@max-5xl:col-span-2">
         <p className="font-bold">{point.name}</p>
         <p className="text-text-muted mt-1 text-xs">{point.address}</p>
       </TableCell>
-      <TableCell>{point.working_hours ?? "-"}</TableCell>
-      <TableCell>{point.phone ? formatPhoneMask(point.phone) : "-"}</TableCell>
-      <TableCell>
+      <TableCell label="Режим">{point.working_hours ?? "-"}</TableCell>
+      <TableCell label="Телефон">{point.phone ? formatPhoneMask(point.phone) : "-"}</TableCell>
+      <TableCell label="Координаты">
         {point.latitude && point.longitude ? `${point.latitude}, ${point.longitude}` : "-"}
       </TableCell>
-      <TableCell>
+      <TableCell label="Активность">
         <StatusPill active={point.is_active} />
       </TableCell>
-      <TableCell>
-        <div className="flex gap-2">
+      <TableCell className="@max-5xl:col-span-2 @max-5xl:self-end @max-5xl:text-right @xl:col-end-5">
+        <div className="flex gap-2 @max-5xl:justify-end">
           <IconButton
             disabled={pending || !canUpdate}
             icon={<Edit2 size={16} />}
@@ -422,8 +422,8 @@ const IconButton = ({
     aria-label={label}
     className={
       danger
-        ? "border-border text-error hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border"
-        : "border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border"
+        ? "border-border text-error hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border @5xl:size-9"
+        : "border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border @5xl:size-9"
     }
     disabled={disabled}
     onClick={onClick}
@@ -435,9 +435,6 @@ const IconButton = ({
 
 const TableHeader = ({ children }: { children?: ReactNode }) => (
   <th className="px-4 py-3 font-bold">{children}</th>
-);
-const TableCell = ({ children }: { children: ReactNode }) => (
-  <td className="px-4 py-4 text-sm">{children}</td>
 );
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => (
   <div

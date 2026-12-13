@@ -60,7 +60,7 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
         ]);
 
         let payment: PaymentDetailResponse | null = null;
-        const targetPaymentId = paymentId || order.payment?.id;
+        const targetPaymentId = order.payment?.id ?? paymentId;
         if (targetPaymentId) {
           try {
             payment = await paymentApi.getById(targetPaymentId, token);

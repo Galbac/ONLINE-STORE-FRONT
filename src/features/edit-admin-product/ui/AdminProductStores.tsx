@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { adminProductApi, type AdminProductStoreResponse } from "@/entities/admin-product";
 import { getAdminErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
+import { buildStoreUpdate } from "../model/buildStoreUpdate";
 
 export const AdminProductStores = ({ canUpdate, productId, onSaved }: { canUpdate: boolean; productId: number; onSaved?: () => Promise<void> }) => {
   const [stores, setStores] = useState<AdminProductStoreResponse[] | null>(null);
@@ -51,20 +52,24 @@ const StoreForm = ({ canUpdate, productId, store, onSaved }: { canUpdate: boolea
 
   const save = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+    const changes = buildStoreUpdate(new FormData(event.currentTarget), savedStore, useBasePrice);
+    setError(null);
+    if (!Object.keys(changes).length) {
+      setMessage("Нет изменений");
+      return;
+    }
     setIsSaving(true);
     setMessage(null);
-    setError(null);
     try {
-      const response = await adminProductApi.updateStore(productId, store.store_id, {
-        stock_quantity: String(formData.get("stock_quantity")),
-        price: useBasePrice ? null : String(formData.get("price")),
-        old_price: useBasePrice ? null : String(formData.get("old_price") || "").trim() || null,
-      }, getStoredAdminAccessToken());
+      const response = await adminProductApi.updateStore(productId, store.store_id, changes, getStoredAdminAccessToken());
       setSavedStore(response);
       setUseBasePrice(response.uses_base_price);
-      await onSaved?.();
       setMessage("Сохранено");
+      try {
+        await onSaved?.();
+      } catch {
+        setError("Изменения сохранены. Обновите страницу, чтобы увидеть общий остаток.");
+      }
     } catch (reason: unknown) {
       setError(getAdminErrorMessage(reason, "Не удалось сохранить"));
     } finally {

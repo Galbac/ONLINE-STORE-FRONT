@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { useVisibleRefresh } from "@/shared/lib/hooks";
 import Link from "next/link";
 import { CheckCircle2, Play, Printer } from "lucide-react";
 import { adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
@@ -25,27 +26,32 @@ export default function AdminAssemblyPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
 
-  const loadOrders = async () => {
+  const loadOrders = async (signal?: AbortSignal) => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
-    setIsLoading(true);
-    setErrorMessage(null);
+    if (!signal) {
+      setIsLoading(true);
+      setErrorMessage(null);
+    }
     try {
       const data = await adminApiClient.get<{ items: AssemblyOrderItem[] }>("/api/admin/orders/assembly", undefined, {
         Authorization: `Bearer ${token}`,
-      });
-      setOrders(data.items);
+      }, signal);
+      if (!signal?.aborted && token === getStoredAdminAccessToken()) setOrders(data.items);
     } catch (error: unknown) {
+      if (signal) throw error;
       setOrders([]);
       setErrorMessage(getAdminErrorMessage(error, "Не удалось загрузить очередь заказов."));
     } finally {
-      setIsLoading(false);
+      if (!signal) setIsLoading(false);
     }
   };
 
   useEffect(() => {
     void loadOrders();
   }, []);
+
+  const refreshFailed = useVisibleRefresh(loadOrders, !isPending && !isLoading && !errorMessage);
 
   const handleStart = (orderId: number) => {
     const token = getStoredAdminAccessToken();
@@ -81,10 +87,18 @@ export default function AdminAssemblyPage() {
 
   return (
     <div className="space-y-6 p-4 sm:p-6 lg:p-8">
-      <div>
-        <h1 className="text-2xl font-black text-slate-900">Сборка заказов (Склад / Даркстор)</h1>
-        <p className="text-xs text-slate-500">Очередь заказов, ожидающих комплектации товаров</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-black text-slate-900">Сборка заказов (Склад / Даркстор)</h1>
+          <p className="text-xs text-slate-500">Очередь заказов, ожидающих комплектации товаров</p>
+        </div>
+        {!errorMessage && (
+          <Button variant="secondary" disabled={isLoading || isPending} onClick={() => void loadOrders()}>
+            Обновить очередь
+          </Button>
+        )}
       </div>
+      {refreshFailed && !errorMessage && <p role="status" className="text-sm text-amber-800">Не удалось обновить очередь. Повторим автоматически.</p>}
 
       {errorMessage ? <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">
         <p>{errorMessage}</p>
@@ -129,7 +143,7 @@ export default function AdminAssemblyPage() {
                 {o.status !== "assembling" ? (
                   <Button
                     onClick={() => handleStart(o.id)}
-                    disabled={isPending}
+                    disabled={isPending || isLoading}
                     className="h-9 px-4 text-xs gap-1.5"
                   >
                     <Play size={13} /> Начать сборку
@@ -137,7 +151,7 @@ export default function AdminAssemblyPage() {
                 ) : (
                   <Button
                     onClick={() => handleComplete(o.id)}
-                    disabled={isPending}
+                    disabled={isPending || isLoading}
                     className="h-9 px-4 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700"
                   >
                     <CheckCircle2 size={14} /> Собрано

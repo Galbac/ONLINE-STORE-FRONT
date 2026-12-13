@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { ArrowRight, RotateCcw } from "lucide-react";
-import { orderApi, type OrderShortResponse } from "@/entities/order";
+import { formatRepeatOrderMessage, orderApi, type OrderShortResponse } from "@/entities/order";
 import { getStoredAccessToken } from "@/shared/ui";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
@@ -31,7 +31,7 @@ export const QuickRepeatOrderBanner = ({ lastOrder }: { lastOrder: OrderShortRes
       try {
         const response = await orderApi.repeatProfile(lastOrder.id, { replace_cart: false }, token);
         notifyCartChanged({ itemsCount: response.cart.items.length });
-        openCartDrawer(trigger);
+        openCartDrawer(trigger, response.warnings.length ? formatRepeatOrderMessage(response) : undefined);
       } catch (error) {
         setErrorMessage(extractErrorMessage(error, "Не удалось повторить заказ. Попробуйте снова."));
       }
@@ -58,9 +58,9 @@ export const QuickRepeatOrderBanner = ({ lastOrder }: { lastOrder: OrderShortRes
           </span>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 leading-tight">
+              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 leading-tight">
                 Повторить прошлый заказ
-              </h3>
+              </h2>
               {formattedDate ? (
                 <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
                   от {formattedDate}

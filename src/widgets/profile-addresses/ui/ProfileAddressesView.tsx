@@ -233,7 +233,7 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
                 <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 mb-4">
                   <MapPin size={32} />
                 </div>
-                <h3 className="text-xl font-bold text-slate-900">Адресов пока нет</h3>
+                <h2 className="text-xl font-bold text-slate-900">Адресов пока нет</h2>
                 <p className="mt-2 max-w-md mx-auto text-sm text-slate-500 leading-relaxed">
                   Добавьте адрес доставки, чтобы быстрее оформлять заказы и рассчитывать стоимость
                   доставки.
@@ -256,9 +256,9 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
                   <Info size={20} />
                 </div>
                 <div>
-                  <h4 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-sm font-semibold text-slate-900">
                     Как выбрать адрес для доставки
-                  </h4>
+                  </h2>
                   <p className="mt-0.5 text-xs sm:text-sm leading-relaxed text-slate-600">
                     Выберите адрес, отметив его галочкой. Он будет использоваться по умолчанию при
                     оформлении заказа.

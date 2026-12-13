@@ -53,33 +53,33 @@ export const PushPermissionPrompt = () => {
     permission === "loading" ||
     (permission !== "default" && (!feedback || isSubscribed)) ||
     isBannerDismissed ||
-    pathname.startsWith("/admin") ||
-    pathname.startsWith("/profile/notifications")
+    !(pathname === "/checkout/success" || pathname.startsWith("/profile/orders/"))
   ) {
     return null;
   }
 
   return (
     <aside
+      data-store-prompt="push"
       aria-label="Включение push-уведомлений"
-      className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[60] max-h-[calc(100dvh-8rem-env(safe-area-inset-bottom))] overflow-y-auto rounded-2xl border border-emerald-200 bg-white p-4 shadow-xl sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-[min(26rem,calc(100vw-2.5rem))]"
+      className="relative mx-auto mt-3 flex w-[calc(100%-2rem)] max-w-5xl flex-wrap items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 pr-12 sm:px-5 sm:pr-14"
     >
       <button
         type="button"
         onClick={dismissBanner}
         aria-label="Позже"
-        className="absolute top-2 right-2 flex size-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+        className="absolute top-1 right-1 flex size-11 items-center justify-center rounded-lg text-slate-600 hover:bg-emerald-100 hover:text-slate-900"
       >
         <X size={17} />
       </button>
-      <div className="flex items-start gap-3 pr-6">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+      <div className="flex flex-1 basis-72 items-center gap-3">
+        <span className="hidden size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 sm:flex">
           <BellRing size={20} />
         </span>
         <div>
-          <p className="font-bold text-slate-900">Не пропускайте новости о заказе</p>
-          <p className="mt-1 text-sm leading-5 text-slate-600">
-            Сообщим об оплате, отмене, готовности и доставке заказа.
+          <p className="font-bold text-slate-900">Уведомления о заказе</p>
+          <p className="text-sm leading-5 text-slate-600">
+            Сообщим об оплате, готовности и доставке.
           </p>
         </div>
       </div>
@@ -87,7 +87,7 @@ export const PushPermissionPrompt = () => {
         <Button
           onClick={() => void requestPermission()}
           disabled={isLoading}
-          className="mt-4 min-h-11 w-full justify-center gap-2 bg-emerald-600 font-semibold text-white hover:bg-emerald-700"
+          className="min-h-11 max-w-full justify-center gap-2 bg-emerald-700 font-semibold text-white hover:bg-emerald-800"
         >
           <BellRing size={16} />
           {isLoading ? "Подключаем…" : "Включить уведомления"}
@@ -116,9 +116,9 @@ export const PushPermissionPrompt = () => {
       <Link
         href="/profile/notifications"
         onClick={dismissBanner}
-        className="mt-3 block py-2 text-center text-sm font-medium text-emerald-700 underline underline-offset-4"
+        className="inline-flex min-h-11 items-center text-sm font-medium text-emerald-800 underline underline-offset-4"
       >
-        Настройки уведомлений
+        Настройки
       </Link>
     </aside>
   );

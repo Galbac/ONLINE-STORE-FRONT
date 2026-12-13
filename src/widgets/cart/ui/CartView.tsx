@@ -219,7 +219,7 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
               )}
 
               {/* Блок промокода */}
-              {promoEnabled && (
+              {(promoEnabled || cart.promo_code_invalid) && (
                 <section
                   aria-labelledby="promo-heading"
                   className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs"
@@ -228,7 +228,19 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
                     Промокод на скидку
                   </h2>
 
-                  {appliedPromo ? (
+                  {cart.promo_code_invalid ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-950">
+                      <p role="status">Промокод больше не действует. Итог пересчитан без него.</p>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={handleRemovePromo}
+                        className="min-h-11 cursor-pointer text-left text-sm font-bold text-rose-700 hover:underline"
+                      >
+                        Удалить недействительный промокод
+                      </button>
+                    </div>
+                  ) : appliedPromo ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
                       <div className="flex items-center gap-2.5">
                         <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-600 text-white">

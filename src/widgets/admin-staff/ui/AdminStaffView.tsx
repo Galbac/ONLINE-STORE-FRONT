@@ -1,4 +1,4 @@
-import { AdminAutoFiltersForm } from "@/shared/ui";
+import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Eye, Plus, Search } from "lucide-react";
@@ -25,11 +25,11 @@ interface AdminStaffViewProps {
 
 export const AdminStaffView = ({ filters, roles, staff }: AdminStaffViewProps) => {
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 md:space-y-6">
       <section className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Сотрудники</h1>
-          <p className="text-text-secondary mt-2">
+          <p className="text-text-secondary mt-2 hidden md:block">
             Администраторы, менеджеры, сборщики, курьеры и доступы по ролям.
           </p>
         </div>
@@ -43,7 +43,7 @@ export const AdminStaffView = ({ filters, roles, staff }: AdminStaffViewProps) =
         </Link>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="grid grid-cols-3 gap-2 md:gap-4">
         <SummaryCard label="Всего найдено" value={staff.total.toLocaleString("ru-RU")} />
         <SummaryCard label="На странице" value={staff.items.length.toLocaleString("ru-RU")} />
         <SummaryCard label="Ролей" value={roles.length.toLocaleString("ru-RU")} />
@@ -65,9 +65,9 @@ export const AdminStaffView = ({ filters, roles, staff }: AdminStaffViewProps) =
         </div>
 
         {staff.items.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] border-collapse text-left">
-              <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
+          <div className="@container overflow-x-auto">
+            <table className="w-full border-collapse text-left @max-5xl:block">
+              <thead className="@max-5xl:sr-only bg-bg-secondary text-text-muted text-xs uppercase">
                 <tr>
                   <TableHeader>Сотрудник</TableHeader>
                   <TableHeader>Контакты</TableHeader>
@@ -75,10 +75,10 @@ export const AdminStaffView = ({ filters, roles, staff }: AdminStaffViewProps) =
                   <TableHeader>Активность</TableHeader>
                   <TableHeader>Блокировка</TableHeader>
                   <TableHeader>Создан</TableHeader>
-                  <TableHeader />
+                  <TableHeader><span className="sr-only">Действия</span></TableHeader>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="@max-5xl:block">
                 {staff.items.map((staffItem) => (
                   <StaffRow key={staffItem.id} roles={roles} staffItem={staffItem} />
                 ))}
@@ -103,7 +103,7 @@ const StaffFilters = ({
   roles: AdminRoleResponse[];
 }) => {
   return (
-    <AdminAutoFiltersForm action={ROUTES.ADMIN_STAFF} resetHref={ROUTES.ADMIN_STAFF}>
+    <AdminAutoFiltersForm mobileFilters={filters} action={ROUTES.ADMIN_STAFF} resetHref={ROUTES.ADMIN_STAFF}>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <label className="xl:col-span-2">
           <span className="mb-2 block text-sm font-bold">Поиск</span>
@@ -146,38 +146,38 @@ const StaffRow = ({
   staffItem: AdminStaffListItemResponse;
 }) => {
   return (
-    <tr className="border-border border-t align-top">
-      <TableCell>
+    <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
+      <TableCell className="@max-5xl:col-span-2">
         <Link
           prefetch={false}
-          className="hover:text-accent-primary block max-w-[240px] truncate font-bold transition"
+          className="hover:text-accent-primary block font-bold transition @max-5xl:py-1 @max-5xl:text-emerald-800 @5xl:max-w-[240px] @5xl:truncate"
           href={ROUTES.ADMIN_STAFF_DETAILS(staffItem.id)}
         >
           {staffItem.name}
         </Link>
         <p className="text-text-muted mt-1 text-xs">ID: {staffItem.id}</p>
       </TableCell>
-      <TableCell>
+      <TableCell label="Контакты" className="@max-5xl:col-span-2">
         <p className="text-text-primary font-bold">{formatPhoneMask(staffItem.phone)}</p>
         <p className="text-text-muted mt-1 text-xs">{staffItem.email ?? "-"}</p>
       </TableCell>
-      <TableCell>{getRoleName(roles, staffItem.role)}</TableCell>
-      <TableCell>
+      <TableCell label="Роль">{getRoleName(roles, staffItem.role)}</TableCell>
+      <TableCell label="Активность">
         <StatusPill active={staffItem.is_active} falseLabel="Неактивен" trueLabel="Активен" />
       </TableCell>
-      <TableCell>
+      <TableCell label="Блокировка">
         <StatusPill
           active={!staffItem.is_blocked}
           falseLabel="Заблокирован"
           trueLabel="Не заблокирован"
         />
       </TableCell>
-      <TableCell>{formatDate(staffItem.created_at)}</TableCell>
-      <TableCell>
+      <TableCell label="Создан">{formatDate(staffItem.created_at)}</TableCell>
+      <TableCell className="@max-5xl:col-span-2 @max-5xl:self-end @max-5xl:text-right @xl:col-end-5">
         <Link
           prefetch={false}
           aria-label={`Открыть сотрудника ${staffItem.name}`}
-          className="border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition"
+          className="border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9"
           href={ROUTES.ADMIN_STAFF_DETAILS(staffItem.id)}
         >
           <Eye size={17} />
@@ -189,9 +189,9 @@ const StaffRow = ({
 
 const SummaryCard = ({ label, value }: { label: string; value: string }) => {
   return (
-    <article className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-      <p className="text-text-secondary text-sm">{label}</p>
-      <p className="text-text-primary mt-2 text-2xl font-bold">{value}</p>
+    <article className="border-border bg-bg-primary shadow-soft flex min-w-0 flex-col justify-between rounded-lg border p-2 md:p-5">
+      <p className="text-text-secondary text-xs [overflow-wrap:anywhere] md:text-sm">{label}</p>
+      <p className="text-text-primary mt-1 text-lg font-bold [overflow-wrap:anywhere] md:mt-2 md:text-2xl">{value}</p>
     </article>
   );
 };
@@ -305,10 +305,6 @@ const PaginationLink = ({
 
 const TableHeader = ({ children }: { children?: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
-};
-
-const TableCell = ({ children }: { children: ReactNode }) => {
-  return <td className="px-4 py-4 text-sm">{children}</td>;
 };
 
 const createStaffHref = (filters: AdminStaffFilters, page: number): string => {

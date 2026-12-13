@@ -1,4 +1,5 @@
 import { localizeErrorMessage } from "../lib/format/localize-error";
+import { notifyLogout } from "../lib/auth-token/logout";
 import { API_BASE_URL, API_ENDPOINTS } from "./endpoints";
 
 interface AdminApiClientConfig {
@@ -81,6 +82,7 @@ export const clearStoredAdminAuth = (): void => {
   window.sessionStorage.removeItem("admin_access_token");
   window.sessionStorage.removeItem("admin_refresh_token");
   document.cookie = "admin_access_token=; path=/; max-age=0; samesite=lax";
+  notifyLogout("admin");
 };
 
 const redirectToAdminLogin = (): void => {
@@ -360,7 +362,7 @@ export const getAdminErrorMessage = (error: unknown, fallback: string): string =
     return error.detail;
   }
   if (error instanceof Error && error.message && !error.message.startsWith("Admin API request failed")) {
-    return error.message;
+    return localizeErrorMessage(error.message);
   }
   return fallback;
 };

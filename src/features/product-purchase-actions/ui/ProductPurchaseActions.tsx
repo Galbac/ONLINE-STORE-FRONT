@@ -130,7 +130,7 @@ export const ProductPurchaseActions = ({
               </span>
             ) : null}
             {discountPercent ? (
-              <span className="rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 px-3 py-1 text-xs font-black text-white shadow-xs">
+              <span className="rounded-xl bg-gradient-to-r from-rose-500 to-pink-700 px-3 py-1 text-xs font-black text-white shadow-xs">
                 -{discountPercent}%
               </span>
             ) : null}

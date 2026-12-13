@@ -56,7 +56,7 @@ export const HeaderFavoritesLink = () => {
       void loadFavoritesCount();
     };
 
-    void loadFavoritesCount();
+    setItemsCount(0);
     window.addEventListener(FAVORITES_CHANGED_EVENT, handleFavoritesChanged);
     window.addEventListener("focus", loadFavoritesCount);
 

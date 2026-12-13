@@ -8,6 +8,9 @@ import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 import { isLoginRedirectPending } from "@/shared/api/client";
 
+// The compact and desktop selectors mount together and use the same public list.
+let pendingStores: ReturnType<typeof deliveryApi.getAllPickupPoints> | null = null;
+
 export const StoreBranchSelector = () => {
   const router = useRouter();
   const pathname = usePathname() || "/";
@@ -60,7 +63,10 @@ export const StoreBranchSelector = () => {
       try {
         setIsLoading(true);
         setLoadError(false);
-        const res = await deliveryApi.getAllPickupPoints({ only_active: true });
+        pendingStores ??= deliveryApi.getAllPickupPoints({ only_active: true }).finally(() => {
+          pendingStores = null;
+        });
+        const res = await pendingStores;
         if (isMounted && res.items) {
           afterLoad = () => scheduleInitialization(res.items);
           if (document.readyState === "complete") afterLoad();

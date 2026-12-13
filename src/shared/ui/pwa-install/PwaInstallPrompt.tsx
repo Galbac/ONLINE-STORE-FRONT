@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Bell, Download, HelpCircle, Smartphone, Sparkles, X } from "lucide-react";
 import { STORE_INFO } from "@/shared/config";
 import { registerServiceWorker, subscribeToPush } from "@/shared/lib/push-notifications";
@@ -16,6 +16,7 @@ import { Button } from "../button/Button";
 
 export const PwaInstallPrompt = () => {
   const router = useRouter();
+  const pathname = usePathname();
   const [showPrompt, setShowPrompt] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [hasPrompt, setHasPrompt] = useState(false);
@@ -106,12 +107,13 @@ export const PwaInstallPrompt = () => {
     }
   };
 
-  if (!showPrompt) return null;
+  if (!showPrompt || (pathname !== "/" && pathname !== "/profile")) return null;
 
   return (
     <aside
+      data-store-prompt="install"
       aria-label={mode === "push" ? "Включение уведомлений" : "Установка приложения"}
-      className="animate-in slide-in-from-bottom-5 fixed right-3 bottom-20 left-3 z-40 mx-auto max-w-md duration-300 lg:right-6 lg:bottom-6 lg:left-auto"
+      className="animate-in slide-in-from-bottom-5 fixed right-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 z-40 mx-auto max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom))] max-w-md overflow-y-auto rounded-3xl shadow-2xl duration-300 lg:right-6 lg:bottom-6 lg:left-auto"
     >
       <div className="relative overflow-hidden rounded-3xl border border-emerald-200/90 bg-white/98 p-4 shadow-2xl ring-1 ring-black/5 backdrop-blur-xl">
         <button

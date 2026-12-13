@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { Clock, Copy } from "lucide-react";
 import type { DayScheduleItem } from "@/entities/admin-settings";
 
 interface WeeklyScheduleEditorProps {
-  initialSchedule?: DayScheduleItem[] | null | undefined;
+  schedule?: DayScheduleItem[] | null | undefined;
   workingHoursSummary?: string | null | undefined;
   onChange: (schedule: DayScheduleItem[], summaryText: string) => void;
 }
@@ -31,84 +30,51 @@ const SHORT_NAMES: Record<number, string> = {
 };
 
 export const formatScheduleSummaryClient = (days: DayScheduleItem[]): string => {
+  const groups: { first: DayScheduleItem; last: DayScheduleItem }[] = [];
+  for (const day of days) {
+    const group = groups.at(-1);
+    if (group && group.last.is_day_off === day.is_day_off &&
+      group.last.open_time === day.open_time && group.last.close_time === day.close_time) {
+      group.last = day;
+    } else {
+      groups.push({ first: day, last: day });
+    }
+  }
+
   const first = days[0];
   if (!first) return "График не задан";
-
-  const allSame = days.every(
-    (d) =>
-      d.is_day_off === first.is_day_off &&
-      d.open_time === first.open_time &&
-      d.close_time === first.close_time
-  );
-
-  if (allSame) {
-    if (first.is_day_off) return "Магазин закрыт";
+  if (groups.length === 1) {
+    if (first.is_day_off) return "Магазин временно закрыт";
     if (first.open_time === "00:00" && (first.close_time === "24:00" || first.close_time === "23:59")) {
       return "Круглосуточно (24/7)";
     }
-    return `Ежедневно ${first.open_time ?? "08:00"}–${first.close_time ?? "22:00"}`;
+    return `Ежедневно ${first.open_time}–${first.close_time}`;
   }
+  return groups.map(({ first, last }) => {
+    const label = first.day === last.day ? SHORT_NAMES[first.day] : `${SHORT_NAMES[first.day]}–${SHORT_NAMES[last.day]}`;
+    return `${label} ${first.is_day_off ? "выходной" : `${first.open_time}–${first.close_time}`}`;
+  }).join(", ");
+};
 
-  const monFri = days.slice(0, 5);
-  const satSun = days.slice(5, 7);
-  const mfFirst = monFri[0];
-  const ssFirst = satSun[0];
-
-  if (mfFirst && ssFirst) {
-    const mfSame = monFri.every(
-      (d) =>
-        d.is_day_off === mfFirst.is_day_off &&
-        d.open_time === mfFirst.open_time &&
-        d.close_time === mfFirst.close_time
-    );
-    const ssSame = satSun.every(
-      (d) =>
-        d.is_day_off === ssFirst.is_day_off &&
-        d.open_time === ssFirst.open_time &&
-        d.close_time === ssFirst.close_time
-    );
-
-    if (mfSame && ssSame) {
-      const mfText = mfFirst.is_day_off ? "выходной" : `${mfFirst.open_time ?? "08:00"}–${mfFirst.close_time ?? "22:00"}`;
-      const ssText = ssFirst.is_day_off ? "выходной" : `${ssFirst.open_time ?? "09:00"}–${ssFirst.close_time ?? "21:00"}`;
-      return `Пн–Пт ${mfText}, Сб–Вс ${ssText}`;
-    }
+export const formatClosingTime = (value: string): string => {
+  if (/^\d{3,4}$/.test(value)) {
+    const digits = value.length === 3 && Number(value.slice(0, 2)) > 24 ? "0" + value : value;
+    return digits.slice(0, 2) + ":" + digits.slice(2);
   }
-
-  const parts: string[] = [];
-  days.forEach((d) => {
-    const label = SHORT_NAMES[d.day] ?? `День ${d.day}`;
-    if (d.is_day_off) {
-      parts.push(`${label} выходной`);
-    } else {
-      parts.push(`${label} ${d.open_time ?? "08:00"}–${d.close_time ?? "22:00"}`);
-    }
-  });
-
-  return parts.join(", ");
+  return value;
 };
 
 export const WeeklyScheduleEditor = ({
-  initialSchedule,
+  schedule: value,
   workingHoursSummary,
   onChange,
 }: WeeklyScheduleEditorProps) => {
-  const [schedule, setSchedule] = useState<DayScheduleItem[]>(() => {
-    if (initialSchedule && Array.isArray(initialSchedule) && initialSchedule.length === 7) {
-      return initialSchedule;
-    }
-    return DEFAULT_DAYS;
-  });
-
+  const schedule = value?.length === 7 ? value : DEFAULT_DAYS;
   const summary = formatScheduleSummaryClient(schedule);
 
   const updateDay = (dayNum: number, updates: Partial<DayScheduleItem>) => {
-    setSchedule((prev) => {
-      const next = prev.map((item) => (item.day === dayNum ? { ...item, ...updates } : item));
-      const nextSummary = formatScheduleSummaryClient(next);
-      onChange(next, nextSummary);
-      return next;
-    });
+    const next = schedule.map((item) => (item.day === dayNum ? { ...item, ...updates } : item));
+    onChange(next, formatScheduleSummaryClient(next));
   };
 
   const applyPreset = (preset: "daily" | "weekdays_weekends" | "all_day" | "sunday_off") => {
@@ -142,28 +108,23 @@ export const WeeklyScheduleEditor = ({
         close_time: d.day === 7 ? null : "22:00",
       }));
     }
-    setSchedule(next);
     onChange(next, formatScheduleSummaryClient(next));
   };
 
   const copyMondayToWeekdays = () => {
     const monday = schedule.find((d) => d.day === 1) ?? schedule[0] ?? DEFAULT_DAYS[0]!;
-    setSchedule((prev) => {
-      const next = prev.map((d) => (d.day <= 5 ? { ...d, is_day_off: monday.is_day_off, open_time: monday.open_time, close_time: monday.close_time } : d));
-      const nextSummary = formatScheduleSummaryClient(next);
-      onChange(next, nextSummary);
-      return next;
-    });
+    const next = schedule.map((d) => (d.day <= 5 ? { ...d, is_day_off: monday.is_day_off, open_time: monday.open_time, close_time: monday.close_time } : d));
+    onChange(next, formatScheduleSummaryClient(next));
   };
 
   return (
     <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div>
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Clock size={16} className="text-emerald-600" />
             График работы магазина по дням недели
-          </h3>
+          </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Настройте часы работы или укажите выходные дни для каждого дня недели
           </p>
@@ -220,12 +181,13 @@ export const WeeklyScheduleEditor = ({
       <div className="space-y-2 pt-2">
         {schedule.map((dayItem) => {
           const isWeekend = dayItem.day >= 6;
+          const invalidRange = !!dayItem.open_time && dayItem.close_time?.length === 5 && dayItem.close_time <= dayItem.open_time;
           return (
             <div
               key={dayItem.day}
               className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 transition-colors ${
                 dayItem.is_day_off
-                  ? "border-slate-200/80 bg-slate-50/80 opacity-75"
+                  ? "border-slate-200/80 bg-slate-50/80"
                   : "border-slate-200 bg-white hover:border-emerald-200"
               }`}
             >
@@ -242,7 +204,7 @@ export const WeeklyScheduleEditor = ({
                 </span>
                 <div>
                   <span className="text-sm font-bold text-slate-800">{dayItem.day_name}</span>
-                  <span className="block text-[11px] text-slate-400">
+                  <span className="block text-[11px] text-slate-600">
                     {isWeekend ? "Выходной день недели" : "Будний день"}
                   </span>
                 </div>
@@ -253,6 +215,7 @@ export const WeeklyScheduleEditor = ({
                 <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold select-none">
                   <input
                     type="checkbox"
+                    aria-label={`Выходной день, ${dayItem.day_name}`}
                     checked={dayItem.is_day_off}
                     onChange={(e) => {
                       const isOff = e.target.checked;
@@ -282,7 +245,8 @@ export const WeeklyScheduleEditor = ({
                     <input
                       type="time"
                       aria-label={`Время открытия: ${dayItem.day_name}`}
-                      value={dayItem.open_time || "08:00"}
+                      required
+                      value={dayItem.open_time ?? ""}
                       onChange={(e) => updateDay(dayItem.day, { open_time: e.target.value })}
                       className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-hidden"
                     />
@@ -295,13 +259,20 @@ export const WeeklyScheduleEditor = ({
                       required
                       title="Время в формате ЧЧ:ММ, включая 24:00 для конца дня"
                       aria-label={`Время закрытия: ${dayItem.day_name}`}
-                      value={dayItem.close_time || "22:00"}
-                      onChange={(e) => updateDay(dayItem.day, { close_time: e.target.value })}
+                      value={dayItem.close_time ?? ""}
+                      aria-invalid={invalidRange}
+                      ref={(field) => field?.setCustomValidity(invalidRange ? "Время закрытия должно быть позже времени открытия" : "")}
+                      onChange={(e) => updateDay(dayItem.day, { close_time: formatClosingTime(e.target.value) })}
                       className="w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-hidden"
                     />
                   </div>
                 )}
               </div>
+              {invalidRange && (
+                <p role="alert" className="w-full text-xs font-medium text-rose-800">
+                  Время закрытия должно быть позже времени открытия
+                </p>
+              )}
             </div>
           );
         })}

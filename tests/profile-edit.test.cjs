@@ -1,0 +1,51 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+const ts = require("typescript");
+
+function load(file, imports = {}) {
+  const exports = {};
+  const code = ts.transpileModule(readFileSync(path.join(__dirname, "../src", file), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  });
+  vm.runInNewContext(code.outputText, { exports, require: name => imports[name] });
+  return exports;
+}
+
+const { buildProfileUpdate, profilePhone, validProfilePhone } = load("widgets/profile/model/profileEdit.ts", {
+  "@/shared/lib/format/phone": load("shared/lib/format/phone.ts"),
+});
+const user = { name: "Покупатель", email: "example@example.org", phone: "+79991234567", marketing_consent: true };
+const fields = { name: user.name, email: user.email, phone: profilePhone(user.phone) };
+
+test("editing only the name preserves login, phone verification and marketing settings", () => {
+  const update = buildProfileUpdate(user, { ...fields, name: "  Елена  ", email: user.email.toUpperCase() });
+  assert.deepEqual({ ...update }, { name: "Елена" });
+  assert.deepEqual({ ...buildProfileUpdate(user, { ...fields, phone: "8 999 123 45 67" }) }, {});
+});
+
+test("clearing an email sends explicit null once, without resending unrelated fields", () => {
+  const empty = { ...fields, email: " " };
+  assert.deepEqual({ ...buildProfileUpdate(user, empty) }, { email: null });
+  assert.deepEqual({ ...buildProfileUpdate({ ...user, email: null }, empty) }, {});
+  assert.deepEqual({ ...buildProfileUpdate(user, { ...fields, email: " NEW@example.org " }) }, { email: "new@example.org" });
+});
+
+test("a new login is normalized, while incomplete, non-numeric and excessive phone input is rejected", () => {
+  for (const phone of ["8 (985) 111-22-33", "+79851112233", "9851112233"]) {
+    assert.equal(validProfilePhone(phone, user.phone), true);
+    assert.deepEqual({ ...buildProfileUpdate(user, { ...fields, phone }) }, { phone: "+79851112233" });
+  }
+  for (const phone of ["", "8 (985) 111", "9851112233x", "+798511122334", "+7985+1112233", "+1234567890", "+7123456789"]) {
+    assert.equal(validProfilePhone(phone, user.phone), false);
+  }
+});
+
+test("a stored phone outside the domestic mask remains unchanged while editing another field", () => {
+  const phone = "+37412345678";
+  assert.equal(profilePhone(phone), phone);
+  assert.equal(validProfilePhone(phone, phone), true);
+  assert.deepEqual({ ...buildProfileUpdate({ ...user, phone }, { ...fields, phone, name: "Инна" }) }, { name: "Инна" });
+});

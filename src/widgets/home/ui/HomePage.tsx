@@ -55,11 +55,12 @@ export const HomePage = async () => {
     productApi.getNew(storeId).catch(() => ({ items: [] })),
     discountApi.getActive().catch(() => ({ items: [] })),
     deliveryApi.getOptions().catch(() => null),
-    fallbackOnUnauthorized(cartApi.get(accessToken, storeId), emptyCartResponse).catch(
+    fallbackOnUnauthorized(accessToken, (token) => cartApi.get(token, storeId), emptyCartResponse).catch(
       () => emptyCartResponse,
     ),
     fallbackOnUnauthorized(
-      favoriteApi.getList({ page: 1, limit: 100 }, accessToken, storeId),
+      accessToken,
+      (token) => favoriteApi.getList({ page: 1, limit: 100 }, token, storeId),
       emptyFavoritesResponse,
     ).catch(() => emptyFavoritesResponse),
     apiClient.get<{ items: any[] }>("/api/banners").catch(() => ({ items: [] })),
@@ -76,6 +77,7 @@ export const HomePage = async () => {
   return (
     <>
       <main className="space-y-8 pb-20 md:space-y-12 md:pb-8">
+        <h1 className="sr-only md:hidden">Магазин «Победа»</h1>
         <Container className="hidden pt-6 md:block">
           <Hero
             totalProducts={(categories?.items ?? []).reduce(
@@ -205,7 +207,7 @@ const Hero = ({ totalProducts }: { totalProducts: number }) => {
 
         <div className="mt-5 flex flex-wrap items-center gap-2 sm:mt-8 sm:gap-4">
           <Link
-            className="inline-flex h-12 items-center gap-2.5 rounded-xl bg-emerald-500 px-5 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 transition-all duration-200 hover:scale-105 hover:bg-emerald-400 active:scale-95 sm:px-7"
+            className="inline-flex h-12 items-center gap-2.5 rounded-xl bg-emerald-500 px-5 text-sm font-bold text-white shadow-lg shadow-emerald-500/25 transition-all duration-200 hover:scale-105 hover:bg-emerald-600 active:scale-95 sm:px-7"
             href={ROUTES.CATALOG}
           >
             Перейти в каталог
@@ -225,19 +227,19 @@ const Hero = ({ totalProducts }: { totalProducts: number }) => {
             <span className="block text-2xl font-black text-emerald-400 sm:text-3xl">
               {totalProducts > 0 ? `${totalProducts}+` : "—"}
             </span>
-            <span className="mt-1 block text-xs font-medium text-slate-400 sm:text-sm">
+            <span className="mt-1 block text-xs font-medium text-slate-200 sm:text-sm">
               Товаров в каталоге
             </span>
           </div>
           <div>
             <span className="block text-2xl font-black text-emerald-400 sm:text-3xl">Онлайн</span>
-            <span className="mt-1 block text-xs font-medium text-slate-400 sm:text-sm">
+            <span className="mt-1 block text-xs font-medium text-slate-200 sm:text-sm">
               Каталог и оформление заказа
             </span>
           </div>
           <div>
             <span className="block text-2xl font-black text-emerald-400 sm:text-3xl">100%</span>
-            <span className="mt-1 block text-xs font-medium text-slate-400 sm:text-sm">
+            <span className="mt-1 block text-xs font-medium text-slate-200 sm:text-sm">
               Гарантия свежести
             </span>
           </div>
@@ -330,7 +332,7 @@ const PromoStrip = ({ discounts }: PromoStripProps) => {
               <Percent size={13} />
               Акция дня
             </span>
-            <span className="text-2xl font-black text-slate-200">0{index + 1}</span>
+            <span className="text-2xl font-black text-slate-500">0{index + 1}</span>
           </div>
           <h2 className="mt-3 text-lg font-bold text-slate-900 transition-colors group-hover:text-emerald-700">
             {discount.name}

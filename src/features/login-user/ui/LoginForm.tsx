@@ -117,7 +117,7 @@ export const LoginForm = () => {
       onSubmit={handleSubmit}
     >
       <div>
-        <h2 className="text-xl font-bold text-slate-900">Вход для клиентов</h2>
+        <h1 className="text-xl font-bold text-slate-900">Вход для клиентов</h1>
         <p className="mt-1 text-xs text-slate-500">Войдите, чтобы использовать сохраненные адреса и бонусы</p>
       </div>
 
@@ -258,7 +258,7 @@ export const LoginForm = () => {
         className={cn(
           "flex h-12 w-full items-center justify-center gap-2 rounded-xl text-xs font-extrabold uppercase tracking-wider text-white shadow-lg transition-all duration-200 select-none",
           status === "idle" &&
-            "bg-gradient-to-r from-emerald-600 to-teal-600 shadow-emerald-600/20 hover:from-emerald-500 hover:to-teal-500 hover:shadow-emerald-600/30 active:scale-[0.99] cursor-pointer",
+            "bg-gradient-to-r from-emerald-600 to-teal-700 shadow-emerald-600/20 hover:from-emerald-700 hover:to-teal-800 hover:shadow-emerald-600/30 active:scale-[0.99] cursor-pointer",
           status === "submitting" &&
             "bg-emerald-600 shadow-emerald-600/20 cursor-wait opacity-90",
           status === "success" &&

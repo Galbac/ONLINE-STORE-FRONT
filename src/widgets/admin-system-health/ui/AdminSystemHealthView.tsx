@@ -5,35 +5,25 @@ import {
   Clock,
   Database,
   HardDrive,
+  LockKeyhole,
+  PauseCircle,
   Server,
   XCircle,
 } from "lucide-react";
-import type {
-  AdminHealthCheckResult,
-  AdminSystemHealthResponse,
-  HealthDbResponse,
-  HealthOneCResponse,
-  HealthResponse,
-  HealthStorageResponse,
-  RootHealthResponse,
-} from "@/entities/admin-system-health";
+import type { AdminSystemHealthResponse } from "@/entities/admin-system-health";
 
 interface AdminSystemHealthViewProps {
   health: AdminSystemHealthResponse;
 }
 
-type HealthCheck =
-  | AdminHealthCheckResult<HealthDbResponse>
-  | AdminHealthCheckResult<HealthOneCResponse>
-  | AdminHealthCheckResult<HealthResponse>
-  | AdminHealthCheckResult<HealthStorageResponse>
-  | AdminHealthCheckResult<RootHealthResponse>;
+type HealthCheck = AdminSystemHealthResponse[keyof AdminSystemHealthResponse];
 
 export const AdminSystemHealthView = ({ health }: AdminSystemHealthViewProps) => {
   const checks: HealthCheck[] = [
     health.api,
     health.root,
     health.database,
+    health.redis,
     health.storage,
     health.one_c,
   ];
@@ -45,23 +35,14 @@ export const AdminSystemHealthView = ({ health }: AdminSystemHealthViewProps) =>
       <section>
         <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Состояние системы / Мониторинг</h1>
         <p className="text-text-secondary mt-2">
-          Внутренний мониторинг API, базы данных, хранилища и интеграции с 1С.
+          Доступность API, базы данных, Redis, хранилища и интеграции с 1С.
         </p>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard label="API" result={health.api} value={getApiTitle(health.api)} />
-        <SummaryCard
-          label="База данных"
-          result={health.database}
-          value={getDbTitle(health.database)}
-        />
-        <SummaryCard
-          label="Хранилище"
-          result={health.storage}
-          value={getStorageTitle(health.storage)}
-        />
-        <SummaryCard label="1С" result={health.one_c} value={getOneCTitle(health.one_c)} />
+      <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
+        {checks.map((check) => (
+          <SummaryCard key={check.key} label={getCheckLabel(check)} result={check} value={getStatusTitle(check)} />
+        ))}
       </section>
 
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -77,7 +58,7 @@ export const AdminSystemHealthView = ({ health }: AdminSystemHealthViewProps) =>
               </p>
             </div>
           </div>
-          <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+          <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3">
             {checks.map((check) => (
               <SmallMetric
                 key={check.key}
@@ -135,6 +116,11 @@ export const AdminSystemHealthView = ({ health }: AdminSystemHealthViewProps) =>
           <InfoRow label="Сообщение" value={health.database.data?.message ?? "-"} />
         </DetailsCard>
 
+        <DetailsCard icon={<Database size={18} />} result={health.redis} title="Redis">
+          <InfoRow label="Сервис" value={health.redis.data?.service ?? "-"} />
+          <InfoRow label="Задержка" value={formatNullableLatency(health.redis.data?.latency_ms)} />
+        </DetailsCard>
+
         <DetailsCard icon={<HardDrive size={18} />} result={health.storage} title="Хранилище">
           <InfoRow label="Тип хранилища" value={health.storage.data?.storage_type ?? "-"} />
           <InfoRow
@@ -167,12 +153,12 @@ const SummaryCard = ({
   result: HealthCheck;
   value: string;
 }) => (
-  <article className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-    <div className="flex items-start justify-between gap-3">
-      <p className="text-text-secondary text-sm">{label}</p>
+  <article className="border-border bg-bg-primary shadow-soft flex min-w-0 flex-col rounded-lg border p-3 sm:p-5">
+    <div className="flex flex-1 items-start justify-between gap-1">
+      <p className="text-text-secondary text-xs sm:text-sm">{label}</p>
       <StatusIcon status={result.status} />
     </div>
-    <p className="text-text-primary mt-2 text-xl font-bold break-words">{value}</p>
+    <p className="text-text-primary mt-2 text-sm font-bold break-words sm:text-xl">{value}</p>
     <p className="text-text-muted mt-2 text-sm">{result.responseTimeMs} мс</p>
   </article>
 );
@@ -199,7 +185,7 @@ const DetailsCard = ({
       <StatusIcon status={result.status} />
     </div>
     <dl className="mt-5 grid gap-4 sm:grid-cols-[150px_minmax(0,1fr)]">
-      <InfoRow label="Статус" value={getDataStatus(result.data)} />
+      <InfoRow label="Статус" value={getStatusTitle(result)} />
       <InfoRow label="Время ответа" value={`${result.responseTimeMs} мс`} />
       {result.error ? <InfoRow label="Ошибка" value={result.error} /> : null}
       {children}
@@ -208,6 +194,12 @@ const DetailsCard = ({
 );
 
 const StatusIcon = ({ status }: { status: HealthCheck["status"] }) => {
+  if (status === "disabled") {
+    return <PauseCircle className="text-text-muted shrink-0" size={19} />;
+  }
+  if (status === "restricted") {
+    return <LockKeyhole className="text-text-muted shrink-0" size={19} />;
+  }
   if (status === "ok") {
     return <CheckCircle2 className="text-success shrink-0" size={19} />;
   }
@@ -220,8 +212,8 @@ const StatusIcon = ({ status }: { status: HealthCheck["status"] }) => {
 };
 
 const SmallMetric = ({ label, value }: { label: string; value: string }) => (
-  <div className="border-border bg-bg-secondary rounded-lg border p-4">
-    <p className="text-text-secondary text-sm">{label}</p>
+  <div className="border-border bg-bg-secondary rounded-lg border p-2 sm:p-4">
+    <p className="text-text-secondary text-xs sm:text-sm">{label}</p>
     <p className="text-text-primary mt-2 text-lg font-bold">{value}</p>
   </div>
 );
@@ -238,7 +230,7 @@ const getWarnings = (checks: HealthCheck[]): string[] => {
     const warnings: string[] = [];
     const label = getCheckLabel(check);
 
-    if (check.status === "down") {
+    if (check.status === "down" && !check.error) {
       warnings.push(`${label}: проверка недоступна или вернула критичный статус.`);
     }
 
@@ -271,41 +263,25 @@ const getAverageResponseTime = (checks: HealthCheck[]): number => {
 const getCheckLabel = (check: HealthCheck): string => {
   const labels: Record<HealthCheck["key"], string> = {
     api: "API",
-    database: "База",
+    database: "База данных",
     one_c: "1С",
-    root: "Root",
-    storage: "Storage",
+    redis: "Redis",
+    root: "Сервер",
+    storage: "Хранилище",
   };
 
   return labels[check.key];
 };
 
-const getApiTitle = (check: AdminHealthCheckResult<HealthResponse>): string => {
-  return check.data?.status ?? "Нет данных";
-};
-
-const getDbTitle = (check: AdminHealthCheckResult<HealthDbResponse>): string => {
-  return check.data?.status ?? "Нет данных";
-};
-
-const getStorageTitle = (check: AdminHealthCheckResult<HealthStorageResponse>): string => {
-  return check.data?.status ?? "Нет данных";
-};
-
-const getOneCTitle = (check: AdminHealthCheckResult<HealthOneCResponse>): string => {
-  return check.data?.status ?? "Нет данных";
-};
-
-const getDataStatus = (data: HealthCheck["data"]): string => {
-  if (!data) {
-    return "Нет данных";
-  }
-
-  if ("status" in data && typeof data.status === "string") {
-    return data.status;
-  }
-
-  return "ok";
+const getStatusTitle = (check: HealthCheck): string => {
+  const titles: Record<HealthCheck["status"], string> = {
+    disabled: "Отключено",
+    down: "Недоступно",
+    ok: "Работает",
+    restricted: "Нет доступа",
+    warning: "Внимание",
+  };
+  return titles[check.status];
 };
 
 const formatNullableLatency = (value?: number | null): string => {

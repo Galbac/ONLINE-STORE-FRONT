@@ -4,18 +4,18 @@ import { createPortal } from "react-dom";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 import type { RefObject } from "react";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { AlertCircle, Loader2, ShieldCheck, X } from "lucide-react";
-import { userApi } from "@/entities/user";
+import { userApi, type UserMeResponse } from "@/entities/user";
 import { extractErrorMessage } from "@/shared/api";
-import { formatPhoneMask } from "@/shared/lib/format/phone";
+import { profilePhone } from "../model/profileEdit";
 
 interface PhoneVerificationModalProps {
   returnFocusRef?: RefObject<HTMLElement | null>;
   isOpen: boolean;
   phone: string;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (user: UserMeResponse) => void;
 }
 
 export const PhoneVerificationModal = ({
@@ -27,19 +27,23 @@ export const PhoneVerificationModal = ({
 }: PhoneVerificationModalProps) => {
   const [code, setCode] = useState("");
   const [countdown, setCountdown] = useState(0);
+  const retryAt = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [isSending, startSending] = useTransition();
   const [isVerifying, startVerifying] = useTransition();
   const dialogRef = useModalFocus<HTMLDivElement>(isOpen, onClose, !isVerifying, returnFocusRef);
 
   const handleSendOtp = useCallback(() => {
+    if (retryAt.current > Date.now()) return;
+    retryAt.current = Date.now() + 60_000;
     setError(null);
     startSending(async () => {
       try {
         await userApi.sendPhoneOtp();
+        retryAt.current = Date.now() + 60_000;
         setCountdown(60);
-        
       } catch (err: unknown) {
+        retryAt.current = 0;
         setError(extractErrorMessage(err, "Не удалось отправить SMS. Повторите попытку позже."));
       }
     });
@@ -56,24 +60,23 @@ export const PhoneVerificationModal = ({
 
   useEffect(() => {
     if (countdown <= 0) return;
-    const timer = setInterval(() => {
-      setCountdown((prev) => prev - 1);
+    const timer = setTimeout(() => {
+      setCountdown(Math.max(0, Math.ceil((retryAt.current - Date.now()) / 1000)));
     }, 1000);
-    return () => clearInterval(timer);
+    return () => clearTimeout(timer);
   }, [countdown]);
 
   const handleVerify = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!code.trim()) {
-      setError("Введите код подтверждения");
+    if (code.length !== 4) {
+      setError("Введите 4 цифры из SMS");
       return;
     }
     setError(null);
     startVerifying(async () => {
       try {
-        await userApi.verifyPhoneOtp(code.trim());
-        
-        onSuccess();
+        const user = await userApi.verifyPhoneOtp(code);
+        onSuccess(user);
         onClose();
       } catch (err: unknown) {
         setError(extractErrorMessage(err, "Неверный или истекший код подтверждения"));
@@ -103,7 +106,7 @@ export const PhoneVerificationModal = ({
 
         <h3 id="phone-verification-title" className="text-lg font-bold text-slate-900">Подтверждение номера телефона</h3>
         <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-          {isSending ? "Отправляем SMS-код на номер" : countdown > 0 ? "Мы отправили 4-значный SMS-код на номер" : "Запросите 4-значный SMS-код для номера"} <span className="font-bold text-slate-800">{formatPhoneMask(phone)}</span>.
+          {isSending ? "Отправляем SMS-код на номер" : countdown > 0 ? "Мы отправили 4-значный SMS-код на номер" : "Запросите 4-значный SMS-код для номера"} <span className="font-bold text-slate-800">{profilePhone(phone)}</span>.
         </p>
 
         {error ? (
@@ -134,7 +137,7 @@ export const PhoneVerificationModal = ({
 
           <div className="flex items-center justify-between text-xs pt-1">
             {countdown > 0 ? (
-              <span className="text-slate-400">Отправить повторно через {countdown} сек.</span>
+              <span className="text-slate-600">Отправить повторно через {countdown} сек.</span>
             ) : (
               <button
                 type="button"

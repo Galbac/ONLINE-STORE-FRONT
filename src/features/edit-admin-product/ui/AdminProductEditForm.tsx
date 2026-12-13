@@ -18,6 +18,7 @@ import { useIsHydrated } from "@/shared/lib/hooks";
 interface AdminProductEditFormProps {
   canUpdate: boolean;
   canDelete: boolean;
+  canDeleteUpload: boolean;
   onSaved: () => Promise<void>;
   categories: AdminCategoryListItemResponse[];
   product: AdminProductDetailResponse;
@@ -29,7 +30,7 @@ interface FormFieldProps {
   required?: boolean;
 }
 
-export const AdminProductEditForm = ({ canUpdate, canDelete, categories, onSaved, product }: AdminProductEditFormProps) => {
+export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, categories, onSaved, product }: AdminProductEditFormProps) => {
   const isHydrated = useIsHydrated();
   const [images, setImages] = useState<AdminProductImageResponse[]>(sortImages(product.images ?? []));
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -122,7 +123,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, categories, onSaved
         setImages((currentImages) => normalizeImageSort(currentImages.filter((item) => item.id !== image.id)));
         setSuccessMessage("Изображение удалено.");
 
-        if (image.file_id) {
+        if (image.file_id && canDeleteUpload) {
           try {
             await adminProductApi.deleteUpload(image.file_id, accessToken);
           } catch (reason: unknown) {
@@ -302,9 +303,9 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, categories, onSaved
               <FormField label="Минимальное количество" required>
                 <TextInput defaultValue={product.min_quantity} inputMode="decimal" name="min_quantity" />
               </FormField>
-              <FormField label="Общий остаток по магазинам">
+              <FormField label="Общий остаток товара">
                 <input className="border-border h-11 w-full rounded-lg border bg-bg-secondary px-3 text-sm" value={product.stock_quantity} readOnly aria-describedby="product-stock-help" />
-                <span id="product-stock-help" className="text-text-secondary mt-1 block text-xs">Рассчитывается автоматически. Измените остатки в нужном магазине ниже.</span>
+                <span id="product-stock-help" className="text-text-secondary mt-1 block text-xs">Покупатель видит остаток выбранного магазина. Укажите количество по магазинам ниже, чтобы пересчитать общий остаток.</span>
               </FormField>
               <FormField label="Порог низкого остатка" required>
                 <TextInput
@@ -331,7 +332,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, categories, onSaved
           </FormSection>
         </div>
 
-        <aside className="space-y-6">
+        <div className="space-y-6">
           <FormSection title="Статусы">
             <div className="space-y-4">
               <CheckboxField defaultChecked={product.is_active} label="Активность" name="is_active" />
@@ -424,7 +425,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, categories, onSaved
               )}
             </div>
           </FormSection>
-        </aside>
+        </div>
       </section>
       </fieldset>
     </form>

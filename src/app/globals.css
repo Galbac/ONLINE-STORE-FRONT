@@ -179,6 +179,12 @@ body {
 .mobile-bottom-padding {
   padding-bottom: calc(72px + var(--sab));
 }
+body:has([aria-modal="true"]) [data-store-prompt],
+body:has([data-store-prompt="cookie"]) [data-store-prompt]:not([data-store-prompt="cookie"]),
+body:has([data-store-prompt="push"]) [data-store-prompt="install"] {
+  display: none;
+}
+
 .auth-viewport {
   min-height: calc(100dvh - var(--sat));
 }

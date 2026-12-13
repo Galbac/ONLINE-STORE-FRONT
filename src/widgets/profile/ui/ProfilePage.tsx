@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { authApi } from "@/entities/auth";
 import { profileApi, type ProfileSummaryResponse } from "@/entities/profile";
 import { userApi, type UserMeResponse } from "@/entities/user";
 import { isApiErrorStatus } from "@/shared/api";
@@ -33,7 +32,6 @@ export const ProfilePage = () => {
       try {
         const accessToken = await ensureAccessToken();
         if (!accessToken) return;
-        const authUser = await authApi.getMe(accessToken);
 
         const [profile, user] = await Promise.all([
           profileApi.getSummary(accessToken),
@@ -41,13 +39,7 @@ export const ProfilePage = () => {
         ]);
 
         if (isActive) {
-          const isVerified = authUser.is_verified ?? user.is_verified;
-          const enrichedUser =
-            isVerified === undefined
-              ? { ...user, permissions: authUser.permissions }
-              : { ...user, is_verified: isVerified, permissions: authUser.permissions };
-
-          setState({ profile, status: "ready", user: enrichedUser });
+          setState({ profile, status: "ready", user });
         }
       } catch (error) {
         if (!isActive) {

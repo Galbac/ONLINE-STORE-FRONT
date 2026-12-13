@@ -8,6 +8,7 @@ import { STORE_INFO } from "@/shared/config/store";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 import { SETTINGS_UPDATED_EVENT, useStoreSettings } from "./settingsStore";
 import { getLegalDocumentLinks } from "../lib/legalDocumentLinks";
+import { scheduleRefreshDelay } from "../lib/scheduleRefresh";
 
 const StoreSettingsContext = createContext<PublicStoreSettingsResponse | null>(null);
 
@@ -40,14 +41,25 @@ export const StoreSettingsProvider = ({
 
     window.addEventListener(SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
     window.addEventListener("focus", handleSettingsUpdated);
+    window.addEventListener("online", handleSettingsUpdated);
 
     return () => {
       window.removeEventListener(SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
       window.removeEventListener("focus", handleSettingsUpdated);
+      window.removeEventListener("online", handleSettingsUpdated);
     };
   }, [fetchSettings]);
 
   const current = storeSettings || initialSettings || null;
+  const schedule = current?.schedule;
+  useEffect(() => {
+    if (!schedule?.length) return;
+    const timer = window.setTimeout(() => {
+      void fetchSettings(true);
+    }, scheduleRefreshDelay(schedule));
+    return () => window.clearTimeout(timer);
+  }, [fetchSettings, schedule]);
+
   const isMaintenance = Boolean(current?.maintenance_mode);
   const statusText = current?.current_status_text || null;
 

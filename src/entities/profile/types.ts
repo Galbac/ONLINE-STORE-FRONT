@@ -15,6 +15,9 @@ export interface ProfileUserResponse {
 export interface ProfileStatsResponse {
   orders_count: number;
   addresses_count: number;
+  paid_orders_count: number;
+  total_spent: string;
+  average_order_value: string;
 }
 
 export interface ProfileAddressShortResponse {

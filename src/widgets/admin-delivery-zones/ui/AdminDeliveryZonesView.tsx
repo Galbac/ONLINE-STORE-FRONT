@@ -1,10 +1,10 @@
 "use client";
 
-import { AdminAutoFiltersForm } from "@/shared/ui";
+import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { Edit2, Save, Trash2, X } from "lucide-react";
+import { ChevronDown, Edit2, Save, Trash2, X } from "lucide-react";
 import {
   adminDeliveryApi,
   type AdminDeliveryZoneListResponse,
@@ -117,11 +117,11 @@ export const AdminDeliveryZonesView = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 md:space-y-6">
       <DeliveryTabs />
       <section>
         <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Зоны доставки</h1>
-        <p className="text-text-secondary mt-2">
+        <p className="text-text-secondary mt-2 hidden md:block">
           Города, зоны, стоимости, минимальные суммы и активность.
         </p>
       </section>
@@ -131,10 +131,9 @@ export const AdminDeliveryZonesView = ({
 
       <Filters filters={filters} route={ROUTES.ADMIN_DELIVERY_ZONES} />
 
-      <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-        <h2 className="text-text-primary text-lg font-bold">Создание зоны</h2>
+      <DeliveryCreatePanel title="Создание зоны">
         <ZoneForm disabled={pendingId === "create"} onSubmit={handleCreate} submitText="Создать" />
-      </section>
+      </DeliveryCreatePanel>
 
       <section className="border-border bg-bg-primary shadow-soft overflow-hidden rounded-lg border">
         <div className="border-border flex flex-wrap items-center justify-between gap-3 border-b p-4">
@@ -144,9 +143,9 @@ export const AdminDeliveryZonesView = ({
           </span>
         </div>
         {zones.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1080px] border-collapse text-left">
-              <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
+          <div className="@container overflow-x-auto">
+            <table className="w-full border-collapse text-left @max-5xl:block">
+              <thead className="@max-5xl:sr-only bg-bg-secondary text-text-muted text-xs uppercase">
                 <tr>
                   <TableHeader>Город</TableHeader>
                   <TableHeader>Зона</TableHeader>
@@ -157,7 +156,7 @@ export const AdminDeliveryZonesView = ({
                   <TableHeader>Действия</TableHeader>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="@max-5xl:block">
                 {zones.map((zone) => (
                   <ZoneRow
                     canUpdate={canUpdate}
@@ -219,8 +218,8 @@ const ZoneRow = ({
 
   if (editing) {
     return (
-      <tr className="border-border border-t">
-        <td colSpan={7} className="p-4" ref={editorRef}>
+      <tr className="border-border border-t @max-5xl:block">
+        <td colSpan={7} className="p-4 @max-5xl:block" ref={editorRef}>
           <ZoneForm disabled={pending} onSubmit={onUpdate} submitText="Сохранить" zone={zone} />
           <button
             className="text-text-secondary hover:text-accent-primary mt-3 inline-flex items-center gap-2 text-sm font-bold"
@@ -235,20 +234,20 @@ const ZoneRow = ({
   }
 
   return (
-    <tr className="border-border border-t align-top">
-      <TableCell>{zone.city}</TableCell>
-      <TableCell>
+    <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
+      <TableCell label="Город" className="@max-5xl:col-span-2">{zone.city}</TableCell>
+      <TableCell label="Зона" className="@max-5xl:col-span-2">
         <p className="font-bold">{zone.name}</p>
         <p className="text-text-muted mt-1 text-xs">{zone.description ?? `ID ${zone.id}`}</p>
       </TableCell>
-      <TableCell>{formatMoney(zone.delivery_price)}</TableCell>
-      <TableCell>{formatMoney(zone.free_delivery_from)}</TableCell>
-      <TableCell>{formatMoney(zone.min_order_amount)}</TableCell>
-      <TableCell>
+      <TableCell label="Стоимость">{formatMoney(zone.delivery_price)}</TableCell>
+      <TableCell label="Бесплатно от">{formatMoney(zone.free_delivery_from)}</TableCell>
+      <TableCell label="Минимум">{formatMoney(zone.min_order_amount)}</TableCell>
+      <TableCell label="Активность">
         <StatusPill active={zone.is_active} />
       </TableCell>
-      <TableCell>
-        <div className="flex gap-2">
+      <TableCell className="@max-5xl:col-span-2 @max-5xl:self-end @max-5xl:text-right @xl:col-end-5">
+        <div className="flex gap-2 @max-5xl:justify-end">
           <IconButton
             disabled={pending || !canUpdate}
             icon={<Edit2 size={16} />}
@@ -338,13 +337,37 @@ const ZoneForm = ({
   </form>
 );
 
+export const DeliveryCreatePanel = ({ title, children }: { title: string; children: ReactNode }) => {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-3 md:p-5">
+      <h2 className="text-text-primary font-bold md:text-lg">
+        <span className="hidden md:inline">{title}</span>
+        <button
+          type="button"
+          className="flex min-h-11 w-full items-center justify-between gap-2 text-sm md:hidden"
+          aria-expanded={expanded}
+          aria-controls="delivery-create-form"
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {title}
+          <ChevronDown aria-hidden size={18} className={expanded ? "rotate-180" : undefined} />
+        </button>
+      </h2>
+      <div id="delivery-create-form" className={expanded ? undefined : "max-md:hidden"}>
+        {children}
+      </div>
+    </section>
+  );
+};
+
 export const Filters = ({ filters, route }: { filters: AdminDeliveryFilters; route: string }) => (
-  <AdminAutoFiltersForm action={route} resetHref={route}>
+  <AdminAutoFiltersForm mobileFilters={filters} action={route} resetHref={route}>
     <div className="grid gap-3 md:grid-cols-4">
       <Input defaultValue={filters.q} label="Поиск" name="q" />
       <Input defaultValue={filters.city} label="Город" name="city" />
       <SelectString defaultValue={filters.is_active} label="Активность" name="is_active" />
-      <input name="page" type="hidden" value="1" />
     </div>
   </AdminAutoFiltersForm>
 );
@@ -467,8 +490,8 @@ const IconButton = ({
     aria-label={label}
     className={
       danger
-        ? "border-border text-error hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border"
-        : "border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border"
+        ? "border-border text-error hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border @5xl:size-9"
+        : "border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border @5xl:size-9"
     }
     disabled={disabled}
     onClick={onClick}
@@ -501,9 +524,6 @@ const PageLink = ({
   );
 const TableHeader = ({ children }: { children?: ReactNode }) => (
   <th className="px-4 py-3 font-bold">{children}</th>
-);
-const TableCell = ({ children }: { children: ReactNode }) => (
-  <td className="px-4 py-4 text-sm">{children}</td>
 );
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => (
   <div

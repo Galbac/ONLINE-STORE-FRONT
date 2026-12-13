@@ -39,7 +39,7 @@ const toIsoDateString = (d: Date): string => {
   return `${year}-${month}-${day}`;
 };
 
-const formatReadableDate = (isoDate: string): string => {
+export const formatReadableDate = (isoDate: string): string => {
   if (!isoDate) return "";
   const parts = isoDate.split("-");
   if (parts.length !== 3) return isoDate;
@@ -57,6 +57,17 @@ export const formatSalesTimelineDate = (isoDate: string, groupBy: "day" | "month
 
 export const getNewOrdersCount = (funnel: { status: string; count: number }[]): number =>
   funnel.reduce((total, item) => total + (item.status === "new" || item.status === "created" ? item.count : 0), 0);
+
+const quantityFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 });
+const plurals = new Intl.PluralRules("ru-RU");
+
+export const formatDashboardQuantity = (quantity: string | number): string =>
+  String(quantity).trim() && Number.isFinite(Number(quantity)) ? quantityFormat.format(Number(quantity)) : "—";
+
+export const formatOrderCount = (count: number): string => {
+  const form = plurals.select(count);
+  return `${quantityFormat.format(count)} ${form === "one" ? "заказ" : form === "few" ? "заказа" : "заказов"}`;
+};
 
 export const calculateDatesForPreset = (
   preset: DashboardPeriodPreset,

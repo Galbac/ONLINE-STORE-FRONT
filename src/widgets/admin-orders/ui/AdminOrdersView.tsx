@@ -260,7 +260,7 @@ const OrderRow = ({ order }: { order: AdminOrderListItemResponse }) => {
         >
           {order.order_number}
         </Link>
-        <p className="text-text-muted mt-1 text-xs">ID: {order.id}</p>
+        <p className="text-text-muted mt-1 text-xs">Номер: {order.id}</p>
       </TableCell>
       <TableCell className="@max-5xl:col-span-2 @max-xl:row-start-2">
         <p className="text-text-primary font-bold @5xl:max-w-[220px] @5xl:truncate">{order.customer_name}</p>

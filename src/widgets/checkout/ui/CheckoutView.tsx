@@ -518,7 +518,7 @@ export const CheckoutView = ({
       } catch (err: any) {
         if (err instanceof ApiError && err.status === 403 && err.data?.code === "PHONE_VERIFICATION_REQUIRED") {
           setIsVerifyModalOpen(true);
-          setErrorMessage("Необходимо подтвердить номер телефона по SMS перед созданием заказа.");
+          setErrorMessage("Необходимо подтвердить номер телефона перед созданием заказа.");
         } else if (err instanceof ApiError && err.status === 409 && err.data?.code === "LOYALTY_BALANCE_CHANGED") {
           const available = Number(err.data.available_points);
           const balance = Number.isSafeInteger(available) && available >= 0 ? available : 0;
@@ -658,7 +658,7 @@ export const CheckoutView = ({
                   }}
                 />
                 <Field
-                  label="Email (необязательно)"
+                  label="Почта (необязательно)"
                   required={false}
                   error={isSubmitted && contactErrors.email}
                   type="email"

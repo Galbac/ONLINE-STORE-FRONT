@@ -280,7 +280,7 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
           </div>
 
           <div className={profileRowClass}>
-            <span className="text-text-secondary">Email:</span>
+            <span className="text-text-secondary">Почта:</span>
             <div className="flex min-w-0 items-center justify-between gap-1 min-[380px]:gap-2 sm:justify-start">
               <span className="text-text-primary font-bold break-all text-xs sm:text-sm">
                 {email ? (showEmail ? email : maskEmail(email)) : "Не указан"}

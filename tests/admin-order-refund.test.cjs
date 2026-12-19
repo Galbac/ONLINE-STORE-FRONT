@@ -20,6 +20,7 @@ function fixture(confirmed = true, refreshFails = false) {
     useRef(current) { return { current }; },
   };
   const imports = {
+    "@/shared/ui/action-dialog": { confirmAction: async prompt => { prompts.push(prompt); return confirmed; } },
     react, "react/jsx-runtime": require("react/jsx-runtime"), "next/link": "link", "lucide-react": {},
     "@/entities/admin-order": { adminOrderApi: { getById: async () => {
       if (refreshFails) throw new Error("offline");
@@ -55,7 +56,7 @@ function fixture(confirmed = true, refreshFails = false) {
     calls, prompts, get resets() { return resets; },
     async submit(amount) {
       const currentTarget = { amount, reason: "Тест", reset() { resets++; } };
-      form().props.onSubmit({ preventDefault() {}, currentTarget });
+      await form().props.onSubmit({ preventDefault() {}, currentTarget });
       await new Promise(resolve => setImmediate(resolve));
     },
     disabled: () => flat(form()).find(el => el.type === "fieldset").props.disabled,

@@ -450,7 +450,7 @@ export default function FeedbackPage() {
 
                     <div>
                       <label htmlFor="feedback-email" className="block text-xs font-semibold text-slate-700 mb-1">
-                        Email для ответа <span className="text-rose-500">*</span>
+                        Почта для ответа <span className="text-rose-500">*</span>
                       </label>
                       <input
                         id="feedback-email"

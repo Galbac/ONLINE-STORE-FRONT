@@ -8,7 +8,6 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { safeJsonStorage } from "@/shared/lib/safe-storage";
 import { cartApi } from "../api/cartApi";
-import { favoriteApi } from "@/entities/favorite";
 import type {
   CartItemResponse,
   CartResponse,
@@ -16,7 +15,6 @@ import type {
 } from "../types";
 import { emptyCartResponse, emptyCartSummaryResponse } from "../lib/emptyCart";
 import { notifyCartChanged } from "@/shared/lib/cart-events";
-import { notifyFavoritesChanged } from "@/shared/lib/favorite-events";
 import { useIsHydrated } from "@/shared/lib/hooks";
 import { extractErrorMessage } from "@/shared/api";
 
@@ -46,7 +44,6 @@ export interface CartState {
   clearCart: () => Promise<void>;
   applyPromoCode: (code: string) => Promise<{ success: boolean; message: string }>;
   removePromoCode: () => Promise<{ success: boolean; message: string }>;
-  addToFavorites: (item: CartItemResponse) => Promise<void>;
   setCart: (cart: CartResponse, previous?: CartResponse) => void | Promise<void>;
 }
 
@@ -261,24 +258,6 @@ export const useCartStore = create<CartState>()(
         }
       },
 
-      addToFavorites: async (item: CartItemResponse) => {
-        const storeId = useStoreBranch.getState().selectedStore?.id;
-        const set = (patch: Partial<CartState>) => {
-          if (storeId === useStoreBranch.getState().selectedStore?.id) setState(patch);
-        };
-        set({ pendingAction: 'fav-' + item.id, errorMessage: null });
-        try {
-          await favoriteApi.add(item.product_id);
-          if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
-          notifyFavoritesChanged();
-          set({ pendingAction: null });
-        } catch (error) {
-          set({
-            pendingAction: null,
-            errorMessage: extractErrorMessage(error, "Не удалось добавить товар в избранное"),
-          });
-        }
-      },
       };
     },
     {

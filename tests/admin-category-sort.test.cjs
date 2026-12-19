@@ -10,6 +10,9 @@ test("moving a category sends the backend category_id contract and preserves its
   const tasks = [];
   const noop = () => null;
   const imports = {
+    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true}) },
+    "@/shared/ui/catalog-fields": {},
+    "@/shared/ui/action-dialog": { confirmAction: async () => false },
     react: { useState: initial => [initial, noop], useTransition: () => [false, callback => tasks.push(callback())], useMemo: callback => callback(), useRef: () => ({ current: null }), useEffect: noop },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": new Proxy({}, { get: () => noop }),

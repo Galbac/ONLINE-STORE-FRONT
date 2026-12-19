@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Loader2, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/shared/config/cn";
 
@@ -36,6 +36,7 @@ export const AdminAutoFiltersForm = ({
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
+  const queryKey = useSearchParams().toString();
 
   // Функция автоматического сбора и применения параметров
   const applyFilters = () => {
@@ -130,10 +131,11 @@ export const AdminAutoFiltersForm = ({
         clearTimeout(debounceTimerRef.current);
       }
     };
-  }, []);
+  }, [queryKey]);
 
   return (
     <form
+      key={queryKey}
       ref={formRef}
       action={action}
       aria-busy={isPending}

@@ -58,7 +58,7 @@ export const enableNotificationSound = async (preview = true): Promise<boolean> 
       ]);
     }
     if (context.state !== "running") return false;
-    if (!ring) {
+    if (!ring && typeof fetch === "function" && typeof context.decodeAudioData === "function") {
       const audio = context;
       void fetch("/sounds/new-order.mp3").then(res => res.arrayBuffer())
         .then(data => audio.decodeAudioData(data)).then(buffer => { ring = buffer; }).catch(() => {});

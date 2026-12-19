@@ -223,7 +223,7 @@ const DiscountRow = ({
         >
           {discount.name}
         </Link>
-        <p className="text-text-muted mt-1 text-xs">ID: {discount.id}</p>
+        <p className="text-text-muted mt-1 text-xs">Номер: {discount.id}</p>
       </TableCell>
       <TableCell label="Тип" className="@max-5xl:col-span-2">
         <p>{getTargetTypeLabel(discount.type)}</p>

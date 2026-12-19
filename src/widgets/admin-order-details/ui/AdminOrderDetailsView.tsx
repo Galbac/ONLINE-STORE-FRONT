@@ -358,8 +358,8 @@ export const AdminOrderDetailsView = ({
             <div className="grid gap-4 md:grid-cols-2">
               <DetailRow label="Имя" value={order.customer.name} />
               <DetailRow label="Телефон" value={formatPhoneMask(order.customer.phone)} />
-              <DetailRow label="Email" value={order.customer.email ?? "-"} />
-              <DetailRow label="ID клиента" value={String(order.customer.id)} />
+              <DetailRow label="Электронная почта" value={order.customer.email ?? "-"} />
+              <DetailRow label="Номер клиента" value={String(order.customer.id)} />
             </div>
           </Card>
 
@@ -456,7 +456,7 @@ export const AdminOrderDetailsView = ({
                 readOnly={!canEditComments}
               />
               <Textarea label="Внутренний комментарий" name="internal_comment" value={internalCommentDraft} onChange={setInternalCommentDraft} readOnly={!canEditComments} />
-              <SubmitButton disabled={!canEditComments || pendingAction === "comment"} icon={<Save size={16} />}>
+              <SubmitButton disabled={!canEditComments || pendingAction === "comment" || (commentDraft === (order.comment ?? "") && internalCommentDraft === (order.internal_comment ?? ""))} icon={<Save size={16} />}>
                 Сохранить
               </SubmitButton>
             </form>
@@ -525,7 +525,7 @@ export const AdminOrderDetailsView = ({
             {paymentSummary ? (
               <div className="space-y-4">
                 <div className="space-y-3">
-                  <DetailRow label="ID платежа" value={String(paymentSummary.id)} />
+                  <DetailRow label="Номер платежа" value={String(paymentSummary.id)} />
                   <DetailRow label="Статус" value={formatPaymentStatus(paymentSummary.status)} />
                   <DetailRow label="Возврат" value={refundStatus === "pending" ? "Ожидает подтверждения возврата" : refundStatus ? formatPaymentStatus(refundStatus) : "Нет"} />
                   <DetailRow label="Сумма" value={toPriceFormat(paymentSummary.amount)} />

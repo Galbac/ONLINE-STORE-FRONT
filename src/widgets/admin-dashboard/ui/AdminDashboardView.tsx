@@ -416,7 +416,7 @@ export const AdminDashboardView = ({
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               icon={Wallet}
-              href="/admin/orders" label="Выручка"
+              href={`/admin/orders?date_from=${analytics.date_from}&date_to=${analytics.date_to}`} label="Выручка"
               value={toPriceFormat(fin?.net_revenue ?? revenue)}
               subLabel={`Оплаты до возвратов: ${toPriceFormat(fin?.total_revenue ?? revenue)} • Возвраты: ${toPriceFormat(fin?.refunds_amount ?? 0)}`}
               gradient="from-emerald-500/10 to-teal-500/10 border-emerald-200"
@@ -424,7 +424,7 @@ export const AdminDashboardView = ({
             />
             <KpiCard
               icon={ShoppingBasket}
-              href="/admin/orders" label="Средний чек до возвратов"
+              href={`/admin/orders?date_from=${analytics.date_from}&date_to=${analytics.date_to}`} label="Средний чек до возвратов"
               value={toPriceFormat(aov)}
               subLabel={`Оплаченных заказов: ${fin?.paid_orders_count ?? 0} • Курьер: ${toPriceFormat(fin?.aov_delivery ?? aov)} • ПВЗ: ${toPriceFormat(fin?.aov_pickup ?? aov)}`}
               gradient="from-blue-500/10 to-cyan-500/10 border-blue-200"

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { Plus, Trash2, Pencil } from "lucide-react";
@@ -32,6 +33,7 @@ export default function AdminBannersPage() {
   const [imageUrl, setImageUrl] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const changes = useFormChanges(showCreate ? editingId : null);
   const [error, setError] = useState<string | null>(null);
 
   const resetForm = () => {
@@ -154,7 +156,7 @@ export default function AdminBannersPage() {
       {isLoading ? <p role="status">Загрузка баннеров…</p> : null}
       {!isLoading && hasLoaded && banners.length === 0 ? <p role="status">Баннеров пока нет</p> : null}
       {showCreate && (
-        <form onSubmit={handleCreate} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4 animate-in fade-in-0 duration-150">
+        <form {...changes.bindings} onSubmit={handleCreate} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4 animate-in fade-in-0 duration-150">
           <h2 className="text-sm font-bold text-slate-900">{editingId === null ? "Новый баннер" : "Редактирование баннера"}</h2>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -231,7 +233,7 @@ export default function AdminBannersPage() {
             </label>
           </div>
           <div className="flex justify-end pt-2">
-            <Button type="submit" disabled={isPending}>
+            <Button type="submit" disabled={isPending || (editingId !== null && !changes.changed)}>
               {isPending ? "Сохранение..." : editingId === null ? "Создать баннер" : "Сохранить баннер"}
             </Button>
           </div>

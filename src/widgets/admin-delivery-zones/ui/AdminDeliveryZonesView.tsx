@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 
@@ -35,7 +37,9 @@ export const AdminDeliveryZonesView = ({
   filters,
   zones: initialZones,
 }: AdminDeliveryZonesViewProps) => {
-  const [listing, setListing] = useState(initialZones);
+  const router = useRouter();
+  const [updated, setUpdated] = useState<{ initial: AdminDeliveryZoneListResponse; data: AdminDeliveryZoneListResponse } | null>(null);
+  const listing = updated?.initial === initialZones ? updated.data : initialZones;
   const zones = listing.items;
   const [editingZoneId, setEditingZoneId] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -55,10 +59,10 @@ export const AdminDeliveryZonesView = ({
       if (response.page > Math.max(1, response.pages)) {
         const url = new URL(window.location.href);
         url.searchParams.set("page", String(Math.max(1, response.pages)));
-        window.location.assign(url.toString());
+        router.replace(url.pathname + url.search, { scroll: false });
         return;
       }
-      setListing(response);
+      setUpdated({ initial: initialZones, data: response });
     } catch (reason: unknown) {
       setError(`Изменения сохранены, но список не обновлён: ${getAdminErrorMessage(reason, "Обновите страницу.")}`);
     }
@@ -278,8 +282,10 @@ const ZoneForm = ({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   submitText: string;
   zone?: AdminDeliveryZoneResponse;
-}) => (
-  <form className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${zone ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={onSubmit}>
+}) => {
+  const changes = useFormChanges(zone);
+  return (
+  <form {...changes.bindings} className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${zone ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={onSubmit}>
     <Input defaultValue={zone?.city} label="Город" name="city" required />
     <Input defaultValue={zone?.name} label="Название зоны" name="name" required />
     <Input
@@ -330,13 +336,14 @@ const ZoneForm = ({
     </label>
     <button
       className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-      disabled={disabled}
+      disabled={disabled || (!!zone && !changes.changed)}
       type="submit"
     >
       <Save size={16} /> {submitText}
     </button>
   </form>
 );
+};
 
 export const DeliveryCreatePanel = ({ title, children }: { title: string; children: ReactNode }) => {
   const [expanded, setExpanded] = useState(false);

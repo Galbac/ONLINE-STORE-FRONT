@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Save, CreditCard, ShieldCheck, Info } from "lucide-react";
 
@@ -22,6 +23,7 @@ interface AdminSettingsViewProps {
 
 export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsViewProps) => {
   const [settings, setSettings] = useState(initialSettings);
+  const changes = useFormChanges(settings);
   const [siteOrigin, setSiteOrigin] = useState("");
   useEffect(() => setSiteOrigin(window.location.origin), []);
   const [schedule, setSchedule] = useState<DayScheduleItem[] | null>(initialSettings.schedule ?? null);
@@ -86,7 +88,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         />
       </section>
 
-      <form
+      <form {...changes.bindings}
         className="border-border bg-bg-primary shadow-soft rounded-lg border p-5"
         onSubmit={handleSubmit}
       >
@@ -109,7 +111,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           <Input defaultValue={settings.phone ?? undefined} label="Телефон" name="phone" />
           <Input
             defaultValue={settings.email ?? undefined}
-            label="Email"
+            label="Электронная почта"
             name="email"
             type="email"
           />
@@ -352,7 +354,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         ) : null}
         <button
           className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-          disabled={isPending}
+          disabled={isPending || (!changes.changed && JSON.stringify(schedule) === JSON.stringify(settings.schedule ?? null))}
           type="submit"
         >
           <Save size={16} />
@@ -462,7 +464,9 @@ const Input = ({
         autoComplete={isPhone ? "tel" : type === "password" ? "new-password" : undefined}
         value={val}
         onChange={(e) => {
-          if (isPhone) {
+          if (inputMode === "numeric") {
+            setVal(e.target.value.replace(/\D/g, ""));
+          } else if (isPhone) {
             setVal(handlePhoneInputChange(e.target.value, val));
           } else {
             setVal(e.target.value);

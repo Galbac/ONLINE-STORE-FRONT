@@ -116,7 +116,7 @@ const PrintableOrder = ({ order }: { order: AdminOrderDetailResponse }) => {
           <div className="mt-3 space-y-2 text-sm">
             <PrintRow label="Имя" value={order.customer.name} />
             <PrintRow label="Телефон" value={formatPhoneMask(order.customer.phone)} />
-            <PrintRow label="Email" value={order.customer.email ?? "-"} />
+            <PrintRow label="Электронная почта" value={order.customer.email ?? "-"} />
           </div>
         </div>
         <div>

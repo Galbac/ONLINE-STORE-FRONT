@@ -1,5 +1,6 @@
 "use client";
 
+import { FilePreview, UnitSelect, numberProps, fillSlug } from "@/shared/ui/catalog-fields";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { ImagePlus, Save, X } from "lucide-react";
@@ -93,7 +94,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
               {created ? "Изображения товара" : "Создание товара"}
             </h1>
             <p className="text-text-secondary mt-2">
-              {created ? `Товар №${created.id}. Загружено фото — ${created.uploaded}.` : "Основные данные, остатки, SEO и изображения."}
+              {created ? `Товар №${created.id}. Загружено фото — ${created.uploaded}.` : "Основные данные, остатки и изображения."}
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -133,9 +134,9 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
           <FormSection title="Основное">
             <div className="grid gap-4 md:grid-cols-2">
               <FormField label="Название" required>
-                <TextInput name="name" placeholder="Например: Яблоки Гала" />
+                <TextInput onChange={fillSlug} name="name" placeholder="Например: Яблоки Гала" />
               </FormField>
-              <FormField label="Slug" required>
+              <FormField label="Адрес страницы" required>
                 <TextInput name="slug" placeholder="yabloki-gala" />
               </FormField>
               <FormField label="Категория" required>
@@ -154,7 +155,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
                 </select>
               </FormField>
               <FormField label="Единица измерения" required>
-                <TextInput defaultValue="шт" name="unit" placeholder="шт, кг, л" />
+                <UnitSelect />
               </FormField>
               <FormField label="Тип товара" required>
                 <select
@@ -166,10 +167,10 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
                   <option value="weight">Весовой</option>
                 </select>
               </FormField>
-              <FormField label="SKU">
-                <TextInput name="sku" placeholder="SKU" />
+              <FormField label="Артикул">
+                <TextInput name="sku" placeholder="Артикул" />
               </FormField>
-              <FormField label="Barcode">
+              <FormField label="Штрихкод">
                 <TextInput name="barcode" placeholder="Штрихкод" />
               </FormField>
             </div>
@@ -207,7 +208,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
               <p className="text-text-secondary text-sm md:col-span-2 xl:col-span-3">
                 После создания укажите остатки в разделе «Цены и остатки по магазинам».
               </p>
-              <FormField label="Порог низкого остатка" required>
+              <FormField label="Порог низкого остатка для предупреждения" required>
                 <TextInput
                   defaultValue={defaultDecimal.lowStockThreshold}
                   inputMode="decimal"
@@ -217,16 +218,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
             </div>
           </FormSection>
 
-          <FormSection title="SEO">
-            <div className="grid gap-4 md:grid-cols-2">
-              <FormField label="Meta title">
-                <TextInput name="meta_title" placeholder="SEO заголовок" />
-              </FormField>
-              <FormField label="Meta description">
-                <TextInput name="meta_description" placeholder="SEO описание" />
-              </FormField>
-            </div>
-          </FormSection>
+
         </fieldset>
 
         <div className="min-w-0 space-y-6">
@@ -264,7 +256,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
                     className="border-border flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
                     key={`${file.name}-${file.size}`}
                   >
-                    <span className="min-w-0 truncate">{file.name}</span>
+                    <FilePreview file={file} />
                     <span className="text-text-muted shrink-0">{formatFileSize(file.size)}</span>
                   </div>
                 ))}
@@ -318,6 +310,7 @@ const TextInput = ({ className, type = "text", ...props }: TextInputProps) => {
       )}
       type={type}
       {...props}
+      {...numberProps(props.name)}
     />
   );
 };
@@ -346,8 +339,9 @@ const CheckboxField = ({
 };
 
 const buildCreatePayload = (formData: FormData): AdminProductCreateRequest => {
-  const metaTitle = getOptionalString(formData, "meta_title");
-  const metaDescription = getOptionalString(formData, "meta_description");
+  const name = getRequiredString(formData, "name");
+  const metaTitle = `${name} — купить с доставкой | Победа`.slice(0, 255);
+  const metaDescription = `Купить ${name} в интернет-магазине «Победа». Заказывайте продукты с доставкой на дом.`;
 
   const payload: AdminProductCreateRequest = {
     category_id: Number(getOptionalString(formData, "category_id")),
@@ -392,7 +386,7 @@ const validatePayload = (payload: AdminProductCreateRequest): string | null => {
   }
 
   if (payload.slug.length < 2) {
-    return "Введите slug товара.";
+    return "Введите адрес страницы товара.";
   }
 
   if (!isPositiveNumber(payload.price)) {

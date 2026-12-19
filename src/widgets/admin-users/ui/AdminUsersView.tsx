@@ -158,7 +158,7 @@ const UserRow = ({ user }: { user: AdminUserListItemResponse }) => {
         >
           {user.name}
         </Link>
-        <p className="text-text-muted mt-1 text-xs">ID: {user.id}</p>
+        <p className="text-text-muted mt-1 text-xs">Номер: {user.id}</p>
       </TableCell>
       <TableCell label="Контакты" className="@max-5xl:col-span-2">
         <p className="text-text-primary font-bold">{formatPhoneMask(user.phone)}</p>

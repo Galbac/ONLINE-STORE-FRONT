@@ -16,11 +16,12 @@ export interface AdminPromoCodeFilters {
 }
 
 interface AdminPromoCodesViewProps {
+  canDelete: boolean;
   filters: AdminPromoCodeFilters;
   promoCodes: AdminPromoCodeListResponse;
 }
 
-export const AdminPromoCodesView = ({ filters, promoCodes }: AdminPromoCodesViewProps) => {
+export const AdminPromoCodesView = ({ canDelete, filters, promoCodes }: AdminPromoCodesViewProps) => {
   return (
     <div className="space-y-3 md:space-y-6">
       <section className="flex flex-wrap items-start justify-between gap-4">
@@ -79,7 +80,7 @@ export const AdminPromoCodesView = ({ filters, promoCodes }: AdminPromoCodesView
               </thead>
               <tbody className="@max-5xl:block">
                 {promoCodes.items.map((promoCode) => (
-                  <PromoCodeRow key={promoCode.id} promoCode={promoCode} />
+                  <PromoCodeRow canDelete={canDelete} key={promoCode.id} promoCode={promoCode} />
                 ))}
               </tbody>
             </table>
@@ -122,7 +123,7 @@ const PromoCodeFilters = ({ filters }: { filters: AdminPromoCodeFilters }) => {
   );
 };
 
-const PromoCodeRow = ({ promoCode }: { promoCode: AdminPromoCodeListItemResponse }) => {
+const PromoCodeRow = ({ promoCode, canDelete }: { promoCode: AdminPromoCodeListItemResponse; canDelete: boolean }) => {
   return (
     <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
       <TableCell className="@max-5xl:col-span-2">
@@ -133,7 +134,7 @@ const PromoCodeRow = ({ promoCode }: { promoCode: AdminPromoCodeListItemResponse
         >
           {promoCode.code}
         </Link>
-        <p className="text-text-muted mt-1 text-xs">ID: {promoCode.id}</p>
+        <p className="text-text-muted mt-1 text-xs">Номер: {promoCode.id}</p>
       </TableCell>
       <TableCell label="Название" className="@max-5xl:col-span-2">{promoCode.name ?? "-"}</TableCell>
       <TableCell label="Скидка">
@@ -163,7 +164,7 @@ const PromoCodeRow = ({ promoCode }: { promoCode: AdminPromoCodeListItemResponse
         >
           <Eye size={17} />
         </Link>
-        <DeletePromoButton id={promoCode.id} code={promoCode.code} />
+        {canDelete && <DeletePromoButton id={promoCode.id} code={promoCode.code} />}
       </TableCell>
     </tr>
   );

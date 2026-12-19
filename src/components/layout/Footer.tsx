@@ -61,7 +61,7 @@ export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) =>
           <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
             <p className="font-semibold text-slate-700">© 2026 {name}. Все права защищены.</p>
             <p className="text-[11px] text-slate-400">
-              {legalName} · ИНН {inn} · ОГРНИП {ogrn}
+              {[legalName, inn && `ИНН ${inn}`, ogrn && `${ogrn.length === 13 ? "ОГРН" : "ОГРНИП"} ${ogrn}`].filter(Boolean).join(" · ")}
             </p>
           </div>
 
@@ -82,11 +82,11 @@ export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) =>
               <Mail size={14} className="text-emerald-600 shrink-0" />
               <span className="min-w-0">{email}</span>
             </a> : null}
-            {phone || email ? <span aria-hidden="true" className="text-slate-300">•</span> : null}
-            <span className="inline-flex items-center gap-1.5 text-slate-500">
+            {city && (phone || email) ? <span aria-hidden="true" className="text-slate-300">•</span> : null}
+            {city && <span className="inline-flex items-center gap-1.5 text-slate-500">
               <MapPin size={14} className="text-emerald-600 shrink-0" />
               <span>{city}</span>
-            </span>
+            </span>}
           </div>
 
           {settings && <div className="flex min-w-0 flex-col items-start gap-1.5 lg:items-end">

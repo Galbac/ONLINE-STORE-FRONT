@@ -20,6 +20,7 @@ export const ProductTypeFilter = ({ currentType, buildHref }: ProductTypeFilterP
         const isActive = currentType === option.value;
         return (
           <Link
+            scroll={false}
             key={option.label}
             href={buildHref(option.value)}
             className={cn(

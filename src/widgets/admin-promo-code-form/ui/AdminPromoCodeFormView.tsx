@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Save } from "lucide-react";
@@ -25,6 +26,7 @@ export const AdminPromoCodeFormView = ({
   products,
   promoCode,
 }: AdminPromoCodeFormViewProps) => {
+  const changes = useFormChanges(promoCode);
   const isEditMode = Boolean(promoCode);
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +102,7 @@ export const AdminPromoCodeFormView = ({
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <form className="space-y-6" onSubmit={handleSubmit}>
+      <form {...changes.bindings} className="space-y-6" onSubmit={handleSubmit}>
         <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="space-y-6">
             <Card title="Условия промокода">
@@ -222,7 +224,7 @@ export const AdminPromoCodeFormView = ({
                 <DetailRow label="Выбрано категорий" value={selectedCategoryIds.size.toLocaleString("ru-RU")} />
                 {promoCode ? (
                   <>
-                    <DetailRow label="ID" value={String(promoCode.id)} />
+                    <DetailRow label="Номер" value={String(promoCode.id)} />
                     <DetailRow label="Использований" value={String(promoCode.usage_count)} />
                   </>
                 ) : null}
@@ -232,7 +234,7 @@ export const AdminPromoCodeFormView = ({
             <Card title="Сохранение">
               <button
                 className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-                disabled={isPending}
+                disabled={(isEditMode && !changes.changed) || isPending}
                 type="submit"
               >
                 <Save size={16} />

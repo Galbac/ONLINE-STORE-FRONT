@@ -328,6 +328,9 @@ class AdminApiClient {
       const data: unknown = await response.json();
 
       if (isRecord(data)) {
+        if (typeof window !== "undefined" && Array.isArray(data.detail)) {
+          window.dispatchEvent(new CustomEvent("grocery:invalid-fields", { detail: data.detail }));
+        }
         if (typeof data.message === "string") {
           return localizeErrorMessage(data.message);
         }

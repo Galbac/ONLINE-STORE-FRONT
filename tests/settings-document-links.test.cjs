@@ -36,6 +36,7 @@ for (const value of ["javascript:alert(1)", "data:text/html,test", "//example.co
 }
 
 const { getSettingsPayload } = moduleFor("src/widgets/admin-settings/ui/AdminSettingsView.tsx", {
+  "@/shared/lib/useFormChanges": {},
   react: {}, "react/jsx-runtime": require("react/jsx-runtime"), "lucide-react": {},
   "@/entities/admin-settings": {}, "@/shared/api": {}, "@/shared/lib/format": {}, "@/entities/settings": {},
   "./WeeklyScheduleEditor": {}, "@/shared/config": { ROUTES: routes },

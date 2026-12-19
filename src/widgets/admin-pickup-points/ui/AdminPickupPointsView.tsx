@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Edit2, Save, Trash2, X } from "lucide-react";
@@ -28,7 +30,9 @@ export const AdminPickupPointsView = ({
   filters,
   pickupPoints: initialPickupPoints,
 }: AdminPickupPointsViewProps) => {
-  const [listing, setListing] = useState(initialPickupPoints);
+  const router = useRouter();
+  const [updated, setUpdated] = useState<{ initial: AdminPickupPointListResponse; data: AdminPickupPointListResponse } | null>(null);
+  const listing = updated?.initial === initialPickupPoints ? updated.data : initialPickupPoints;
   const pickupPoints = listing.items;
   const [editingPointId, setEditingPointId] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -49,10 +53,10 @@ export const AdminPickupPointsView = ({
       if (response.page > Math.max(1, response.pages)) {
         const url = new URL(window.location.href);
         url.searchParams.set("page", String(Math.max(1, response.pages)));
-        window.location.assign(url.toString());
+        router.replace(url.pathname + url.search, { scroll: false });
         return;
       }
-      setListing(response);
+      setUpdated({ initial: initialPickupPoints, data: response });
     } catch (reason: unknown) {
       setError(`Изменения сохранены, но список не обновлён: ${getAdminErrorMessage(reason, "Обновите страницу.")}`);
     }
@@ -286,8 +290,10 @@ const PickupPointForm = ({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   point?: AdminPickupPointResponse;
   submitText: string;
-}) => (
-  <form className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${point ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={onSubmit}>
+}) => {
+  const changes = useFormChanges(point);
+  return (
+  <form {...changes.bindings} className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${point ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={onSubmit}>
     <Input defaultValue={point?.city} label="Город" name="city" required />
     <Input defaultValue={point?.name} label="Название" name="name" required />
     <Input defaultValue={point?.address} label="Адрес" name="address" required />
@@ -319,7 +325,7 @@ const PickupPointForm = ({
     </label>
     <button
       className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-      disabled={disabled}
+      disabled={disabled || (!!point && !changes.changed)}
       type="submit"
     >
       <Save size={16} />
@@ -327,6 +333,7 @@ const PickupPointForm = ({
     </button>
   </form>
 );
+};
 
 const Input = ({
   defaultValue,

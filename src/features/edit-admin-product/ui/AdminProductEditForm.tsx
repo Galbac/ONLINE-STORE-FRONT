@@ -1,5 +1,7 @@
 "use client";
 
+import { useFormChanges } from "@/shared/lib/useFormChanges";
+import { FilePreview, UnitSelect, numberProps } from "@/shared/ui/catalog-fields";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useState, useTransition } from "react";
 import Link from "next/link";
@@ -32,6 +34,7 @@ interface FormFieldProps {
 }
 
 export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, categories, onSaved, product }: AdminProductEditFormProps) => {
+  const changes = useFormChanges(product);
   const isHydrated = useIsHydrated();
   const [images, setImages] = useState<AdminProductImageResponse[]>(sortImages(product.images ?? []));
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -185,7 +188,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
   };
 
   return (
-    <form className="space-y-6" onSubmit={handleSubmit}>
+    <form {...changes.bindings} className="space-y-6" onSubmit={handleSubmit}>
       <fieldset className="min-w-0 space-y-6" disabled={!canUpdate || !isHydrated || isPending}>
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -219,7 +222,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
                 isPending && "opacity-75",
               )}
               type="submit"
-              disabled={isPending}
+              disabled={(!changes.changed && !selectedFiles.length) || isPending}
             >
               <Save size={18} />
               {isPending ? "Сохраняем..." : "Сохранить"}
@@ -244,7 +247,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
               <FormField label="Название" required>
                 <TextInput defaultValue={product.name} name="name" />
               </FormField>
-              <FormField label="Slug" required>
+              <FormField label="Адрес страницы" required>
                 <TextInput defaultValue={product.slug} name="slug" />
               </FormField>
               <FormField label="Категория">
@@ -262,7 +265,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
                 </select>
               </FormField>
               <FormField label="Единица измерения" required>
-                <TextInput defaultValue={product.unit} name="unit" />
+                <UnitSelect unit={product.unit} />
               </FormField>
               <FormField label="Тип товара" required>
                 <select
@@ -274,10 +277,10 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
                   <option value="weight">Весовой</option>
                 </select>
               </FormField>
-              <FormField label="SKU">
+              <FormField label="Артикул">
                 <TextInput defaultValue={product.sku ?? ""} name="sku" />
               </FormField>
-              <FormField label="Barcode">
+              <FormField label="Штрихкод">
                 <TextInput defaultValue={product.barcode ?? ""} name="barcode" />
               </FormField>
             </div>
@@ -308,7 +311,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
                 <input className="border-border h-11 w-full rounded-lg border bg-bg-secondary px-3 text-sm" value={product.stock_quantity} readOnly aria-describedby="product-stock-help" />
                 <span id="product-stock-help" className="text-text-secondary mt-1 block text-xs">Покупатель видит остаток выбранного магазина. Укажите количество по магазинам ниже, чтобы пересчитать общий остаток.</span>
               </FormField>
-              <FormField label="Порог низкого остатка" required>
+              <FormField label="Порог низкого остатка для предупреждения" required>
                 <TextInput
                   defaultValue={product.low_stock_threshold}
                   inputMode="decimal"
@@ -318,19 +321,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
             </div>
           </FormSection>
 
-          <FormSection title="SEO">
-            <div className="grid gap-4 md:grid-cols-2">
-              <FormField label="Meta title">
-                <TextInput defaultValue={product.seo?.meta_title ?? ""} name="meta_title" />
-              </FormField>
-              <FormField label="Meta description">
-                <TextInput
-                  defaultValue={product.seo?.meta_description ?? ""}
-                  name="meta_description"
-                />
-              </FormField>
-            </div>
-          </FormSection>
+
         </div>
 
         <div className="space-y-6">
@@ -366,7 +357,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
                     className="border-border flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
                     key={`${file.name}-${file.size}`}
                   >
-                    <span className="min-w-0 truncate">{file.name}</span>
+                    <FilePreview file={file} />
                     <span className="text-text-muted shrink-0">{formatFileSize(file.size)}</span>
                   </div>
                 ))}
@@ -386,7 +377,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
                 images.map((image, index) => (
                   <div className="border-border rounded-lg border p-3" key={image.id}>
                     <div
-                      className="h-36 rounded-lg bg-bg-secondary bg-cover bg-center"
+                      className="h-36 rounded-lg bg-bg-secondary bg-contain bg-no-repeat bg-center"
                       style={{ backgroundImage: `url(${image.url})` }}
                     />
                     <div className="mt-3 flex items-center justify-between gap-3">
@@ -474,6 +465,7 @@ const TextInput = ({ className, type = "text", ...props }: TextInputProps) => {
       )}
       type={type}
       {...props}
+      {...numberProps(props.name)}
     />
   );
 };
@@ -526,8 +518,9 @@ const IconButton = ({
 };
 
 const buildUpdatePayload = (formData: FormData): AdminProductUpdateRequest => {
-  const metaTitle = getOptionalString(formData, "meta_title");
-  const metaDescription = getOptionalString(formData, "meta_description");
+  const name = getRequiredString(formData, "name");
+  const metaTitle = `${name} — купить с доставкой | Победа`.slice(0, 255);
+  const metaDescription = `Купить ${name} в интернет-магазине «Победа». Заказывайте продукты с доставкой на дом.`;
   const categoryId = Number(getOptionalString(formData, "category_id"));
 
   return {
@@ -562,7 +555,7 @@ const validatePayload = (payload: AdminProductUpdateRequest): string | null => {
   }
 
   if (!payload.slug || payload.slug.length < 2) {
-    return "Введите slug товара.";
+    return "Введите адрес страницы товара.";
   }
 
   if (!payload.price || !isPositiveNumber(payload.price)) {

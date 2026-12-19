@@ -31,6 +31,7 @@ export const DietaryFilter = ({ currentTag, buildHref, hasHalal = true }: Dietar
         const isActive = currentTag?.toLowerCase() === option.value?.toLowerCase();
         return (
           <Link
+            scroll={false}
             key={option.label}
             href={buildHref(option.value)}
             className={cn(

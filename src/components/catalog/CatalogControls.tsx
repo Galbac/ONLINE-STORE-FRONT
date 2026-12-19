@@ -74,7 +74,8 @@ export const CatalogControls = ({
   let activeFiltersCount = 0;
   if (currentParams.category_id) activeFiltersCount++;
   if (hasDiscount) activeFiltersCount++;
-  if (isHalal || currentParams.tag === "halal") activeFiltersCount++;
+  if (isHalal || currentParams.tag) activeFiltersCount++;
+  if (currentParams.product_type) activeFiltersCount++;
   if (minPrice || maxPrice) activeFiltersCount++;
 
   useEffect(() => {

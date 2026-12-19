@@ -72,7 +72,6 @@ export const PwaInstallPrompt = () => {
     const outcome = await triggerInstallPrompt();
     if (outcome === "accepted") {
       setShowPrompt(false);
-      
     } else if (outcome === "unsupported") {
       router.push("/install");
       setShowPrompt(false);

@@ -18,6 +18,7 @@ export function DeletePromoButton({id, code}: {id: number; code: string}) {
       setBusy(true);
       try {
         await adminPromoCodeApi.delete(id);
+        toast.success("Промокод удалён");
         router.refresh();
       } catch (error) {
         setBusy(false);

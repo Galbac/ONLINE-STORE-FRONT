@@ -7,7 +7,7 @@ import { CatalogCartButton, CatalogFavoriteButton } from "@/features/catalog-pro
 import { cn } from "@/shared/config";
 import { ProductCard, type ProductViewMode } from "@/shared/ui";
 
-let lastVisit: { key: string; top: number; products: ProductListResponse["items"]; page: number; hasMore: boolean } | null = null;
+let lastVisit: { visit: number; key: string; top: number; products: ProductListResponse["items"]; page: number; hasMore: boolean } | null = null;
 
 interface CatalogProductFeedProps {
   initialProducts: ProductListResponse;
@@ -37,7 +37,7 @@ export const CatalogProductFeed = ({
   useLayoutEffect(() => {
     const saved = lastVisit;
     lastVisit = null;
-    if (!saved || key !== saved.key) return;
+    if (!saved || key !== saved.key || history.state?.catalogVisit !== saved.visit) return;
     const fresh = new Map(initialProducts.items.map(item => [item.id, item]));
     setProducts(saved.products.map(item => fresh.get(item.id) ?? item));
     setPage(saved.page);
@@ -107,7 +107,9 @@ export const CatalogProductFeed = ({
     <>
       <div className={gridClassName} aria-busy={loading} onClickCapture={event => {
         if (!event.metaKey && !event.ctrlKey && event.target instanceof Element && event.target.closest('a[href^="/product/"]')) {
-          lastVisit = { key, top: window.scrollY, products, page, hasMore };
+          const visit = Date.now();
+          history.replaceState({ ...history.state, catalogVisit: visit }, "");
+          lastVisit = { visit, key, top: window.scrollY, products, page, hasMore };
         }
       }}>
         {products.map((product) => (

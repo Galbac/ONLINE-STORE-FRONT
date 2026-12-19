@@ -1,6 +1,7 @@
 "use client";
 
 import { safeSessionStorage } from "@/shared/lib/safe-storage";
+import { useFieldFeedback } from "@/shared/lib/useFieldFeedback";
 import React, { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { ROUTES } from "@/shared/config";
@@ -35,6 +36,7 @@ const isLegalDocumentPath = (pathname: string): boolean => {
 };
 
 export const AppProviders = ({ children }: AppProvidersProps) => {
+  useFieldFeedback();
   const selectedStoreId = useStoreBranch((state) => state.selectedStore?.id);
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();

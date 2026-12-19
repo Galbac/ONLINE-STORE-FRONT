@@ -135,7 +135,7 @@ export const LoginForm = () => {
       <div className="space-y-4">
         <div>
           <label htmlFor="login-user-login" className="block text-xs font-bold text-slate-700 mb-1.5">
-            Email или номер телефона <span className="text-rose-500">*</span>
+            Почта или номер телефона <span className="text-rose-500">*</span>
           </label>
           <div
             className={cn(

@@ -137,6 +137,9 @@ export class ApiError extends Error {
       (value) => typeof value === "string" && value.trim(),
     );
     super(detailMessage || `Ошибка запроса (${status})`);
+    if (typeof window !== "undefined" && Array.isArray(data?.detail)) {
+      window.dispatchEvent(new CustomEvent("grocery:invalid-fields", { detail: data.detail }));
+    }
     this.name = "ApiError";
     this.status = status;
     this.statusText = statusText;

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useEffect, useState } from "react";
 import { adminProductApi, type AdminProductStoreResponse } from "@/entities/admin-product";
 import { getAdminErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
@@ -44,6 +45,7 @@ export const AdminProductStores = ({ canUpdate, productId, onSaved }: { canUpdat
 
 const StoreForm = ({ canUpdate, productId, store, onSaved }: { canUpdate: boolean; productId: number; store: AdminProductStoreResponse; onSaved: (() => Promise<void>) | undefined }) => {
   const [savedStore, setSavedStore] = useState(store);
+  const changes = useFormChanges(savedStore);
   const [useBasePrice, setUseBasePrice] = useState(store.uses_base_price);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -78,7 +80,7 @@ const StoreForm = ({ canUpdate, productId, store, onSaved }: { canUpdate: boolea
   };
 
   return (
-    <form className="border-border rounded-lg border p-4" onSubmit={(event) => { void save(event); }}>
+    <form {...changes.bindings} className="border-border rounded-lg border p-4" onSubmit={(event) => { void save(event); }}>
       <h3 className="font-semibold">{store.store_name}</h3>
       <p className="text-text-secondary mt-1 text-sm">{store.address}</p>
       <fieldset disabled={isSaving || !canUpdate} className="mt-4">
@@ -98,7 +100,7 @@ const StoreForm = ({ canUpdate, productId, store, onSaved }: { canUpdate: boolea
           </label>
         </div>
         <p className="text-text-muted mt-2 text-xs">В резерве: {Number(savedStore.reserved_quantity)}</p>
-        <button type="submit" className="bg-accent-primary text-accent-contrast mt-4 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50">{isSaving ? "Сохраняем…" : "Сохранить магазин"}</button>
+        <button disabled={!changes.changed && useBasePrice === savedStore.uses_base_price} type="submit" className="bg-accent-primary text-accent-contrast mt-4 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50">{isSaving ? "Сохраняем…" : "Сохранить магазин"}</button>
       </fieldset>
       {message && <p role="status" className="mt-2 text-sm text-emerald-600">{message}</p>}
       {error && <p role="alert" className="text-error mt-2 text-sm">{error}</p>}

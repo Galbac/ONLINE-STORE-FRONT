@@ -108,7 +108,7 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
     const parsedFileId = toPositiveInteger(fileId);
 
     if (parsedFileId === null) {
-      setErrorMessage("Введите корректный ID файла.");
+      setErrorMessage("Введите корректный номер файла.");
       return;
     }
 
@@ -162,7 +162,7 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
       <section>
         <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Загрузка файлов</h1>
         <p className="text-text-secondary mt-2">
-          Админская загрузка изображений, проверка файла по ID и удаление из хранилища.
+          Админская загрузка изображений, проверка файла по номеру и удаление из хранилища.
         </p>
       </section>
 
@@ -244,8 +244,8 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
                 setStatusMessage(null);
                 setErrorMessage(null);
               }}
-              aria-label="ID файла"
-              placeholder="ID файла"
+              aria-label="Номер файла"
+              placeholder="Номер файла"
               value={fileId}
             />
             <button
@@ -268,14 +268,14 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
             <PreviewPanel alt={currentFile.original_filename} previewUrl={currentFile.url} />
             <div className="min-w-0">
               <dl className="grid gap-4 sm:grid-cols-[170px_minmax(0,1fr)]">
-                <FileInfo label="ID" value={String(currentFile.id)} />
+                <FileInfo label="Номер" value={String(currentFile.id)} />
                 <FileInfo label="Файл" value={currentFile.original_filename} />
-                <FileInfo label="MIME" value={currentFile.mime_type} />
+                <FileInfo label="Тип файла" value={currentFile.mime_type} />
                 <FileInfo label="Размер" value={formatFileSize(currentFile.size)} />
                 <FileInfo label="Хранилище" value={currentFile.storage_type === "local" ? "Локальное (диск)" : currentFile.storage_type === "s3" ? "Облачное (S3)" : currentFile.storage_type} />
                 <FileInfo label="Назначение" value={getEntityTypeLabel(currentFile.entity_type)} />
                 <FileInfo label="Дата" value={formatDateTime(currentFile.created_at)} />
-                <FileInfo label="URL" value={currentFile.url} />
+                <FileInfo label="Адрес файла" value={currentFile.url} />
               </dl>
               {canDelete ? <button
                 className="text-error border-border hover:bg-bg-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
@@ -290,7 +290,7 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
           </div>
         ) : (
           <div className="bg-bg-secondary text-text-secondary mt-5 rounded-lg p-5 text-sm">
-            Загрузите изображение или найдите файл по ID.
+            Загрузите изображение или найдите файл по номеру.
           </div>
         )}
       </section>

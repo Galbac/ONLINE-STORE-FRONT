@@ -252,7 +252,7 @@ select:-webkit-autofill:active {
   border-radius: 0.75rem;
 }
 .rich-text-content .legal-table-scroll:focus-visible {
-  outline: 2px solid #059669;
+  outline: 2px solid #64748b;
   outline-offset: 2px;
 }
 .rich-text-content table {
@@ -369,11 +369,13 @@ select:-webkit-autofill:active {
   box-shadow: none !important;
   border-color: #94a3b8 !important;
 }
+button:focus-visible { outline-color: #64748b !important; --tw-ring-color: #94a3b8 !important; }
 button:focus:not(:focus-visible) { outline: none !important; box-shadow: none !important; }
 :is(input, select, textarea):is(:user-invalid, [aria-invalid="true"]) {
   border-color: #dc2626 !important;
   box-shadow: 0 0 0 1px #dc2626 !important;
 }
+button[data-save-button]:disabled,
 form button[type="submit"]:disabled {
   background: #e2e8f0;
   color: #475569;

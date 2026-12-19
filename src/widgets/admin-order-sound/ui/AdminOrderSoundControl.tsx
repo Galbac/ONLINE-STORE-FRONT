@@ -36,7 +36,6 @@ export const AdminOrderSoundControl = () => {
   }, []);
 
   const preview = async () => {
-
     setError(null);
     try {
       if (!(await enableAdminOrderSound()) || !(await playAdminOrderSound(1))) {

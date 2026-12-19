@@ -33,7 +33,7 @@ export const useModalFocus = <T extends HTMLElement>(
     const focusFirst = () => (controls()[0] ?? dialog).focus({ preventScroll: true });
     focusFirst();
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (dialogs.at(-1) !== dialog) return;
+      if (dialogs.at(-1) !== dialog || document.querySelector("dialog[open]")) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -49,7 +49,7 @@ export const useModalFocus = <T extends HTMLElement>(
       (elements[nextIndex] ?? dialog).focus({ preventScroll: true });
     };
     const handleFocus = (event: FocusEvent) => {
-      if (dialogs.at(-1) === dialog && event.target instanceof Node && !dialog.contains(event.target)) focusFirst();
+      if (!document.querySelector("dialog[open]") && dialogs.at(-1) === dialog && event.target instanceof Node && !dialog.contains(event.target)) focusFirst();
     };
     document.addEventListener("keydown", handleKeyDown, true);
     document.addEventListener("focusin", handleFocus);
@@ -63,7 +63,7 @@ export const useModalFocus = <T extends HTMLElement>(
       if (previousFocus?.isConnected && previousFocus.getClientRects().length && (!top || top.contains(previousFocus))) {
         previousFocus.focus({ preventScroll: true });
       } else {
-        top?.focus();
+        top?.focus({ preventScroll: true });
       }
     };
   }, [isOpen, returnFocusRef]);

@@ -85,7 +85,7 @@ export const ForgotPasswordForm = () => {
 
       <div>
         <label htmlFor="forgot-password-login" className="block text-xs font-bold text-slate-700 mb-1.5">
-          Email или номер телефона <span className="text-rose-500">*</span>
+          Почта или номер телефона <span className="text-rose-500">*</span>
         </label>
         <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
           <Mail size={18} className="text-slate-400 mr-2.5 shrink-0" />

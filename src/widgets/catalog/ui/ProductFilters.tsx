@@ -8,7 +8,7 @@ export const ProductFilters = ({ children, activeCount }: { children: ReactNode;
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 lg:sticky lg:top-[calc(var(--store-header-height,10rem)+1rem)] lg:max-h-[calc(100dvh-var(--store-header-height,10rem)-2rem)] lg:self-start lg:overflow-y-auto">
       <button
         type="button"
         className="border-border text-text-primary flex min-h-11 w-full items-center gap-2 rounded-xl border bg-white px-4 text-sm font-bold lg:hidden"

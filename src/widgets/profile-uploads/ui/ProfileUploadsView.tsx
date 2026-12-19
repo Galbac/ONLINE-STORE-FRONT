@@ -96,7 +96,7 @@ export const ProfileUploadsView = () => {
     const parsedFileId = toPositiveInteger(fileId);
 
     if (parsedFileId === null) {
-      setErrorMessage("Введите корректный ID файла.");
+      setErrorMessage("Введите корректный номер файла.");
       return;
     }
 
@@ -164,7 +164,7 @@ export const ProfileUploadsView = () => {
         <header className="mb-8">
           <h1 className="text-text-primary text-4xl font-bold md:text-5xl">Загрузка файлов</h1>
           <p className="text-text-secondary mt-4 max-w-2xl leading-7">
-            Проверьте информацию по ID файла. Загрузка и удаление доступны администратору и менеджеру.
+            Проверьте информацию по номеру файла. Загрузка и удаление доступны администратору и менеджеру.
           </p>
         </header>
 
@@ -223,8 +223,8 @@ export const ProfileUploadsView = () => {
               <input
                 className="border-border h-12 min-w-0 flex-1 rounded-lg border px-4 text-sm outline-none"
                 inputMode="numeric"
-                aria-label="ID файла"
-                placeholder="ID файла"
+                aria-label="Номер файла"
+                placeholder="Номер файла"
                 value={fileId}
                 disabled={isBusy}
                 onChange={(event) => {
@@ -264,14 +264,14 @@ export const ProfileUploadsView = () => {
               </div>
               <div>
                 <dl className="grid gap-4 sm:grid-cols-[180px_minmax(0,1fr)]">
-                  <FileInfo label="ID" value={String(currentFile.id)} />
+                  <FileInfo label="Номер" value={String(currentFile.id)} />
                   <FileInfo label="Файл" value={currentFile.original_filename} />
-                  <FileInfo label="MIME" value={currentFile.mime_type} />
+                  <FileInfo label="Тип файла" value={currentFile.mime_type} />
                   <FileInfo label="Размер" value={formatFileSize(currentFile.size)} />
                   <FileInfo label="Хранилище" value={currentFile.storage_type} />
                   <FileInfo label="Назначение" value={currentFile.entity_type ?? "Не указано"} />
                   <FileInfo label="Дата" value={formatDateTime(currentFile.created_at)} />
-                  <FileInfo label="URL" value={currentFile.url} />
+                  <FileInfo label="Адрес файла" value={currentFile.url} />
                 </dl>
                 {canManage ? <Button
                   className="mt-6 h-12 gap-2 bg-red-600 text-white hover:bg-red-700"
@@ -286,7 +286,7 @@ export const ProfileUploadsView = () => {
             </div>
           ) : (
             <div className="text-text-secondary bg-bg-hover mt-6 rounded-lg p-6 text-sm">
-              {canManage ? "Загрузите изображение или найдите файл по ID." : "Введите ID файла для просмотра."}
+              {canManage ? "Загрузите изображение или найдите файл по номеру." : "Введите ID файла для просмотра."}
             </div>
           )}
         </section>

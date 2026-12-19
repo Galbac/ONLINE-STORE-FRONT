@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
@@ -26,6 +27,7 @@ type PendingAction = "deactivate" | "delete" | "role" | "update";
 export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: AdminStaffDetailsViewProps) => {
   const router = useRouter();
   const [staff, setStaff] = useState(initialStaff);
+  const changes = useFormChanges(staff);
   const [selectedRoleCode, setSelectedRoleCode] = useState<string>(initialStaff.role);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -158,7 +160,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
             <div className="grid gap-4 md:grid-cols-2">
               <DetailRow label="Имя" value={staff.name} />
               <DetailRow label="Телефон" value={formatPhoneMask(staff.phone)} />
-              <DetailRow label="Email" value={staff.email ?? "-"} />
+              <DetailRow label="Электронная почта" value={staff.email ?? "-"} />
               <DetailRow label="Роль" value={currentRole?.name ?? staff.role} />
               <DetailRow label="Активность" value={staff.is_active ? "Активен" : "Неактивен"} />
               <DetailRow
@@ -190,11 +192,11 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
 
         <div className="space-y-6">
           <Card title="Редактирование">
-            <form className="space-y-3" onSubmit={handleUpdate}>
+            <form {...changes.bindings} className="space-y-3" onSubmit={handleUpdate}>
               <fieldset className="space-y-3" disabled={!canUpdate || pendingAction !== null}>
               <Input defaultValue={staff.name} label="Имя" name="name" required />
               <Input defaultValue={staff.phone} label="Телефон" name="phone" required />
-              <Input defaultValue={staff.email ?? ""} label="Email" name="email" type="email" />
+              <Input defaultValue={staff.email ?? ""} label="Электронная почта" name="email" type="email" />
               <label className="block">
                 <span className="mb-2 block text-sm font-bold">Активность</span>
                 <select
@@ -206,7 +208,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
                   <option value="false">Неактивен</option>
                 </select>
               </label>
-              <SubmitButton disabled={pendingAction === "update"} icon={<Save size={16} />}>
+              <SubmitButton disabled={!changes.changed || pendingAction === "update"} icon={<Save size={16} />}>
                 Сохранить
               </SubmitButton>
               </fieldset>
@@ -233,7 +235,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
                   ))}
                 </select>
               </label>
-              <SubmitButton disabled={pendingAction === "role"} icon={<Save size={16} />}>
+              <SubmitButton disabled={selectedRoleCode === staff.role || pendingAction !== null} icon={<Save size={16} />}>
                 Сменить роль
               </SubmitButton>
             </form>

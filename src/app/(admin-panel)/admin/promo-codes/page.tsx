@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { adminAuthApi } from "@/entities/admin-auth";
 import { adminPromoCodeApi, type AdminPromoCodeListParams } from "@/entities/admin-promo-code";
 import { ROUTES } from "@/shared/config";
 import { AdminPromoCodesView, type AdminPromoCodeFilters } from "@/widgets/admin-promo-codes";
@@ -23,12 +24,13 @@ export default async function Page({ searchParams }: AdminPromoCodesPageProps) {
   const filters = getFilters(await searchParams);
 
   try {
-    const promoCodes = await adminPromoCodeApi.getList(
-      getPromoCodeListParams(filters),
-      accessToken,
-    );
+    const [promoCodes, user] = await Promise.all([
+      adminPromoCodeApi.getList(getPromoCodeListParams(filters), accessToken),
+      adminAuthApi.getMe(accessToken),
+    ]);
+    const canDelete = user.role === "admin" || user.permissions.includes("admin:promo_codes:delete");
 
-    return <AdminPromoCodesView filters={filters} promoCodes={promoCodes} />;
+    return <AdminPromoCodesView canDelete={canDelete} filters={filters} promoCodes={promoCodes} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">

@@ -1,5 +1,7 @@
 "use client";
 
+import { useFormChanges } from "@/shared/lib/useFormChanges";
+import { FilePreview, fillSlug, numberProps } from "@/shared/ui/catalog-fields";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
@@ -313,7 +315,7 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
                 <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
                   <tr>
                     <TableHeader>Название</TableHeader>
-                    <TableHeader>Slug</TableHeader>
+                    <TableHeader>Адрес страницы</TableHeader>
                     <TableHeader>Товары</TableHeader>
                     <TableHeader>Статус</TableHeader>
                     <TableHeader><span className="sr-only">Действия</span></TableHeader>
@@ -472,6 +474,7 @@ const CategoryForm = ({
   onImageChange,
   onSubmit,
 }: CategoryFormProps) => {
+  const changes = useFormChanges(editingCategory);
   const errorRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
@@ -481,7 +484,7 @@ const CategoryForm = ({
   }, [errorMessage]);
 
   return (
-    <form
+    <form {...changes.bindings}
       className="border-border bg-bg-primary shadow-soft h-fit min-w-0 rounded-lg border p-5 sm:p-6"
       key={editingCategory?.id ?? "new-category"}
       onSubmit={onSubmit}
@@ -510,18 +513,18 @@ const CategoryForm = ({
 
       <div className="mt-5 space-y-4">
         <FormField label="Название" required>
-          <TextInput defaultValue={editingCategory?.name ?? ""} name="name" />
+          <TextInput onChange={editingCategory ? undefined : fillSlug} defaultValue={editingCategory?.name ?? ""} name="name" />
         </FormField>
-        <FormField label="Slug" required>
+        <FormField label="Адрес страницы" required>
           <TextInput defaultValue={editingCategory?.slug ?? ""} name="slug" />
         </FormField>
-        <FormField label="Родитель">
+        <FormField label="Родительская категория">
           <select
             className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
             defaultValue={editingCategory?.parent_id ?? ""}
             name="parent_id"
           >
-            <option value="">Корень</option>
+            <option value="">Без родителя (верхний уровень)</option>
             {categories
               .filter((category) => category.id !== editingCategory?.id)
               .map((category) => (
@@ -557,22 +560,12 @@ const CategoryForm = ({
             />
           </label>
         </div>
-        <FormField label="Meta title">
-          <TextInput defaultValue={editingCategory?.seo?.meta_title ?? ""} name="meta_title" />
-        </FormField>
-        <FormField label="Meta description">
-          <TextInput
-            defaultValue={editingCategory?.seo?.meta_description ?? ""}
-            name="meta_description"
-          />
-        </FormField>
-
         <div>
           <span className="mb-2 block text-sm font-bold">Изображение</span>
-          {editingCategory?.image_url ? (
+          {!selectedImage && editingCategory?.image_url ? (
             <div className="mb-3">
               <div
-                className="bg-bg-secondary h-36 rounded-lg bg-cover bg-center"
+                className="bg-bg-secondary h-36 rounded-lg bg-contain bg-no-repeat bg-center"
                 style={{ backgroundImage: `url(${editingCategory.image_url})` }}
               />
               <button
@@ -589,7 +582,7 @@ const CategoryForm = ({
           <label className="border-border hover:bg-bg-hover flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-4 text-center transition">
             <ImagePlus className="text-accent-primary" size={24} />
             <span className="mt-2 text-sm font-bold">
-              {selectedImage ? selectedImage.name : "Загрузить изображение"}
+              {selectedImage ? <FilePreview file={selectedImage} /> : "Загрузить изображение"}
             </span>
             <input
               className="sr-only"
@@ -608,7 +601,7 @@ const CategoryForm = ({
       <button
         className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-65"
         type="submit"
-        disabled={isPending}
+        disabled={(!!editingCategory && !changes.changed && !selectedImage) || isPending}
       >
         <Save size={18} />
         {isPending ? "Сохраняем..." : "Сохранить"}
@@ -641,6 +634,7 @@ const TextInput = ({ className, type = "text", ...props }: TextInputProps) => {
       )}
       type={type}
       {...props}
+      {...numberProps(props.name ?? "")}
     />
   );
 };
@@ -679,8 +673,8 @@ const TableCell = ({ children }: { children: React.ReactNode }) => {
 
 const buildPayload = (formData: FormData): AdminCategoryPayload => {
   const parentId = Number(getOptionalString(formData, "parent_id"));
-  const metaTitle = getOptionalString(formData, "meta_title");
-  const metaDescription = getOptionalString(formData, "meta_description");
+  const metaTitle = `${getRequiredString(formData, "name")} с доставкой — Победа`.slice(0, 255);
+  const metaDescription = getOptionalString(formData, "description")?.slice(0, 500) ?? null;
 
   const payload: AdminCategoryPayload = {
     description: getOptionalString(formData, "description"),
@@ -705,7 +699,7 @@ const validatePayload = (payload: AdminCategoryPayload): string | null => {
   }
 
   if (payload.slug.length < 2) {
-    return "Введите slug категории.";
+    return "Введите адрес страницы категории.";
   }
 
   if (!Number.isInteger(payload.sort_order) || payload.sort_order < 0 || payload.sort_order > 2147483647) {

@@ -40,10 +40,10 @@ export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
         <Container className="flex items-center justify-between gap-4">
           {/* Город и выбор филиала */}
           <div className="flex items-center gap-2 sm:gap-4">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+            {city && <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
               <MapPin size={13} className="text-emerald-600 shrink-0" />
               <span>{city}</span>
-            </span>
+            </span>}
             <StoreBranchSelector {...branchOptions} />
 
             {/* Часы работы и статус доставки */}

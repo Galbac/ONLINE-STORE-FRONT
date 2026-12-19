@@ -44,7 +44,8 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
   const [contentHtml, setContentHtml] = useState<string>("");
   const [isActive, setIsActive] = useState<boolean>(true);
   const [isPending, startTransition] = useTransition();
-  const [hasChanges, setHasChanges] = useState<boolean>(false);
+  const hasChanges = !!currentDoc && (title !== currentDoc.title || description !== (currentDoc.description ?? "")
+    || contentHtml !== currentDoc.content_html || isActive !== currentDoc.is_active);
 
   useEffect(() => {
     if (!hasChanges) return;
@@ -63,7 +64,6 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
       setDescription(currentDoc.description || "");
       setContentHtml(currentDoc.content_html || "");
       setIsActive(currentDoc.is_active);
-      setHasChanges(false);
     }
   }, [currentDoc]);
 
@@ -85,22 +85,18 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
   // Mark changes
   const handleContentChange = (val: string) => {
     setContentHtml(val);
-    setHasChanges(true);
   };
 
   const handleTitleChange = (val: string) => {
     setTitle(val);
-    setHasChanges(true);
   };
 
   const handleDescriptionChange = (val: string) => {
     setDescription(val);
-    setHasChanges(true);
   };
 
   const handleActiveToggle = () => {
     setIsActive(!isActive);
-    setHasChanges(true);
   };
 
   const handleReset = () => {
@@ -109,7 +105,6 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
     setDescription(currentDoc.description || "");
     setContentHtml(currentDoc.content_html || "");
     setIsActive(currentDoc.is_active);
-    setHasChanges(false);
     
   };
 
@@ -132,7 +127,6 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
         });
 
         setCurrentDoc(updated);
-        setHasChanges(false);
         setMessage("Документ сохранён.");
 
         // Update list state
@@ -222,7 +216,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
           <button
             type="button"
             onClick={handleSave}
-            disabled={!hasChanges || isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug}
+            data-save-button disabled={!hasChanges || isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug}
             className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-10 items-center gap-2 rounded-lg px-4 text-xs font-bold transition disabled:opacity-60 shadow-xs active:scale-98 cursor-pointer"
           >
             <Save size={15} />
@@ -244,7 +238,6 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
               onClick={async () => {
                 if (doc.slug !== selectedSlug) {
                   if (hasChanges && !await confirmAction("Есть несохранённые изменения. Переключить документ и отменить их?")) return;
-                  setHasChanges(false);
                   setSelectedSlug(doc.slug);
                   setCurrentDoc(null);
                 }
@@ -313,7 +306,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
                   <input
                     type="text"
                     readOnly
-                    aria-label="URL документа"
+                    aria-label="Адрес документа"
                   value={getPublicUrl(selectedSlug)}
                     className="border-border bg-bg-secondary/70 text-text-secondary h-10 w-full rounded-lg border px-3 text-xs font-mono select-all outline-none"
                   />
@@ -392,7 +385,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
             <button
               type="button"
               onClick={handleSave}
-              disabled={isPending}
+              data-save-button disabled={!hasChanges || isPending || isLoadingDoc}
               className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center gap-2 rounded-xl px-6 text-sm font-bold transition disabled:opacity-60 shadow-sm active:scale-98 cursor-pointer"
             >
               <Save size={16} />

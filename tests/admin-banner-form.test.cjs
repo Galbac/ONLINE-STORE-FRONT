@@ -13,6 +13,8 @@ function fixture(confirmed) {
   let cursor = 0;
   const noop = () => null;
   const imports = {
+    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true}) },
+    "@/shared/ui/action-dialog": { confirmAction: async () => confirmed },
     react: { useState: initial => { const slot = cursor++; if (!(slot in state)) state[slot] = initial; return [state[slot], value => { state[slot] = value; }]; }, useTransition: () => [false, callback => tasks.push(callback())], useCallback: callback => callback, useEffect: noop },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": new Proxy({}, { get: () => noop }),
@@ -32,7 +34,7 @@ function fixture(confirmed) {
     if (!value?.props) return [];
     return [value, ...nodes(value.props.children)];
   }
-  return { calls, render, nodes, remove: async () => { nodes(render()).find(e => e.props["aria-label"] === "Удалить Баннер").props.onClick(); await Promise.all(tasks); } };
+  return { calls, render, nodes, remove: async () => { await nodes(render()).find(e => e.props["aria-label"] === "Удалить Баннер").props.onClick(); await Promise.all(tasks); } };
 }
 
 test("cancelled banner deletion never calls the API", async () => {

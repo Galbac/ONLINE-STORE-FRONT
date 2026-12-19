@@ -112,7 +112,7 @@ export const AdminLoginForm = () => {
 
       {/* Поля ввода */}
       <div className="space-y-4">
-        <FormField label="Email или телефон" required>
+        <FormField label="Почта или телефон" required>
           <div className="group relative flex h-12 items-center rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 transition-all duration-200 hover:border-slate-300 hover:bg-white focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-emerald-500/10">
             <input
               className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"

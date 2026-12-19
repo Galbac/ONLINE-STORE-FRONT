@@ -59,6 +59,8 @@ export const AddressModal = ({
     isDefault: false,
   });
 
+  const unchanged = initialData && (Object.keys(formData) as (keyof FormState)[]).every(key =>
+    formData[key] === (initialData[key] ?? (key === "isDefault" ? false : key === "city" ? DEFAULT_CITY : "")));
   const [errors, setErrors] = useState<FormErrors>({});
 
   useEffect(() => {
@@ -359,7 +361,7 @@ export const AddressModal = ({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !!unchanged}
               className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-xs transition-all active:scale-[0.98] cursor-pointer disabled:opacity-70 disabled:cursor-wait"
             >
               {isSubmitting

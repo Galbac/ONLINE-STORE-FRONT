@@ -12,6 +12,9 @@ function formFixture(kind) {
   const api = Object.fromEntries(["create", "update", "updateStock", "updateAvailability"].map(method => [method, async (...args) => { calls.push({ method, args }); return product; }]));
   const noop = () => null;
   const imports = {
+    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true}) },
+    "@/shared/ui/catalog-fields": {},
+    "@/shared/ui/action-dialog": { confirmAction: async () => false },
     react: { useState: initial => [initial, noop], useTransition: () => [false, callback => tasks.push(callback())] },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "next/link": { default: noop },

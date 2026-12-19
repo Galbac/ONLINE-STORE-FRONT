@@ -110,7 +110,7 @@ export const StockAlertButton = ({
               <form onSubmit={handleSubmit} className="mt-5 space-y-3">
                 <div>
                   <label htmlFor={`${formId}-contact`} className="block text-xs font-bold text-slate-600 mb-1">
-                    Email или телефон:
+                    Почта или телефон:
                   </label>
                   <input
                     id={`${formId}-contact`}

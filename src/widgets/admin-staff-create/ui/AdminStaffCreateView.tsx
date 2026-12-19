@@ -90,7 +90,7 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
           <fieldset className="grid min-w-0 gap-4 border-0 p-0 md:grid-cols-2" disabled={!isReady}>
             <Input label="Имя" name="name" required />
             <Input label="Телефон" name="phone" required type="tel" />
-            <Input label="Email" name="email" type="email" />
+            <Input label="Электронная почта" name="email" type="email" />
             <Input label="Пароль" name="password" required type="password" />
             <label className="block">
               <span className="mb-2 block text-sm font-bold">Роль</span>

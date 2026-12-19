@@ -1,7 +1,8 @@
 "use client";
 
+import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Mail, MessageCircle, Play, Save, Send, Volume2 } from "lucide-react";
+import { Mail, MessageCircle, Save, Send, Volume2 } from "lucide-react";
 import {
   adminNotificationApi,
   type AdminNotificationSettingsResponse,
@@ -21,9 +22,11 @@ export const AdminNotificationSettingsView = ({
   settings: initialSettings,
 }: AdminNotificationSettingsViewProps) => {
   const [settings, setSettings] = useState(initialSettings);
+  const changes = useFormChanges(settings);
   const [soundVolume, setSoundVolume] = useState(initialSettings.admin_order_sound_volume);
   const [soundError, setSoundError] = useState<string | null>(null);
-  const [isTestingSound, setIsTestingSound] = useState(false);
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(previewTimer.current), []);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [emailMessage, setEmailMessage] = useState<string | null>(null);
@@ -131,7 +134,7 @@ export const AdminNotificationSettingsView = ({
         setTelegramMessage(response.message);
       })
       .catch((err: unknown) => {
-        setTelegramError(getAdminErrorMessage(err, "Не удалось отправить тест в Telegram. Проверьте chat id и настройки бота."));
+        setTelegramError(getAdminErrorMessage(err, "Не удалось отправить тест в Telegram. Проверьте номер чата и настройки бота."));
       })
       .finally(() => {
         pendingRequests.current.telegram = false;
@@ -149,13 +152,13 @@ export const AdminNotificationSettingsView = ({
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard label="Email" value={settings.email_enabled ? "Включен" : "Отключен"} />
+        <SummaryCard label="Электронная почта" value={settings.email_enabled ? "Включен" : "Отключен"} />
         <SummaryCard label="Отправитель" value={settings.email_from ?? "Не указан"} />
         <SummaryCard label="Telegram" value={settings.telegram_enabled ? "Включен" : "Отключен"} />
-        <SummaryCard label="Chat ID" value={settings.telegram_admin_chat_id ?? "Не указан"} />
+        <SummaryCard label="Номер чата" value={settings.telegram_admin_chat_id ?? "Не указан"} />
       </section>
 
-      <form
+      <form {...changes.bindings}
         className="border-border bg-bg-primary shadow-soft rounded-lg border p-5"
         onSubmit={handleSettingsSubmit}
       >
@@ -165,19 +168,19 @@ export const AdminNotificationSettingsView = ({
           </span>
           <div>
             <h2 className="text-text-primary text-lg font-bold">Каналы</h2>
-            <p className="text-text-secondary text-sm">Email и Telegram для системных событий.</p>
+            <p className="text-text-secondary text-sm">Почта и Telegram для системных событий.</p>
           </div>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <SelectBoolean
             defaultValue={settings.email_enabled}
-            label="Email-уведомления"
+            label="Уведомления по почте"
             name="email_enabled"
           />
           <Input
             defaultValue={settings.email_from ?? undefined}
-            label="Email отправителя"
+            label="Почта отправителя"
             name="email_from"
             type="email"
           />
@@ -194,7 +197,7 @@ export const AdminNotificationSettingsView = ({
           />
           <Input
             defaultValue={settings.telegram_admin_chat_id ?? undefined}
-            label="Telegram chat id"
+            label="Номер чата Telegram"
             name="telegram_admin_chat_id"
           />
         </div>
@@ -221,31 +224,26 @@ export const AdminNotificationSettingsView = ({
                 max="1"
                 min="0"
                 name="admin_order_sound_volume"
-                onChange={(event) => setSoundVolume(Number(event.target.value))}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  setSoundVolume(value);
+                  setSoundError(null);
+                  clearTimeout(previewTimer.current);
+                  if (!value) return;
+                  void enableAdminOrderSound();
+                  previewTimer.current = setTimeout(async () => {
+                    if (!await playAdminOrderSound(value)) setSoundError("Проверьте громкость и разрешения браузера.");
+                  }, 150);
+                }}
                 step="0.05"
                 type="range"
                 value={soundVolume}
               />
               <span className="text-text-secondary mt-1 block text-xs">
-                Нажмите «Проверить звук», чтобы проверить громкость и разрешить воспроизведение в браузере.
+                При изменении громкости прозвучит сигнал нового заказа.
               </span>
             </label>
-            <button
-              className="border-border hover:bg-bg-hover inline-flex h-11 items-center justify-center gap-2 self-end rounded-lg border px-4 text-sm font-bold transition"
-              disabled={isTestingSound || soundVolume === 0}
-              onClick={async () => {
-                setIsTestingSound(true);
-                setSoundError(null);
-                try {
-                  if (!(await enableAdminOrderSound()) || !(await playAdminOrderSound(soundVolume))) {
-                    setSoundError("Не удалось воспроизвести сигнал. Проверьте громкость устройства и настройки браузера.");
-                  }
-                } finally { setIsTestingSound(false); }
-              }}
-              type="button"
-            >
-              <Play size={15} /> {isTestingSound ? "Подключаем…" : "Проверить звук"}
-            </button>
+
             {soundError && <p role="alert" className="text-sm text-red-700">{soundError}</p>}
             <SelectBoolean
               defaultValue={settings.notify_admin_payment_error}
@@ -289,7 +287,7 @@ export const AdminNotificationSettingsView = ({
         </div> : null}
         <button
           className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition aria-disabled:opacity-60"
-          aria-disabled={isSaving}
+          disabled={!changes.changed || isSaving}
           aria-busy={isSaving}
           type="submit"
         >
@@ -328,7 +326,7 @@ export const AdminNotificationSettingsView = ({
           <form className="space-y-4" onSubmit={handleTestTelegramSubmit}>
             <Input
               defaultValue={settings.telegram_admin_chat_id ?? undefined}
-              label="Chat ID"
+              label="Номер чата"
               name="chat_id"
             />
             <Textarea label="Сообщение" name="message" />

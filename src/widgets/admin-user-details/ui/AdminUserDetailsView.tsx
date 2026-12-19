@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Lock, Save, Unlock } from "lucide-react";
@@ -25,7 +26,8 @@ type PendingAction = "block" | "unblock" | "update";
 
 export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDetailsViewProps) => {
   const [user, setUser] = useState(initialUser);
-  const [orders] = useState(initialOrders);
+  const changes = useFormChanges(user);
+  const orders = initialOrders;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
@@ -148,7 +150,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
             <div className="grid gap-4 md:grid-cols-2">
               <DetailRow label="Имя" value={user.name} />
               <DetailRow label="Телефон" value={formatPhoneMask(user.phone)} />
-              <DetailRow label="Email" value={user.email ?? "-"} />
+              <DetailRow label="Электронная почта" value={user.email ?? "-"} />
               <DetailRow label="Активность" value={user.is_active ? "Активен" : "Неактивен"} />
               <DetailRow
                 label="Блокировка"
@@ -185,8 +187,8 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
                 Страница {orders.page} из {orders.pages || 1}
               </span>
               <nav aria-label="Страницы заказов покупателя" className="flex gap-3 text-sm font-bold">
-                {orders.page > 1 ? <a className="underline" href={`${ROUTES.ADMIN_USER(user.id)}?page=${orders.page - 1}`}>Назад</a> : <span aria-disabled="true">Назад</span>}
-                {orders.page < orders.pages ? <a className="underline" href={`${ROUTES.ADMIN_USER(user.id)}?page=${orders.page + 1}`}>Вперед</a> : <span aria-disabled="true">Вперед</span>}
+                {orders.page > 1 ? <Link scroll={false} className="underline" href={`${ROUTES.ADMIN_USER(user.id)}?page=${orders.page - 1}`}>Назад</Link> : <span aria-disabled="true">Назад</span>}
+                {orders.page < orders.pages ? <Link scroll={false} className="underline" href={`${ROUTES.ADMIN_USER(user.id)}?page=${orders.page + 1}`}>Вперед</Link> : <span aria-disabled="true">Вперед</span>}
               </nav>
             </div>
           </Card>
@@ -194,10 +196,10 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
 
         <div className="min-w-0 space-y-6">
           <Card title="Редактирование">
-            <form className="space-y-3" onSubmit={handleUpdate}>
+            <form {...changes.bindings} className="space-y-3" onSubmit={handleUpdate}>
               <Input defaultValue={user.name} label="Имя" name="name" required />
               <Input defaultValue={user.phone} label="Телефон" name="phone" required />
-              <Input defaultValue={user.email ?? ""} label="Email" name="email" />
+              <Input defaultValue={user.email ?? ""} label="Электронная почта" name="email" />
               <label className="block">
                 <span className="mb-2 block text-sm font-bold">Активность</span>
                 <select
@@ -210,7 +212,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
                 </select>
               </label>
               {feedbackAction === "update" ? feedback : null}
-              <SubmitButton disabled={pendingAction !== null} icon={<Save size={16} />}>
+              <SubmitButton disabled={!changes.changed || pendingAction !== null} icon={<Save size={16} />}>
                 Сохранить
               </SubmitButton>
             </form>
@@ -450,8 +452,7 @@ const SubmitButton = ({
   return (
     <button
       className={`${className} inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition aria-disabled:opacity-60`}
-      aria-disabled={disabled}
-      aria-busy={disabled}
+      disabled={disabled}
       type="submit"
     >
       {icon}

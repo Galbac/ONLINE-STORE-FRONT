@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import type { CategoryShortResponse } from "@/entities/category";
 import { buildCatalogHref, type CatalogUrlParams } from "@/widgets/catalog/lib/catalogUrl";
+import { DietaryFilter } from "@/widgets/catalog/ui/DietaryFilter";
+import { ProductTypeFilter } from "@/widgets/catalog/ui/ProductTypeFilter";
 import { CatalogPriceFilter } from "@/widgets/catalog/ui/CatalogPriceFilter";
 
 export interface CatalogSidebarProps {
@@ -211,6 +213,21 @@ export const CatalogSidebar = ({
         </div>
       )}
 
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+        <h2 className="mb-3 text-sm font-bold text-slate-900">Тип товара</h2>
+        <ProductTypeFilter
+          currentType={currentParams.product_type}
+          buildHref={product_type => buildCatalogHref({ ...currentParams, product_type, page: undefined })}
+        />
+      </section>
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+        <h2 className="mb-3 text-sm font-bold text-slate-900">Диета и состав</h2>
+        <DietaryFilter
+          currentTag={currentParams.tag}
+          hasHalal={false}
+          buildHref={tag => buildCatalogHref({ ...currentParams, tag, page: undefined })}
+        />
+      </section>
     </aside>
   );
 };

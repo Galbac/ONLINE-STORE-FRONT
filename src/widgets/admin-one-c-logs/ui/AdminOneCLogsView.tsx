@@ -95,7 +95,7 @@ export const AdminOneCLogsView = ({ filters, logs }: AdminOneCLogsViewProps) => 
             <table className="w-full min-w-[1180px] border-collapse text-left">
               <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
                 <tr>
-                  <TableHeader>ID</TableHeader>
+                  <TableHeader>Номер</TableHeader>
                   <TableHeader>Дата</TableHeader>
                   <TableHeader>Направление</TableHeader>
                   <TableHeader>Тип данных</TableHeader>

@@ -22,6 +22,7 @@ function fixture(lookupId, succeeds = false) {
   };
   const noop = () => null;
   const imports = {
+    "@/shared/ui/action-dialog": { confirmAction: async () => true },
     react, "react/jsx-runtime": require("react/jsx-runtime"), "next/image": { default: noop },
     "lucide-react": new Proxy({}, { get: () => noop }),
     "@/entities/admin-upload": { adminUploadApi: api },
@@ -41,11 +42,11 @@ function fixture(lookupId, succeeds = false) {
   return {
     render, calls,
     lookup: async () => {
-      const form = render().find(node => node?.type === "form" && flat(node).some(child => child?.props?.["aria-label"] === "ID файла"));
+      const form = render().find(node => node?.type === "form" && flat(node).some(child => child?.props?.["aria-label"] === "Номер файла"));
       form.props.onSubmit({ preventDefault() {} });
       await Promise.all(tasks);
     },
-    remove: async () => { render().find(node => node?.type === "button" && flat(node.props.children).includes("Удалить файл")).props.onClick(); await Promise.all(tasks); },
+    remove: async () => { await render().find(node => node?.type === "button" && flat(node.props.children).includes("Удалить файл")).props.onClick(); await Promise.all(tasks); },
   };
 }
 

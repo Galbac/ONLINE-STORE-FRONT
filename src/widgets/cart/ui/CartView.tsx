@@ -1,4 +1,5 @@
 "use client";
+import { CatalogFavoriteButton } from "@/features/catalog-product-actions";
 import { toast } from "sonner";
 
 import { FormEvent, useEffect, useState, useTransition } from "react";
@@ -9,7 +10,6 @@ import {
   ArrowRight,
   Check,
   Clock,
-  Heart,
   LockKeyhole,
   Minus,
   Plus,
@@ -58,7 +58,6 @@ export const CartView = ({ initialCart }: CartViewProps) => {
     clearCart,
     applyPromoCode,
     removePromoCode,
-    addToFavorites,
     setCart,
     fetchCart,
   } = useCartStore();
@@ -192,7 +191,6 @@ export const CartView = ({ initialCart }: CartViewProps) => {
                     pendingAction={pendingAction}
                     onQuantityChange={(qty) => updateQuantity(item.id, qty, item)}
                     onRemove={() => removeItem(item.id, item.name)}
-                    onAddToFavorites={() => addToFavorites(item)}
                   />
                 ))}
               </section>
@@ -345,13 +343,11 @@ interface CartItemCardProps {
   pendingAction: string | null;
   onQuantityChange: (qty: number) => void;
   onRemove: () => void;
-  onAddToFavorites: () => void;
 }
 
 const CartItemCard = ({
   isBusy,
   item,
-  onAddToFavorites,
   onQuantityChange,
   onRemove,
   pendingAction,
@@ -365,8 +361,7 @@ const CartItemCard = ({
 
   const isCurrentBusy =
     pendingAction === "quantity-" + item.id ||
-    pendingAction === "delete-" + item.id ||
-    pendingAction === "fav-" + item.id;
+    pendingAction === "delete-" + item.id;
 
   const [draft, setDraft] = useState<string | null>(null);
   const minimum = Number(item.min_quantity ?? step);
@@ -499,16 +494,7 @@ const CartItemCard = ({
 
           {/* Кнопки: «В избранное» и «Удалить» — min-h-[44px] min-w-[40px] */}
           <div className="ml-auto flex items-center gap-1">
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={onAddToFavorites}
-              className="flex min-h-[44px] min-w-[40px] cursor-pointer items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-50 hover:text-rose-500 active:scale-90"
-              aria-label={"Добавить " + item.name + " в избранное"}
-              title="В избранное"
-            >
-              <Heart size={18} />
-            </button>
+            <CatalogFavoriteButton productId={item.product_id} productName={item.name} className="size-11 shadow-none sm:size-11" />
 
             <button
               type="button"

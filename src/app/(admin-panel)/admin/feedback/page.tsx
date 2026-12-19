@@ -220,7 +220,7 @@ export default function AdminFeedbackPage() {
                       variant="secondary"
                       className="min-h-11 whitespace-normal px-3 text-xs gap-1.5"
                     >
-                      <MessageSquare size={13} /> {f.email ? "Ответить клиенту" : "Email для ответа не указан"}
+                      <MessageSquare size={13} /> {f.email ? "Ответить клиенту" : "Почта для ответа не указана"}
                     </Button>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">

@@ -22,7 +22,7 @@ function load(file, imports, context = {}) {
   return exports;
 }
 
-test("a new server filter, sort order or page resets only the result boundary", () => {
+test("a new server filter, sort order or page preserves the result boundary", () => {
   const params = new URLSearchParams({ q: "молоко" });
   const { QueryResults } = load("shared/ui/query-results/QueryResults.tsx", {
     react: require("react"), "next/navigation": { useSearchParams: () => params },
@@ -32,7 +32,7 @@ test("a new server filter, sort order or page resets only the result boundary", 
   assert.equal(render().key, initial);
   for (const [name, value] of [["sort", "price_desc"], ["page", "2"], ["is_available", "false"]]) {
     params.set(name, value);
-    assert.notEqual(render().key, initial);
+    assert.equal(render().key, initial);
     assert.equal(render().props.children, "Список");
     params.delete(name);
     assert.equal(render().key, initial);
@@ -64,7 +64,7 @@ test("admin search keeps false filters, resets pagination and restores the text 
       useRef: () => ({ current: null }),
       useTransition: () => [false, fn => fn()],
     },
-    "next/navigation": { useRouter: () => ({ push: url => pushes.push(url) }) },
+    "next/navigation": { useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ push: url => pushes.push(url) }) },
     "next/link": { default: () => null }, "lucide-react": {}, "@/shared/config/cn": { cn: () => "" },
   }, {
     window, document, HTMLInputElement, URLSearchParams, performance: { getEntriesByType: () => [] },
@@ -124,4 +124,37 @@ test("guest catalog skips personal requests and only a 401 can substitute empty 
   assert.equal(await fallbackOnUnauthorized("revoked", async () => { throw { status: 401 }; }, empty), empty);
   const failure = Object.assign(new Error("Unavailable"), { status: 503 });
   await assert.rejects(fallbackOnUnauthorized("signed", async () => { throw failure; }, empty), failure);
+});
+
+
+test("catalog fields keep manual slugs and reject invalid numeric input", () => {
+  class HTMLInputElement {
+    value = "";
+    dataset = {};
+    setCustomValidity(message) { this.error = message; }
+  }
+  const { fillSlug, numberProps } = load("shared/ui/catalog-fields.tsx", {
+    react: require("react"), "next/image": { default: () => null },
+  }, { HTMLInputElement });
+  const slug = new HTMLInputElement();
+  const rename = value => fillSlug({ target: { value, form: { elements: { namedItem: () => slug } } } });
+  rename("Яблоки Гала");
+  assert.equal(slug.value, "yabloki-gala");
+  rename("Яблоки Гала 2");
+  assert.equal(slug.value, "yabloki-gala-2");
+  slug.value = "custom";
+  rename("Яблоки");
+  assert.equal(slug.value, "custom");
+  const field = new HTMLInputElement();
+  for (const [name, raw, expected] of [
+    ["sort_order", "9!", "9"], ["price", "129,90ы", "129.90"],
+    ["old_price", "текст", ""], ["quantity_step", "0.125", "0.125"],
+  ]) {
+    field.value = raw;
+    numberProps(name).onInput({ currentTarget: field });
+    assert.equal(field.value, expected);
+  }
+  field.value = "0";
+  numberProps("min_quantity").onInput({ currentTarget: field });
+  assert.ok(field.error);
 });

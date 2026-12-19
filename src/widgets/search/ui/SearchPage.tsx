@@ -251,7 +251,7 @@ export const SearchPage = async ({ searchParams }: SearchPageProps) => {
           </div>
 
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8">
-            <ProductFilters activeCount={activeFilters} key={JSON.stringify(urlParams)}>
+            <ProductFilters activeCount={activeFilters}>
               <SearchFilters
                 categories={visibleCategories}
                 currentParams={urlParams}
@@ -420,7 +420,7 @@ const SearchFilters = ({
       <FilterPanel title="Категории">
         <ul className="max-h-80 space-y-3 overflow-y-auto">
           <li>
-            <Link
+            <Link scroll={false}
               className={cn(
                 "flex items-center justify-between gap-3 rounded-md px-1 py-1.5 text-sm transition",
                 currentCategoryId === undefined
@@ -441,7 +441,7 @@ const SearchFilters = ({
           </li>
           {categories.map((category) => (
             <li key={category.id}>
-              <Link
+              <Link scroll={false}
                 className={cn(
                   "flex items-center justify-between gap-3 rounded-md px-1 py-1.5 text-sm transition",
                   currentCategoryId === category.id
@@ -519,7 +519,7 @@ const SearchFilters = ({
         />
       </FilterPanel>
 
-      <Link
+      <Link scroll={false}
         className="border-border text-text-secondary hover:bg-bg-hover flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-bold transition"
         href={query ? `${ROUTES.SEARCH}?q=${encodeURIComponent(query)}` : ROUTES.SEARCH}
       >
@@ -552,7 +552,7 @@ interface ToggleFilterProps {
 
 const ToggleFilter = ({ active, href, label }: ToggleFilterProps) => {
   return (
-    <Link className="flex items-center justify-between gap-4" href={href}>
+    <Link scroll={false} className="flex items-center justify-between gap-4" href={href}>
       <span className="text-sm font-bold">{label}</span>
       <span
         className={cn(

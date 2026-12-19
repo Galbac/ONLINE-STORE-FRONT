@@ -94,12 +94,12 @@ export const ProfileNotificationTestView = () => {
         <section className="grid gap-6 lg:grid-cols-2">
           <TestCard
             icon={<Mail size={22} />}
-            title="Email"
+            title="Электронная почта"
             onSubmit={handleEmailSubmit}
             submitText="Отправить email"
             pending={pendingChannel === "email"}
           >
-            <Input label="Email" name="email" required type="email" />
+            <Input label="Электронная почта" name="email" required type="email" />
             <Input label="Тема" name="subject" />
             <Textarea label="Сообщение" name="message" />
           </TestCard>
@@ -111,7 +111,7 @@ export const ProfileNotificationTestView = () => {
             submitText="Отправить Telegram"
             pending={pendingChannel === "telegram"}
           >
-            <Input label="Chat ID" name="chat_id" />
+            <Input label="Номер чата" name="chat_id" />
             <Textarea label="Сообщение" name="message" />
           </TestCard>
         </section>

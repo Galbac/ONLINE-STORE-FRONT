@@ -385,7 +385,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
               <div className="rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-sm print:hidden">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   {/* Revision Date Indicator */}
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                  {document.effectiveDate && <div className="flex items-center gap-2 text-xs text-slate-500">
                     <span className="flex size-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
                       <Calendar size={14} />
                     </span>
@@ -395,7 +395,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                         {document.effectiveDate}
                       </time>
                     </span>
-                  </div>
+                  </div>}
 
                 </div>
 

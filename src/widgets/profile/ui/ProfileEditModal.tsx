@@ -17,7 +17,7 @@ interface ProfileEditModalProps {
 const inputClass = "mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-3 text-base font-normal text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20";
 
 export const ProfileEditModal = ({ user, onClose, onSaved }: ProfileEditModalProps) => {
-  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<ProfileFields>({
+  const { register, handleSubmit, setError, formState: { errors, isSubmitting, isDirty } } = useForm<ProfileFields>({
     defaultValues: { name: user.name, phone: profilePhone(user.phone), email: user.email ?? "" },
   });
   const dialogRef = useModalFocus<HTMLDivElement>(true, onClose, !isSubmitting);
@@ -61,7 +61,7 @@ export const ProfileEditModal = ({ user, onClose, onSaved }: ProfileEditModalPro
                 {...register("phone", { validate: value => validProfilePhone(value, user.phone) || "Введите телефон в формате +7 (999) 123-45-67" })} />
               {errors.phone && <p id="profile-phone-error" role="alert" className="mt-2 text-xs text-rose-700">{errors.phone.message}</p>}
               <p id="profile-phone-hint" className="mt-1.5 text-xs font-normal text-slate-600">
-                Новый номер станет логином. Его нужно будет подтвердить по SMS.
+                Новый номер станет логином. Его нужно будет подтвердить.
               </p>
             </div>
             <div>
@@ -74,7 +74,7 @@ export const ProfileEditModal = ({ user, onClose, onSaved }: ProfileEditModalPro
             {errors.root && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{errors.root.message}</p>}
             <div className="flex items-center justify-end gap-2 pt-2">
               <button type="button" onClick={onClose} className="h-11 cursor-pointer rounded-xl px-3 text-slate-600 hover:bg-slate-100">Отмена</button>
-              <button type="submit" className="bg-accent-primary text-accent-contrast h-11 cursor-pointer rounded-xl px-4 font-bold disabled:opacity-60">
+              <button disabled={!isDirty} type="submit" className="bg-accent-primary text-accent-contrast h-11 cursor-pointer rounded-xl px-4 font-bold disabled:opacity-60">
                 {isSubmitting ? "Сохраняем…" : "Сохранить"}
               </button>
             </div>

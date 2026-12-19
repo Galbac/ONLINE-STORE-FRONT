@@ -170,7 +170,7 @@ const ProductsFilters = ({
               className="placeholder:text-text-muted min-w-0 flex-1 bg-transparent text-sm outline-none"
               defaultValue={filters.q}
               name="q"
-              placeholder="Название, SKU, barcode"
+              placeholder="Название, артикул, штрихкод"
               type="search"
             />
           </span>
@@ -251,7 +251,7 @@ const ProductRow = ({ product }: { product: AdminProductListItemResponse }) => {
             {product.name}
           </Link>
           <p className="text-text-muted mt-1 text-xs">
-            SKU: {product.sku ?? "-"} · Штрихкод: {product.barcode ?? "-"}
+            Артикул: {product.sku ?? "-"} · Штрихкод: {product.barcode ?? "-"}
           </p>
         </div>
       </TableCell>

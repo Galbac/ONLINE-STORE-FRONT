@@ -119,6 +119,8 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
               required
               placeholder="Минимум 8 знаков"
               id="reset-password"
+              name="new_password"
+              aria-invalid={!!errorMessage && !rules.every(rule => rule.isValid)}
               value={values.password}
               onChange={(e) => setValues((prev) => ({ ...prev, password: e.target.value }))}
               className="h-11 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
@@ -141,6 +143,8 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
               required
               placeholder="Повторите новый пароль"
               id="reset-passwordConfirm"
+              name="new_password_confirm"
+              aria-invalid={!!errorMessage && values.passwordConfirm !== values.password}
               value={values.passwordConfirm}
               onChange={(e) => setValues((prev) => ({ ...prev, passwordConfirm: e.target.value }))}
               className="h-11 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
@@ -173,7 +177,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
 
       <button
         type="submit"
-        disabled={isBusy}
+        disabled={isBusy || (!values.password && !values.passwordConfirm)}
         className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-xs font-extrabold uppercase tracking-wider text-white shadow-lg shadow-emerald-600/20 hover:from-emerald-700 hover:to-teal-800 hover:shadow-emerald-600/30 active:scale-[0.99] transition-all disabled:opacity-60"
       >
         {isPending ? (

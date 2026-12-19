@@ -128,7 +128,7 @@ export const CatalogPage = async ({ searchParams }: CatalogPageProps) => {
 
   const urlParams = toCatalogUrlParams(searchParams);
   const rawMaxPrice = Number(bounds?.items[0]?.price ?? facets.max_price) || 1;
-  const sliderMax = Math.max(Math.ceil(rawMaxPrice), Number(maxPrice) || 0, Number(minPrice) || 0);
+  const sliderMax = Math.ceil(rawMaxPrice);
 
   return (
     <>
@@ -275,6 +275,14 @@ const CatalogToolbar = ({
             label="Сортировать:"
             name="sort"
             options={sortOptions}
+          />
+          <AutoSubmitSelect
+            action={ROUTES.CATALOG}
+            defaultValue={String(toPageSize(currentParams.limit))}
+            hiddenFields={getCatalogSortHiddenFields({ category_id: currentParams.category_id })}
+            label="Товаров за загрузку"
+            name="limit"
+            options={["24", "48", "96"].map(value => ({ value, label: value }))}
           />
           <ViewModeToggle
             gridHref={buildCatalogHref({ ...currentParams, page: undefined, view: undefined })}

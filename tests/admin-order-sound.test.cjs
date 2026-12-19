@@ -122,6 +122,18 @@ const audioFixture = ({ blocked = false, failFirstFetch = false, storageBlocked 
   };
 };
 
+test("navigating away while audio resumes skips the abandoned download and allows retry", async () => {
+  const f = audioFixture();
+  const controller = new AbortController();
+  const activation = f.api.enableAdminOrderSound(controller.signal);
+  controller.abort();
+  assert.equal(await activation, false);
+  assert.equal(f.fetches, 0);
+  assert.equal(f.api.getAdminOrderAudioState().ready, false);
+  assert.equal(await f.api.enableAdminOrderSound(), true);
+  assert.equal(f.fetches, 1);
+});
+
 test("new-order sound is a valid bundled MP3", () => {
   const bytes = readFileSync(path.join(__dirname, "../public/sounds/new-order.mp3"));
   assert.ok(bytes.length > 1000);

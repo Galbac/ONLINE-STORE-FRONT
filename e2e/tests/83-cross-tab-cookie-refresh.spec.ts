@@ -6,9 +6,11 @@ for (const scenario of [
   { delayedUnauthorized: false, staleCookie: false },
   { delayedUnauthorized: true, staleCookie: false },
   { delayedUnauthorized: false, staleCookie: true },
+  { delayedUnauthorized: false, staleCookie: true, staleStorage: true },
 ]) {
 const { delayedUnauthorized, staleCookie } = scenario;
-test(`${staleCookie ? 'delayed cookie visibility: ' : delayedUnauthorized ? 'late unauthorized response: ' : ''}two tabs recover invalid access tokens through one cookie refresh and persist both UI actions`, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
+const staleStorage = 'staleStorage' in scenario;
+test(`${staleStorage ? 'delayed cookie and storage visibility: ' : staleCookie ? 'delayed cookie visibility: ' : delayedUnauthorized ? 'late unauthorized response: ' : ''}two tabs recover invalid access tokens through one cookie refresh and persist both UI actions`, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
   test.setTimeout(90_000);
   const login = await page.request.post('/api/session/login', { data: { login: '+79990000003', password: 'StrongPassword123' } });
   expect(login.status()).toBe(200);
@@ -64,6 +66,18 @@ test(`${staleCookie ? 'delayed cookie visibility: ' : delayedUnauthorized ? 'lat
           set(value: string) { write.call(document, value); },
         });
       }, invalid);
+      if (staleStorage) for (const tab of [page, second]) await tab.evaluate(invalid => {
+        const getItem = Storage.prototype.getItem;
+        let visibleAt = 0;
+        Storage.prototype.getItem = function(key) {
+          const value = getItem.call(this, key);
+          if (key === 'access_token' && this === localStorage && value && value !== invalid) {
+            visibleAt ||= performance.now() + 40;
+            if (performance.now() < visibleAt) return invalid;
+          }
+          return value;
+        };
+      }, invalid);
       let initialRequests = 0, refreshes = 0;
       const successfulWrites: number[] = [];
       let release!: () => void;
@@ -109,7 +123,7 @@ test(`${staleCookie ? 'delayed cookie visibility: ' : delayedUnauthorized ? 'lat
         }
         const actual = await page.request.get('/api/users/me', { headers });
         expect(actual.status()).toBe(200);expect((await actual.json()).marketing_consent).toBe(!baseline);
-        outcomes.push({ width, tabs: 2, delayed_unauthorized: delayedUnauthorized, delayed_cookie_visibility: staleCookie, invalid_access_requests: initialRequests, refresh_requests: refreshes, successful_writes: successfulWrites.length, UI_and_API_persistence: true });
+        outcomes.push({ width, tabs: 2, delayed_unauthorized: delayedUnauthorized, delayed_cookie_visibility: staleCookie, delayed_storage_visibility: staleStorage, invalid_access_requests: initialRequests, refresh_requests: refreshes, successful_writes: successfulWrites.length, UI_and_API_persistence: true });
       } finally {
         release();releaseDelayed();await context.unroute('**/api/session/refresh');
         if (delayedUnauthorized) await context.unroute('**/api/users/marketing-consent');
@@ -124,6 +138,63 @@ test(`${staleCookie ? 'delayed cookie visibility: ' : delayedUnauthorized ? 'lat
     expect((await context.request.patch('/api/users/marketing-consent', { headers, data: { marketing_consent: baseline } })).status()).toBe(200);
     const logout = await context.request.post('/api/session/logout', { headers, data: {} });
     if (complete) expect(logout.status()).toBe(200);
+  }
+});
+}
+
+for (const stage of ['late 401', 'refresh success', 'refresh error'] as const) {
+test(stage + ' never replays a profile change after switching to a different customer', async ({ customer, context, consoleErrors }) => {
+  const { page } = customer;
+  const next = await page.request.post('/api/auth/login', { data: { login: '+79990000001', password: 'StrongPassword123' } });
+  expect(next.status()).toBe(200);
+  const auth = await next.json() as { access_token: string; refresh_token: string };
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  let attempts = 0;
+  let refreshes = 0;
+  try {
+    await page.goto('/profile');
+    const original = await page.evaluate(() => {
+      document.cookie = 'grocery_session=1; path=/';
+      return localStorage.getItem('access_token');
+    });
+    expect(Boolean(original)).toBe(true);
+    await context.route('**/api/session/refresh', async route => {
+      refreshes++;
+      await pending;
+      await route.fulfill(stage === 'refresh success'
+        ? { status: 200, json: { access_token: original, refresh_token: '' } }
+        : { status: 401, json: { detail: 'Сессия истекла' } });
+    });
+    const consent = page.locator('main:visible input[type=checkbox]');
+    await expect(consent).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    const baseline = await consent.isChecked();
+    await context.route('**/api/users/marketing-consent', async route => {
+      attempts++;
+      if (stage === 'late 401') await pending;
+      await route.fulfill({ status: 401, json: { detail: 'Сессия истекла' } });
+    });
+    await consent.click();
+    await expect.poll(() => stage === 'late 401' ? attempts : refreshes).toBe(1);
+    await page.evaluate(token => {
+      localStorage.setItem('access_token', token);
+      document.cookie = 'access_token=' + token + '; path=/';
+    }, auth.access_token);
+    release();
+    const alert = page.locator('main:visible [role=alert]');
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText('Аккаунт изменился. Обновите страницу.');
+    await expect(consent).toBeChecked({ checked: baseline });
+    expect(attempts).toBe(1);
+    expect(refreshes).toBe(stage === 'late 401' ? 0 : 1);
+    expect(await page.evaluate(token => localStorage.getItem('access_token') === token && document.cookie.includes('access_token=' + token), auth.access_token)).toBe(true);
+    await expect(page).toHaveURL(/\/profile$/);
+    expect(consoleErrors.errors).toEqual([]);
+  } finally {
+    release();
+    const logout = await context.request.post('/api/auth/logout', { headers: { Authorization: 'Bearer ' + auth.access_token }, data: { refresh_token: auth.refresh_token } });
+    expect(logout.status()).toBe(200);
   }
 });
 }

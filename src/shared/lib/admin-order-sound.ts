@@ -48,8 +48,12 @@ export const setAdminOrderDeviceVolume = (volume: number): void => {
   notify();
 };
 
-const loadSound = (context: AudioContext): Promise<AudioBuffer> => {
-  bufferPromise ??= fetch("/sounds/new-order.mp3", { signal: AbortSignal.timeout(15_000) })
+const loadSound = (context: AudioContext, signal?: AbortSignal): Promise<AudioBuffer> => {
+  if (bufferPromise) return bufferPromise;
+  const timeout = AbortSignal.timeout(15_000);
+  bufferPromise = fetch("/sounds/new-order.mp3", {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  })
     .then((response) => {
       if (!response.ok) throw new Error("Order sound unavailable");
       return response.arrayBuffer();
@@ -67,8 +71,8 @@ const loadSound = (context: AudioContext): Promise<AudioBuffer> => {
   return bufferPromise;
 };
 
-export const enableAdminOrderSound = async (): Promise<boolean> => {
-  if (typeof window === "undefined") return false;
+export const enableAdminOrderSound = async (signal?: AbortSignal): Promise<boolean> => {
+  if (typeof window === "undefined" || signal?.aborted) return false;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     audioContext ??= new AudioContext();
@@ -81,8 +85,9 @@ export const enableAdminOrderSound = async (): Promise<boolean> => {
         }),
       ]);
     }
-    if (audioContext.state !== "running") return false;
-    await loadSound(audioContext);
+    if (audioContext.state !== "running" || signal?.aborted) return false;
+    await loadSound(audioContext, signal);
+    if (signal?.aborted) return false;
     notify();
     return audioContext.state === "running";
   } catch {

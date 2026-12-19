@@ -1,4 +1,5 @@
 "use client";
+import { toast } from "sonner";
 
 import { FormEvent, useEffect, useState, useTransition } from "react";
 import Image from "next/image";
@@ -27,6 +28,7 @@ import {
 } from "@/entities/cart";
 import { apiClient } from "@/shared/api";
 import type { DeliveryOptionsResponse } from "@/entities/delivery";
+import { useStoreSettings } from "@/entities/settings";
 import { cn, ROUTES } from "@/shared/config";
 import { toPriceFormat } from "@/shared/lib/format";
 import { useIsHydrated } from "@/shared/lib/hooks";
@@ -34,7 +36,6 @@ import { Container } from "@/shared/ui";
 
 interface CartViewProps {
   initialCart?: CartResponse;
-  initialSummary?: CartSummaryResponse;
 }
 
 const quantityStepByType: Record<string, number> = {
@@ -42,7 +43,7 @@ const quantityStepByType: Record<string, number> = {
   weighted: 0.1,
 };
 
-export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
+export const CartView = ({ initialCart }: CartViewProps) => {
   const isHydrated = useIsHydrated();
   const {
     cart,
@@ -57,46 +58,39 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
     clearCart,
     applyPromoCode,
     removePromoCode,
-    moveToFavorites,
+    addToFavorites,
     setCart,
     fetchCart,
   } = useCartStore();
 
   const [promoCodeInput, setPromoCodeInput] = useState("");
   const [promoMessage, setPromoMessage] = useState<string | null>(null);
-  const [promoEnabled, setPromoEnabled] = useState(true);
+  const promoEnabled = useStoreSettings((state) => state.settings?.promo_codes_enabled ?? false);
   const [isPending] = useTransition();
 
   // Populate from initial props or fetch latest cart
   useEffect(() => {
-    if (initialCart && initialSummary) {
-      setCart(initialCart, initialSummary);
+    if (initialCart) {
+      setCart(initialCart);
     } else {
       void fetchCart();
     }
-  }, [initialCart, initialSummary, setCart, fetchCart]);
+  }, [initialCart, setCart, fetchCart]);
 
-  // Fetch delivery options threshold & promo settings
   useEffect(() => {
+    let active = true;
     setFreeDeliveryThreshold(null);
     apiClient
       .get<DeliveryOptionsResponse>("/api/delivery/options")
       .then((res) => {
+        if (!active) return;
         const threshold = res.delivery?.enabled && res.delivery.free_from_amount != null
           ? Number(res.delivery.free_from_amount)
           : null;
         setFreeDeliveryThreshold(threshold !== null && Number.isFinite(threshold) && threshold >= 0 ? threshold : null);
       })
-      .catch(() => setFreeDeliveryThreshold(null));
-
-    apiClient
-      .get<{ promo_codes_enabled?: boolean }>("/api/settings")
-      .then((res) => {
-        if (typeof res.promo_codes_enabled === "boolean") {
-          setPromoEnabled(res.promo_codes_enabled);
-        }
-      })
-      .catch(() => {});
+      .catch(() => { if (active) setFreeDeliveryThreshold(null); });
+    return () => { active = false; };
   }, [setFreeDeliveryThreshold]);
 
   const isBusy = isLoading || isPending || pendingAction !== null;
@@ -172,7 +166,7 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
         </div>
 
         {errorMessage && (
-          <div className="mb-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4 text-sm text-rose-800 shadow-xs">
+          <div role="alert" className="mb-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4 text-sm text-rose-800 shadow-xs">
             <AlertCircle className="mt-0.5 size-5 shrink-0 text-rose-600" />
             <span>{errorMessage}</span>
           </div>
@@ -198,7 +192,7 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
                     pendingAction={pendingAction}
                     onQuantityChange={(qty) => updateQuantity(item.id, qty, item)}
                     onRemove={() => removeItem(item.id, item.name)}
-                    onMoveToFavorites={() => moveToFavorites(item)}
+                    onAddToFavorites={() => addToFavorites(item)}
                   />
                 ))}
               </section>
@@ -219,7 +213,7 @@ export const CartView = ({ initialCart, initialSummary }: CartViewProps) => {
               )}
 
               {/* Блок промокода */}
-              {(promoEnabled || cart.promo_code_invalid) && (
+              {(promoEnabled || appliedPromo || cart.promo_code_invalid) && (
                 <section
                   aria-labelledby="promo-heading"
                   className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs"
@@ -351,13 +345,13 @@ interface CartItemCardProps {
   pendingAction: string | null;
   onQuantityChange: (qty: number) => void;
   onRemove: () => void;
-  onMoveToFavorites: () => void;
+  onAddToFavorites: () => void;
 }
 
 const CartItemCard = ({
   isBusy,
   item,
-  onMoveToFavorites,
+  onAddToFavorites,
   onQuantityChange,
   onRemove,
   pendingAction,
@@ -374,6 +368,11 @@ const CartItemCard = ({
     pendingAction === "delete-" + item.id ||
     pendingAction === "fav-" + item.id;
 
+  const [draft, setDraft] = useState<string | null>(null);
+  const minimum = Number(item.min_quantity ?? step);
+  const amount = Number(draft?.replace(",", "."));
+  const valid = amount >= minimum && amount <= Number(item.stock_quantity)
+    && Math.abs((amount - minimum) / step - Math.round((amount - minimum) / step)) < 1e-6;
   const handleMinus = () => {
     const next = roundQty(quantity - step);
     const minimum = Number(item.min_quantity ?? step);
@@ -456,14 +455,24 @@ const CartItemCard = ({
               <Minus size={15} />
             </button>
 
-            <span
-              aria-live="polite"
-              role="status"
-              className="min-w-[44px] px-1 text-center text-sm font-black whitespace-nowrap text-slate-900"
-            >
-              {formatQty(quantity)}
-              {item.unit ? ` ${item.unit}` : ""}
-            </span>
+            <label className="flex items-center text-sm font-bold">
+              <input className="w-12 text-center" inputMode="decimal" aria-label={`Количество — ${item.name}`}
+                disabled={isBusy || !item.is_available} value={draft ?? formatQty(quantity)}
+                aria-invalid={draft !== null && !valid}
+                onFocus={e => e.currentTarget.select()}
+                onChange={e => { if (/^\d*([.,]\d{0,3})?$/.test(e.target.value)) setDraft(e.target.value); }}
+                onKeyDown={e => {
+                  if (e.key === "Escape") setDraft(null);
+                  if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                }}
+                onBlur={() => {
+                  if (draft === null) return;
+                  if (!valid) { toast.error(`От ${minimum} до ${item.stock_quantity} ${item.unit}, шаг ${step}`); }
+                  else if (amount !== quantity) onQuantityChange(amount);
+                  setDraft(null);
+                }} />
+              {item.unit}
+            </label>
 
             <button
               type="button"
@@ -493,9 +502,9 @@ const CartItemCard = ({
             <button
               type="button"
               disabled={isBusy}
-              onClick={onMoveToFavorites}
+              onClick={onAddToFavorites}
               className="flex min-h-[44px] min-w-[40px] cursor-pointer items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-50 hover:text-rose-500 active:scale-90"
-              aria-label={"Переместить " + item.name + " в избранное"}
+              aria-label={"Добавить " + item.name + " в избранное"}
               title="В избранное"
             >
               <Heart size={18} />

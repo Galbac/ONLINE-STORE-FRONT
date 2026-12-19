@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { Plus, Trash2, Pencil } from "lucide-react";
 import { adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
@@ -114,8 +115,8 @@ export default function AdminBannersPage() {
     });
   };
 
-  const handleDelete = (bannerId: number) => {
-    if (!window.confirm("Удалить баннер?")) return;
+  const handleDelete = async (bannerId: number) => {
+    if (!await confirmAction("Удалить баннер?")) return;
     const token = getStoredAdminAccessToken();
     if (!token) return;
 

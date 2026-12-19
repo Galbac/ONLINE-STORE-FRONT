@@ -23,7 +23,10 @@ for (const operation of ['reset', 'change'] as const) {
         localStorage.setItem('grocery_push_banner_dismissed', String(Date.now()));
       }, { token: auth.access_token, store });
       let requests = 0;
-      page.on('request', request => { if (new URL(request.url()).pathname === path && request.method() === 'POST') requests++; });
+      const submitPaths = operation === 'reset' ? [path] : [path, '/api/session/change-password'];
+      page.on('request', request => {
+        if (request.method() === 'POST' && submitPaths.includes(new URL(request.url()).pathname)) requests++;
+      });
       const outcomes: unknown[] = [];
       for (const width of [390, 768, 1440]) {
         const password = width === 768 ? 'ПАРОЛЬ123' : 'UPPERCASE123';
@@ -53,6 +56,7 @@ for (const operation of ['reset', 'change'] as const) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.screenshot({ path: testInfo.outputPath(operation+'-lowercase-required-'+width+'.png'), fullPage: true });
         await page.waitForLoadState('networkidle');
+        expect(requests).toBe(before);
         outcomes.push({ width, password_kind: width === 768 ? 'Cyrillic uppercase' : 'ASCII uppercase', API_status: 400, UI_request_count: requests-before, draft_preserved: true });
       }
       // Schema-valid passwords reach token validation; this cannot change any password.

@@ -56,7 +56,9 @@ test('admin notification checkbox controls confirmation, status changes and canc
         const perform = async (operation: 'confirm' | 'status' | 'cancel', notify: boolean, status?: string) => {
           await expect(checkbox).toBeEnabled();
           if (notify) await checkbox.check(); else await checkbox.uncheck();
-          if (status) await page.locator('select[name=status]').selectOption(status);
+          const statusInput = page.locator('select[name=status]').filter({ visible: true });
+          await expect(statusInput).toHaveCount(1);
+          if (status) await statusInput.selectOption(status);
           const before = await notificationCount();
           const response = page.waitForResponse(r => r.request().method() === (operation === 'status' ? 'PATCH' : 'POST') && new URL(r.url()).pathname === `/api/admin/orders/${order.id}/${operation}`);
           const name = { confirm: 'Подтвердить', status: 'Сменить статус', cancel: 'Отменить заказ' }[operation];
@@ -64,8 +66,9 @@ test('admin notification checkbox controls confirmation, status changes and canc
           const result = await response;
           expect(result.status()).toBe(200);
           expect(result.request().postDataJSON().notify_customer).toBe(notify);
-          await expect(page.locator('select[name=status]')).toHaveValue(status ?? (operation === 'confirm' ? 'confirmed' : 'cancelled'));
+          await expect(statusInput).toHaveValue(status ?? (operation === 'confirm' ? 'confirmed' : 'cancelled'));
           await expect.poll(notificationCount).toBe(before + (notify ? 1 : 0));
+          await expect(page.locator('select[name=status]')).toHaveCount(1);
         };
         await perform('confirm', firstNotifies);
         await perform('status', !firstNotifies, 'assembling');

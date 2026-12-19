@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Save, CreditCard, ShieldCheck, Info } from "lucide-react";
 
 import {
@@ -9,7 +9,8 @@ import {
   type AdminSettingsResponse,
   type DayScheduleItem,
 } from "@/entities/admin-settings";
-import { AdminApiError } from "@/shared/api";
+import { AdminApiError, API_ENDPOINTS } from "@/shared/api";
+import { ROUTES } from "@/shared/config";
 import { localizeErrorMessage } from "@/shared/lib/format";
 import { notifySettingsUpdated } from "@/entities/settings";
 import { WeeklyScheduleEditor } from "./WeeklyScheduleEditor";
@@ -21,6 +22,8 @@ interface AdminSettingsViewProps {
 
 export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsViewProps) => {
   const [settings, setSettings] = useState(initialSettings);
+  const [siteOrigin, setSiteOrigin] = useState("");
+  useEffect(() => setSiteOrigin(window.location.origin), []);
   const [schedule, setSchedule] = useState<DayScheduleItem[] | null>(initialSettings.schedule ?? null);
   const [workingHours, setWorkingHours] = useState<string>(initialSettings.working_hours ?? "");
   const [paymentProvider, setPaymentProvider] = useState<string>(initialSettings.payment_provider || "yookassa");
@@ -28,9 +31,11 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const [paymentRevision, setPaymentRevision] = useState(0);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    if (isPending) return;
     const formData = new FormData(event.currentTarget);
     setIsPending(true);
     setMessage(null);
@@ -48,6 +53,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
       .update(payload)
       .then((response) => {
         setSettings(response);
+        setPaymentRevision((current) => current + 1);
         if (response.schedule) setSchedule(response.schedule);
         if (response.working_hours) setWorkingHours(response.working_hours);
         setMessage("Общие настройки сохранены.");
@@ -70,9 +76,6 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         </p>
       </section>
 
-      {message ? <Alert tone="success">{message}</Alert> : null}
-      {error ? <Alert tone="error">{error}</Alert> : null}
-
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <SummaryCard label="Магазин" value={settings.shop_name} />
         <SummaryCard label="Город" value={settings.default_city ?? "Не указан"} />
@@ -94,6 +97,15 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
             name="shop_name"
             required
           />
+          <Input name="legal_name" label="ИП или организация" defaultValue={settings.legal_name ?? ""} />
+          <Input name="inn" label="ИНН" inputMode="numeric" pattern="[0-9]{10}([0-9]{2})?" maxLength={12} defaultValue={settings.inn ?? ""} />
+          <Input name="ogrn" label="ОГРН или ОГРНИП" inputMode="numeric" pattern="[0-9]{13}([0-9]{2})?" maxLength={15} defaultValue={settings.ogrn ?? ""} />
+          <label className="text-sm font-bold">Подтверждение телефона
+            <select className="mt-2 h-11 w-full rounded-lg border px-3" name="phone_verification_method" defaultValue={settings.phone_verification_method ?? "sms"}>
+              <option value="sms">Код из СМС</option>
+              <option value="call">Звонок покупателя на номер SMS.ru</option>
+            </select>
+          </label>
           <Input defaultValue={settings.phone ?? undefined} label="Телефон" name="phone" />
           <Input
             defaultValue={settings.email ?? undefined}
@@ -174,7 +186,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
             <div>
               <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
                 <CreditCard size={18} className="text-accent-primary" />
-                Платёжный шлюз (Приём онлайн-платежей)
+                Приём онлайн-платежей
               </h3>
               <p className="text-xs text-text-secondary mt-0.5">
                 Выберите активный сервис эквайринга и настройте ключи интеграции
@@ -182,7 +194,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
             </div>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-accent-primary/10 text-accent-primary border border-accent-primary/20">
               <ShieldCheck size={13} />
-              {paymentProvider === "robokassa" ? "Активна Robokassa" : "Активна ЮKassa"}
+              Сохранено в настройках — {settings.payment_provider === "robokassa" ? "Robokassa" : "ЮKassa"}
             </span>
           </div>
 
@@ -208,19 +220,24 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
             {paymentProvider === "robokassa" && (
               <div>
                 <label className="block">
-                  <span className="mb-2 block text-sm font-bold">Тестовый режим Robokassa</span>
+                  <span className="mb-2 block text-sm font-bold">Режим Robokassa</span>
                   <select
                     className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm font-medium transition outline-none"
                     name="robokassa_is_test"
-                    value={robokassaIsTest ? "true" : "false"}
+                    disabled={settings.robokassa_test_forced}
+                    value={settings.robokassa_test_forced || robokassaIsTest ? "true" : "false"}
                     onChange={(e) => setRobokassaIsTest(e.target.value === "true")}
                   >
-                    <option value="false">Боевой режим (Реальные списания)</option>
-                    <option value="true">Тестовый режим (Без списания средств)</option>
+                    <option value="false">Боевой режим</option>
+                    <option value="true">Тестовый режим</option>
                   </select>
                 </label>
                 <p className="mt-1 text-xs text-text-secondary">
-                  В тестовом режиме Robokassa проверяет оплату тестовыми картами.
+                  {settings.robokassa_test_forced
+                    ? "Тестовый режим задан на сервере. Списаний не будет."
+                    : robokassaIsTest
+                      ? "Для проверки используйте тестовые карты. Списаний не будет."
+                      : "В боевом режиме с карты покупателя списываются деньги."}
                 </p>
               </div>
             )}
@@ -228,30 +245,28 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
 
           {/* Поля Robokassa */}
           {paymentProvider === "robokassa" ? (
-            <div key={paymentProvider} className="mt-4 rounded-xl border border-border bg-bg-secondary/40 p-4 space-y-4">
+            <div key={paymentProvider + paymentRevision} className="mt-4 rounded-xl border border-border bg-bg-secondary/40 p-4 space-y-4">
               <div className="flex items-center gap-2 text-sm font-bold text-text-primary">
                 <span>Параметры подключения Robokassa</span>
               </div>
               <div className="grid gap-4 md:grid-cols-3">
                 <Input
                   defaultValue={settings.robokassa_merchant_login ?? undefined}
-                  label="Идентификатор магазина (Merchant Login)"
+                  label="Логин магазина"
                   name="robokassa_merchant_login"
                   placeholder="shop_login"
                 />
-                <Input
-                  defaultValue={settings.robokassa_password_1 ?? undefined}
-                  label="Пароль #1 (Инициализация оплаты)"
+                <PaymentSecret
+                  configured={Boolean(settings.robokassa_password_1_configured)}
+                  disabled={isPending}
+                  label="Пароль №1 (оплата)"
                   name="robokassa_password_1"
-                  type="password"
-                  placeholder="Пароль 1 из ЛК"
                 />
-                <Input
-                  defaultValue={settings.robokassa_password_2 ?? undefined}
-                  label="Пароль #2 (ResultURL / Оповещение)"
+                <PaymentSecret
+                  configured={Boolean(settings.robokassa_password_2_configured)}
+                  disabled={isPending}
+                  label="Пароль №2 (ResultURL)"
                   name="robokassa_password_2"
-                  type="password"
-                  placeholder="Пароль 2 из ЛК"
                 />
               </div>
 
@@ -260,30 +275,29 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
                   <Info size={14} className="text-accent-primary" />
                   Реквизиты для личного кабинета Robokassa:
                 </div>
-                <p>• <b>Result URL:</b> <code className="bg-bg-secondary px-1 py-0.5 rounded text-[11px]">https://ваш-домен.ru/api/payments/webhook</code> (Метод: POST)</p>
-                <p>• <b>Success URL:</b> <code className="bg-bg-secondary px-1 py-0.5 rounded text-[11px]">https://ваш-домен.ru/payment/success</code> (Метод: GET/POST)</p>
-                <p>• <b>Fail URL:</b> <code className="bg-bg-secondary px-1 py-0.5 rounded text-[11px]">https://ваш-домен.ru/payment/fail</code> (Метод: GET/POST)</p>
+                <p>• <b>Result URL:</b> <code className="bg-bg-secondary px-1 py-0.5 rounded text-[11px] [overflow-wrap:anywhere]">{siteOrigin}{API_ENDPOINTS.PAYMENT.WEBHOOK}</code> (Метод: POST)</p>
+                <p>• <b>Success URL:</b> <code className="bg-bg-secondary px-1 py-0.5 rounded text-[11px] [overflow-wrap:anywhere]">{siteOrigin}{ROUTES.PAYMENT_SUCCESS}</code> (Метод: GET/POST)</p>
+                <p>• <b>Fail URL:</b> <code className="bg-bg-secondary px-1 py-0.5 rounded text-[11px] [overflow-wrap:anywhere]">{siteOrigin}{ROUTES.PAYMENT_FAIL}</code> (Метод: GET/POST)</p>
               </div>
             </div>
           ) : (
             /* Поля ЮKassa */
-            <div key={paymentProvider} className="mt-4 rounded-xl border border-border bg-bg-secondary/40 p-4 space-y-4">
+            <div key={paymentProvider + paymentRevision} className="mt-4 rounded-xl border border-border bg-bg-secondary/40 p-4 space-y-4">
               <div className="flex items-center gap-2 text-sm font-bold text-text-primary">
                 <span>Параметры подключения ЮKassa</span>
               </div>
               <div className="grid gap-4 md:grid-cols-2">
                 <Input
                   defaultValue={settings.yookassa_shop_id ?? undefined}
-                  label="Идентификатор магазина (Shop ID)"
+                  label="Номер магазина (Shop ID)"
                   name="yookassa_shop_id"
                   placeholder="123456"
                 />
-                <Input
-                  defaultValue={settings.yookassa_secret_key ?? undefined}
+                <PaymentSecret
+                  configured={Boolean(settings.yookassa_secret_key_configured)}
+                  disabled={isPending}
                   label="Секретный ключ (Secret Key)"
                   name="yookassa_secret_key"
-                  type="password"
-                  placeholder="live_..."
                 />
               </div>
 
@@ -292,7 +306,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
                   <Info size={14} className="text-accent-primary" />
                   Настройка Webhook в личном кабинете ЮKassa:
                 </div>
-                <p>• <b>URL для уведомлений:</b> <code className="bg-bg-secondary px-1 py-0.5 rounded text-[11px]">https://ваш-домен.ru/api/payments/webhook</code></p>
+                <p>• <b>URL для уведомлений:</b> <code className="bg-bg-secondary px-1 py-0.5 rounded text-[11px] [overflow-wrap:anywhere]">{siteOrigin}{API_ENDPOINTS.PAYMENT.WEBHOOK}</code></p>
                 <p>• <b>События:</b> payment.succeeded, payment.canceled, refund.succeeded</p>
               </div>
             </div>
@@ -311,30 +325,38 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           </div>
           <div className="grid gap-4 md:grid-cols-3">
             <Input
-              defaultValue={settings.privacy_policy_url ?? "/privacy"}
+              defaultValue={settings.privacy_policy_url ?? undefined}
+              placeholder={ROUTES.PRIVACY}
               label="Политика конфиденциальности (URL)"
               name="privacy_policy_url"
             />
             <Input
-              defaultValue={settings.user_agreement_url ?? "/offer"}
+              defaultValue={settings.user_agreement_url ?? undefined}
+              placeholder={ROUTES.OFFER}
               label="Публичная оферта (URL)"
               name="user_agreement_url"
             />
             <Input
-              defaultValue={settings.personal_data_consent_url ?? "/personal-data-consent"}
+              defaultValue={settings.personal_data_consent_url ?? undefined}
+              placeholder={ROUTES.PERSONAL_DATA_CONSENT}
               label="Согласие на обработку ПД (URL)"
               name="personal_data_consent_url"
             />
           </div>
         </div>
 
+        {message || error ? (
+          <div className="mt-5">
+            <Alert tone={error ? "error" : "success"}>{error || message}</Alert>
+          </div>
+        ) : null}
         <button
           className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
           disabled={isPending}
           type="submit"
         >
           <Save size={16} />
-          Сохранить
+          {isPending ? "Сохранение…" : "Сохранить"}
         </button>
       </form>
     </div>
@@ -363,17 +385,55 @@ const SelectBoolean = ({
   </label>
 );
 
+const PaymentSecret = ({ configured, disabled, label, name }: {
+  configured: boolean;
+  disabled: boolean;
+  label: string;
+  name: string;
+}) => {
+  const [remove, setRemove] = useState(false);
+  return (
+    <fieldset disabled={disabled} className="min-w-0 space-y-2">
+      <div>
+        <Input
+          label={label}
+          name={name}
+          type="password"
+          disabled={remove}
+          placeholder={configured ? "Значение сохранено" : "Введите значение"}
+        />
+      </div>
+      {configured && (
+        <label className="flex min-h-9 items-center gap-2 text-xs font-medium text-text-secondary">
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 accent-emerald-700"
+            name={"clear_" + name}
+            aria-label={"Удалить сохранённое значение поля «" + label + "»"}
+            checked={remove}
+            onChange={(event) => setRemove(event.target.checked)}
+          />
+          Удалить сохранённое значение
+        </label>
+      )}
+    </fieldset>
+  );
+};
+
 const Input = ({
   defaultValue,
+  disabled = false,
   label,
   min,
   name,
   placeholder,
   required = false,
   step,
-  type = "text",
+  type = "text", inputMode, pattern, maxLength,
 }: {
+  inputMode?: "numeric"; pattern?: string; maxLength?: number;
   defaultValue?: string | undefined;
+  disabled?: boolean;
   label: string;
   min?: string | undefined;
   name: string;
@@ -396,8 +456,10 @@ const Input = ({
         step={step}
         type={isPhone ? "tel" : type}
         placeholder={isPhone ? "+7 (___) ___-__-__" : placeholder}
-        maxLength={isPhone ? 18 : undefined}
-        autoComplete={isPhone ? "tel" : undefined}
+        disabled={disabled}
+        max={name === "min_order_amount" ? "9999999999.99" : undefined}
+        inputMode={inputMode} pattern={pattern} maxLength={isPhone ? 18 : type === "password" ? 255 : maxLength}
+        autoComplete={isPhone ? "tel" : type === "password" ? "new-password" : undefined}
         value={val}
         onChange={(e) => {
           if (isPhone) {
@@ -495,17 +557,17 @@ const getSettingsPayload = (
     working_hours: getNullableFormValue(formData, "working_hours"),
     payment_provider: getRequiredFormValue(formData, "payment_provider"),
     robokassa_merchant_login: getNullableFormValue(formData, "robokassa_merchant_login"),
-    robokassa_password_1: getNullableFormValue(formData, "robokassa_password_1"),
-    robokassa_password_2: getNullableFormValue(formData, "robokassa_password_2"),
     robokassa_is_test: getBooleanFormValue(formData, "robokassa_is_test"),
     yookassa_shop_id: getNullableFormValue(formData, "yookassa_shop_id"),
-    yookassa_secret_key: getNullableFormValue(formData, "yookassa_secret_key"),
     privacy_policy_url: getNullableFormValue(formData, "privacy_policy_url"),
     user_agreement_url: getNullableFormValue(formData, "user_agreement_url"),
     personal_data_consent_url: getNullableFormValue(formData, "personal_data_consent_url"),
   };
   const payload: AdminSettingsPayload = {};
 
+  for (const key of ["legal_name", "inn", "ogrn", "phone_verification_method"] as const) {
+    addChangedField(payload, key, getNullableFormValue(formData, key), currentSettings[key] ?? null);
+  }
   addChangedField(payload, "address", nextSettings.address, currentSettings.address ?? null);
   addChangedField(payload, "currency", nextSettings.currency, currentSettings.currency);
   addChangedField(
@@ -564,11 +626,14 @@ const getSettingsPayload = (
   addChangedField(payload, "user_agreement_url", nextSettings.user_agreement_url, currentSettings.user_agreement_url ?? null);
   addChangedField(payload, "personal_data_consent_url", nextSettings.personal_data_consent_url, currentSettings.personal_data_consent_url ?? null);
   if (formData.has("robokassa_merchant_login")) addChangedField(payload, "robokassa_merchant_login", nextSettings.robokassa_merchant_login, currentSettings.robokassa_merchant_login ?? null);
-  if (formData.has("robokassa_password_1")) addChangedField(payload, "robokassa_password_1", nextSettings.robokassa_password_1, currentSettings.robokassa_password_1 ?? null);
-  if (formData.has("robokassa_password_2")) addChangedField(payload, "robokassa_password_2", nextSettings.robokassa_password_2, currentSettings.robokassa_password_2 ?? null);
   if (formData.has("robokassa_is_test")) addChangedField(payload, "robokassa_is_test", nextSettings.robokassa_is_test, Boolean(currentSettings.robokassa_is_test));
   if (formData.has("yookassa_shop_id")) addChangedField(payload, "yookassa_shop_id", nextSettings.yookassa_shop_id, currentSettings.yookassa_shop_id ?? null);
-  if (formData.has("yookassa_secret_key")) addChangedField(payload, "yookassa_secret_key", nextSettings.yookassa_secret_key, currentSettings.yookassa_secret_key ?? null);
+
+  for (const field of ["robokassa_password_1", "robokassa_password_2", "yookassa_secret_key"]) {
+    const value = getNullableFormValue(formData, field);
+    if (formData.has("clear_" + field)) payload[field] = null;
+    else if (value) payload[field] = value;
+  }
 
   if (schedule && JSON.stringify(schedule) !== JSON.stringify(currentSettings.schedule ?? null)) {
     payload.schedule = schedule;

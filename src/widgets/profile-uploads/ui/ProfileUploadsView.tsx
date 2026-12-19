@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { Select } from "@/shared/ui/select";
 
 import { type ChangeEvent, type FormEvent, useEffect, useState, useTransition } from "react";
@@ -119,8 +120,8 @@ export const ProfileUploadsView = () => {
     });
   };
 
-  const handleDelete = (): void => {
-    if (!currentFile || !window.confirm(`Удалить файл №${currentFile.id} из хранилища? Действие нельзя отменить.`)) {
+  const handleDelete = async (): Promise<void> => {
+    if (!currentFile || !await confirmAction(`Удалить файл №${currentFile.id} из хранилища? Действие нельзя отменить.`)) {
       return;
     }
 

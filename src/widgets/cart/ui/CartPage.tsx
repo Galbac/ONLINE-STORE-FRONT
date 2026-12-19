@@ -6,9 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   cartApi,
   emptyCartResponse,
-  emptyCartSummaryResponse,
   type CartResponse,
-  type CartSummaryResponse,
 } from "@/entities/cart";
 import { isApiErrorStatus } from "@/shared/api";
 import { AuthGuard, clearStoredAuth, Container, getLoginRedirectHref } from "@/shared/ui";
@@ -17,7 +15,6 @@ import { CartSkeleton, CartView } from "./CartView";
 
 interface CartPageState {
   cart: CartResponse;
-  summary: CartSummaryResponse;
   status: "loading" | "ready" | "error";
 }
 
@@ -25,22 +22,23 @@ export const CartPage = () => {
   const selectedStoreId = useStoreBranch((state) => state.selectedStore?.id);
   const pathname = usePathname();
   const router = useRouter();
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<CartPageState>({
     cart: emptyCartResponse,
-    summary: emptyCartSummaryResponse,
     status: "loading",
   });
 
   useEffect(() => {
+    if (selectedStoreId !== useStoreBranch.getState().selectedStore?.id) return;
     let isActive = true;
     setState((current) => ({ ...current, status: "loading" }));
 
     const loadCart = async (): Promise<void> => {
       try {
-        const [cart, summary] = await Promise.all([cartApi.get(), cartApi.getSummary()]);
+        const cart = await cartApi.get();
 
         if (isActive) {
-          setState({ cart, summary, status: "ready" });
+          setState({ cart, status: "ready" });
         }
       } catch (error) {
         if (!isActive) {
@@ -62,17 +60,17 @@ export const CartPage = () => {
     return () => {
       isActive = false;
     };
-  }, [pathname, router, selectedStoreId]);
+  }, [attempt, pathname, router, selectedStoreId]);
 
   return (
     <>
       <AuthGuard fallback={<CartSkeleton />}>
         {state.status === "ready" ? (
-          <CartView initialCart={state.cart} initialSummary={state.summary} />
+          <CartView initialCart={state.cart} />
         ) : state.status === "loading" ? (
           <CartSkeleton />
         ) : (
-          <CartPageStateView status={state.status} />
+          <CartError onRetry={() => setAttempt((value) => value + 1)} />
         )}
       </AuthGuard>
       <Footer />
@@ -83,23 +81,24 @@ export const CartPage = () => {
   );
 };
 
-interface CartPageStateViewProps {
-  status: "loading" | "error";
-}
-
-const CartPageStateView = ({ status }: CartPageStateViewProps) => {
+const CartError = ({ onRetry }: { onRetry: () => void }) => {
   return (
     <main className="bg-bg-primary min-h-[70vh]">
       <Container className="py-10 md:py-14">
         <section className="border-border max-w-2xl rounded-lg border bg-white p-6 shadow-[0_14px_40px_rgb(20_28_18/0.06)] md:p-9">
           <h1 className="text-text-primary text-3xl font-bold">
-            {status === "loading" ? "Загружаем корзину" : "Не удалось загрузить корзину"}
+            Не удалось загрузить корзину
           </h1>
-          <p className="text-text-secondary mt-4 leading-7">
-            {status === "loading"
-              ? "Получаем актуальный состав корзины и итоговую сумму."
-              : "Попробуйте обновить страницу или войти заново."}
+          <p role="alert" className="text-text-secondary mt-4 leading-7">
+            Проверьте подключение к интернету и попробуйте ещё раз.
           </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-6 min-h-11 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-800"
+          >
+            Повторить попытку
+          </button>
         </section>
       </Container>
     </main>

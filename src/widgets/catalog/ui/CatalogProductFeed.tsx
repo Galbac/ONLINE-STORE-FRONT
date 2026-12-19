@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useCallback, useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { productApi, type ProductListParams, type ProductListResponse } from "@/entities/product";
 import { CatalogCartButton, CatalogFavoriteButton } from "@/features/catalog-product-actions";
 import { cn } from "@/shared/config";
 import { ProductCard, type ProductViewMode } from "@/shared/ui";
+
+let lastVisit: { key: string; top: number; products: ProductListResponse["items"]; page: number; hasMore: boolean } | null = null;
 
 interface CatalogProductFeedProps {
   initialProducts: ProductListResponse;
@@ -22,6 +24,7 @@ export const CatalogProductFeed = ({
   cartProductIds,
   favoriteProductIds,
 }: CatalogProductFeedProps) => {
+  const key = JSON.stringify([params, viewMode]);
   const [products, setProducts] = useState(initialProducts.items);
   const [page, setPage] = useState(initialProducts.page);
   const [hasMore, setHasMore] = useState(initialProducts.page < initialProducts.pages);
@@ -30,6 +33,17 @@ export const CatalogProductFeed = ({
   const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
   const mountedRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const saved = lastVisit;
+    lastVisit = null;
+    if (!saved || key !== saved.key) return;
+    const fresh = new Map(initialProducts.items.map(item => [item.id, item]));
+    setProducts(saved.products.map(item => fresh.get(item.id) ?? item));
+    setPage(saved.page);
+    setHasMore(saved.hasMore);
+    requestAnimationFrame(() => window.scrollTo({ top: saved.top, behavior: "instant" }));
+  }, [key, initialProducts]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -91,7 +105,11 @@ export const CatalogProductFeed = ({
 
   return (
     <>
-      <div className={gridClassName} aria-busy={loading}>
+      <div className={gridClassName} aria-busy={loading} onClickCapture={event => {
+        if (!event.metaKey && !event.ctrlKey && event.target instanceof Element && event.target.closest('a[href^="/product/"]')) {
+          lastVisit = { key, top: window.scrollY, products, page, hasMore };
+        }
+      }}>
         {products.map((product) => (
           <ProductCard
             key={product.id}

@@ -30,7 +30,7 @@ export const useModalFocus = <T extends HTMLElement>(
     )).filter(element => element.tabIndex >= 0 && !element.matches(":disabled") &&
       !element.closest("[inert]") && element.getClientRects().length > 0 &&
       getComputedStyle(element).visibility !== "hidden");
-    const focusFirst = () => (controls()[0] ?? dialog).focus();
+    const focusFirst = () => (controls()[0] ?? dialog).focus({ preventScroll: true });
     focusFirst();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (dialogs.at(-1) !== dialog) return;
@@ -46,7 +46,7 @@ export const useModalFocus = <T extends HTMLElement>(
       const nextIndex = event.shiftKey
         ? (index <= 0 ? elements.length - 1 : index - 1)
         : (index + 1) % elements.length;
-      (elements[nextIndex] ?? dialog).focus();
+      (elements[nextIndex] ?? dialog).focus({ preventScroll: true });
     };
     const handleFocus = (event: FocusEvent) => {
       if (dialogs.at(-1) === dialog && event.target instanceof Node && !dialog.contains(event.target)) focusFirst();
@@ -61,7 +61,7 @@ export const useModalFocus = <T extends HTMLElement>(
       if (dialogs.length === 0) document.body.style.overflow = previousBodyOverflow;
       const top = dialogs.at(-1);
       if (previousFocus?.isConnected && previousFocus.getClientRects().length && (!top || top.contains(previousFocus))) {
-        previousFocus.focus();
+        previousFocus.focus({ preventScroll: true });
       } else {
         top?.focus();
       }

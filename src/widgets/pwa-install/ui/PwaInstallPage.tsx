@@ -98,6 +98,7 @@ const safariDesktopInstructions = [
 const MenuPreview = ({ platform }: { platform: "ios" | "android" }) => (
   <div
     className="relative mx-auto mt-6 w-full max-w-sm rounded-[1.75rem] border border-slate-200 bg-slate-50 p-3 sm:p-4"
+    role="group"
     aria-label="Пример пункта меню для установки"
   >
     <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-300" aria-hidden="true" />
@@ -182,6 +183,10 @@ export const PwaInstallPage = ({ initialUserAgent = "" }: { initialUserAgent?: s
     };
   }, []);
 
+  const launchInstruction = platform === "desktop"
+    ? "Откройте магазин из списка приложений на компьютере."
+    : "Нажмите на значок магазина на главном экране.";
+
   const install = async () => {
     if (pendingRef.current) return;
     pendingRef.current = true;
@@ -190,7 +195,7 @@ export const PwaInstallPage = ({ initialUserAgent = "" }: { initialUserAgent?: s
       const outcome = await triggerInstallPrompt();
       setMessage(
         outcome === "accepted"
-          ? "Установка подтверждена. Откройте приложение с главного экрана."
+          ? `Установка подтверждена. ${launchInstruction}`
           : outcome === "dismissed"
             ? "Установка отменена. Вы можете повторить её через меню браузера."
             : "Браузер пока не предлагает автоматическую установку. Используйте инструкцию на этой странице.",
@@ -229,6 +234,7 @@ export const PwaInstallPage = ({ initialUserAgent = "" }: { initialUserAgent?: s
         <header className="flex items-center justify-between gap-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-5 sm:py-8">
           <Link
             href="/"
+            prefetch={false}
             aria-label={`${STORE_INFO.name} — в магазин`}
             className="flex min-w-0 items-center gap-3"
           >
@@ -249,6 +255,7 @@ export const PwaInstallPage = ({ initialUserAgent = "" }: { initialUserAgent?: s
           </Link>
           <Link
             href="/"
+            prefetch={false}
             className="hidden min-h-11 items-center gap-1 text-sm font-semibold text-emerald-800 sm:inline-flex"
           >
             В магазин <ArrowUpRight size={17} aria-hidden="true" />
@@ -267,10 +274,11 @@ export const PwaInstallPage = ({ initialUserAgent = "" }: { initialUserAgent?: s
             <p className="my-4 text-sm leading-6 text-slate-600">
               {standalone
                 ? "Всё готово для покупок. Уведомления и звук можно настроить в профиле."
-                : "Откройте иконку магазина на главном экране телефона. При первом запуске предложим включить уведомления и звук."}
+                : `${launchInstruction} При первом запуске предложим включить уведомления и звук.`}
             </p>
             <Link
               href="/"
+              prefetch={false}
               className="inline-flex min-h-12 items-center rounded-xl bg-emerald-700 px-6 font-bold text-white"
             >
               Открыть магазин
@@ -494,12 +502,15 @@ export const PwaInstallPage = ({ initialUserAgent = "" }: { initialUserAgent?: s
         <footer className="space-y-3 pb-3 text-center">
           <Link
             href="/"
+            prefetch={false}
             className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-800 underline underline-offset-4"
           >
             {standalone ? "Перейти в магазин" : "Продолжить в браузере"}
           </Link>
           <p className="mx-auto max-w-lg text-xs leading-5 text-slate-500">
-            Уведомления и звук настроим при первом запуске.
+            {standalone
+              ? "Уведомления и звук можно изменить в профиле."
+              : "При первом запуске предложим настроить уведомления и звук."}
           </p>
         </footer>
       </div>

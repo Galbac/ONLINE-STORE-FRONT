@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import {
   ADMIN_ORDER_AUDIO_CHANGED_EVENT,
@@ -12,7 +12,15 @@ import {
 
 export const AdminOrderSoundControl = () => {
   const [state, setState] = useState({ ready: false, volume: 1 });
-  const [pending, setPending] = useState(false);
+  const panel = useRef<HTMLDetailsElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    const outside = (e: PointerEvent) => {
+      if (panel.current && !panel.current.contains(e.target as Node)) panel.current.open = false;
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => { document.removeEventListener("pointerdown", outside); clearTimeout(timer.current); };
+  }, []);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const sync = () => setState(getAdminOrderAudioState());
@@ -28,7 +36,7 @@ export const AdminOrderSoundControl = () => {
   }, []);
 
   const preview = async () => {
-    setPending(true);
+
     setError(null);
     try {
       if (!(await enableAdminOrderSound()) || !(await playAdminOrderSound(1))) {
@@ -37,13 +45,13 @@ export const AdminOrderSoundControl = () => {
         );
       }
       setState(getAdminOrderAudioState());
-    } finally {
-      setPending(false);
+    } catch {
+      setError("Не удалось воспроизвести сигнал");
     }
   };
 
   return (
-    <details className="relative">
+    <details ref={panel} className="relative">
       <summary
         aria-label="Звук новых заказов"
         title={
@@ -65,22 +73,19 @@ export const AdminOrderSoundControl = () => {
             max="1"
             step="0.05"
             value={state.volume}
-            onChange={(event) => setAdminOrderDeviceVolume(Number(event.target.value))}
+            onChange={(event) => {
+              const volume = Number(event.target.value);
+              setAdminOrderDeviceVolume(volume);
+              clearTimeout(timer.current);
+              if (volume > 0) {
+                void enableAdminOrderSound();
+                timer.current = setTimeout(() => void preview(), 140);
+              }
+            }}
             className="mt-1 h-11 w-full accent-emerald-600"
           />
         </label>
-        <button
-          type="button"
-          disabled={pending || state.volume === 0}
-          onClick={() => void preview()}
-          className="min-h-11 w-full rounded-xl bg-emerald-600 px-3 text-sm font-bold text-white focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50"
-        >
-          {pending
-            ? "Подключаем…"
-            : state.ready
-              ? "Прослушать сигнал"
-              : "Включить и проверить звук"}
-        </button>
+
         <p className="text-xs leading-5 text-slate-600">
           Общие настройки — в разделе «Уведомления». На телефоне звук работает, пока админка
           открыта.

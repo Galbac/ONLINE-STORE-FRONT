@@ -2,7 +2,7 @@ import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
 
-test('zone form requires its amounts and saved zone minimum/free threshold govern checkout and the admin order', async ({ page, context, baseURL, consoleErrors }) => {
+test('zone form requires its amounts and saved zone minimum/free threshold govern checkout and the admin order', async ({ page, regularPriceCategoryId, context, baseURL, consoleErrors }) => {
   test.setTimeout(60000);
   const login = async (phone: string) => {
     const response = await page.request.post('/api/auth/login', { data: { login: phone, password: 'StrongPassword123' } });
@@ -12,7 +12,6 @@ test('zone form requires its amounts and saved zone minimum/free threshold gover
   const adminToken = await login('+79990000001'), customerToken = await login('+79990000003');
   const admin = { Authorization: `Bearer ${adminToken}` }, customer = { Authorization: `Bearer ${customerToken}` };
   const store = (await (await page.request.get('/api/delivery/pickup-points')).json()).items[0];
-  const category = (await (await page.request.get('/api/categories')).json()).items[0];
   await context.addCookies([
     { name: 'access_token', value: customerToken, url: new URL(baseURL!).origin },
     { name: 'admin_access_token', value: adminToken, url: new URL(baseURL!).origin },
@@ -29,6 +28,11 @@ test('zone form requires its amounts and saved zone minimum/free threshold gover
   let zoneId: number | undefined, productId: number | undefined, addressId: number | undefined, orderId: number | undefined;
   try {
     await page.goto('/admin/delivery/zones');
+    const expand = page.getByRole('button', { name: 'Создание зоны' });
+    if (await expand.isVisible()) {
+      await expand.click();
+      await expect(expand).toHaveAttribute('aria-expanded', 'true');
+    }
     const form = page.locator('main form').filter({ has: page.locator('[name=name]') }).first();
     await form.locator('[name=name]').fill(`Zone checkout ${suffix}`);
     await form.locator('[name=city]').fill(city);
@@ -52,7 +56,7 @@ test('zone form requires its amounts and saved zone minimum/free threshold gover
     const address = await page.request.post('/api/profile/addresses', { headers: customer, data: { title: `Zone checkout ${suffix}`, city, street: 'Контрольная', house: '1', is_default: false } });
     expect(address.status()).toBe(201);
     addressId = (await address.json()).id;
-    const product = await page.request.post('/api/admin/products', { headers: admin, data: { name: `Zone checkout ${suffix}`, slug: `zone-checkout-${suffix}`, category_id: category.id, price: '1500', unit: 'шт', product_type: 'piece', quantity_step: 1, min_quantity: 1, stock_quantity: 10, low_stock_threshold: 0 } });
+    const product = await page.request.post('/api/admin/products', { headers: admin, data: { name: `Zone checkout ${suffix}`, slug: `zone-checkout-${suffix}`, category_id: regularPriceCategoryId, price: '1500', unit: 'шт', product_type: 'piece', quantity_step: 1, min_quantity: 1, stock_quantity: 10, low_stock_threshold: 0 } });
     expect(product.status()).toBe(201);
     productId = (await product.json()).id;
     expect((await page.request.patch(`/api/admin/products/${productId}/stores/${store.id}`, { headers: admin, data: { stock_quantity: 10, price: '1500' } })).status()).toBe(200);

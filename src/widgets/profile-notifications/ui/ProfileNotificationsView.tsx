@@ -83,6 +83,7 @@ export const ProfileNotificationsView = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
   const isFirstLoad = useRef(true);
+  const failedAutoReadIds = useRef<number[] | undefined>(undefined);
 
   const {
     feedback,
@@ -114,6 +115,7 @@ export const ProfileNotificationsView = () => {
       try {
         setIsLoading(true);
         setErrorMessage(null);
+        failedAutoReadIds.current = undefined;
 
         const params = { ...toNotificationParams(activeFilter), page };
         let response = await notificationApi.getList(params, accessToken);
@@ -128,11 +130,13 @@ export const ProfileNotificationsView = () => {
             try {
               await notificationApi.markAllAsRead(accessToken, ids);
               window.dispatchEvent(new CustomEvent("customer-notifications-changed"));
-              if (!active) return;
-              response = await notificationApi.getList(params, accessToken);
             } catch (error: unknown) {
-              if (active) setErrorMessage(extractErrorMessage(error, "Не удалось обновить статус уведомлений."));
+              if (!active) return;
+              failedAutoReadIds.current = ids;
+              setErrorMessage(extractErrorMessage(error, "Не удалось обновить статус уведомлений."));
             }
+            if (!active) return;
+            if (!failedAutoReadIds.current) response = await notificationApi.getList(params, accessToken);
           }
         }
 
@@ -174,6 +178,7 @@ export const ProfileNotificationsView = () => {
     startTransition(async () => {
       try {
         setPendingNotificationId(notification.id);
+        failedAutoReadIds.current = undefined;
         setErrorMessage(null);
         const updatedNotification = await notificationApi.markAsRead(notification.id, accessToken);
 
@@ -193,19 +198,25 @@ export const ProfileNotificationsView = () => {
     });
   };
 
-  const handleMarkAllAsRead = async () => {
+  const handleMarkAllAsRead = (ids?: number[]) => {
     const accessToken = getStoredAccessToken();
     if (unreadCount === 0) return;
 
     startTransition(async () => {
       try {
         setErrorMessage(null);
-        await notificationApi.markAllAsRead(accessToken);
-        setNotifications((current) =>
-          current.map((item) => ({ ...item, is_read: true, read_at: new Date().toISOString() })),
-        );
-        setUnreadCount(0);
-        window.dispatchEvent(new CustomEvent("customer-notifications-read"));
+        failedAutoReadIds.current = ids;
+        await notificationApi.markAllAsRead(accessToken, ids);
+        failedAutoReadIds.current = undefined;
+        if (ids) {
+          window.dispatchEvent(new CustomEvent("customer-notifications-changed"));
+        } else {
+          setNotifications((current) =>
+            current.map((item) => item.is_read ? item : { ...item, is_read: true, read_at: new Date().toISOString() }),
+          );
+          setUnreadCount(0);
+          window.dispatchEvent(new CustomEvent("customer-notifications-read"));
+        }
         setRetryCount((current) => current + 1);
       } catch (error: unknown) {
         setErrorMessage(extractErrorMessage(error, "Не удалось прочитать все уведомления. Попробуйте снова."));
@@ -267,7 +278,7 @@ export const ProfileNotificationsView = () => {
           <div className="flex min-h-[44px] items-center gap-3 self-start sm:self-auto">
               <button
                 type="button"
-                onClick={handleMarkAllAsRead}
+                onClick={() => handleMarkAllAsRead()}
                 disabled={isPending || isLoading || unreadCount === 0}
                 className="disabled:cursor-default disabled:opacity-50 min-h-[44px] px-3 inline-flex items-center gap-2 text-sm font-semibold text-emerald-600 hover:text-emerald-700 transition-colors rounded-xl hover:bg-emerald-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
@@ -402,7 +413,16 @@ export const ProfileNotificationsView = () => {
         {errorMessage && (
           <div role="alert" className="text-error mb-4 rounded-xl bg-red-50 p-4 text-sm border border-red-200">
             <p>{errorMessage}</p>
-            <button type="button" className="mt-3 min-h-11 rounded-lg border px-4 font-semibold" aria-label="Повторить загрузку уведомлений" onClick={() => setRetryCount(current => current + 1)}>
+            <button
+              type="button"
+              className="mt-3 min-h-11 rounded-lg border px-4 font-semibold"
+              aria-label="Повторить загрузку уведомлений"
+              disabled={isLoading || isPending}
+              onClick={() => {
+                if (failedAutoReadIds.current) handleMarkAllAsRead(failedAutoReadIds.current);
+                else setRetryCount(current => current + 1);
+              }}
+            >
               Повторить
             </button>
           </div>

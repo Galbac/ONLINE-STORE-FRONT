@@ -95,27 +95,14 @@ export const CatalogPage = async ({ searchParams }: CatalogPageProps) => {
     productParams.article = article;
   }
 
-  const allCategoriesProductParams: ProductListParams = { ...productParams, page: 1, limit: 1 };
-  delete allCategoriesProductParams.category_id;
-
-  // Запрос реальной максимальной цены в базе данных среди доступных товаров (сортировка по убыванию цены)
-  const priceBoundsParams: ProductListParams = {
-    limit: 1,
-    page: 1,
-    sort: "price_desc",
-    in_stock: true,
-    ...(storeId !== undefined ? { store_id: storeId } : {}),
+  const allCategoriesProductParams: ProductListParams = {
+    in_stock: true, limit: 1, page: 1, ...(storeId ? { store_id: storeId } : {}),
   };
+  const priceBoundsParams = { ...productParams, limit: 1, page: 1, sort: "price_desc" as const };
+  delete priceBoundsParams.min_price;
+  delete priceBoundsParams.max_price;
 
-  if (categoryId !== undefined) {
-    priceBoundsParams.category_id = categoryId;
-  }
-
-  if (hasDiscount) {
-    priceBoundsParams.has_discount = true;
-  }
-
-  const [categoryTree, categories, products, allCategoriesProducts, cart, favorites, facets] =
+  const [categoryTree, categories, products, allCategoriesProducts, cart, favorites, facets, bounds] =
     await Promise.all([
       categoryApi.getTree(storeId),
       categoryApi.getList(storeId),
@@ -131,6 +118,7 @@ export const CatalogPage = async ({ searchParams }: CatalogPageProps) => {
         category_id: categoryId,
         store_id: storeId,
       }),
+      hasDiscount || tag || productType ? getCatalogProducts(priceBoundsParams, 1, 1) : null,
     ]);
 
   const visibleCategories = categories.items.length > 0 ? categories.items : categoryTree.items;
@@ -139,7 +127,7 @@ export const CatalogPage = async ({ searchParams }: CatalogPageProps) => {
   const cartProductIds = cart.items.map((item) => item.product_id);
 
   const urlParams = toCatalogUrlParams(searchParams);
-  const rawMaxPrice = Number(facets.max_price) || 500;
+  const rawMaxPrice = Number(bounds?.items[0]?.price ?? facets.max_price) || 1;
   const sliderMax = Math.max(Math.ceil(rawMaxPrice), Number(maxPrice) || 0, Number(minPrice) || 0);
 
   return (
@@ -160,7 +148,7 @@ export const CatalogPage = async ({ searchParams }: CatalogPageProps) => {
 
           <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]">
             {/* Сайдбар фильтров на десктопе */}
-            <div className="hidden lg:block">
+            <div className="sticky top-[calc(var(--store-header-height,10rem)+1rem)] hidden max-h-[calc(100dvh-var(--store-header-height,10rem)-2rem)] self-start overflow-y-auto lg:block">
               <CatalogSidebar
                 categories={visibleCategories}
                 allCategoriesTotal={allCategoriesProducts.total}
@@ -266,7 +254,7 @@ const CatalogToolbar = ({
             {minPrice ? <FilterChip label={`Цена: от ${minPrice} ₽`} /> : null}
             <Link
               className="px-2 py-2 text-sm font-semibold text-emerald-700 transition hover:text-emerald-800"
-              href={ROUTES.CATALOG}
+              scroll={false} href={ROUTES.CATALOG}
             >
               Сбросить все
             </Link>
@@ -324,7 +312,7 @@ const CatalogEmptyState = () => {
       </p>
       <Link
         className="mt-5 inline-flex h-11 items-center justify-center rounded-xl bg-emerald-600 px-6 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700"
-        href={ROUTES.CATALOG}
+        scroll={false} href={ROUTES.CATALOG}
       >
         Сбросить фильтры
       </Link>

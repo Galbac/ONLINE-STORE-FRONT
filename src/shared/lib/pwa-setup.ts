@@ -1,5 +1,5 @@
 import { enableNotificationSound } from "./notification-sound";
-import { isPushSupported } from "./push-notifications";
+import { isPushSupported, requestPushPermission } from "./push-notifications";
 
 export const PWA_SETUP_CHANGED_EVENT = "grocery-pwa-setup-changed";
 const SETUP_KEY = "grocery_pwa_setup_completed_v1";
@@ -53,20 +53,18 @@ export interface PwaSetupResult {
 const requestNotifications = async (): Promise<PwaSetupResult["notifications"]> => {
   if (!isPushSupported()) return "unsupported";
   try {
-    return Notification.permission === "default"
-      ? await Notification.requestPermission()
-      : Notification.permission;
+    return await requestPushPermission();
   } catch {
     return "error";
   }
 };
 
-export const configurePwaPermissions = async (): Promise<PwaSetupResult> => {
+export const configurePwaPermissions = async (signal?: AbortSignal): Promise<PwaSetupResult> => {
   // Both APIs must start during the same user gesture, before any await.
   const notifications = requestNotifications();
   const sound = enableNotificationSound();
   const result = await Promise.all([notifications, sound]);
-  if (result[0] === "granted") {
+  if (result[0] === "granted" && !signal?.aborted) {
     setPwaPushOptIn(true);
     window.dispatchEvent(new Event(PWA_SETUP_CHANGED_EVENT));
   }

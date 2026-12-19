@@ -20,6 +20,7 @@ const load = (file, globals = {}, imports = {}) => {
     exports: module.exports,
     URL,
     Event,
+    CustomEvent,
     require: (name) => {
       assert.ok(name in imports, `Unexpected import: ${name}`);
       return imports[name];
@@ -50,7 +51,7 @@ const renderInstallPage = (initialUserAgent) => {
       "react/jsx-runtime": require("react/jsx-runtime"),
       "next/image": ({ priority: _priority, unoptimized: _unoptimized, ...props }) =>
         React.createElement("img", props),
-      "next/link": (props) => React.createElement("a", props),
+      "next/link": ({ prefetch: _prefetch, ...props }) => React.createElement("a", props),
       "lucide-react": require("lucide-react"),
       "@/shared/config": {
         STORE_INFO: { name: "Победа" },
@@ -107,7 +108,8 @@ test("anonymous mobile users can open install while customer and admin routes re
           json: () => makeResponse("json"),
         },
       },
-      "@/shared/lib/auth-token": { isAccessTokenValid: () => false },
+      "@/shared/config/routes": load("src/shared/config/routes.ts"),
+      "@/shared/lib/auth-token": { isAccessTokenValid: token => token === "staff-session" },
       "@/shared/lib/auth-token/guestPages": load("src/shared/lib/auth-token/guestPages.ts"),
       "@/shared/lib/device/isMobileUserAgent": load("src/shared/lib/device/isMobileUserAgent.ts"),
     },
@@ -120,6 +122,16 @@ test("anonymous mobile users can open install while customer and admin routes re
   assert.equal(api.middleware(request("/install")).kind, "next");
   for (const pathname of ["/profile", "/cart", "/checkout", "/admin/orders"]) {
     assert.equal(api.middleware(request(pathname)).kind, "redirect", pathname);
+  }
+  for (const [path, destination] of [["/admin", "/admin/dashboard"], ["/admin/delivery", "/admin/delivery/settings"]]) {
+    const guest = api.middleware(request(path));
+    assert.equal(guest.url.pathname, "/admin/login");
+    assert.equal(guest.url.searchParams.get("next"), path);
+    const staff = request(path + "?store=3");
+    staff.cookies.get = key => key === "admin_access_token" ? { value: "staff-session" } : undefined;
+    const redirect = api.middleware(staff);
+    assert.equal(redirect.kind, "redirect");
+    assert.equal(redirect.url.href, "https://shop.example" + destination + "?store=3");
   }
   const matcher = new RegExp(`^${api.config.matcher.at(-1)}$`);
   assert.equal(matcher.test("/sounds/new-order.mp3"), false);
@@ -192,19 +204,22 @@ const setupFixture = ({
   storageBlocked = false,
 } = {}) => {
   const calls = [];
-  const window = new EventTarget();
+  const window = Object.assign(new EventTarget(), { setTimeout, clearTimeout });
   const storage = new Map();
+  const push = load("src/shared/lib/push-notifications.ts", {
+    window,
+    Notification: {
+      permission,
+      requestPermission: async () => {
+        calls.push("permission");
+        return choice;
+      },
+    },
+  }, { "@/shared/api/client": {} });
   const api = load(
     "src/shared/lib/pwa-setup.ts",
     {
       window,
-      Notification: {
-        permission,
-        requestPermission: async () => {
-          calls.push("permission");
-          return choice;
-        },
-      },
       localStorage: {
         getItem: (key) => storage.get(key) ?? null,
         setItem: (key, value) => {
@@ -220,7 +235,7 @@ const setupFixture = ({
           return sound;
         },
       },
-      "./push-notifications": { isPushSupported: () => supported },
+      "./push-notifications": { ...push, isPushSupported: () => supported },
     },
   );
   return { api, calls, window };
@@ -241,6 +256,20 @@ test("first launch starts both permission and sound APIs in one gesture, even be
   assert.equal(connects, 1);
   assert.equal(f.api.isPwaSetupComplete(), false);
   f.api.completePwaSetup();
+  assert.equal(f.api.isPwaSetupComplete(), true);
+});
+
+test("leaving setup while the system prompt is open ignores a late grant", async () => {
+  let answer;
+  const f = setupFixture({ choice: new Promise((resolve) => { answer = resolve; }) });
+  const controller = new AbortController();
+  const result = f.api.configurePwaPermissions(controller.signal);
+  assert.deepEqual(f.calls, ["permission", "sound"]);
+  controller.abort();
+  f.api.completePwaSetup();
+  answer("granted");
+  await result;
+  assert.equal(f.api.hasPwaPushOptIn(), false);
   assert.equal(f.api.isPwaSetupComplete(), true);
 });
 
@@ -307,6 +336,7 @@ test("after login, a first-launch opt-in connects push without a previous subscr
       },
     },
   );
+  hook.usePushNotifications({ reconnect: true });
   hook.usePushNotifications();
   const cleanups = effects.map((effect) => effect());
   await flush();

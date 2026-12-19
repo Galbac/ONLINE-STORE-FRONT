@@ -129,6 +129,7 @@ export interface TopProductItem {
   total_sales: string | number;
   current_stock: string | number;
   unit: string;
+  stock_unit?: string | null;
   abc_group?: string;
   xyz_group?: string | null;
 }
@@ -142,6 +143,7 @@ export interface HourlySalesItem {
 export interface CustomerAnalytics {
   total_customers: number;
   new_customers: number;
+  period_buyers: number;
   repeat_customers: number;
   repeat_purchase_rate: number;
   avg_items_per_order: number;

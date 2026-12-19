@@ -21,7 +21,7 @@ for (const resource of ['products', 'promo-codes', 'staff']) {
     if (resource === 'products') {
       await form.locator('[name=slug]').fill(`write-regression-${suffix}`);
       await form.locator('[name=price]').fill('125.25');
-      await form.locator('[name=stock_quantity]').fill('17');
+      await expect(form.locator('[name=stock_quantity]')).toHaveCount(0);
       await form.locator('[name=meta_title]').fill('Сохранённый SEO заголовок');
       const category = form.locator('[name=category_id]');
       expect(await category.evaluate(element => (element as HTMLSelectElement).validity.valueMissing)).toBe(true);
@@ -45,6 +45,17 @@ for (const resource of ['products', 'promo-codes', 'staff']) {
       await expect(page).toHaveURL(new RegExp(`${route}/\\d+$`));
       id = Number(new URL(page.url()).pathname.split('/').pop());
       await expect(form.locator('[name=name]')).toHaveValue(name);
+      if (resource === 'products') {
+        const store = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Цены и остатки по магазинам' }) }).locator('form').first();
+        const stock = store.locator('[name=stock_quantity]');
+        await expect(stock).toHaveValue('0');
+        await stock.fill('17');
+        const saved = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.startsWith(`/api/admin/products/${id}/stores/`));
+        await store.getByRole('button', { name: 'Сохранить магазин' }).click();
+        expect((await saved).status()).toBe(200);
+        await page.reload();
+        await expect(stock).toHaveValue('17');
+      }
       const updatedName = name + ' updated';
       await form.locator('[name=name]').fill(updatedName);
       const changed = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api${route}/${id}`);
@@ -102,6 +113,11 @@ test('banner edits persist, inactive banners leave the public feed, and 204 dele
     const publicFeed = await (await page.request.get('/api/banners')).json();
     expect(publicFeed.items.some((item: { id: number }) => item.id === id)).toBe(false);
     const removed = page.waitForResponse(response => response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/admin/banners/${id}`);
+    page.once('dialog', async dialog => {
+      expect(dialog.type()).toBe('confirm');
+      expect(dialog.message()).toContain('Удалить баннер?');
+      await dialog.accept();
+    });
     await page.getByRole('button', { name: `Удалить ${title}`, exact: true }).click();
     expect((await removed).status()).toBe(204);
     await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(0);

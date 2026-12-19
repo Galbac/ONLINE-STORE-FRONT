@@ -8,7 +8,6 @@ import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { isApiErrorStatus } from "@/shared/api";
 import { ensureAccessToken, redirectToLogin } from "@/shared/api/client";
 import { ROUTES } from "@/shared/config";
-import { notifyCartChanged } from "@/shared/lib/cart-events";
 import {
   AuthGuard,
   Button,
@@ -40,9 +39,6 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
   });
 
   useEffect(() => {
-    // Notify that cart was checked out and is now empty
-    notifyCartChanged({ itemsCount: 0 });
-
     if (!orderId) {
       setState((prev) => ({ ...prev, viewStatus: "not_found" }));
       return;

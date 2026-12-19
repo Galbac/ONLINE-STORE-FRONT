@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 
 import { useState, type ReactNode } from "react";
@@ -71,8 +72,8 @@ export const AdminDiscountsView = ({ discounts, filters }: AdminDiscountsViewPro
     });
   };
 
-  const handleDelete = (discountId: number): void => {
-    if (!window.confirm("Удалить скидку? Действие нельзя отменить.")) {
+  const handleDelete = async (discountId: number): Promise<void> => {
+    if (!await confirmAction("Удалить скидку? Действие нельзя отменить.")) {
       return;
     }
 

@@ -84,7 +84,7 @@ export const CatalogSidebar = ({
         {isCategoriesOpen && (
           <ul className="mt-3.5 space-y-1 max-h-[380px] overflow-y-auto pr-1 text-xs">
             <li>
-              <Link
+              <Link scroll={false}
                 href={buildCatalogHref({
                   ...currentParams,
                   category_id: undefined,
@@ -108,7 +108,7 @@ export const CatalogSidebar = ({
 
               return (
                 <li key={cat.id}>
-                  <Link
+                  <Link scroll={false}
                     href={buildCatalogHref({
                       ...currentParams,
                       category_id: String(cat.id),
@@ -160,7 +160,7 @@ export const CatalogSidebar = ({
                 </span>
                 <span className="text-[11px] text-slate-400">Только акции %</span>
               </div>
-              <Link
+              <Link scroll={false}
                 className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
                   hasDiscount ? "bg-emerald-600" : "bg-slate-200"
                 }`}
@@ -189,7 +189,7 @@ export const CatalogSidebar = ({
                 </span>
                 <span className="text-[11px] text-slate-400">Сертифицированное мясо</span>
               </div>
-              <Link
+              <Link scroll={false}
                 className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
                   halalActive ? "bg-emerald-600" : "bg-slate-200"
                 }`}

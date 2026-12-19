@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Printer, RefreshCw, Save, X } from "lucide-react";
@@ -104,7 +105,15 @@ export const AdminOrderDetailsView = ({
         setError("Действие выполнено, но обновить данные заказа не удалось. Обновите страницу.");
       }
     } catch (err: unknown) {
-      setError(getAdminErrorMessage(err, "Операция не выполнена. Проверьте данные или войдите заново."));
+      const message = getAdminErrorMessage(err, "Операция не выполнена. Проверьте данные или войдите заново.");
+      setError(message);
+      if (action === "sync") {
+        try {
+          setOrder(await adminOrderApi.getById(order.id, getStoredAdminAccessToken()));
+        } catch {
+          setError(message + " Обновить данные заказа не удалось. Обновите страницу.");
+        }
+      }
     } finally {
       setPendingAction(null);
     }
@@ -188,8 +197,10 @@ export const AdminOrderDetailsView = ({
         external_1c_id: response.external_1c_id ?? null,
         last_sync_at: response.last_sync_at ?? null,
         sync_status: response.sync_status,
+        sync_error: null,
+        sync_error_code: null,
       }));
-      setMessage("Синхронизация с 1С запущена.");
+      setMessage("Заказ синхронизирован с 1С.");
     });
   };
 
@@ -231,7 +242,7 @@ export const AdminOrderDetailsView = ({
   const canRefundPayment = paymentSummary?.status === "paid" && paymentSummary.id === order.payment?.id &&
     !["pending", "refunded"].includes(refundStatus ?? "") && Number(refundableAmount) > 0;
 
-  const handlePaymentRefund = (event: FormEvent<HTMLFormElement>): void => {
+  const handlePaymentRefund = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (!canRefundPayment || !paymentSummary || !refundableAmount || pendingAction) return;
 
@@ -247,7 +258,7 @@ export const AdminOrderDetailsView = ({
       setError(`Сумма превышает доступный остаток. Можно вернуть до ${toPriceFormat(refundableAmount)}.`);
       return;
     }
-    if (!window.confirm(`Вернуть ${toPriceFormat(amount)} по заказу №${order.order_number}?`)) return;
+    if (!await confirmAction(`Вернуть ${toPriceFormat(amount)} по заказу №${order.order_number}?`)) return;
 
     void runAction("refund", async () => {
       const response = await paymentApi.refund(
@@ -308,7 +319,7 @@ export const AdminOrderDetailsView = ({
           </Link>
           <button
             className="border-border hover:bg-bg-hover inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
-            disabled={pendingAction === "sync"}
+            disabled={pendingAction === "sync" || ["draft", "pending_payment"].includes(order.status) || order.sync_status === "synced"}
             onClick={handleSync}
             type="button"
           >
@@ -503,7 +514,7 @@ export const AdminOrderDetailsView = ({
           <Card title="1С">
             <div className="space-y-3">
               <DetailRow label="Синхронизация 1С" value={formatSyncStatus(order.sync_status)} />
-              <DetailRow label="external_1c_id" value={order.external_1c_id ?? "-"} />
+              <DetailRow label="Номер документа в 1С" value={order.external_1c_id ?? "-"} />
               <DetailRow label="Последняя синхронизация" value={formatDate(order.last_sync_at)} />
               <DetailRow label="Ошибка" value={order.sync_error ?? "-"} />
               <DetailRow label="Код ошибки" value={order.sync_error_code ?? "-"} />

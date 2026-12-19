@@ -20,13 +20,13 @@ export const PwaFirstLaunchSetup = () => {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<PwaSetupResult | null>(null);
-  const pendingRef = useRef(false);
+  const request = useRef<AbortController | null>(null);
   const close = () => {
-    if (pendingRef.current) return;
+    request.current?.abort();
     completePwaSetup();
     setOpen(false);
   };
-  const ref = useModalFocus<HTMLDivElement>(open, close, !pending);
+  const ref = useModalFocus<HTMLDivElement>(open, close);
   useEffect(() => {
     const sync = () =>
       setOpen(!pathname.startsWith("/admin") && isAppStandalone() && !isPwaSetupComplete());
@@ -35,19 +35,22 @@ export const PwaFirstLaunchSetup = () => {
     display.addEventListener("change", sync);
     window.addEventListener("pageshow", sync);
     return () => {
+      request.current?.abort();
       display.removeEventListener("change", sync);
       window.removeEventListener("pageshow", sync);
     };
   }, [pathname]);
 
   const configure = async () => {
-    if (pendingRef.current) return;
-    pendingRef.current = true;
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
     setPending(true);
     try {
-      setResult(await configurePwaPermissions());
+      const outcome = await configurePwaPermissions(controller.signal);
+      if (!controller.signal.aborted) setResult(outcome);
     } finally {
-      pendingRef.current = false;
+      request.current = null;
       setPending(false);
     }
   };
@@ -133,8 +136,8 @@ export const PwaFirstLaunchSetup = () => {
           </Button>
         )}
         {!result && (
-          <Button variant="ghost" disabled={pending} onClick={close} className="mt-2 w-full">
-            Настроить позже
+          <Button variant="ghost" onClick={close} className="mt-2 h-auto min-h-11 w-full whitespace-normal">
+            {pending ? "Продолжить без уведомлений" : "Настроить позже"}
           </Button>
         )}
       </div>

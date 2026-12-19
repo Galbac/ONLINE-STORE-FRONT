@@ -1,5 +1,6 @@
 "use client";
 
+import { safeLocalStorage } from "@/shared/lib/safe-storage";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Cookie } from "lucide-react";
@@ -12,11 +13,11 @@ export const CookieBanner = () => {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
-    setIsVisible(localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY) !== "accepted");
+    setIsVisible(safeLocalStorage.getItem(COOKIE_CONSENT_STORAGE_KEY) !== "accepted");
   }, []);
 
   const handleAccept = (): void => {
-    localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, "accepted");
+    safeLocalStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, "accepted");
     setIsVisible(false);
   };
 

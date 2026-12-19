@@ -1,78 +1,41 @@
 "use client";
 
-import { useStoreBranch } from "@/entities/delivery";
-
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ShoppingBag } from "lucide-react";
-import { cartApi } from "@/entities/cart";
+import { useCartStore } from "@/entities/cart";
 import { ROUTES } from "@/shared/config";
-import { CART_CHANGED_EVENT, type CartChangedDetail } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
 import { useIsHydrated } from "@/shared/lib/hooks";
 import { getStoredAccessToken, getStoredRefreshToken } from "@/shared/ui";
 
 export const HeaderCartLink = () => {
   const isHydrated = useIsHydrated();
-  const selectedStoreId = useStoreBranch((state) => state.selectedStore?.id);
   const pathname = usePathname() || "";
   const isActive = pathname === ROUTES.CART;
-  const [itemsCount, setItemsCount] = useState(0);
-  const [cartTotal, setCartTotal] = useState<string | number>("0");
+  const summary = useCartStore((state) => state.summary);
+  const isAuth = isHydrated && hasValidStoredAccessToken();
+  const itemsCount = isAuth ? summary.items_count : 0;
+  const cartTotal = summary.final_price ?? summary.subtotal ?? "0";
 
   useEffect(() => {
-    let isMounted = true;
-    let requestId = 0;
+    // Checkout refreshes its quote and customer details together.
+    if (pathname === ROUTES.CHECKOUT) return;
 
-    const loadCartSummary = async (): Promise<void> => {
-      const request = ++requestId;
-      if (!hasValidStoredAccessToken()) {
-        if (isMounted) {
-          setItemsCount(0);
-          setCartTotal("0");
-        }
-        return;
-      }
-
-      try {
-        const summary = await cartApi.getSummary();
-        if (isMounted && request === requestId) {
-          setItemsCount(summary.items_count);
-          setCartTotal(summary.final_price ?? summary.subtotal ?? "0");
-        }
-      } catch {
-        if (isMounted && request === requestId) {
-          setItemsCount(0);
-          setCartTotal("0");
-        }
-      }
+    const refresh = () => {
+      if (document.visibilityState !== "visible" || !hasValidStoredAccessToken()) return;
+      const store = useCartStore.getState();
+      if (!store.isLoading && !store.pendingAction) void store.fetchCart();
     };
 
-    const handleCartChanged = (event: Event): void => {
-      const detail = (event as CustomEvent<CartChangedDetail>).detail;
-      if (typeof detail?.itemsCount === "number" && (detail.itemsCount === 0 || detail.finalPrice != null)) {
-        requestId++;
-        setItemsCount(detail.itemsCount);
-        setCartTotal(detail.finalPrice ?? "0");
-        return;
-      }
-      void loadCartSummary();
-    };
-
-    setItemsCount(0);
-    setCartTotal("0");
-    window.addEventListener(CART_CHANGED_EVENT, handleCartChanged);
-    window.addEventListener("focus", loadCartSummary);
-
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
-      isMounted = false;
-      window.removeEventListener(CART_CHANGED_EVENT, handleCartChanged);
-      window.removeEventListener("focus", loadCartSummary);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
-  }, [selectedStoreId]);
-
-  const isAuth = isHydrated && hasValidStoredAccessToken();
+  }, [pathname]);
 
   const hasItems = itemsCount > 0;
   return (

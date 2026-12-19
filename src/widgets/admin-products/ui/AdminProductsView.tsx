@@ -240,12 +240,12 @@ const ProductRow = ({ product }: { product: AdminProductListItemResponse }) => {
   const isLowStock = Number(product.stock_quantity) <= Number(product.low_stock_threshold);
 
   return (
-    <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
+    <tr className="relative hover:bg-slate-50 border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
       <TableCell className="@max-5xl:col-span-2">
         <div className="min-w-0">
           <Link
             prefetch={false}
-            className="hover:text-accent-primary block font-bold transition @max-5xl:py-1 @max-5xl:text-emerald-800 @5xl:max-w-[280px] @5xl:truncate"
+            className="after:absolute after:inset-0 hover:text-accent-primary block font-bold transition @max-5xl:py-1 @max-5xl:text-emerald-800 @5xl:max-w-[280px] @5xl:truncate"
             href={ROUTES.ADMIN_PRODUCT_EDIT(product.id)}
           >
             {product.name}
@@ -273,7 +273,7 @@ const ProductRow = ({ product }: { product: AdminProductListItemResponse }) => {
       <TableCell className="@max-5xl:self-end @max-5xl:text-right @xl:col-end-5">
         <Link
           prefetch={false}
-          className="border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9"
+          className="relative z-10 border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9"
           href={ROUTES.ADMIN_PRODUCT_EDIT(product.id)}
           aria-label={`Редактировать ${product.name}`}
         >

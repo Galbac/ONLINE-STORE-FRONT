@@ -113,7 +113,7 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                disabled={isAddingAllToCart || isClearing || isLoading}
+                disabled={isAddingAllToCart || isClearing || isLoading || pendingProductId !== null}
                 onClick={() => addAllToCart()}
                 className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition-all hover:bg-emerald-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                 aria-label="Добавить все товары из избранного в корзину"
@@ -126,7 +126,7 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
 
               <button
                 type="button"
-                disabled={isClearing || isAddingAllToCart || isLoading}
+                disabled={isClearing || isAddingAllToCart || isLoading || pendingProductId !== null}
                 onClick={() => clearFavorites()}
                 className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 transition-all hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 aria-label="Очистить все товары из избранного"
@@ -156,7 +156,7 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
               <FavoriteItemCard
                 key={product.id}
                 product={product}
-                isPending={pendingProductId === product.id}
+                isPending={isClearing || isAddingAllToCart || pendingProductId === product.id}
                 onRemove={() => removeFavorite(product.id, product.name)}
                 onAddToCart={() =>
                   addCartItem({

@@ -72,12 +72,19 @@ export function isPushSupported(): boolean {
   return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 
+export function requestPushPermission(): Promise<NotificationPermission> {
+  // Start the native prompt in the original click gesture, before any async work.
+  return Notification.permission === "default"
+    ? waitForPushOperation(Notification.requestPermission())
+    : Promise.resolve(Notification.permission);
+}
+
 export async function getPushSubscription(): Promise<PushSubscription | null> {
-  if (!isPushSupported()) return null;
+  if (!isPushSupported() || Notification.permission !== "granted") return null;
   try {
-    const reg = await navigator.serviceWorker.getRegistration("/");
+    const reg = await waitForPushOperation(navigator.serviceWorker.getRegistration("/"));
     if (!reg) return null;
-    return await reg.pushManager.getSubscription();
+    return await waitForPushOperation(reg.pushManager.getSubscription());
   } catch {
     return null;
   }
@@ -89,9 +96,7 @@ export async function subscribeToPush(): Promise<{ success: boolean; error?: str
   }
 
   try {
-    // Keep the permission request in the original click gesture (required on iOS).
-    const permission =
-      Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    const permission = await requestPushPermission();
     if (permission !== "granted") {
       return { success: false, error: permission === "denied"
         ? "Уведомления заблокированы. Разрешите их в настройках браузера или приложения на телефоне."
@@ -104,7 +109,7 @@ export async function subscribeToPush(): Promise<{ success: boolean; error?: str
       throw new Error("Не удалось зарегистрировать Service Worker для push-уведомлений");
     }
     const reg = await waitForPushOperation(navigator.serviceWorker.ready);
-    let subscription = await reg.pushManager.getSubscription();
+    let subscription = await waitForPushOperation(reg.pushManager.getSubscription());
     if (getPendingUnsubscribeEndpoint()) {
       if (subscription?.endpoint === getPendingUnsubscribeEndpoint()) {
         return { success: false, error: "Повторите отключение уведомлений на этом устройстве." };
@@ -141,7 +146,7 @@ export async function subscribeToPush(): Promise<{ success: boolean; error?: str
     if (!status.enabled || !status.is_subscribed)
       throw new Error("Отправка уведомлений пока недоступна. Попробуйте позже.");
 
-    window.dispatchEvent(new Event("grocery-push-changed"));
+    window.dispatchEvent(new CustomEvent("grocery-push-changed", { detail: { subscribed: true } }));
     return { success: true };
   } catch (error: unknown) {
     console.error("Push subscribe error:", error);
@@ -154,13 +159,14 @@ export async function subscribeToPush(): Promise<{ success: boolean; error?: str
 
 export async function unsubscribeFromPush(): Promise<boolean> {
   if (!isPushSupported()) return false;
+  if (Notification.permission !== "granted") return true;
   try {
-    const reg = await navigator.serviceWorker.getRegistration("/");
+    const reg = await waitForPushOperation(navigator.serviceWorker.getRegistration("/"));
     if (!reg) {
       setPendingUnsubscribeEndpoint(null);
       return true;
     }
-    const subscription = await reg.pushManager.getSubscription();
+    const subscription = await waitForPushOperation(reg.pushManager.getSubscription());
     if (subscription) {
       const endpoint = subscription.endpoint;
       const { getStoredAccessToken, getStoredRefreshToken } =
@@ -169,8 +175,8 @@ export async function unsubscribeFromPush(): Promise<boolean> {
         await apiClient.post("/api/notifications/push/unsubscribe", { endpoint });
 
       setPendingUnsubscribeEndpoint(endpoint);
-      const removed = await subscription.unsubscribe();
-      if (!removed && await reg.pushManager.getSubscription()) return false;
+      const removed = await waitForPushOperation(subscription.unsubscribe());
+      if (!removed && await waitForPushOperation(reg.pushManager.getSubscription())) return false;
     }
     setPendingUnsubscribeEndpoint(null);
     return true;
@@ -183,14 +189,11 @@ export async function unsubscribeFromPush(): Promise<boolean> {
 }
 
 export async function isPushSubscribedForAccount(): Promise<boolean> {
-  const subscription = await getPushSubscription();
-  if (!subscription) {
-    setPendingUnsubscribeEndpoint(null);
-    return false;
-  }
-  if (Notification.permission !== "granted") return false;
+  if (!isPushSupported() || Notification.permission !== "granted") return false;
   const { getStoredAccessToken, getStoredRefreshToken } = await import("@/shared/ui/auth-guard");
   if (!getStoredAccessToken() && !getStoredRefreshToken()) return false;
+  const subscription = await getPushSubscription();
+  if (!subscription) return false;
   if (getPendingUnsubscribeEndpoint() === subscription.endpoint) return true;
   await ensureAccessToken();
   const status = await apiClient.get<{ enabled: boolean; is_subscribed: boolean }>(

@@ -29,8 +29,9 @@ import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { formatPaymentMethod, ORDER_STATUS_LABELS, toPriceFormat } from "@/shared/lib/format";
-import { notifyCartChanged } from "@/shared/lib/cart-events";
-import { Button, Container } from "@/shared/ui";
+import { useCartStore } from "@/entities/cart";
+import { useStoreBranch } from "@/entities/delivery";
+import { Button, Container, getStoredAccessToken } from "@/shared/ui";
 import { OrderTrackingTimeline } from "@/widgets/order-tracking";
 import { OrderCourierTips } from "./OrderCourierTips";
 import { CancelOrderModal } from "./CancelOrderModal";
@@ -93,17 +94,17 @@ export const ProfileOrderDetailsView = ({
 
   const refreshOrder = useCallback(async (tracking: OrderTrackingResponse, signal: AbortSignal) => {
     if (tracking.current_status === orderStatus.status && tracking.payment_status === orderStatus.payment_status) return;
-    const token = getAccessToken();
+    const token = getStoredAccessToken();
     if (!token) return;
     const [currentOrder, currentStatus] = await Promise.all([
       orderApi.getById(order.id, token),
       orderApi.getStatus(order.id, token),
     ]);
-    if (signal.aborted || token !== getAccessToken()) return;
+    if (signal.aborted || token !== getStoredAccessToken()) return;
     const summary = currentOrder.payment;
     const needsPayment = summary && (payment?.id !== summary.id || payment?.status !== summary.status);
     const detail = needsPayment ? await paymentApi.getById(summary.id, token).catch(() => null) : null;
-    if (signal.aborted || token !== getAccessToken()) return;
+    if (signal.aborted || token !== getStoredAccessToken()) return;
     setOrder(currentOrder);
     setOrderStatus(currentStatus);
     if (!summary || needsPayment) {
@@ -119,7 +120,7 @@ export const ProfileOrderDetailsView = ({
     startTransition(async () => {
       setPendingAction("load-payment");
       try {
-        const accessToken = getAccessToken();
+        const accessToken = getStoredAccessToken();
         const currentPayment = await paymentApi.getById(paymentId, accessToken);
         const [currentOrder, currentStatus] = await Promise.all([
           orderApi.getById(order.id, accessToken),
@@ -178,14 +179,17 @@ export const ProfileOrderDetailsView = ({
   };
 
   const handleRepeatOrder = (): void => {
-    const accessToken = getAccessToken();
+    const accessToken = getStoredAccessToken();
 
     startTransition(async () => {
       try {
         setPendingAction("repeat");
         setErrorMessage(null);
+        const storeId = useStoreBranch.getState().selectedStore?.id;
+        const previous = useCartStore.getState().cart;
         const response = await orderApi.repeat(order.id, { replace_cart: false }, accessToken);
-        notifyCartChanged({ itemsCount: response.cart.items_count });
+        if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
+        useCartStore.getState().setCart(response.cart, previous);
         setMessage(formatRepeatOrderMessage(response));
       } catch (err: unknown) {
         setMessage(null);
@@ -215,7 +219,7 @@ export const ProfileOrderDetailsView = ({
   };
 
   const handleCancelOrder = (): void => {
-    const accessToken = getAccessToken();
+    const accessToken = getStoredAccessToken();
 
     startTransition(async () => {
       try {
@@ -259,7 +263,7 @@ export const ProfileOrderDetailsView = ({
       return;
     }
 
-    const accessToken = getAccessToken();
+    const accessToken = getStoredAccessToken();
 
     startTransition(async () => {
       try {
@@ -839,12 +843,6 @@ const StatusPanel = ({ text, tone }: StatusPanelProps) => {
     >
       {text}
     </div>
-  );
-};
-
-const getAccessToken = (): string | null => {
-  return (
-    window.localStorage.getItem("access_token") ?? window.sessionStorage.getItem("access_token")
   );
 };
 

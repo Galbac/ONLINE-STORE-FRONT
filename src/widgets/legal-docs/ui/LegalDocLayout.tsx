@@ -1,5 +1,6 @@
 "use client";
 
+import { safeSessionStorage } from "@/shared/lib/safe-storage";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,10 +30,14 @@ const legalDocumentPaths = new Set(["/offer", "/privacy", "/personal-data-consen
 
 const saveLegalDocumentScrollState = (): void => {
   const tabs = window.document.querySelector<HTMLElement>("[data-legal-document-tabs]");
-  sessionStorage.setItem(
-    legalDocumentScrollStateKey,
-    JSON.stringify({ scrollY: window.scrollY, tabsScrollLeft: tabs?.scrollLeft ?? 0 }),
-  );
+  try {
+    safeSessionStorage.setItem(
+      legalDocumentScrollStateKey,
+      JSON.stringify({ scrollY: window.scrollY, tabsScrollLeft: tabs?.scrollLeft ?? 0 }),
+    );
+  } catch {
+    // Navigation still works with storage disabled.
+  }
 };
 
 interface LegalDocLayoutProps {
@@ -50,23 +55,35 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
   const [isMobileTocOpen, setIsMobileTocOpen] = useState(false);
 
   useEffect(() => {
-    const savedState = sessionStorage.getItem(legalDocumentScrollStateKey);
-    if (!savedState) return;
-
-    sessionStorage.removeItem(legalDocumentScrollStateKey);
-    try {
-      const { scrollY, tabsScrollLeft } = JSON.parse(savedState) as {
-        scrollY: number;
-        tabsScrollLeft: number;
-      };
-      requestAnimationFrame(() => {
-        window.scrollTo(0, scrollY);
-        const tabs = window.document.querySelector<HTMLElement>("[data-legal-document-tabs]");
-        if (tabs) tabs.scrollLeft = tabsScrollLeft;
-      });
-    } catch {
-      // Ignore malformed saved scroll state.
-    }
+    const tabs = window.document.querySelector<HTMLElement>("[data-legal-document-tabs]");
+    const revealCurrentTab = () => {
+      const active = tabs?.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!tabs || !active || !tabs.clientWidth) return;
+      const bounds = tabs.getBoundingClientRect();
+      const item = active.getBoundingClientRect();
+      if (item.left < bounds.left) tabs.scrollLeft += item.left - bounds.left;
+      else if (item.right > bounds.right) tabs.scrollLeft += item.right - bounds.right;
+    };
+    const frame = requestAnimationFrame(() => {
+      try {
+        const saved = safeSessionStorage.getItem(legalDocumentScrollStateKey);
+        if (saved) {
+          safeSessionStorage.removeItem(legalDocumentScrollStateKey);
+          const { scrollY, tabsScrollLeft } = JSON.parse(saved);
+          if (Number.isFinite(scrollY)) window.scrollTo(0, scrollY);
+          if (tabs && Number.isFinite(tabsScrollLeft)) tabs.scrollLeft = tabsScrollLeft;
+        }
+      } catch {
+        // Ignore missing storage or malformed scroll state.
+      }
+      revealCurrentTab();
+    });
+    const observer = new ResizeObserver(revealCurrentTab);
+    if (tabs) observer.observe(tabs);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, [document.slug]);
 
   // Parse headings from HTML if contentHtml is provided
@@ -84,7 +101,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
         .replace(/\s+/g, " ").trim();
       const id = `doc-sec-${counter}`;
       toc.push({ id, title: clean });
-      return `<h2 id="${id}" class="scroll-mt-28 font-bold text-base sm:text-lg text-slate-900 mt-8 mb-3" ${attrs}>${innerText}</h2>`;
+      return `<h2 id="${id}" class="scroll-mt-[calc(var(--store-header-height,10rem)+1rem)] font-bold text-base sm:text-lg text-slate-900 mt-8 mb-3" ${attrs}>${innerText}</h2>`;
     });
     return { processedHtml: wrapLegalTablesForDisplay(processed), htmlToc: toc };
   }, [contentHtml]);
@@ -154,9 +171,9 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
             <button
               type="button"
               onClick={() => {
-                sessionStorage.removeItem(legalDocumentScrollStateKey);
-                const returnPath = sessionStorage.getItem(legalDocumentReturnPathKey);
-                sessionStorage.removeItem(legalDocumentReturnPathKey);
+                safeSessionStorage.removeItem(legalDocumentScrollStateKey);
+                const returnPath = safeSessionStorage.getItem(legalDocumentReturnPathKey);
+                safeSessionStorage.removeItem(legalDocumentReturnPathKey);
                 const returnPathname = returnPath?.split(/[?#]/, 1)[0] ?? "";
                 const isSafeReturnPath =
                   Boolean(returnPath?.startsWith("/")) &&
@@ -221,7 +238,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
           {/* Main 2-Column Responsive Grid */}
           <div className="grid gap-8 lg:grid-cols-[290px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)] lg:items-start print:block">
             {/* LEFT COLUMN: Sticky Sidebar Navigation (Desktop) */}
-            <aside className="hidden lg:block space-y-6 sticky top-24 print:hidden">
+            <aside className="hidden lg:block space-y-6 sticky top-[calc(var(--store-header-height,10rem)+1rem)] print:hidden">
               {/* Document Switcher Card */}
               <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs">
                 <div className="mb-3 flex items-center justify-between">
@@ -332,7 +349,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                   >
                     {email}
                   </a> : null}
-                  {phone && email ? <span className="text-slate-300">•</span> : null}
+                  {phone && email ? <span aria-hidden="true" className="text-slate-300">•</span> : null}
                   {phone ? <a
                     href={phoneHref}
                     className="text-slate-700 font-semibold hover:text-emerald-700"
@@ -458,7 +475,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                           key={section.id}
                           id={section.id}
                           className={cn(
-                            "scroll-mt-28 print:scroll-mt-0 print:break-inside-avoid",
+                            "scroll-mt-[calc(var(--store-header-height,10rem)+1rem)] print:scroll-mt-0 print:break-inside-avoid",
                             idx > 0 && "pt-8",
                           )}
                         >
@@ -492,7 +509,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
                           {section.subsections && (
                             <div className="mt-4 space-y-4 pl-3 border-l-2 border-slate-100">
                               {section.subsections.map((sub) => (
-                                <div key={sub.id} id={sub.id} className="scroll-mt-28">
+                                <div key={sub.id} id={sub.id} className="scroll-mt-[calc(var(--store-header-height,10rem)+1rem)]">
                                   <h3 className="text-xs sm:text-sm font-bold text-slate-800">
                                     {sub.title}
                                   </h3>

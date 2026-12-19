@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { ROUTES } from "@/shared/config/routes";
 import { isAccessTokenValid } from "@/shared/lib/auth-token";
 import { isGuestAccessiblePath } from "@/shared/lib/auth-token/guestPages";
 import { isMobileUserAgent } from "@/shared/lib/device/isMobileUserAgent";
@@ -24,6 +25,16 @@ export const middleware = (request: NextRequest) => {
   }
   const { pathname } = requestUrl;
 
+  if (pathname === ROUTES.PAYMENT_SUCCESS || pathname === ROUTES.PAYMENT_FAIL) {
+    // A provider return is navigation only. Payment status comes from the order API.
+    requestUrl.pathname = ROUTES.PROFILE_ORDERS;
+    requestUrl.search = "";
+    return NextResponse.redirect(requestUrl, {
+      status: 303,
+      headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
+    });
+  }
+
   if (pathname === "/profile/notifications/test") {
     const token = request.cookies.get("admin_access_token")?.value;
     if (token && isAccessTokenValid(token)) return NextResponse.next();
@@ -48,6 +59,12 @@ export const middleware = (request: NextRequest) => {
     const adminAccessToken = request.cookies.get("admin_access_token")?.value;
 
     if (adminAccessToken && isAccessTokenValid(adminAccessToken)) {
+      if (pathname === protectedAdminPathPrefix || pathname === ROUTES.ADMIN_DELIVERY) {
+        requestUrl.pathname = pathname === protectedAdminPathPrefix
+          ? ROUTES.ADMIN_DASHBOARD
+          : ROUTES.ADMIN_DELIVERY_SETTINGS;
+        return NextResponse.redirect(requestUrl);
+      }
       return NextResponse.next();
     }
 

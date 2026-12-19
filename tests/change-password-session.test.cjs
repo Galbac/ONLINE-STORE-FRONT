@@ -19,7 +19,7 @@ for (const succeeds of [true, false]) {
       "@/entities/auth": { authApi: { changePassword: async () => { if (!succeeds) throw new Error("Wrong current password"); } } },
       "@/shared/config": { ROUTES: { LOGIN: "/login", PROFILE: "/profile" }, cn: noop },
       "@/shared/api": { extractErrorMessage: () => "error" },
-      "@/shared/ui/auth-guard": { clearStoredAuth: () => { cleared++; } },
+      "@/shared/ui/auth-guard": { getStoredAccessToken: () => "valid", clearStoredAuth: () => { cleared++; } },
     };
     const module = { exports: {} };
     const source = fs.readFileSync(path.join(__dirname, "../src/features/change-password/ui/ChangePasswordForm.tsx"), "utf8");

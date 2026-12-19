@@ -187,6 +187,7 @@ export const API_ENDPOINTS = {
   },
   PAYMENT: {
     CREATE: "/api/payments/create",
+    WEBHOOK: "/api/payments/webhook",
     BY_ID: (paymentId: number): string => `/api/payments/${paymentId}`,
     CANCEL: (paymentId: number): string => `/api/payments/${paymentId}/cancel`,
     CONFIRM: (paymentId: number): string => `/api/payments/${paymentId}/confirm`,

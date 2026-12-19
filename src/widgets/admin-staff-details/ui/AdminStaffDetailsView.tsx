@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -105,8 +106,8 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
     });
   };
 
-  const handleDelete = (): void => {
-    if (!window.confirm("Удалить сотрудника? Действие нельзя отменить.")) {
+  const handleDelete = async (): Promise<void> => {
+    if (!await confirmAction("Удалить сотрудника? Действие нельзя отменить.")) {
       return;
     }
 

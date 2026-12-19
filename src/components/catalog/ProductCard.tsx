@@ -107,6 +107,7 @@ export const ProductCard = ({
             <Link
               className="relative block h-full w-full"
               href={ROUTES.PRODUCT(product.slug)}
+              prefetch={false}
             >
               {!hasError && imgSrc ? (
                 <Image
@@ -150,6 +151,7 @@ export const ProductCard = ({
             <Link
               className="line-clamp-2 text-base font-bold text-slate-900 transition-colors group-hover:text-emerald-700"
               href={ROUTES.PRODUCT(product.slug)}
+              prefetch={false}
             >
               {cleanName}
             </Link>
@@ -244,6 +246,7 @@ export const ProductCard = ({
           <Link
             className="relative block h-full w-full"
             href={ROUTES.PRODUCT(product.slug)}
+            prefetch={false}
             title={cleanName}
           >
             {!hasError && imgSrc ? (
@@ -288,6 +291,7 @@ export const ProductCard = ({
           <Link
             className="line-clamp-2 text-xs sm:text-sm font-bold text-slate-900 transition-colors group-hover:text-emerald-700 leading-snug"
             href={ROUTES.PRODUCT(product.slug)}
+            prefetch={false}
             title={cleanName}
           >
             {cleanName}

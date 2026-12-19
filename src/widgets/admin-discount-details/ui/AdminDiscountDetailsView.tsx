@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -70,8 +71,8 @@ export const AdminDiscountDetailsView = ({ discount, onDiscountChange }: AdminDi
     });
   };
 
-  const handleDelete = (): void => {
-    if (!window.confirm("Удалить скидку? Действие нельзя отменить.")) {
+  const handleDelete = async (): Promise<void> => {
+    if (!await confirmAction("Удалить скидку? Действие нельзя отменить.")) {
       return;
     }
 

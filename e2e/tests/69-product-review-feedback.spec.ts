@@ -33,7 +33,7 @@ test('review loading and eligibility failures stay distinct from empty reviews a
     });
     await context.route('**' + path + '/eligibility', route => failEligibility ? route.fulfill({ status: 503, json: { detail: 'Проверка покупки временно недоступна' } }) : route.fulfill({ json: { can_review: true } }));
     await page.goto('/product/' + product.slug, { waitUntil: 'domcontentloaded' });
-    const reviews = page.locator('#reviews');
+    const reviews = page.getByRole('main').locator('#reviews');
     await expect(reviews).toHaveCount(1);
     await expect(reviews.getByRole('status')).toContainText('Загрузка отзывов');
     await expect(reviews.getByText(/Пока нет оценок/)).toHaveCount(0);
@@ -85,7 +85,7 @@ test('review form exposes labels and rating, preserves rejected drafts and retri
       return route.fulfill({ json: { items, total: items.length, average_rating: items.reduce((sum, item) => sum + item.rating, 0) / items.length } });
     });
     await page.goto('/product/' + product.slug, { waitUntil: 'domcontentloaded' });
-    const reviews = page.locator('#reviews');
+    const reviews = page.getByRole('main').locator('#reviews');
     await expect(reviews).toHaveCount(1);
     await reviews.getByRole('button', { name: 'Оставить отзыв', exact: true }).click();
     const rating = reviews.getByRole('group', { name: 'Оценка товара', exact: true });
@@ -122,11 +122,13 @@ test('review form exposes labels and rating, preserves rejected drafts and retri
     await expect(reviews.getByText('Мой новый отзыв', { exact: true })).toBeVisible();
     await expect(reviews.getByRole('alert')).toHaveCount(0);
     expect(postCalls).toBe(2);
+    await page.waitForLoadState('networkidle');
     await page.reload();
     await expect(reviews).toHaveCount(1);
     await expect(reviews.getByText('Мой новый отзыв', { exact: true })).toBeVisible();
     expect(postCalls).toBe(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await page.waitForLoadState('networkidle');
     await page.screenshot({ path: testInfo.outputPath(`${width}-published.png`), fullPage: true });
     await context.unroute('**' + path);
     await context.unroute('**' + path + '/eligibility');
@@ -159,13 +161,14 @@ test('maximum-length review text, pros and cons remain readable inside customer 
       await page.setViewportSize({ width, height: 1000 });
       await admin.setViewportSize({ width, height: 1000 });
       await page.goto('/product/' + product.slug, { waitUntil: 'domcontentloaded' });
-      const reviews = page.locator('#reviews');
+      const reviews = page.getByRole('main').locator('#reviews');
       await expect(reviews).toHaveCount(1);
       await expect(reviews.getByText(long, { exact: true })).toBeVisible();
       const customerParagraphs = reviews.locator('p').filter({ hasText: /L{2000}|П{500}|Н{500}/ });
       expect(await customerParagraphs.count()).toBe(3);
       const customerCard = reviews.getByText(long, { exact: true }).locator('..');
       metrics.push({ actor: 'customer', width, card: await customerCard.evaluate((node, author) => ({ width: node.clientWidth, scroll: node.scrollWidth, right: node.getBoundingClientRect().right, authorRight: [...node.querySelectorAll('span')].find(span => span.textContent === author)!.getBoundingClientRect().right }), author), paragraphs: await customerParagraphs.evaluateAll(nodes => nodes.map(node => ({ width: node.clientWidth, scroll: node.scrollWidth, height: node.getBoundingClientRect().height }))) });
+      await expect(page.locator('#reviews')).toHaveCount(1);
       await reviews.scrollIntoViewIfNeeded();
       await page.screenshot({ path: testInfo.outputPath(`${width}-customer-max-text.png`) });
       await admin.goto(new URL('/admin/reviews', baseURL!).href, { waitUntil: 'domcontentloaded' });

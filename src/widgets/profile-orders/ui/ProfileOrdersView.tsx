@@ -21,7 +21,8 @@ import { authApi } from "@/entities/auth";
 import { formatRepeatOrderMessage, orderApi, type OrderShortResponse, type ProfileOrderListParams } from "@/entities/order";
 import { isApiErrorStatus, extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
-import { notifyCartChanged } from "@/shared/lib/cart-events";
+import { useCartStore } from "@/entities/cart";
+import { useStoreBranch } from "@/entities/delivery";
 import { toPriceFormat, formatPaymentStatus, formatPaymentMethod, formatDeliveryType, ORDER_STATUS_LABELS } from "@/shared/lib/format";
 import {
   Container,
@@ -212,12 +213,15 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
       try {
         setPendingOrderId(order.id);
         setErrorMessage(null);
+        const storeId = useStoreBranch.getState().selectedStore?.id;
+        const previous = useCartStore.getState().cart;
         const response = await orderApi.repeatProfile(
           order.id,
           { replace_cart: false },
           accessToken,
         );
-        notifyCartChanged({ itemsCount: response.cart.items.length });
+        if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
+        useCartStore.getState().setCart(response.cart, previous);
         setStatusMessage(formatRepeatOrderMessage(response));
       } catch (err: unknown) {
         setStatusMessage(null);

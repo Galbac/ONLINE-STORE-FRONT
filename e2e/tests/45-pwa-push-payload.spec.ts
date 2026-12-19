@@ -16,9 +16,9 @@ test('the deployed service worker displays valid push payloads and safely handle
   });
   for (const [raw, expectedTitle, expectedBody, expectedUrl] of [
     [JSON.stringify({ title: 'Заказ обновлён', body: 'Можно получать', url: '/profile/orders/7' }), 'Заказ обновлён', 'Можно получать', '/profile/orders/7'],
-    ['Обычный текст', 'Супермаркет', 'Обычный текст', '/'],
-    ['"JSON строка"', 'Супермаркет «Свежие продукты»', 'JSON строка', '/'],
-    ...['null', '[]', '42', 'true', '{}'].map(raw => [raw, 'Супермаркет «Свежие продукты»', 'Новое уведомление о вашем заказе', '/']),
+    ['Обычный текст', 'Супермаркет «Победа»', 'Обычный текст', '/'],
+    ['"JSON строка"', 'Супермаркет «Победа»', 'JSON строка', '/'],
+    ...['null', '[]', '42', 'true', '{}'].map(raw => [raw, 'Супермаркет «Победа»', 'Новое уведомление о вашем заказе', '/']),
   ]) {
     const pending: Promise<unknown>[] = [];
     handlers.get('push')!({ data: { json: () => JSON.parse(raw!), text: () => raw }, waitUntil: (task: Promise<unknown>) => pending.push(task) });

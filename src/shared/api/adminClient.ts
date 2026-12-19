@@ -1,3 +1,4 @@
+import { safeLocalStorage, safeSessionStorage } from "../lib/safe-storage";
 import { localizeErrorMessage } from "../lib/format/localize-error";
 import { notifyLogout } from "../lib/auth-token/logout";
 import { API_BASE_URL, API_ENDPOINTS } from "./endpoints";
@@ -33,8 +34,8 @@ export const getStoredAdminAccessToken = (): string | null => {
 
   const cookie = document.cookie.split("; ").find((value) => value.startsWith("admin_access_token="));
   return (
-    window.localStorage.getItem("admin_access_token") ??
-    window.sessionStorage.getItem("admin_access_token") ??
+    safeLocalStorage.getItem("admin_access_token") ??
+    safeSessionStorage.getItem("admin_access_token") ??
     (cookie ? decodeURIComponent(cookie.slice("admin_access_token=".length)) : null)
   );
 };
@@ -45,8 +46,8 @@ export const getStoredAdminRefreshToken = (): string | null => {
   }
 
   return (
-    window.localStorage.getItem("admin_refresh_token") ??
-    window.sessionStorage.getItem("admin_refresh_token")
+    safeLocalStorage.getItem("admin_refresh_token") ??
+    safeSessionStorage.getItem("admin_refresh_token")
   );
 };
 
@@ -59,12 +60,14 @@ export const storeAdminAuthTokens = ({
     return;
   }
 
-  const targetStorage = remember ? window.localStorage : window.sessionStorage;
-  const staleStorage = remember ? window.sessionStorage : window.localStorage;
+  const targetStorage = remember ? safeLocalStorage : safeSessionStorage;
+  const staleStorage = remember ? safeSessionStorage : safeLocalStorage;
   const cookieMaxAge = remember ? `; max-age=${AUTH_COOKIE_MAX_AGE_SECONDS}` : "";
 
   staleStorage.removeItem("admin_access_token");
   staleStorage.removeItem("admin_refresh_token");
+  targetStorage.removeItem("admin_access_token");
+  targetStorage.removeItem("admin_refresh_token");
   targetStorage.setItem("admin_access_token", accessToken);
   targetStorage.setItem("admin_refresh_token", refreshToken);
   document.cookie = `admin_access_token=${encodeURIComponent(
@@ -77,10 +80,10 @@ export const clearStoredAdminAuth = (): void => {
     return;
   }
 
-  window.localStorage.removeItem("admin_access_token");
-  window.localStorage.removeItem("admin_refresh_token");
-  window.sessionStorage.removeItem("admin_access_token");
-  window.sessionStorage.removeItem("admin_refresh_token");
+  safeLocalStorage.removeItem("admin_access_token");
+  safeLocalStorage.removeItem("admin_refresh_token");
+  safeSessionStorage.removeItem("admin_access_token");
+  safeSessionStorage.removeItem("admin_refresh_token");
   document.cookie = "admin_access_token=; path=/; max-age=0; samesite=lax";
   notifyLogout("admin");
 };

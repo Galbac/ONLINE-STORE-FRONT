@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -16,9 +17,12 @@ import {
   type AdminOneCStatusResponse,
   type AdminOneCSyncKind,
   type AdminOneCSyncResponse,
+  type AdminOneCSyncStatus,
   type HealthOneCResponse,
 } from "@/entities/admin-integration";
 import { getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
+import { ROUTES } from "@/shared/config";
+import { useIsHydrated } from "@/shared/lib/hooks";
 
 interface AdminOneCIntegrationViewProps {
   canSync: boolean;
@@ -60,21 +64,28 @@ export const AdminOneCIntegrationView = ({
   const [error, setError] = useState<string | null>(null);
   const [syncResult, setSyncResult] = useState<SyncResult | null>(null);
   const [isPending, startTransition] = useTransition();
-  const isBusy = isPending || pendingAction !== null;
+  const isHydrated = useIsHydrated();
+  const isBusy = !isHydrated || isPending || pendingAction !== null;
+  const syncDisabled = isBusy || !canSync || !status?.enabled || !status.api_url_configured;
 
   const refreshState = async (): Promise<void> => {
     const accessToken = getStoredAdminAccessToken();
+    const [nextStatus, nextHealth] = await Promise.allSettled([
+      adminOneCApi.getStatus(accessToken),
+      adminOneCApi.getHealth(accessToken),
+    ]);
+    setStatus(nextStatus.status === "fulfilled" ? nextStatus.value : null);
+    setHealth(nextHealth.status === "fulfilled" ? nextHealth.value : null);
+    if (nextStatus.status === "rejected") throw nextStatus.reason;
+    if (nextHealth.status === "rejected") throw nextHealth.reason;
+  };
+
+  const showResult = async (result: SyncResult): Promise<void> => {
+    setSyncResult(result);
     try {
-      const [nextStatus, nextHealth] = await Promise.all([
-        adminOneCApi.getStatus(accessToken),
-        adminOneCApi.getHealth(accessToken),
-      ]);
-      setStatus(nextStatus);
-      setHealth(nextHealth);
-    } catch (error: unknown) {
-      setStatus(null);
-      setHealth(null);
-      throw error;
+      await refreshState();
+    } catch (err: unknown) {
+      setError(getAdminErrorMessage(err, "Результат получен, но обновить статус 1С не удалось."));
     }
   };
 
@@ -99,6 +110,7 @@ export const AdminOneCIntegrationView = ({
     startTransition(async () => {
       try {
         setPendingAction(kind);
+        setSyncResult(null);
         setError(null);
         setMessage(null);
         const response = await adminOneCApi.sync(
@@ -107,9 +119,7 @@ export const AdminOneCIntegrationView = ({
           getStoredAdminAccessToken(),
         );
 
-        setSyncResult({ kind, response });
-        setMessage(response.message ?? `Задача #${response.job_id} запущена.`);
-        await refreshState();
+        await showResult({ kind, response });
       } catch (err: unknown) {
         setSyncResult(null);
         setError(getAdminErrorMessage(err, "Не удалось запустить синхронизацию. Проверьте доступность 1С или права."));
@@ -131,6 +141,7 @@ export const AdminOneCIntegrationView = ({
     startTransition(async () => {
       try {
         setPendingAction("orders");
+        setSyncResult(null);
         setError(null);
         setMessage(null);
         const response = await adminOneCApi.syncOrders(
@@ -141,11 +152,7 @@ export const AdminOneCIntegrationView = ({
           getStoredAdminAccessToken(),
         );
 
-        setSyncResult({ kind: "orders", response });
-        setMessage(
-          `Заказы обработаны: ${response.processed}. Синхронизировано: ${response.synced}.`,
-        );
-        await refreshState();
+        await showResult({ kind: "orders", response });
       } catch (err: unknown) {
         setSyncResult(null);
         setError(getAdminErrorMessage(err, "Не удалось синхронизировать заказы. Проверьте доступность 1С или права."));
@@ -186,7 +193,7 @@ export const AdminOneCIntegrationView = ({
         />
         <SummaryCard
           label="Доступность 1С"
-          tone={status?.available ? "success" : "error"}
+          tone={status ? (status.available ? "success" : "error") : "warning"}
           value={status ? (status.available ? "Доступна" : "Недоступна") : "Нет данных"}
         />
         <SummaryCard
@@ -202,13 +209,13 @@ export const AdminOneCIntegrationView = ({
           <dl className="mt-5 grid gap-4 sm:grid-cols-[210px_minmax(0,1fr)]">
             <InfoRow label="Интеграция" value={status ? (status.enabled ? "Включена" : "Отключена") : "Нет данных"} />
             <InfoRow
-              label="API URL"
-              value={status?.api_url_configured ? "Настроен" : "Не настроен"}
+              label="Адрес API"
+              value={status ? (status.api_url_configured ? "Настроен" : "Не настроен") : "Нет данных"}
             />
-            <InfoRow label="Состояние сервиса" value={health?.status === "healthy" || health?.status === "ok" ? "В норме" : (health?.status ?? "Нет данных")} />
-            <InfoRow label="Health available" value={health?.available ? "Да" : "Нет"} />
-            <InfoRow label="Latency" value={formatLatency(health?.latency_ms)} />
-            <InfoRow label="Health message" value={health?.message ?? "Нет сообщения"} />
+            <InfoRow label="Состояние сервиса" value={health?.status === "healthy" || health?.status === "ok" ? "В норме" : (health ? getStatusLabel(health.status) : "Нет данных")} />
+            <InfoRow label="Сервис доступен" value={health ? (health.available ? "Да" : "Нет") : "Нет данных"} />
+            <InfoRow label="Время ответа" value={formatLatency(health?.latency_ms)} />
+            <InfoRow label="Сообщение сервиса" value={health ? health.message ?? "Нет сообщения" : "Нет данных"} />
           </dl>
         </article>
 
@@ -216,11 +223,11 @@ export const AdminOneCIntegrationView = ({
           <SectionTitle icon={<AlertTriangle size={18} />} title="Последние ошибки" />
           {status?.last_error_message ? (
             <div className="mt-5 space-y-3">
-              <p className="text-error text-sm font-bold">{status.last_error_message}</p>
+              <p className="text-error text-sm font-bold [overflow-wrap:anywhere]">{status.last_error_message}</p>
               <p className="text-text-secondary text-sm">{formatDateTime(status.last_error_at)}</p>
             </div>
           ) : (
-            <p className="text-text-secondary mt-5 text-sm">Ошибок обмена нет.</p>
+            <p className="text-text-secondary mt-5 text-sm">{status?.enabled ? "Ошибок обмена нет." : "Нет данных об ошибках."}</p>
           )}
         </article>
       </section>
@@ -240,6 +247,7 @@ export const AdminOneCIntegrationView = ({
           <SectionTitle icon={<Play size={18} />} title="Синхронизация каталога" />
           <label className="mt-5 flex items-center gap-3 text-sm font-bold">
             <input
+              disabled={syncDisabled}
               checked={fullSync}
               className="accent-accent-primary size-4"
               onChange={(event) => setFullSync(event.target.checked)}
@@ -247,10 +255,10 @@ export const AdminOneCIntegrationView = ({
             />
             Полная синхронизация
           </label>
-          <div className="mt-5 grid gap-3 md:grid-cols-3">
+          <div className="mt-5 grid gap-3 sm:grid-cols-3 xl:grid-cols-1 2xl:grid-cols-3">
             {syncActions.map((action) => (
               <SyncButton
-                disabled={isBusy || !canSync}
+                disabled={syncDisabled}
                 isPending={pendingAction === action.kind}
                 key={action.kind}
                 label={action.label}
@@ -267,6 +275,7 @@ export const AdminOneCIntegrationView = ({
               <span className="mb-2 block text-sm font-bold">Лимит заказов</span>
               <input
                 className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
+                disabled={syncDisabled}
                 max="200"
                 min="1"
                 onChange={(event) => setOrderLimit(event.target.value)}
@@ -277,6 +286,7 @@ export const AdminOneCIntegrationView = ({
             </label>
             <label className="flex items-center gap-3 text-sm font-bold">
               <input
+                disabled={syncDisabled}
                 checked={onlyErrors}
                 className="accent-accent-primary size-4"
                 onChange={(event) => setOnlyErrors(event.target.checked)}
@@ -285,7 +295,7 @@ export const AdminOneCIntegrationView = ({
               Только ошибки
             </label>
             <SyncButton
-              disabled={isBusy || !canSync}
+              disabled={syncDisabled}
               isPending={pendingAction === "orders"}
               label="Синхронизировать заказы"
               type="submit"
@@ -313,40 +323,75 @@ const SyncButton = ({
   type?: "button" | "submit";
 }) => (
   <button
-    className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
+    className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition disabled:opacity-60"
     disabled={disabled}
     onClick={onClick}
     type={type}
   >
-    <Play size={16} />
-    {isPending ? "Запуск..." : label}
+    <Play className="shrink-0" size={16} />
+    <span className="min-w-0 [overflow-wrap:anywhere]">{isPending ? "Выполняется…" : label}</span>
   </button>
 );
 
-const SyncResultPanel = ({ result }: { result: SyncResult }) => (
-  <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-    <SectionTitle icon={<CheckCircle2 size={18} />} title="Результат запуска" />
-    <dl className="mt-5 grid gap-4 sm:grid-cols-[160px_minmax(0,1fr)]">
-      <InfoRow label="Тип" value={getSyncKindLabel(result.kind)} />
-      <InfoRow label="Job ID" value={String(result.response.job_id)} />
-      <InfoRow label="Статус" value={result.response.status === "success" ? "Успешно" : result.response.status === "started" ? "Выполняется" : "Ошибка"} />
-      {"processed" in result.response ? (
-        <>
-          <InfoRow label="Обработано" value={String(result.response.processed)} />
-          <InfoRow label="Синхронизировано" value={String(result.response.synced)} />
-          <InfoRow label="Ошибки" value={String(result.response.errors)} />
-        </>
-      ) : (
-        <>
-          <InfoRow label="Создано" value={formatNullableNumber(result.response.created)} />
-          <InfoRow label="Обновлено" value={formatNullableNumber(result.response.updated)} />
-          <InfoRow label="Сообщение" value={result.response.message ?? "Нет сообщения"} />
-          <InfoRow label="Ошибки" value={String(result.response.errors?.length ?? 0)} />
-        </>
-      )}
-    </dl>
-  </section>
-);
+const syncLabels: Record<AdminOneCSyncStatus, string> = {
+  error: "Ошибка обмена",
+  partial: "Выполнено частично",
+  started: "Выполняется",
+  success: "Успешно",
+};
+
+const SyncResultPanel = ({ result }: { result: SyncResult }) => {
+  const { response } = result;
+  const orders = "processed" in response;
+  const problems = orders ? [] : response.errors ?? [];
+  const errorCount = orders ? response.errors : problems.length;
+  const accepted = orders ? response.synced : (response.created ?? 0) + (response.updated ?? 0);
+  const status = errorCount > 0 ? (accepted > 0 ? "partial" : "error") : response.status;
+  const hasErrors = status === "error" || status === "partial";
+
+  return (
+    <section
+      aria-label="Результат обмена"
+      className="border-border bg-bg-primary shadow-soft min-w-0 rounded-lg border p-5"
+      role={hasErrors ? "alert" : "status"}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold">
+          <StatusIcon tone={hasErrors ? "error" : status === "started" ? "warning" : "success"} />
+          {getSyncKindLabel(result.kind)} · <span>{syncLabels[status]}</span>
+        </h2>
+        <Link prefetch={false} href={ROUTES.ADMIN_INTEGRATION_1C_LOGS} className="text-accent-primary text-sm font-bold underline">
+          Журнал обмена
+        </Link>
+      </div>
+      <dl className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 sm:grid-cols-[180px_minmax(0,1fr)]">
+        <InfoRow label="Номер задачи" value={String(response.job_id)} />
+        {orders ? (
+          <>
+            <InfoRow label="Обработано" value={String(response.processed)} />
+            <InfoRow label="Синхронизировано" value={String(response.synced)} />
+          </>
+        ) : (
+          <>
+            {response.created != null ? <InfoRow label="Создано" value={String(response.created)} /> : null}
+            {response.updated != null ? <InfoRow label="Обновлено" value={String(response.updated)} /> : null}
+          </>
+        )}
+        <InfoRow label="Ошибки" value={String(errorCount)} />
+      </dl>
+      {!orders && response.message ? <p className="mt-3 text-sm break-words">{response.message}</p> : null}
+      {problems.length ? (
+        <ul className="text-error mt-3 max-h-56 list-disc space-y-1 overflow-y-auto pl-5 text-sm [overflow-wrap:anywhere]">
+          {problems.map((problem, index) => (
+            <li key={index}>
+              {[problem.product_external_1c_id ?? problem.external_1c_id, problem.message].filter(Boolean).join(" — ")}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+};
 
 const SectionTitle = ({ icon, title }: { icon: ReactNode; title: string }) => (
   <div className="flex items-center gap-3">
@@ -467,8 +512,4 @@ const formatDateTime = (value?: string | null): string => {
 
 const formatLatency = (value?: number | null): string => {
   return typeof value === "number" ? `${value} мс` : "Нет данных";
-};
-
-const formatNullableNumber = (value?: number | null): string => {
-  return typeof value === "number" ? String(value) : "Нет данных";
 };

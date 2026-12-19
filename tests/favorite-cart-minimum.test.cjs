@@ -5,9 +5,10 @@ const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function fixture(items, { paginate = false, failPage = null } = {}) {
+function fixture(items, { paginate = false, failPage = null, failRemove = null } = {}) {
   const fetchedPages = [];
   const calls = [];
+  const counts = [];
   let rejectFetch = false;
   const imports = {
     "@/entities/delivery": { useStoreBranch: { getState: () => ({ selectedStore: { id: 1 } }) } },
@@ -22,12 +23,14 @@ function fixture(items, { paginate = false, failPage = null } = {}) {
     } },
     "zustand/middleware": { persist: initialize => initialize },
     "@/shared/lib/safe-storage": { safeJsonStorage: () => undefined },
-    "../api/favoriteApi": { favoriteApi: { getList: async ({ page }) => { fetchedPages.push(page); if (rejectFetch || page === failPage) throw new Error("Сеть недоступна"); return { items: paginate ? items.slice((page - 1) * 100, page * 100) : items, pages: paginate ? Math.ceil(items.length / 100) : 1, page, total: items.length }; } } },
+    "../api/favoriteApi": { favoriteApi: {
+      remove: async id => { if (id === failRemove) throw new Error("Сеть недоступна"); },
+      getList: async ({ page }) => { fetchedPages.push(page); if (rejectFetch || page === failPage) throw new Error("Сеть недоступна"); return { items: paginate ? items.slice((page - 1) * 100, page * 100) : items, pages: paginate ? Math.ceil(items.length / 100) : 1, page, total: items.length }; } } },
     "@/entities/cart": {
       cartApi: { addItem: async params => { calls.push(params); return { cart: { items: [], items_count: calls.length } }; } },
-      useCartStore: { setState: () => {} },
+      useCartStore: { getState: () => ({ setCart() {} }) },
     },
-    "@/shared/lib/favorite-events": { notifyFavoritesChanged: () => {} },
+    "@/shared/lib/favorite-events": { notifyFavoritesChanged: data => counts.push(data.itemsCount) },
     "@/shared/lib/cart-events": { notifyCartChanged: () => {} },
     "@/shared/lib/hooks": { useIsHydrated: () => true },
     "@/shared/api": { extractErrorMessage: error => error.message },
@@ -38,7 +41,7 @@ function fixture(items, { paginate = false, failPage = null } = {}) {
   }).outputText, { module, exports: module.exports, require: name => { assert.ok(name in imports, name); return imports[name]; } });
   const store = module.exports.useFavoritesStore;
   store.setState({ items });
-  return { store, calls, fetchedPages, failFetch: () => { rejectFetch = true; }, recoverFetch: () => { rejectFetch = false; } };
+  return { store, calls, counts, fetchedPages, failFetch: () => { rejectFetch = true; }, recoverFetch: () => { rejectFetch = false; } };
 }
 
 for (const [minimum, step] of [["3", "1"], ["0.001", "0.1"]]) {
@@ -87,4 +90,30 @@ test("second-page failure preserves existing favorites rather than publishing a 
   assert.equal(f.store.getState().items.length, 1);
   assert.equal(f.store.getState().items[0].id, 501);
   assert.equal(f.store.getState().errorMessage, "Сеть недоступна");
+});
+
+test("a delayed favorites page cannot undo a more recent change", async () => {
+  const f = fixture([{ id: 1 }]);
+  const pending = f.store.getState().fetchFavorites();
+  f.store.getState().setItems([{ id: 2 }]);
+  await pending;
+  assert.deepEqual(Array.from(f.store.getState().items, item => item.id), [2]);
+  assert.equal(f.store.getState().isLoading, false);
+});
+
+test("failed single removal restores the favorites counter", async () => {
+  const f = fixture([{ id: 1 }, { id: 2 }], { failRemove: 1 });
+  assert.equal(await f.store.getState().removeFavorite(1), false);
+  assert.deepEqual(Array.from(f.store.getState().items, item => item.id), [1, 2]);
+  assert.equal(f.counts.at(-1), 2);
+  assert.equal(f.store.getState().errorMessage, "Сеть недоступна");
+});
+
+test("clearing favorites retains failed rows and reports the partial failure", async () => {
+  const f = fixture([{ id: 1 }, { id: 2 }, { id: 3 }], { failRemove: 2 });
+  await f.store.getState().clearFavorites();
+  assert.deepEqual(Array.from(f.store.getState().items, item => item.id), [2]);
+  assert.equal(f.counts.at(-1), 1);
+  assert.equal(f.store.getState().isClearing, false);
+  assert.match(f.store.getState().errorMessage, /Не удалось удалить/);
 });

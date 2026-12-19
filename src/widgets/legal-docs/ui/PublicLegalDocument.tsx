@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+
 import { legalDocumentApi } from "@/entities/legal-document";
 import { isApiErrorStatus } from "@/shared/api";
 import type { LegalDocumentConfig } from "../types";
@@ -6,9 +6,13 @@ import { LegalDocLayout } from "./LegalDocLayout";
 
 export const PublicLegalDocument = async ({ config }: { config: LegalDocumentConfig }) => {
   const doc = await legalDocumentApi.getPublic(config.slug).catch((error: unknown) => {
-    if (isApiErrorStatus(error, 404)) notFound();
+    if (isApiErrorStatus(error, 404)) return null;
     throw error;
   });
+  if (!doc?.content_html?.trim() || !doc.is_active) {
+    return <LegalDocLayout document={{ ...config, sections: [], effectiveDate: "", revisionIsoDate: "", description: "" }}
+      contentHtml="<p>Текст документа пока не опубликован.</p>" />;
+  }
   const updatedAt = doc.updated_date ? new Date(doc.updated_date) : null;
   return <LegalDocLayout document={{
     ...config,

@@ -50,7 +50,10 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
   const navigationRef = useModalFocus<HTMLDivElement>(isMobileScreen && isMobileMenuOpen, () => setIsMobileMenuOpen(false));
   useEffect(() => {
     const query = window.matchMedia("(max-width: 1023px)");
-    const update = () => setIsMobileScreen(query.matches);
+    const update = () => {
+      setIsMobileScreen(query.matches);
+      if (!query.matches) setIsMobileMenuOpen(false);
+    };
     update();
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
@@ -187,7 +190,12 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
         >
           {/* Sidebar Header */}
           <div className="border-border flex items-center justify-between gap-3 border-b px-4 py-4 lg:px-5 shrink-0 bg-white">
-            <Link prefetch={false} className="flex min-w-0 items-center gap-3 group" href={ROUTES.ADMIN_DASHBOARD}>
+            <Link
+              prefetch={false}
+              className="flex min-w-0 items-center gap-3 group"
+              href={ROUTES.ADMIN_DASHBOARD}
+              onClick={() => setIsMobileMenuOpen(false)}
+            >
               <span className="bg-emerald-600 text-white grid size-10 shrink-0 place-items-center rounded-xl shadow-xs group-hover:scale-105 transition-transform">
                 <Store size={20} />
               </span>

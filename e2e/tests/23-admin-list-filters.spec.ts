@@ -65,6 +65,11 @@ for (const [resource, filter, value] of [
       await page.goto(route);
       await page.waitForLoadState('networkidle');
       await checkRows(page, route, headers);
+      const expand = page.getByRole('button', { name: 'Поиск и фильтры', exact: true });
+      if (await expand.isVisible()) {
+        await expand.click();
+        await expect(expand).toHaveAttribute('aria-expanded', 'true');
+      }
       await page.locator(`select[name=${filter}]`).selectOption(value);
       await page.waitForURL(url => url.searchParams.get(filter) === value);
       await checkRows(page, route, headers);

@@ -28,7 +28,7 @@ test('manager sees permitted sections and cannot edit an administrator or select
     await expect(page.locator('main [name=role] option[value=manager]')).toHaveCount(1);
     const menuButton = page.getByRole('button', { name: 'Открыть меню навигации', exact: true });
     if (await menuButton.isVisible()) await menuButton.click();
-    const navigation = page.locator('aside');
+    const navigation = page.getByRole('navigation', { name: 'Разделы админки' });
     await expect(navigation.getByRole('link', { name: 'Поддержка', exact: true })).toBeVisible();
     await expect(navigation.getByRole('link', { name: 'Отзывы', exact: true })).toBeVisible();
     await expect(navigation.getByRole('link', { name: '1С Синхронизация', exact: true })).toBeVisible();
@@ -36,6 +36,12 @@ test('manager sees permitted sections and cannot edit an administrator or select
     await expect(navigation.getByRole('link', { name: 'Баннеры', exact: true })).toHaveCount(0);
     for (const resource of ['zones', 'pickup-points']) {
       await page.goto('/admin/delivery/' + resource);
+      const create = page.getByRole('button', { name: resource === 'zones' ? 'Создание зоны' : 'Создание точки' });
+      if (await create.isVisible()) {
+        await expect(create).toHaveAttribute('aria-expanded', 'false');
+        await create.click();
+        await expect(create).toHaveAttribute('aria-expanded', 'true');
+      }
       await expect(page.locator('main').getByRole('button', { name: 'Создать', exact: true })).toBeEnabled();
       await expect(page.locator('main').getByRole('button', { name: 'Редактировать', exact: true }).first()).toBeDisabled();
       await expect(page.locator('main').getByRole('button', { name: 'Удалить', exact: true }).first()).toBeDisabled();

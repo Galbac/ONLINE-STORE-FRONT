@@ -6,6 +6,10 @@ import { adminApiClient, getAdminErrorMessage, getStoredAdminAccessToken } from 
 import { Button } from "@/shared/ui";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 
+const createdAtFormat = new Intl.DateTimeFormat("ru-RU", {
+  day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+});
+
 interface FeedbackItem {
   id: number;
   name: string;
@@ -56,6 +60,7 @@ export default function AdminFeedbackPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
   const [isPending, startTransition] = useTransition();
+  const replyTooShort = Array.from(replyText.trim()).length < 2;
 
   const loadFeedback = useCallback(async (signal?: AbortSignal) => {
     const token = getStoredAdminAccessToken();
@@ -84,7 +89,7 @@ export default function AdminFeedbackPage() {
 
   const handleReply = (feedbackId: number) => {
     const token = getStoredAdminAccessToken();
-    if (!token || !replyText.trim()) return;
+    if (!token || isPending || replyTooShort) return;
 
     setErrorMessage(null);
     startTransition(async () => {
@@ -110,6 +115,10 @@ export default function AdminFeedbackPage() {
     startTransition(async () => {
       try {
         await adminApiClient.patch(`/api/admin/feedback/${feedbackId}/status`, { status }, { Authorization: `Bearer ${token}` });
+        if (status === "resolved" && selectedId === feedbackId) {
+          setSelectedId(null);
+          setReplyText("");
+        }
         await loadFeedback();
       } catch (error: unknown) {
         setErrorMessage(getAdminErrorMessage(error, "Не удалось изменить статус обращения."));
@@ -130,7 +139,13 @@ export default function AdminFeedbackPage() {
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs divide-y divide-slate-100">
         {feedbacks.length > 0 ? (
           feedbacks.map((f) => (
-            <div key={f.id} className="min-w-0 p-5 space-y-3">
+            <article key={f.id} aria-labelledby={`feedback-ticket-${f.id}`} className="min-w-0 space-y-3 p-4 [overflow-wrap:anywhere] sm:p-5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                <span id={`feedback-ticket-${f.id}`} className="font-mono font-semibold">
+                  <span className="sr-only">Обращение </span>#POB-{String(f.id).padStart(6, "0")}
+                </span>
+                <time dateTime={f.created_date}>{createdAtFormat.format(new Date(f.created_date))}</time>
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <span className="block break-all text-sm font-bold text-slate-900">{f.subject}</span>
@@ -159,7 +174,7 @@ export default function AdminFeedbackPage() {
               {f.attachments?.length ? <div aria-label={`Фотографии обращения ${f.id}`} className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {f.attachments.map((attachment) => <AttachmentPreview key={attachment.id} feedbackId={f.id} attachment={attachment} />)}
               </div> : null}
-              <label className="flex items-center gap-2 text-xs text-slate-600">
+              <label className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                 Статус обращения
                 <select aria-label={`Статус обращения ${f.id}`} value={f.status} disabled={isPending}
                   onChange={(event) => handleStatusChange(f.id, event.target.value as FeedbackItem["status"])}
@@ -168,25 +183,28 @@ export default function AdminFeedbackPage() {
                 </select>
               </label>
 
-              {selectedId === f.id ? (
+              {selectedId === f.id && f.status !== "resolved" ? (
                 <div className="pt-3 border-t border-slate-100 space-y-3">
                   <textarea
                     className="w-full rounded-xl border border-slate-200 p-3 text-xs outline-none focus:border-emerald-500"
                     rows={3}
+                    minLength={2}
                     maxLength={5000}
+                    disabled={isPending}
                     aria-label="Ответ клиенту"
                     placeholder="Напишите ответ клиенту (будет отправлен на указанный email)..."
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                   />
-                  <div className="flex justify-end gap-2">
-                    <Button onClick={() => setSelectedId(null)} variant="secondary" className="h-8 px-3 text-xs">
+                  {replyText && replyTooShort ? <p role="alert" className="text-xs text-rose-700">Введите не менее двух символов.</p> : null}
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button disabled={isPending} onClick={() => setSelectedId(null)} variant="secondary" className="min-h-11 px-3 text-xs">
                       Отмена
                     </Button>
                     <Button
                       onClick={() => handleReply(f.id)}
-                      disabled={isPending || !replyText.trim()}
-                      className="h-8 px-3 text-xs gap-1.5"
+                      disabled={isPending || replyTooShort}
+                      className="min-h-11 whitespace-normal px-3 text-xs gap-1.5"
                     >
                       <Send size={13} /> {isPending ? "Отправка..." : "Отправить ответ"}
                     </Button>
@@ -197,10 +215,10 @@ export default function AdminFeedbackPage() {
                   {f.status !== "resolved" ? (
                     <Button
                       onClick={() => { setErrorMessage(null); setReplyText(""); setSelectedId(f.id); }}
-                      disabled={!f.email}
+                      disabled={isPending || !f.email}
                       title={!f.email ? "У обращения не указан email для ответа" : undefined}
                       variant="secondary"
-                      className="h-8 px-3 text-xs gap-1.5"
+                      className="min-h-11 whitespace-normal px-3 text-xs gap-1.5"
                     >
                       <MessageSquare size={13} /> {f.email ? "Ответить клиенту" : "Email для ответа не указан"}
                     </Button>
@@ -211,7 +229,7 @@ export default function AdminFeedbackPage() {
                   )}
                 </div>
               )}
-            </div>
+            </article>
           ))
         ) : (
           <div className="py-12 text-center text-xs text-slate-400">{isLoading ? "Загружаем обращения…" : errorMessage ? "Данные обращений недоступны" : "Обращений пока нет"}</div>

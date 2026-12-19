@@ -21,7 +21,7 @@ export const PushPermissionPrompt = () => {
     isBannerDismissed,
     requestPermission,
     dismissBanner,
-  } = usePushNotifications();
+  } = usePushNotifications({ reconnect: true });
 
   useEffect(() => {
     const updateAuth = () => setIsAuth(Boolean(getStoredAccessToken() || getStoredRefreshToken()));
@@ -115,6 +115,7 @@ export const PushPermissionPrompt = () => {
       )}
       <Link
         href="/profile/notifications"
+        prefetch={false}
         onClick={dismissBanner}
         className="inline-flex min-h-11 items-center text-sm font-medium text-emerald-800 underline underline-offset-4"
       >

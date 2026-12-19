@@ -13,11 +13,12 @@ const getAuthHeaders = (accessToken?: string | null): HeadersInit | undefined =>
 };
 
 export const profileApi = {
-  getSummary: async (accessToken?: string | null): Promise<ProfileSummaryResponse> => {
+  getSummary: async (accessToken?: string | null, signal?: AbortSignal): Promise<ProfileSummaryResponse> => {
     return apiClient.get<ProfileSummaryResponse>(
       API_ENDPOINTS.PROFILE.SUMMARY,
       undefined,
       getAuthHeaders(accessToken),
+      signal ? { signal } : undefined,
     );
   },
 

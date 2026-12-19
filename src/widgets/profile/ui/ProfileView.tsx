@@ -21,7 +21,6 @@ import {
   Percent,
   ReceiptText,
   ShoppingBag,
-  Sparkles,
   Trash2,
   Truck,
   UserRound,
@@ -365,6 +364,7 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
 
           <Link
             href={ROUTES.PROFILE_NOTIFICATIONS}
+            prefetch={false}
             className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-left transition hover:border-emerald-200 hover:bg-emerald-50/50 lg:hidden"
             aria-label={
               unreadNotificationCount > 0
@@ -407,27 +407,12 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
           <Link
             className="inline-flex h-9 items-center justify-center rounded-lg bg-emerald-600 px-4 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-700 active:scale-95"
             href={ROUTES.PROFILE_CHANGE_PASSWORD}
+            prefetch={false}
           >
             Сменить пароль
           </Link>
         </div>
       </div>
-
-      <Link
-        href={ROUTES.PROFILE_LOYALTY}
-        className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4 transition hover:border-emerald-200 hover:bg-emerald-50"
-      >
-        <span className="flex min-w-0 items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-emerald-600 shadow-2xs">
-            <Sparkles size={19} />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-sm font-bold text-slate-900">Бонусы и лояльность</span>
-            <span className="mt-0.5 block text-xs text-slate-600">Баланс и кэшбэк</span>
-          </span>
-        </span>
-        <ChevronRight className="shrink-0 text-emerald-700" size={19} />
-      </Link>
 
       {/* Лаконичная кнопка удаления аккаунта */}
       <div className="mt-6 flex justify-end pt-4 border-t border-slate-100">

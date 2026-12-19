@@ -67,3 +67,82 @@ test('admin customer details contain long names and email within the card at eve
     expect((await page.request.patch('/api/admin/users/3', { headers, data: { name: original.name, email: original.email } })).status()).toBe(200);
   }
 });
+
+test('profile retries both reads after an outage without losing the session', async ({ customer, context, consoleErrors }, testInfo) => {
+  const { page } = customer;
+  let calls = 0;
+  let userReads = 0;
+  page.on('request', req => {
+    if (new URL(req.url()).pathname === '/api/users/me' && req.method() === 'GET') userReads++;
+  });
+  await context.route('**/api/profile', route => ++calls === 1
+    ? route.fulfill({ status: 503, json: { detail: 'Профиль временно недоступен' } })
+    : route.continue());
+  await page.goto('/profile');
+  await expect(page.getByRole('heading', { name: 'Не удалось загрузить профиль' })).toBeVisible();
+  const retry = page.getByRole('button', { name: 'Повторить загрузку профиля', exact: true });
+  await expect(retry).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('profile-unavailable.png') });
+  await retry.click();
+  await expect(page.locator('main:visible input[type=checkbox]')).toBeEnabled();
+  expect(calls).toBe(2);
+  expect(userReads).toBe(2);
+  await expect(page).toHaveURL(/\/profile$/);
+  expect(consoleErrors.errors).toEqual([]);
+});
+
+test('profile restores fresh data after returning to an interrupted request', async ({ customer, context, consoleErrors }) => {
+  const { page } = customer;
+  const reads = { profile: 0, me: 0 };
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  for (const [key, path] of [['profile', '/api/profile'], ['me', '/api/users/me']] as const) {
+    await context.route('**' + path, async route => {
+      if (++reads[key] === 1) {
+        await gate;
+        return route.fulfill({ status: 503, json: { detail: 'Устаревший ответ' } });
+      }
+      return route.continue();
+    });
+  }
+  try {
+    await page.goto('/profile');
+    await expect.poll(() => ({ ...reads })).toEqual({ profile: 1, me: 1 });
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    await expect.poll(() => ({ ...reads })).toEqual({ profile: 2, me: 2 });
+    await expect(page.locator('main:visible input[type=checkbox]')).toBeEnabled();
+  } finally {
+    release();
+  }
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('main:visible input[type=checkbox]')).toBeEnabled();
+  await expect(page.getByRole('heading', { name: 'Не удалось загрузить профиль' })).toHaveCount(0);
+  expect(consoleErrors.errors).toEqual([]);
+});
+
+test('profile requests private destinations only after navigation', async ({ customer, consoleErrors }) => {
+  const { page } = customer;
+  const destinations = ['/profile/change-password', '/profile/loyalty'];
+  const requests: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (destinations.includes(path)) requests.push(path);
+  });
+  await page.goto('/profile');
+  const main = page.getByRole('main');
+  const password = main.locator('a[href="/profile/change-password"]').first();
+  const loyalty = main.locator('a[href="/profile/loyalty"]').first();
+  await expect(password).toBeVisible();
+  await loyalty.scrollIntoViewIfNeeded();
+  await page.waitForLoadState('networkidle');
+  expect(requests).toEqual([]);
+  await password.click();
+  await expect(page).toHaveURL(url => url.pathname === '/profile/change-password');
+  await expect(page.locator('input[name="current_password"]:visible')).toBeEnabled();
+  expect(requests).toContain('/profile/change-password');
+  expect(requests).not.toContain('/profile/loyalty');
+  expect(consoleErrors.errors).toEqual([]);
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -100,8 +101,8 @@ export const AdminDeliveryZonesView = ({
       .finally(() => setPendingId(null));
   };
 
-  const handleDelete = (zoneId: number): void => {
-    if (!window.confirm("Удалить зону доставки?")) return;
+  const handleDelete = async (zoneId: number): Promise<void> => {
+    if (!await confirmAction("Удалить зону доставки?")) return;
     setPendingId(zoneId);
     setMessage(null);
     setError(null);

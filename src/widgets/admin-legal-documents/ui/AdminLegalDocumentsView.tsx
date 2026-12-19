@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import React, { useCallback, useEffect, useState, useTransition } from "react";
 import {
   CheckCircle2,
@@ -221,7 +222,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
           <button
             type="button"
             onClick={handleSave}
-            disabled={isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug}
+            disabled={!hasChanges || isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug}
             className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-10 items-center gap-2 rounded-lg px-4 text-xs font-bold transition disabled:opacity-60 shadow-xs active:scale-98 cursor-pointer"
           >
             <Save size={15} />
@@ -240,9 +241,9 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
               type="button"
               disabled={isPending}
               aria-pressed={isSelected}
-              onClick={() => {
+              onClick={async () => {
                 if (doc.slug !== selectedSlug) {
-                  if (hasChanges && !window.confirm("Есть несохранённые изменения. Переключить документ и отменить их?")) return;
+                  if (hasChanges && !await confirmAction("Есть несохранённые изменения. Переключить документ и отменить их?")) return;
                   setHasChanges(false);
                   setSelectedSlug(doc.slug);
                   setCurrentDoc(null);

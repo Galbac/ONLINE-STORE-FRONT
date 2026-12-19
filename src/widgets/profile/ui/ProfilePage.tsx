@@ -19,6 +19,7 @@ interface ProfilePageState {
 export const ProfilePage = () => {
   const pathname = usePathname();
   const router = useRouter();
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ProfilePageState>({
     profile: null,
     user: null,
@@ -26,23 +27,28 @@ export const ProfilePage = () => {
   });
 
   useEffect(() => {
-    let isActive = true;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const abort = () => controller.abort();
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) setAttempt(value => value + 1);
+    };
 
     const loadProfile = async (): Promise<void> => {
       try {
         const accessToken = await ensureAccessToken();
-        if (!accessToken) return;
+        if (!accessToken || signal.aborted) return;
 
         const [profile, user] = await Promise.all([
-          profileApi.getSummary(accessToken),
-          userApi.getMe(accessToken),
+          profileApi.getSummary(accessToken, signal),
+          userApi.getMe(accessToken, signal),
         ]);
 
-        if (isActive) {
+        if (!signal.aborted) {
           setState({ profile, status: "ready", user });
         }
       } catch (error) {
-        if (!isActive) {
+        if (signal.aborted) {
           return;
         }
 
@@ -57,18 +63,24 @@ export const ProfilePage = () => {
       }
     };
 
-    void loadProfile();
+    window.addEventListener("pagehide", abort);
+    window.addEventListener("pageshow", restore);
+    if (attempt) setState({ profile: null, user: null, status: "loading" });
+    const frame = window.requestAnimationFrame(() => { if (!signal.aborted) void loadProfile(); });
 
     return () => {
-      isActive = false;
+      abort();
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("pagehide", abort);
+      window.removeEventListener("pageshow", restore);
     };
-  }, [pathname, router]);
+  }, [pathname, router, attempt]);
 
   const content =
     state.status === "ready" && state.profile && state.user ? (
       <ProfileView profile={state.profile} user={state.user} />
     ) : (
-      <ProfileStateView status={state.status === "ready" ? "error" : state.status} />
+      <ProfileStateView status={state.status === "ready" ? "error" : state.status} onRetry={() => setAttempt(value => value + 1)} />
     );
 
   return (
@@ -80,10 +92,11 @@ export const ProfilePage = () => {
 };
 
 interface ProfileStateViewProps {
+  onRetry?: () => void;
   status: Exclude<ProfilePageState["status"], "ready">;
 }
 
-const ProfileStateView = ({ status }: ProfileStateViewProps) => {
+const ProfileStateView = ({ status, onRetry }: ProfileStateViewProps) => {
   if (status === "unauthorized") {
     return null;
   }
@@ -98,8 +111,13 @@ const ProfileStateView = ({ status }: ProfileStateViewProps) => {
           <p className="text-text-secondary mt-4 leading-7">
             {status === "loading"
               ? "Проверяем авторизацию и получаем данные личного кабинета."
-              : "Попробуйте обновить страницу или войти заново."}
+              : "Проверьте соединение и попробуйте ещё раз."}
           </p>
+          {status === "error" && onRetry && (
+            <button type="button" onClick={onRetry} className="bg-accent-primary text-accent-contrast mt-5 min-h-11 rounded-xl px-4 py-2 text-sm font-bold">
+              Повторить загрузку профиля
+            </button>
+          )}
         </section>
       </Container>
     </main>

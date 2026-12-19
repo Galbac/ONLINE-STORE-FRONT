@@ -70,7 +70,7 @@ export const ProductArticleCopy = ({ article, className }: ProductArticleCopyPro
       const success = await copyToClipboard(article);
       setCopied(success);
       setCopyFailed(!success);
-      if (success) resetTimer.current = setTimeout(() => setCopied(false), 3000);
+      if (success) resetTimer.current = setTimeout(() => setCopied(false), 1800);
     } finally {
       setIsCopying(false);
     }

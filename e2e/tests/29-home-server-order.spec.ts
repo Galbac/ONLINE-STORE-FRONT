@@ -13,7 +13,7 @@ test('authenticated home includes the latest-order banner in the initial server 
   await context.addCookies([{ name: 'access_token', value: token, url: new URL(baseURL!).origin }]);
   const response = await page.goto('/');
   const html = await response!.text();
-  expect(html).toMatch(/<h3[^>]*>Повторить прошлый заказ<\/h3>/);
+  expect(html).toMatch(/<h2[^>]*>Повторить прошлый заказ<\/h2>/);
   await expect(page.getByRole('heading', { name: 'Повторить прошлый заказ', exact: true })).toBeVisible();
   await expect(page.locator('main:visible').getByText(`Заказ ${latest.order_number}`, { exact: false })).toBeVisible();
 });

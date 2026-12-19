@@ -7,6 +7,7 @@ import { authApi } from "@/entities/auth";
 import { ROUTES } from "@/shared/config";
 import { handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { extractErrorMessage } from "@/shared/api";
+import { useIsHydrated } from "@/shared/lib/hooks";
 
 interface ForgotPasswordFormValues {
   login: string;
@@ -21,6 +22,8 @@ export const ForgotPasswordForm = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSent, setIsSent] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const isHydrated = useIsHydrated();
+  const isBusy = !isHydrated || isPending;
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -69,6 +72,7 @@ export const ForgotPasswordForm = () => {
 
   return (
     <form
+      aria-busy={isBusy}
       className="space-y-6 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-10"
       onSubmit={handleSubmit}
     >
@@ -89,7 +93,8 @@ export const ForgotPasswordForm = () => {
             className="h-12 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
             autoComplete="username"
             id="forgot-password-login"
-              name="login"
+            name="login"
+            disabled={isBusy}
             placeholder="user@example.com или +7 (___) ___-__-__"
             type="text"
             required
@@ -114,7 +119,7 @@ export const ForgotPasswordForm = () => {
 
       <button
         type="submit"
-        disabled={isPending}
+        disabled={isBusy}
         className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-xs font-extrabold uppercase tracking-wider text-white shadow-lg shadow-emerald-600/20 hover:from-emerald-700 hover:to-teal-800 hover:shadow-emerald-600/30 active:scale-[0.99] transition-all disabled:opacity-60"
       >
         {isPending ? (

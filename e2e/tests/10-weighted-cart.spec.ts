@@ -6,7 +6,7 @@ for (const scenario of [
   { name: 'half kopeck prices agree with the API', price: '1.15', min: '0.1' },
   { name: 'gram quantities survive updates, errors and reloads', price: '10', min: '1.005' },
 ]) {
-  test(scenario.name, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
+  test(scenario.name, async ({ page, regularPriceCategoryId, context, baseURL, consoleErrors }, testInfo) => {
     const login = async (phone: string) => {
       const response = await page.request.post('/api/auth/login', { data: { login: phone, password: 'StrongPassword123' } });
       expect(response.status()).toBe(200);
@@ -15,11 +15,10 @@ for (const scenario of [
     const adminHeaders = { Authorization: `Bearer ${await login('+79990000001')}` };
     const token = await login('+79990000003');
     const userHeaders = { Authorization: `Bearer ${token}` };
-    const categories = await (await page.request.get('/api/categories')).json();
     const store = (await (await page.request.get('/api/delivery/pickup-points')).json()).items[0];
     const suffix = `${Date.now()}-${testInfo.testId.replace(/\W/g, '').slice(-8)}`;
     const created = await page.request.post('/api/admin/products', { headers: adminHeaders, data: {
-      name: `Weighted regression ${suffix}`, slug: `weighted-regression-${suffix}`, category_id: categories.items[0].id,
+      name: `Weighted regression ${suffix}`, slug: `weighted-regression-${suffix}`, category_id: regularPriceCategoryId,
       price: scenario.price, unit: 'кг', product_type: 'weight', quantity_step: '0.1', min_quantity: scenario.min,
       stock_quantity: 10, low_stock_threshold: 0,
     } });
@@ -51,7 +50,7 @@ for (const scenario of [
       expect(response.status()).toBe(201);
       const cart = (await response.json()).cart;
       expect(Number(cart.items[0].quantity)).toBe(Number(scenario.min));
-      expect(Number(cart.items[0].final_price)).toBe(scenario.min === '0.1' ? 0.115 : 10.05);
+      expect(Number(cart.items[0].final_price)).toBe(scenario.min === '0.1' ? 0.12 : 10.05);
       if (scenario.min === '1.005') {
         const promo = await page.request.post('/api/admin/promo-codes', { headers: adminHeaders, data: {
           code: `GRAM${Date.now()}`, name: 'Weighted cart regression', discount_type: 'percent', discount_value: '20',
@@ -139,7 +138,7 @@ for (const scenario of [
         await page.getByRole('button', { name: 'Повторить заказ', exact: true }).click();
         expect((await repeated).status()).toBe(200);
         await expect(page.getByText('Товары из заказа добавлены в корзину', { exact: true })).toBeVisible();
-        await expect(page.locator('header a[href="/cart"]').first()).toHaveAttribute('aria-label', /^Корзина: 1 товаров/);
+        await expect(page.locator('header a[href="/cart"]').first()).toHaveAttribute('aria-label', /^Корзина на 5\s*025\s*₽, позиций — 1$/);
         const afterRepeat = await (await page.request.get(cartPath, { headers: userHeaders })).json();
         expect(Number(afterRepeat.items[0].quantity)).toBe(1.005);
         await page.goto('/cart');

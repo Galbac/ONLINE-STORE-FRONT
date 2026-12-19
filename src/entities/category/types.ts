@@ -31,6 +31,8 @@ export interface CategoryBreadcrumbResponse {
 }
 
 export interface CategorySeoResponse {
+  meta_title?: string | null;
+  meta_description?: string | null;
   title?: string | null;
   description?: string | null;
   keywords?: string | null;

@@ -51,6 +51,12 @@ for (const { path, filter, value } of [
     await page.goto(path);
     await expectRowsMatchApi(page, path);
 
+    const openFilters = page.getByRole('button', { name: 'Поиск и фильтры', exact: true });
+    if (await openFilters.isVisible()) {
+      await expect(openFilters).toHaveAttribute('aria-expanded', 'false');
+      await openFilters.click();
+      await expect(openFilters).toHaveAttribute('aria-expanded', 'true');
+    }
     if (path === '/admin/orders') {
       expect(await page.locator('select[name=delivery_type] option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))).toEqual(['', 'delivery', 'pickup']);
     }
@@ -88,10 +94,16 @@ for (const { path, filter, value } of [
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
       if (path === '/admin/orders') {
+        const token = (await page.context().cookies()).find(cookie => cookie.name === 'admin_access_token')?.value;
+        const detail = await page.request.get(`/api${detailPath}`, { headers: { Authorization: `Bearer ${token}` } });
+        expect(detail.status()).toBe(200);
+        const { order_number: number } = await detail.json();
+        expect(number).toEqual(expect.any(String));
+        expect(number.length).toBeGreaterThan(0);
         for (let reload = 0; reload < 5; reload++) {
           await page.reload();
           await expect(save).toBeVisible();
-          await expect(page.locator('h1')).toContainText('ORD-');
+          await expect(page.locator('h1')).toContainText(number);
         }
       }
     }

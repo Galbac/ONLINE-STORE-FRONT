@@ -223,8 +223,8 @@ export const AdminDashboardView = ({
           <p className="mt-2 text-sm text-slate-600">Общая сводка. Финансовая аналитика недоступна для вашей роли.</p>
         </section>
         <div className="grid gap-4 sm:grid-cols-2">
-          <KpiCard icon={Package} label="Активных товаров" value={dashboard.products.total_active.toLocaleString("ru-RU")} subLabel="Товары в каталоге сейчас" gradient="from-emerald-500/10 to-teal-500/10 border-emerald-200" iconColor="bg-emerald-600 text-white" />
-          <KpiCard icon={PackageX} label="Мало на складе" value={dashboard.products.low_stock_count.toLocaleString("ru-RU")} subLabel="Остатки ниже установленного порога" gradient="from-amber-500/10 to-orange-500/10 border-amber-200" iconColor="bg-amber-600 text-white" />
+          <KpiCard icon={Package} href="/admin/products?is_active=true" label="Активных товаров" value={dashboard.products.total_active.toLocaleString("ru-RU")} subLabel="Товары в каталоге сейчас" gradient="from-emerald-500/10 to-teal-500/10 border-emerald-200" iconColor="bg-emerald-600 text-white" />
+          <KpiCard icon={PackageX} href="/admin/products" label="Мало на складе" value={dashboard.products.low_stock_count.toLocaleString("ru-RU")} subLabel="Остатки ниже установленного порога" gradient="from-amber-500/10 to-orange-500/10 border-amber-200" iconColor="bg-amber-600 text-white" />
         </div>
       </div>
     );
@@ -416,7 +416,7 @@ export const AdminDashboardView = ({
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               icon={Wallet}
-              label="Выручка"
+              href="/admin/orders" label="Выручка"
               value={toPriceFormat(fin?.net_revenue ?? revenue)}
               subLabel={`Оплаты до возвратов: ${toPriceFormat(fin?.total_revenue ?? revenue)} • Возвраты: ${toPriceFormat(fin?.refunds_amount ?? 0)}`}
               gradient="from-emerald-500/10 to-teal-500/10 border-emerald-200"
@@ -424,7 +424,7 @@ export const AdminDashboardView = ({
             />
             <KpiCard
               icon={ShoppingBasket}
-              label="Средний чек до возвратов"
+              href="/admin/orders" label="Средний чек до возвратов"
               value={toPriceFormat(aov)}
               subLabel={`Оплаченных заказов: ${fin?.paid_orders_count ?? 0} • Курьер: ${toPriceFormat(fin?.aov_delivery ?? aov)} • ПВЗ: ${toPriceFormat(fin?.aov_pickup ?? aov)}`}
               gradient="from-blue-500/10 to-cyan-500/10 border-blue-200"
@@ -432,7 +432,7 @@ export const AdminDashboardView = ({
             />
             <KpiCard
               icon={Users}
-              label="Клиентская база сейчас"
+              href="/admin/users" label="Клиентская база сейчас"
               value={(analytics?.customers.total_customers ?? dashboard.users.total).toLocaleString(
                 "ru-RU",
               )}
@@ -442,9 +442,11 @@ export const AdminDashboardView = ({
             />
             <KpiCard
               icon={PackageX}
-              label="Нет в наличии сейчас"
+              href="/admin/products?in_stock=false" label="Нет в наличии сейчас"
               value={(analytics?.inventory.out_of_stock_count ?? 0).toLocaleString("ru-RU")}
-              subLabel={analytics?.inventory.estimated_lost_revenue != null ? `Упущенная выручка: ${toPriceFormat(analytics.inventory.estimated_lost_revenue)}` : "Упущенная выручка: нет данных"}
+              subLabel={analytics.inventory.estimated_lost_revenue != null
+                ? `Упущенная выручка: ${toPriceFormat(analytics.inventory.estimated_lost_revenue)}`
+                : `Всего товаров с учётом скрытых: ${analytics.inventory.total_products.toLocaleString("ru-RU")}`}
               gradient="from-amber-500/10 to-orange-500/10 border-amber-200"
               iconColor="bg-amber-600 text-white"
             />
@@ -452,7 +454,7 @@ export const AdminDashboardView = ({
 
           {/* Timeline and Funnel */}
           <p className="text-xs text-slate-500">Создано заказов: {ordersCount}. Их общая стоимость: {toPriceFormat(fin?.gmv ?? 0)}, включая неоплаченные и отменённые.</p>
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(340px,0.8fr)]">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(340px,0.8fr)]">
             <SalesTimelineChart timeline={timeline} periodLabel={filters.label} groupBy={analytics?.sales_timeline_group_by ?? "day"} />
             <StatusFunnelWidget funnel={analytics?.status_funnel || []} />
           </div>
@@ -486,7 +488,7 @@ export const AdminDashboardView = ({
           </div>
 
           {/* Synchronized Orders and Low Stock */}
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(340px,0.9fr)]">
+          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(340px,0.9fr)]">
             {canReadOrders ? <RecentOrdersWidget
               orders={recentOrders}
               loading={isLoading}
@@ -527,7 +529,7 @@ export const AdminDashboardView = ({
       {analytics && activeTab === "customers_operations" && (
         <div className="space-y-6">
           {/* Operations & Delivery KPIs */}
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <p className="text-xs font-medium text-slate-500">Время выполнения заказа</p>
               <p className="mt-2 text-xl font-black text-emerald-600">
@@ -549,19 +551,37 @@ export const AdminDashboardView = ({
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <p className="text-xs font-medium text-slate-500">NPS Клиентов</p>
+              <p className="text-xs font-medium text-slate-500">Повторные покупатели</p>
               <p className="mt-2 text-xl font-black text-emerald-600">
-                {analytics?.operations?.nps_score != null ? `${analytics.operations.nps_score}%` : "Нет данных"}
+                {analytics.customers.period_buyers > 0
+                  ? `${analytics.customers.repeat_purchase_rate.toLocaleString("ru-RU")}%` : "Нет данных"}
               </p>
-              <p className="mt-1 text-xs text-slate-400">Лояльная база покупателей</p>
+              <p className="mt-1 text-xs text-slate-500">
+                {analytics.customers.period_buyers > 0
+                  ? `${analytics.customers.repeat_customers} из ${analytics.customers.period_buyers} покупателей периода с учётом прошлых покупок`
+                  : "Учитываются оплаченные покупки без отмен и полных возвратов"}
+              </p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <p className="text-xs font-medium text-slate-500">OTD (On-Time Delivery)</p>
+              <p className="text-xs font-medium text-slate-500">Доля отмен</p>
               <p className="mt-2 text-xl font-black text-blue-600">
-                {analytics?.operations?.on_time_delivery_percent != null ? `${analytics.operations.on_time_delivery_percent}%` : "Нет данных"}
+                {analytics.operations?.cancel_rate_percent != null && analytics.financial.orders_count
+                  ? `${analytics.operations.cancel_rate_percent.toLocaleString("ru-RU")}%` : "Нет данных"}
               </p>
-              <p className="mt-1 text-xs text-slate-400">Доставка вовремя в слот</p>
+              <p className="mt-1 text-xs text-slate-500">Среди всех заказов за период</p>
             </div>
+            {analytics.operations?.nps_score != null && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <p className="text-xs font-medium text-slate-500">Индекс лояльности клиентов (NPS)</p>
+                <p className="mt-2 text-xl font-black text-emerald-600">{analytics.operations.nps_score.toLocaleString("ru-RU")}</p>
+              </div>
+            )}
+            {analytics.operations?.on_time_delivery_percent != null && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <p className="text-xs font-medium text-slate-500">Доставлено вовремя</p>
+                <p className="mt-2 text-xl font-black text-blue-600">{analytics.operations.on_time_delivery_percent.toLocaleString("ru-RU")}%</p>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -596,14 +616,14 @@ export const AdminDashboardView = ({
 /* Sub-components */
 
 function KpiCard({
-  icon: Icon,
+  icon: Icon, href,
   label,
   value,
   subLabel,
   gradient,
   iconColor,
 }: {
-  icon: any;
+  icon: any; href: string;
   label: string;
   value: string;
   subLabel: string;
@@ -611,7 +631,7 @@ function KpiCard({
   iconColor: string;
 }) {
   return (
-    <article
+    <Link href={href}
       className={`rounded-2xl border bg-gradient-to-br ${gradient} p-5 shadow-xs transition-all hover:shadow-md`}
     >
       <div className="flex items-start justify-between gap-3">
@@ -628,7 +648,7 @@ function KpiCard({
       <p className="mt-3 break-words border-t border-slate-200/50 pt-3 text-xs font-medium leading-relaxed text-slate-500">
         {subLabel}
       </p>
-    </article>
+    </Link>
   );
 }
 
@@ -643,6 +663,23 @@ function SalesTimelineChart({
 }) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const selected = timeline.find((item) => item.date === selectedDate) ?? timeline.at(-1);
+  const chartRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    const bar = chart?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (!chart || !bar) return;
+    const revealBar = () => {
+      const area = chart.getBoundingClientRect();
+      const bounds = bar.getBoundingClientRect();
+      if (bounds.right > area.right) chart.scrollLeft += bounds.right - area.right;
+      else if (bounds.left < area.left) chart.scrollLeft -= area.left - bounds.left;
+    };
+    revealBar();
+    const observer = new ResizeObserver(revealBar);
+    observer.observe(chart);
+    return () => observer.disconnect();
+  }, [selected?.date, timeline.length]);
   const describe = (item: AdminSalesSeriesItem) => [
     groupBy === "month" ? formatSalesTimelineDate(item.date, groupBy) : formatReadableDate(item.date),
     toPriceFormat(item.amount),
@@ -675,6 +712,7 @@ function SalesTimelineChart({
       )}
       <div
         role="group"
+        ref={chartRef}
         aria-label="Выручка по периодам"
         className={`mt-4 flex items-end gap-1.5 overflow-x-auto pb-2 sm:gap-2 ${timeline.length === 1 ? "h-36" : "h-60"}`}
       >
@@ -744,7 +782,7 @@ function StatusFunnelWidget({ funnel }: { funnel: StatusFunnelItem[] }) {
         {funnel.length > 0 && totalInFunnel > 0 ? (
           funnel.map((item) => (
             <div key={item.status} className="space-y-1">
-              <div className="flex items-center justify-between text-xs font-bold">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-bold">
                 <span className="text-slate-700">
                   {ORDER_STATUS_LABELS[item.status.toLowerCase()] || item.label}
                 </span>
@@ -824,15 +862,15 @@ function TopProductsTable({ items }: { items: TopProductItem[] }) {
       <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <h2 className="flex items-center gap-2 text-base font-black text-slate-900">
           <Sparkles size={18} className="text-amber-500" />
-          ABC-анализ и Топ продаж
+          Лидеры продаж
         </h2>
-        <span className="text-[11px] font-bold text-slate-400">Группа A (80% кассы)</span>
+        <span className="text-xs font-medium text-slate-500">По сумме позиций</span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase">
-              <th className="pb-2 font-medium">ABC/XYZ</th>
+              <th className="pb-2 font-medium">ABC</th>
               <th className="pb-2 font-medium">Товар</th>
               <th className="pb-2 text-right font-medium">Продано</th>
               <th className="pb-2 text-right font-medium">Сумма позиций</th>
@@ -849,16 +887,16 @@ function TopProductsTable({ items }: { items: TopProductItem[] }) {
                     ? "bg-amber-100 text-amber-800"
                     : "bg-slate-100 text-slate-600";
               return (
-                <tr key={p.id} className="transition hover:bg-slate-50">
+                <tr key={`${p.id}-${p.unit}`} className="transition hover:bg-slate-50">
                   <td className="py-2.5 pr-2 whitespace-nowrap">
                     <span
                       className={`inline-block rounded-lg px-1.5 py-0.5 text-center text-xs font-black ${badgeBg}`}
                     >
-                      {group}/{p.xyz_group ?? "—"}
+                      {group}
                     </span>
                   </td>
                   <td className="py-2.5 pr-2 font-bold text-slate-900">
-                    <p className="line-clamp-1">{p.name}</p>
+                    <p className="[overflow-wrap:anywhere]">{p.name}</p>
                     {p.category_name ? (
                       <span className="text-[10px] font-normal text-slate-400">
                         {p.category_name}
@@ -871,12 +909,15 @@ function TopProductsTable({ items }: { items: TopProductItem[] }) {
                   <td className="py-2.5 text-right font-black text-emerald-700">
                     {toPriceFormat(p.total_sales)}
                   </td>
-                  <td className="py-2.5 text-right font-bold text-slate-600">{formatDashboardQuantity(p.current_stock)} {p.unit}</td>
+                  <td className="py-2.5 text-right font-bold text-slate-600">{formatDashboardQuantity(p.current_stock)} {p.stock_unit || p.unit}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+        {items.length === 0 && (
+          <p className="pt-4 text-sm text-slate-500">За выбранный период продаж нет.</p>
+        )}
       </div>
     </section>
   );
@@ -888,14 +929,14 @@ function DeadStockWidget({ items }: { items: DeadStockItem[] }) {
       <div className="mb-3 flex items-center justify-between border-b border-rose-100 pb-3">
         <h2 className="flex items-center gap-2 text-base font-black text-rose-900">
           <PackageX size={18} className="text-rose-600" />
-          Неликвид (0 продаж за период)
+          Товары без продаж за период
         </h2>
-        <span className="text-xs font-semibold text-rose-600">Замораживают оборот</span>
+        <span className="text-xs font-semibold text-rose-600">По стоимости остатка</span>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
         {items.map((p) => (
           <div key={p.id} className="rounded-2xl border border-rose-100 bg-white p-3 shadow-2xs">
-            <p className="line-clamp-1 text-xs font-bold text-slate-900">{p.name}</p>
+            <p className="text-xs font-bold text-slate-900 [overflow-wrap:anywhere]">{p.name}</p>
             <p className="mt-1 text-[11px] text-slate-500">
               Остаток:{" "}
               <span className="font-bold text-slate-800">
@@ -999,14 +1040,14 @@ function LoyaltyAnalyticsWidget({ loyalty }: { loyalty?: any }) {
         <div className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4">
           <p className="text-xs font-bold text-emerald-800">Начислено за период</p>
           <p className="mt-1.5 text-2xl font-black text-emerald-700">
-            +{accrued.toLocaleString("ru-RU")} Б
+            {accrued.toLocaleString("ru-RU")} Б
           </p>
           <p className="mt-1 text-[11px] text-slate-400">Кешбэк за заказы</p>
         </div>
         <div className="rounded-2xl border border-amber-100 bg-amber-50/50 p-4">
           <p className="text-xs font-bold text-amber-800">Списано до возвратов бонусов</p>
           <p className="mt-1.5 text-2xl font-black text-amber-700">
-            -{spent.toLocaleString("ru-RU")} Б
+            {spent.toLocaleString("ru-RU")} Б
           </p>
           <p className="mt-1 text-[11px] text-slate-500">
             Доля баллов в чистой оплате заказов периода: {loyalty?.points_payment_share_percent ?? 0}%
@@ -1163,6 +1204,9 @@ function LowStockWidget({ lowStock }: { lowStock: AdminLowStockResponse }) {
         </Link>
       </div>
       <div className="divide-y divide-slate-100">
+        {lowStock.total === 0 && (
+          <p className="py-2 text-sm text-slate-500">Нет активных товаров с остатком на уровне порога или ниже.</p>
+        )}
         {lowStock.items.slice(0, 5).map((p) => (
           <div key={p.id} className="flex items-center justify-between py-2.5">
             <p className="line-clamp-1 pr-2 text-xs font-bold text-slate-800">{p.name}</p>
@@ -1182,9 +1226,8 @@ function MarketBasketWidget({ items }: { items: any[] }) {
       <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
         <h2 className="flex items-center gap-2 text-base font-black text-slate-900">
           <HeartHandshake size={18} className="text-indigo-600" />
-          Частые товарные связки (Market Basket)
+          Часто покупают вместе
         </h2>
-        <span className="text-xs font-medium text-slate-400">Покупают вместе</span>
       </div>
       <div className="space-y-2.5">
         {items.map((pair, idx) => (
@@ -1193,9 +1236,9 @@ function MarketBasketWidget({ items }: { items: any[] }) {
             className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs"
           >
             <div className="flex min-w-0 items-center gap-2 pr-3">
-              <span className="truncate font-bold text-slate-900">{pair.product_a}</span>
+              <span className="font-bold text-slate-900 [overflow-wrap:anywhere]">{pair.product_a}</span>
               <span className="font-black text-slate-400">+</span>
-              <span className="truncate font-bold text-slate-900">{pair.product_b}</span>
+              <span className="font-bold text-slate-900 [overflow-wrap:anywhere]">{pair.product_b}</span>
             </div>
             <span className="shrink-0 rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-black text-indigo-700">
               {formatOrderCount(pair.frequency)}

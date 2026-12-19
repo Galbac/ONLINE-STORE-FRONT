@@ -240,6 +240,10 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
             </div>
           </section>
 
+          <div id="reviews" className="mt-12 scroll-mt-[var(--store-header-height)]">
+            <ProductReviews productId={product.id} />
+          </div>
+
           <section className="mt-14">
             <h2 className="mb-5 text-2xl font-bold">Похожие товары</h2>
             <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
@@ -311,9 +315,6 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
             </section>
           ) : null}
 
-          <div id="reviews" className="mt-12 scroll-mt-24">
-            <ProductReviews productId={product.id} />
-          </div>
         </Container>
       </main>
       <Footer />

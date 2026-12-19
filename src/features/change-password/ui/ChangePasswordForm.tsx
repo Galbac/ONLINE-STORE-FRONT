@@ -6,7 +6,7 @@ import { Check, Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { authApi } from "@/entities/auth";
 import { cn, ROUTES } from "@/shared/config";
 import { extractErrorMessage } from "@/shared/api";
-import { clearStoredAuth } from "@/shared/ui/auth-guard";
+import { clearStoredAuth, getStoredAccessToken } from "@/shared/ui/auth-guard";
 
 interface ChangePasswordFormValues {
   currentPassword: string;
@@ -62,9 +62,7 @@ export const ChangePasswordForm = () => {
       try {
         setErrorMessage(null);
 
-        const accessToken =
-          window.localStorage.getItem("access_token") ??
-          window.sessionStorage.getItem("access_token");
+        const accessToken = getStoredAccessToken();
 
         await authApi.changePassword(
           {
@@ -88,6 +86,7 @@ export const ChangePasswordForm = () => {
   return (
     <div className="mx-auto max-w-[790px]">
       <form
+        hidden={isSuccess}
         className="border-border bg-bg-primary space-y-8 rounded-lg border p-6 shadow-[0_14px_42px_rgb(28_43_22/0.08)] md:p-12"
         onSubmit={handleSubmit}
       >
@@ -145,7 +144,7 @@ export const ChangePasswordForm = () => {
       </form>
 
       {isSuccess ? (
-        <div className="border-success/25 bg-bg-secondary mt-8 flex flex-col items-start gap-4 rounded-lg border p-4 sm:flex-row sm:items-center sm:gap-7 sm:p-8 md:p-10">
+        <div role="status" className="border-success/25 bg-bg-secondary flex flex-col items-start gap-4 rounded-lg border p-4 sm:flex-row sm:items-center sm:gap-7 sm:p-8 md:p-10">
           <span className="bg-success text-accent-contrast grid size-16 shrink-0 place-items-center rounded-full">
             <Check size={38} />
           </span>

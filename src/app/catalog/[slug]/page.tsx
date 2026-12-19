@@ -1,4 +1,25 @@
-import { CategoryPage } from "@/widgets/category";
+import { cookies } from "next/headers";
+import { cache } from "react";
+import { notFound } from "next/navigation";
+import { categoryApi } from "@/entities/category";
+import { isApiErrorStatus } from "@/shared/api";
+import { CatalogPage } from "@/widgets/catalog";
+
+const getCategory = cache(async (slug: string) => {
+  const storeId = Number((await cookies()).get("current_store_id")?.value);
+  return categoryApi.getBySlug(slug, storeId || undefined).catch(error => {
+    if (isApiErrorStatus(error, 404)) notFound();
+    throw error;
+  });
+});
+
+export async function generateMetadata({ params }: PageProps) {
+  const category = await getCategory((await params).slug);
+  return {
+    title: { absolute: category.seo?.meta_title || category.name },
+    description: category.seo?.meta_description || category.description,
+  };
+}
 
 export const dynamic = "force-dynamic";
 
@@ -18,5 +39,6 @@ interface PageProps {
 export default async function Page({ params, searchParams }: PageProps) {
   const [{ slug }, resolvedSearchParams] = await Promise.all([params, searchParams]);
 
-  return <CategoryPage searchParams={resolvedSearchParams} slug={slug} />;
+  const category = await getCategory(slug);
+  return <CatalogPage searchParams={{ ...resolvedSearchParams, category_id: String(category.id) }} />;
 }

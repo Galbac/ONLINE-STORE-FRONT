@@ -55,6 +55,11 @@ test('image upload validates content, displays the stored file, survives lookup 
     await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     await page.screenshot({ path: testInfo.outputPath('stored-image.png'), fullPage: true });
     const removed = page.waitForResponse(response => response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/admin/uploads/${id}`);
+    page.once('dialog', async dialog => {
+      expect(dialog.type()).toBe('confirm');
+      expect(dialog.message()).toContain('Удалить файл из хранилища?');
+      await dialog.accept();
+    });
     await page.getByRole('button', { name: 'Удалить файл', exact: true }).click();
     expect((await removed).status()).toBe(200);
     await expect(information.locator('img')).toHaveCount(0);
@@ -105,7 +110,10 @@ test('content manager can upload and inspect images but cannot delete them', asy
     await page.goto('/admin/products/' + productId);
     await expect(page.locator('main [name=name]')).toBeDisabled();
     await expect(page.locator('main').getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
-    await expect(page.locator('main').getByRole('button', { name: 'Удалить', exact: true })).toHaveCount(0);
+    await expect(page.locator('main button').filter({ hasText: /^Удалить$/ })).toHaveCount(0);
+    const removeImages = page.locator('main button[aria-label="Удалить"]');
+    for (const button of await removeImages.all()) await expect(button).toBeDisabled();
+    await expect(page.locator('main button[aria-label="Удалить"]:enabled')).toHaveCount(0);
     await expect(page.locator('main').getByRole('button', { name: 'Сохранить магазин', exact: true }).first()).toBeDisabled();
     await page.goto('/admin/products/create');
     await expect(page.getByRole('heading', { name: 'Недостаточно прав', exact: true })).toBeVisible();

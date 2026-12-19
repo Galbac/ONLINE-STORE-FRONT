@@ -1,4 +1,5 @@
-import { isAccessTokenValid } from "../lib/auth-token";
+import { safeLocalStorage, safeSessionStorage } from "../lib/safe-storage";
+import { assertSameAccessTokenOwner, isAccessTokenValid } from "../lib/auth-token";
 import { isGuestAccessiblePath } from "../lib/auth-token/guestPages";
 import { notifyLogout } from "../lib/auth-token/logout";
 import { isMobileUserAgent } from "../lib/device/isMobileUserAgent";
@@ -27,8 +28,8 @@ const getBrowserAuthHeaders = (): HeadersInit => {
   }
 
   const accessToken =
-    window.localStorage.getItem("access_token") ??
-    window.sessionStorage.getItem("access_token") ??
+    safeLocalStorage.getItem("access_token") ??
+    safeSessionStorage.getItem("access_token") ??
     getBrowserCookieValue("access_token");
 
   const storeId = getBrowserCookieValue("current_store_id");
@@ -58,15 +59,15 @@ const getStoredRefreshToken = (): StoredRefreshToken | null => {
   }
 
   const token =
-    window.localStorage.getItem("refresh_token") ??
-    window.sessionStorage.getItem("refresh_token") ??
+    safeLocalStorage.getItem("refresh_token") ??
+    safeSessionStorage.getItem("refresh_token") ??
     getBrowserCookieValue("refresh_token") ??
     (getBrowserCookieValue("grocery_session") ? "__cookie__" : null);
 
   return token ? { remember: getBrowserCookieValue("grocery_remember") !== "0", token } : null;
 };
 
-const storeBrowserAuthTokens = ({
+export const storeBrowserAuthTokens = ({
   accessToken,
   remember = true,
 }: {
@@ -80,10 +81,12 @@ const storeBrowserAuthTokens = ({
 
   const cookieMaxAge = `${remember ? `; max-age=${AUTH_COOKIE_MAX_AGE_SECONDS}` : ""}${window.location.protocol === "https:" ? "; secure" : ""}`;
 
-  (remember ? window.localStorage : window.sessionStorage).setItem("access_token", accessToken);
-  (remember ? window.sessionStorage : window.localStorage).removeItem("access_token");
-  window.localStorage.removeItem("refresh_token");
-  window.sessionStorage.removeItem("refresh_token");
+  const target = remember ? safeLocalStorage : safeSessionStorage;
+  target.removeItem("access_token");
+  target.setItem("access_token", accessToken);
+  (remember ? safeSessionStorage : safeLocalStorage).removeItem("access_token");
+  safeLocalStorage.removeItem("refresh_token");
+  safeSessionStorage.removeItem("refresh_token");
 
   document.cookie = `grocery_remember=${remember ? "1" : "0"}; path=/; samesite=lax${cookieMaxAge}`;
   document.cookie = `access_token=${encodeURIComponent(accessToken)}; path=/; samesite=lax${cookieMaxAge}`;
@@ -96,10 +99,10 @@ export const clearBrowserAuth = (): void => {
     return;
   }
 
-  window.localStorage.removeItem("access_token");
-  window.localStorage.removeItem("refresh_token");
-  window.sessionStorage.removeItem("access_token");
-  window.sessionStorage.removeItem("refresh_token");
+  safeLocalStorage.removeItem("access_token");
+  safeLocalStorage.removeItem("refresh_token");
+  safeSessionStorage.removeItem("access_token");
+  safeSessionStorage.removeItem("refresh_token");
   document.cookie = "access_token=; path=/; max-age=0; samesite=lax";
   document.cookie = "refresh_token=; path=/; max-age=0; samesite=lax";
   document.cookie = "grocery_session=; path=/; max-age=0; samesite=lax";
@@ -129,13 +132,10 @@ export class ApiError extends Error {
   readonly data: any;
 
   constructor(status: number, statusText: string, data?: any) {
-    let detailMessage = "";
-    if (typeof data?.detail === "string") {
-      detailMessage = data.detail;
-    } else if (Array.isArray(data?.detail) && data.detail.length > 0) {
-      const first = data.detail[0];
-      detailMessage = first?.msg || first?.message || "Ошибка валидации данных";
-    }
+    const first = Array.isArray(data?.detail) ? data.detail[0] : undefined;
+    const detailMessage = [data?.detail, data?.message, first?.msg, first?.message].find(
+      (value) => typeof value === "string" && value.trim(),
+    );
     super(detailMessage || `Ошибка запроса (${status})`);
     this.name = "ApiError";
     this.status = status;
@@ -150,12 +150,7 @@ export const extractErrorMessage = (
 ): string => {
   let raw: string = fallback;
   if (error instanceof ApiError) {
-    if (typeof error.data?.detail === "string") {
-      raw = error.data.detail;
-    } else if (Array.isArray(error.data?.detail) && error.data.detail.length > 0) {
-      const first = error.data.detail[0];
-      raw = first?.msg || first?.message || fallback;
-    } else if (error.message && !error.message.startsWith("Ошибка запроса (")) {
+    if (error.message && !error.message.startsWith("Ошибка запроса (")) {
       raw = error.message;
     }
   } else if (typeof (error as any)?.response?.data?.detail === "string") {
@@ -181,7 +176,7 @@ class ApiClient {
     url: string,
     params?: Record<string, string | number | boolean | null | undefined>,
     headers?: HeadersInit,
-    options?: Pick<RequestInit, "cache">,
+    options?: Pick<RequestInit, "cache" | "signal">,
   ): Promise<TResponse> {
     const requestUrl = this.createRequestUrl(url);
     const requestHeaders = {
@@ -189,9 +184,10 @@ class ApiClient {
       ...this.headersToRecord(getBrowserAuthHeaders()),
       ...this.headersToRecord(headers),
     };
+    const timeout = AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS);
     const requestConfig: RequestInit = {
       headers: requestHeaders,
-      signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+      signal: options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     };
 
     Object.entries(params ?? {}).forEach(([key, value]) => {
@@ -206,7 +202,7 @@ class ApiClient {
       requestConfig.cache = options?.cache ?? "no-store";
     }
 
-    const response = await this.fetchWithAuth(requestUrl, requestConfig);
+    const response = await this.fetchWithAuth(requestUrl, requestConfig, options?.signal);
 
     if (!response.ok) {
       let errData: any = null;
@@ -345,16 +341,20 @@ class ApiClient {
     return (await response.json()) as TResponse;
   }
 
-  private async fetchWithAuth(input: RequestInfo | URL, init: RequestInit): Promise<Response> {
+  private async fetchWithAuth(
+    input: RequestInfo | URL,
+    init: RequestInit,
+    signal?: AbortSignal | null,
+  ): Promise<Response> {
     const response = await fetch(input, init);
 
-    if (response.status !== 401 || this.isAuthOrGuestRequest(input)) {
+    if (response.status !== 401 || signal?.aborted || this.isAuthOrGuestRequest(input)) {
       return response;
     }
 
+    const rejectedToken = new Headers(init.headers).get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] ?? null;
     let tokens: TokenPairResponse | null;
     try {
-      const rejectedToken = new Headers(init.headers).get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] ?? null;
       tokens = await this.refreshBrowserTokens(rejectedToken);
     } catch (error) {
       if (error instanceof ApiError && [401, 403, 404].includes(error.status) && typeof window !== "undefined") {
@@ -365,13 +365,13 @@ class ApiClient {
       throw error;
     }
 
-    if (!tokens) {
-      return response;
-    }
+    if (!tokens) return response;
+    assertSameAccessTokenOwner(rejectedToken, tokens.access_token);
 
+    const timeout = AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS);
     return fetch(input, {
       ...init,
-      signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: {
         ...this.headersToRecord(init.headers),
         Authorization: `Bearer ${tokens.access_token}`,
@@ -397,13 +397,23 @@ class ApiClient {
     if (typeof window === "undefined") return null;
     if (ongoingRefreshPromise) return ongoingRefreshPromise;
     const previousToken = rejectedAccessToken === undefined ? getBrowserCookieValue("access_token") : rejectedAccessToken;
-    const refresh = async (): Promise<TokenPairResponse | null> => {
-      const currentToken = [
-        window.localStorage.getItem("access_token"),
-        window.sessionStorage.getItem("access_token"),
-        getBrowserCookieValue("access_token"),
-      ].find(token => token && token !== previousToken && isAccessTokenValid(token));
+    const replacementToken = () => [
+      safeLocalStorage.getItem("access_token"),
+      safeSessionStorage.getItem("access_token"),
+      getBrowserCookieValue("access_token"),
+    ].find(token => token && token !== previousToken && isAccessTokenValid(token));
+    const refresh = async (waitForPeer = false): Promise<TokenPairResponse | null> => {
+      let currentToken = replacementToken();
+      // WebKit can release the other tab's lock before its storage updates are visible.
+      if (waitForPeer && !currentToken) {
+        for (const delay of [16, 32, 64, 128]) {
+          await new Promise(resolve => window.setTimeout(resolve, delay));
+          currentToken = replacementToken();
+          if (currentToken) break;
+        }
+      }
       if (currentToken) {
+        assertSameAccessTokenOwner(previousToken, currentToken);
         storeBrowserAuthTokens({ accessToken: currentToken, refreshToken: "", remember: getBrowserCookieValue("grocery_remember") !== "0" });
         return { access_token: currentToken, refresh_token: "" };
       }
@@ -419,11 +429,15 @@ class ApiClient {
         body: JSON.stringify({ refresh_token: storedRefreshToken.token }),
         signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
       });
+      const data = await response.json();
+      const latest = replacementToken();
+      if (latest) assertSameAccessTokenOwner(previousToken, latest);
       if (!response.ok) {
         if ([401, 403, 404].includes(response.status)) clearBrowserAuth();
-        throw new ApiError(response.status, response.statusText, await response.json());
+        throw new ApiError(response.status, response.statusText, data);
       }
-      const tokens = (await response.json()) as TokenPairResponse;
+      const tokens = data as TokenPairResponse;
+      assertSameAccessTokenOwner(previousToken, tokens.access_token);
       storeBrowserAuthTokens({
         accessToken: tokens.access_token,
         refreshToken: tokens.refresh_token,
@@ -431,10 +445,15 @@ class ApiClient {
       });
       return tokens;
     };
-    ongoingRefreshPromise = (async () =>
-      navigator.locks
-        ? await navigator.locks.request("grocery-session-refresh", async () => await refresh())
-        : await refresh())().finally(() => {
+    const run = async (): Promise<TokenPairResponse | null> => {
+      if (!navigator.locks) return refresh();
+      const lockName = "grocery-session-refresh";
+      return await navigator.locks.request(lockName, { ifAvailable: true }, async lock => {
+        if (lock) return refresh();
+        return await navigator.locks.request(lockName, () => refresh(true));
+      });
+    };
+    ongoingRefreshPromise = run().finally(() => {
       ongoingRefreshPromise = null;
     });
     return ongoingRefreshPromise;
@@ -443,9 +462,12 @@ class ApiClient {
   private getRequestEndpoint(url: string): string {
     if (
       typeof window !== "undefined" &&
-      [API_ENDPOINTS.AUTH.LOGIN, API_ENDPOINTS.AUTH.REGISTER, API_ENDPOINTS.AUTH.LOGOUT].some(
-        (endpoint) => endpoint === url,
-      )
+      [
+        API_ENDPOINTS.AUTH.LOGIN,
+        API_ENDPOINTS.AUTH.REGISTER,
+        API_ENDPOINTS.AUTH.LOGOUT,
+        API_ENDPOINTS.AUTH.CHANGE_PASSWORD,
+      ].some((endpoint) => endpoint === url)
     ) {
       return "/api/session/" + url.split("/").pop();
     }
@@ -492,7 +514,9 @@ export const apiClient = new ApiClient({ baseUrl: API_BASE_URL });
 export const ensureAccessToken = async (): Promise<string | null> => {
   if (typeof window === "undefined") return null;
   const token =
-    window.localStorage.getItem("access_token") ?? getBrowserCookieValue("access_token");
+    safeLocalStorage.getItem("access_token") ??
+    safeSessionStorage.getItem("access_token") ??
+    getBrowserCookieValue("access_token");
   if (token && isAccessTokenValid(token)) return token;
   return (await apiClient.refreshBrowserTokens(token ?? null))?.access_token ?? null;
 };

@@ -119,6 +119,7 @@ export const AdminLoginForm = () => {
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
+              disabled={isBusy}
               aria-invalid={Boolean(errorMessage)}
               aria-describedby={errorMessage ? "admin-login-error" : undefined}
               name="login"
@@ -143,6 +144,7 @@ export const AdminLoginForm = () => {
             <input
               className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
               autoComplete="current-password"
+              disabled={isBusy}
               aria-invalid={Boolean(errorMessage)}
               aria-describedby={errorMessage ? "admin-login-error" : undefined}
               name="password"
@@ -155,6 +157,7 @@ export const AdminLoginForm = () => {
             <button
               className="text-slate-400 transition-colors hover:text-slate-700 shrink-0 cursor-pointer p-0.5"
               type="button"
+              disabled={isBusy}
               onClick={() => setShowPassword((isVisible) => !isVisible)}
               aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
             >
@@ -169,6 +172,7 @@ export const AdminLoginForm = () => {
         <input
           className="size-4 rounded border-slate-300 text-emerald-600 transition focus:ring-emerald-500/20"
           checked={values.rememberMe}
+          disabled={isBusy}
           type="checkbox"
           onChange={(event) => handleChange("rememberMe", event.target.checked)}
         />

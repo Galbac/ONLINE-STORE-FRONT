@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { Info, MapPin, Plus } from "lucide-react";
@@ -144,8 +145,8 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
     });
   };
 
-  const handleDelete = (address: Address) => {
-    if (isPending || !window.confirm("Удалить сохранённый адрес доставки?")) return;
+  const handleDelete = async (address: Address) => {
+    if (isPending || !await confirmAction("Удалить сохранённый адрес доставки?")) return;
     startTransition(async () => {
       setErrorMessage(null);
       try {

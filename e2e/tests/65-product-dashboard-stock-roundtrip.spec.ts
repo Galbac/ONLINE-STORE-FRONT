@@ -37,7 +37,7 @@ test('product creation, store stock, activation and deletion refresh dashboard i
       await form.locator('[name=name]').fill(name);
       await form.locator('[name=slug]').fill(`audit-inventory-${suffix}`);
       await form.locator('[name=price]').fill('100');
-      await form.locator('[name=stock_quantity]').fill('0');
+      await expect(form.locator('[name=stock_quantity]')).toHaveCount(0);
       await form.locator('[name=low_stock_threshold]').fill('5');
       const category = form.locator('[name=category_id]');
       await category.selectOption((await category.locator('option').nth(1).getAttribute('value'))!);

@@ -1,41 +1,6 @@
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
-const vm = require("node:vm");
-const ts = require("typescript");
-
-function createCart(cartApi) {
-  let state;
-  let storeId = 1;
-  const events = [];
-  const imports = {
-    sonner: { toast: { error() {} } },
-    zustand: { create: () => build => (state = build(patch => Object.assign(state, patch), () => state)) },
-    "zustand/middleware": { persist: build => build },
-    "@/shared/lib/safe-storage": { safeJsonStorage() {} },
-    "@/entities/delivery": { useStoreBranch: { getState: () => ({ selectedStore: { id: storeId } }) } },
-    "@/entities/favorite": {},
-    "../api/cartApi": { cartApi },
-    "../lib/emptyCart": { emptyCartResponse: {}, emptyCartSummaryResponse: {} },
-    "@/shared/lib/cart-events": { notifyCartChanged: data => events.push({ ...data }) },
-    "@/shared/lib/favorite-events": {},
-    "@/shared/lib/hooks": {},
-    "@/shared/api": { extractErrorMessage: error => error.message },
-  };
-  const source = readFileSync(path.join(__dirname, "../src/entities/cart/model/cartStore.ts"), "utf8");
-  const output = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  });
-  vm.runInNewContext(output.outputText, {
-    exports: {},
-    require: name => {
-      assert.ok(name in imports, name);
-      return imports[name];
-    },
-  });
-  return { state, events, changeStore: next => { storeId = next; } };
-}
+const { createCart } = require("./cart-store-fixture.cjs");
 
 const full = {
   items_count: 1, total_quantity: "3", subtotal: "269.70", discount_amount: "0",
@@ -75,11 +40,113 @@ test("a late promo result from the previous store cannot update the cart or head
   assert.deepEqual(events, []);
 });
 
+test("an older summary cannot overwrite the totals from the cart response", async () => {
+  const { state, events } = createCart({
+    get: async () => discounted,
+    getSummary: async () => full,
+    addItem: async () => ({ cart: discounted }),
+    updateItem: async () => ({ cart: discounted }),
+    deleteItem: async () => ({ cart: discounted }),
+    clear: async () => ({ cart: { ...full, items_count: 0, final_price: "0" } }),
+  });
+  await state.fetchCart();
+  await state.addItem({ product_id: 1, quantity: 1 });
+  await state.updateQuantity(1, 2);
+  await state.removeItem(1);
+  await state.clearCart();
+  assert.deepEqual(events, [
+    ...Array(4).fill({ itemsCount: 1, finalPrice: "259.70" }),
+    { itemsCount: 0, finalPrice: "0" },
+  ]);
+  assert.equal(state.summary.final_price, state.cart.final_price);
+});
+
 test("summary from initial cart fetch supplies the exact amount to the header", async () => {
   const { state, events } = createCart({
     get: async () => discounted,
     getSummary: async () => ({ items_count: 1, final_price: "259.70" }),
   });
   await state.fetchCart();
+  assert.deepEqual(events, [{ itemsCount: 1, finalPrice: "259.70" }]);
+});
+
+test("the last cart read wins even if a previous response arrives later", async () => {
+  const reads = [];
+  const { state, events } = createCart({
+    get: () => new Promise(resolve => reads.push(resolve)),
+  });
+  const first = state.fetchCart();
+  const second = state.fetchCart();
+  reads[1](discounted);
+  await second;
+  reads[0](full);
+  await first;
+  assert.equal(state.cart, discounted);
+  assert.equal(state.summary.final_price, "259.70");
+  assert.equal(state.isLoading, false);
+  assert.deepEqual(events, [{ itemsCount: 1, finalPrice: "259.70" }]);
+});
+
+test("adding a product during the initial read keeps the mutation result", async () => {
+  let finish;
+  const { state, events } = createCart({
+    get: () => new Promise(resolve => { finish = resolve; }),
+    addItem: async () => ({ cart: discounted }),
+  });
+  const read = state.fetchCart();
+  assert.equal(await state.addItem({ product_id: 7, quantity: 3 }), true);
+  finish(full);
+  await read;
+  assert.equal(state.cart, discounted);
+  assert.equal(state.isLoading, false);
+  assert.deepEqual(events, [{ itemsCount: 1, finalPrice: "259.70" }]);
+});
+
+test("an external cart update replaces totals without another summary request", async () => {
+  const { state, events } = createCart({ get: async () => full });
+  const read = state.fetchCart();
+  state.setCart(discounted);
+  await read;
+  assert.equal(state.cart, discounted);
+  assert.equal(state.isLoading, false);
+  assert.equal(state.summary.promo_code, "TEN");
+  assert.deepEqual(events, [{ itemsCount: 1, finalPrice: "259.70" }]);
+});
+
+test("overlapping cart writes recheck server state before publishing an outdated snapshot", async () => {
+  const both = { ...full, items_count: 2, final_price: "369.70" };
+  const writes = [];
+  let reads = 0;
+  const { state, events } = createCart({
+    get: async () => { reads++; return both; },
+    addItem: () => new Promise(resolve => writes.push(resolve)),
+  });
+  const first = state.addItem({ product_id: 1, quantity: 1 });
+  const second = state.addItem({ product_id: 2, quantity: 1 });
+  writes[1]({ cart: both });
+  await second;
+  writes[0]({ cart: full });
+  await first;
+  assert.equal(reads, 1);
+  assert.equal(state.cart, both);
+  assert.equal(state.summary.final_price, "369.70");
+  assert.equal(state.isLoading, false);
+  assert.ok(events.every(event => event.itemsCount === 2));
+});
+
+test("a delayed write cannot overwrite another store's cart or request its contents", async () => {
+  let complete;
+  let reads = 0;
+  const { state, events, changeStore } = createCart({
+    get: async () => { reads++; return full; },
+    addItem: () => new Promise(resolve => { complete = resolve; }),
+  });
+  const other = state.addItem({ product_id: 1, quantity: 1 });
+  changeStore(2);
+  state.setCart(discounted);
+  complete({ cart: full });
+  await other;
+  assert.equal(state.cart, discounted);
+  assert.equal(reads, 0);
   assert.deepEqual(events, [{ itemsCount: 1, finalPrice: "259.70" }]);
 });

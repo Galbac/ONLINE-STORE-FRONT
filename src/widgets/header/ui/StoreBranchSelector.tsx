@@ -8,34 +8,26 @@ import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 import { isLoginRedirectPending } from "@/shared/api/client";
 
-// The compact and desktop selectors mount together and use the same public list.
-let pendingStores: ReturnType<typeof deliveryApi.getAllPickupPoints> | null = null;
-
-export const StoreBranchSelector = () => {
+// Both header layouts stay mounted. Load and retry the list once for both.
+export const useStoreBranchOptions = () => {
   const router = useRouter();
   const pathname = usePathname() || "/";
   const isAuthPage = ["/login", "/register", "/forgot-password", "/reset-password"].includes(pathname) || pathname.startsWith("/register/");
   const [isPending, startTransition] = useTransition();
   const { selectedStore, setSelectedStore } = useStoreBranch();
-  const [isOpen, setIsOpen] = useState(false);
   const [stores, setStores] = useState<PickupPointResponse[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [searchQuery, setSearchQuery] = useState("");
-  const containerRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const retryFocusPending = useRef(false);
-  const dialogId = useId();
-  const dialogRef = useModalFocus<HTMLDivElement>(isOpen, () => setIsOpen(false), true, triggerRef);
 
   useEffect(() => {
-    let isMounted = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     let idleId: number | undefined;
     let frameId: number | undefined;
     let afterLoad: (() => void) | undefined;
     const initializeStores = (items: PickupPointResponse[]) => {
-      if (!isMounted) return;
+      if (signal.aborted) return;
       setStores(items);
       const currentStore = useStoreBranch.getState().selectedStore;
       const cookieStoreId = Number(document.cookie.split(";")
@@ -45,6 +37,13 @@ export const StoreBranchSelector = () => {
       const nextStore = items.find((store) => store.id === currentStore?.id)
         ?? items.find((store) => store.id === cookieStoreId)
         ?? items[0];
+      if (!nextStore) {
+        useStoreBranch.getState().clearSelectedStore();
+        if (!isAuthPage && (currentStore !== null || cookieStoreId > 0)) {
+          startTransition(() => router.refresh());
+        }
+        return;
+      }
       if (nextStore) {
         const serverStoreId = Number.isSafeInteger(cookieStoreId) && cookieStoreId > 0
           ? cookieStoreId
@@ -59,42 +58,82 @@ export const StoreBranchSelector = () => {
       if (typeof window.requestIdleCallback === "function") idleId = window.requestIdleCallback(initialize);
       else frameId = window.requestAnimationFrame(() => { frameId = window.requestAnimationFrame(initialize); });
     };
-    const loadStores = async () => {
+    let retryTimer: number | undefined;
+    const loadStores = async (canRetry = true) => {
       try {
         setIsLoading(true);
         setLoadError(false);
-        pendingStores ??= deliveryApi.getAllPickupPoints({ only_active: true }).finally(() => {
-          pendingStores = null;
-        });
-        const res = await pendingStores;
-        if (isMounted && res.items) {
+        const res = await deliveryApi.getAllPickupPoints({ only_active: true }, signal);
+        if (!signal.aborted && res.items) {
           afterLoad = () => scheduleInitialization(res.items);
           if (document.readyState === "complete") afterLoad();
           else window.addEventListener("load", afterLoad, { once: true });
         }
       } catch (err) {
-        if (!isMounted || isLoginRedirectPending()) return;
+        if (signal.aborted || isLoginRedirectPending()) return;
+        // A navigation in WebKit can interrupt fetch just before pagehide.
+        if (canRetry && err instanceof TypeError && navigator.onLine) {
+          retryTimer = window.setTimeout(() => {
+            retryTimer = undefined;
+            if (!signal.aborted && !isLoginRedirectPending()) void loadStores(false);
+          }, 250);
+          return;
+        }
         setLoadError(true);
         console.error("Failed to load pickup points:", err);
       } finally {
-        if (isMounted) setIsLoading(false);
+        if (!signal.aborted && retryTimer === undefined) setIsLoading(false);
       }
     };
-    loadStores();
+    const abort = () => {
+      controller.abort();
+      window.clearTimeout(retryTimer);
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) setLoadAttempt((attempt) => attempt + 1);
+    };
+    window.addEventListener("pagehide", abort);
+    window.addEventListener("pageshow", restore);
+    void loadStores();
     return () => {
-      isMounted = false;
+      abort();
+      window.removeEventListener("pagehide", abort);
+      window.removeEventListener("pageshow", restore);
       if (afterLoad) window.removeEventListener("load", afterLoad);
       if (idleId !== undefined) window.cancelIdleCallback(idleId);
       if (frameId !== undefined) window.cancelAnimationFrame(frameId);
     };
   }, [setSelectedStore, router, startTransition, isAuthPage, loadAttempt]);
 
+  const selectStore = (store: PickupPointResponse) => {
+    if (selectedStore?.id === store.id) return;
+    setSelectedStore(store);
+    if (!isAuthPage) startTransition(() => router.refresh());
+  };
+
+  return {
+    stores, selectedStore, selectStore, isLoading, isPending, loadError,
+    retry: () => setLoadAttempt((attempt) => attempt + 1),
+  };
+};
+
+export const StoreBranchSelector = ({
+  stores, selectedStore, selectStore, isLoading, isPending, loadError, retry,
+}: ReturnType<typeof useStoreBranchOptions>) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const retryFocusPending = useRef(false);
+  const dialogId = useId();
+  const dialogRef = useModalFocus<HTMLDivElement>(isOpen, () => setIsOpen(false), true, triggerRef);
+
   useEffect(() => {
     if (!isOpen) retryFocusPending.current = false;
     if (retryFocusPending.current && isOpen && !isLoading && !loadError) {
       const input = dialogRef.current?.querySelector<HTMLInputElement>("input");
       if (input) {
-        input.focus();
+        input.focus({ preventScroll: true });
         retryFocusPending.current = false;
       }
     }
@@ -125,9 +164,7 @@ export const StoreBranchSelector = () => {
 
   const handleSelectStore = (store: PickupPointResponse) => {
     setIsOpen(false);
-    if (selectedStore?.id === store.id) return;
-    setSelectedStore(store);
-    if (!isAuthPage) startTransition(() => router.refresh());
+    selectStore(store);
   };
 
   const displayText = selectedStore
@@ -142,7 +179,7 @@ export const StoreBranchSelector = () => {
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className="group inline-flex h-8 w-full items-center gap-1 px-2 py-1 rounded-full bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition-all cursor-pointer border border-slate-200/90 shadow-2xs sm:gap-1.5 sm:px-3"
-        title="Выбрать филиал магазина"
+        aria-label={`Выбрать филиал магазина — ${displayText}`}
         disabled={isPending || isLoading || (!loadError && stores.length <= 1)}
         aria-busy={isPending || isLoading}
         aria-expanded={isOpen}
@@ -220,7 +257,7 @@ export const StoreBranchSelector = () => {
                     className="rounded-lg border border-rose-200 bg-white px-3 py-2 font-semibold"
                     onClick={() => {
                       retryFocusPending.current = true;
-                      setLoadAttempt((attempt) => attempt + 1);
+                      retry();
                     }}
                   >
                     Повторить загрузку

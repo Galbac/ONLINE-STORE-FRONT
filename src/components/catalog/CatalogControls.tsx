@@ -90,7 +90,7 @@ export const CatalogControls = ({
       sort: (newSort as CatalogUrlParams["sort"]) || undefined,
       page: undefined,
     });
-    router.push(nextHref);
+    router.push(nextHref, { scroll: false });
   };
 
   return (

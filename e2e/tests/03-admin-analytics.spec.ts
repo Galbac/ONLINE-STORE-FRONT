@@ -34,7 +34,9 @@ test('admin financial card agrees with API and empty periods show zero bars', as
   await page.getByRole('button', { name: 'Применить', exact: true }).click();
   expect((await response).status()).toBe(200);
   await expect(revenue.locator('p').nth(1)).toHaveText(/0\s*₽/);
-  await expect(page.locator('[title^="2099-01-01:"]')).toHaveCSS('height', '0px');
+  const day = page.getByRole('button', { name: /1 янв\. 2099 г\. · 0\s*₽ · 0 заказов/ });
+  await expect(day).toHaveAttribute('aria-pressed', 'true');
+  await expect(day.locator('span[style*="height"]')).toHaveCSS('height', '0px');
   await expect(page.getByText('Нет доступных заказов', { exact: true })).toBeVisible();
   expect(consoleErrors.errors).toEqual([]);
 });
@@ -76,4 +78,82 @@ test('long order numbers never overlap the status or price in the dashboard', as
   expect(details!.x + details!.width).toBeLessThanOrEqual(price!.x - 8);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await page.screenshot({ path: testInfo.outputPath('long-order-number.png'), fullPage: true });
+});
+
+test('revenue and funnel cards stay inside the dashboard with the selected bar visible', async ({ page, consoleErrors }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const data = await openAnalytics(page);
+  const chart = page.getByRole('group', { name: 'Выручка по периодам' });
+  const bars = chart.getByRole('button');
+  await expect(bars).toHaveCount(data.sales_timeline.length);
+  const visibleBar = () => chart.evaluate(group => {
+    const active = group.querySelector('[aria-pressed=true]')?.getBoundingClientRect();
+    const bounds = group.getBoundingClientRect();
+    return !!active && active.left >= bounds.left - 1 && active.right <= bounds.right + 1;
+  });
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const title of ['Динамика выручки', 'Воронка заказов']) {
+      const card = page.getByRole('heading', { name: title, exact: true }).locator('xpath=ancestor::section[1]');
+      await expect(card).toBeVisible();
+      const box = await card.boundingBox();
+      expect(box!.x + box!.width, title).toBeLessThanOrEqual(width - 1);
+    }
+    await expect.poll(visibleBar).toBe(true);
+    await bars.last().press('Home');
+    await expect(bars.first()).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(visibleBar).toBe(true);
+    await bars.first().press('End');
+    await expect(bars.last()).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(visibleBar).toBe(true);
+    await chart.screenshot({ path: testInfo.outputPath(`revenue-${width}.png`) });
+  }
+  expect(consoleErrors.errors).toEqual([]);
+});
+
+test('dashboard distinguishes zero rates from an empty period on the operations and products tabs', async ({ page, consoleErrors }) => {
+  const data = await openAnalytics(page);
+  const main = page.locator('main');
+  const tab = (name: string) => main.getByRole('button', { name, exact: true });
+  const value = (label: string) => main.getByText(label, { exact: true }).locator('..').locator('p').nth(1);
+  const percent = (rate: number) => rate.toLocaleString('ru-RU') + '%';
+  await tab('Клиенты и операции').click();
+  expect(data.financial.paid_orders_count).toBeGreaterThan(0);
+  expect(data.customers.period_buyers).toBeGreaterThan(0);
+  await expect(value('Повторные покупатели')).toHaveText(percent(data.customers.repeat_purchase_rate));
+  await expect(value('Доля отмен')).toHaveText(percent(data.operations!.cancel_rate_percent!));
+  await page.locator('button').filter({ has: page.locator('svg.lucide-calendar') }).click();
+  await page.locator('#dashboard-date-from').fill('2099-01-02');
+  await page.locator('#dashboard-date-to').fill('2099-01-02');
+  await tab('Применить').click();
+  await tab('Клиенты и операции').click();
+  await expect(value('Повторные покупатели')).toHaveText('Нет данных');
+  await expect(value('Доля отмен')).toHaveText('Нет данных');
+  await tab('Продажи и товары').click();
+  await expect(main.getByText('За выбранный период продаж нет.', { exact: true })).toBeVisible();
+  await expect(main.getByText('Нет продаж по категориям за период', { exact: true })).toBeVisible();
+  expect(consoleErrors.errors).toEqual([]);
+});
+
+test('repeat purchase rate uses eligible buyers even when all payments were refunded', async ({ page, consoleErrors }) => {
+  const report = await openAnalytics(page);
+  const main = page.locator('main');
+  const click = (name: string) => main.getByRole('button', { name, exact: true }).click();
+  const rate = main.getByText('Повторные покупатели', { exact: true }).locator('..').locator('p').nth(1);
+  await page.route('**/api/admin/dashboard/analytics?*', route => {
+    const returned = new URL(route.request().url()).searchParams.get('period') === 'yesterday';
+    return route.fulfill({ json: {
+      ...report,
+      financial: { ...report.financial, orders_count: 1, paid_orders_count: 1, total_revenue: '100.00', refunds_amount: returned ? '100.00' : '0.00', net_revenue: returned ? '0.00' : '100.00' },
+      customers: { ...report.customers, period_buyers: returned ? 0 : 1, repeat_customers: 0, repeat_purchase_rate: 0 },
+    } });
+  });
+  await click('Клиенты и операции');
+  for (const [label, expected] of [['Вчера', 'Нет данных'], ['Сегодня', '0%']] as const) {
+    const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/dashboard/analytics');
+    await click(label);
+    expect((await refreshed).status()).toBe(200);
+    await expect(rate).toHaveText(expected);
+  }
+  expect(consoleErrors.errors).toEqual([]);
 });

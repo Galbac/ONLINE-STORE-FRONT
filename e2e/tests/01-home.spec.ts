@@ -18,15 +18,18 @@ test.describe('1. Homepage & Layout Checks', () => {
     await expect(page.getByRole('banner')).toBeVisible();
 
     // Check logo or brand text
-    const brandOrLogo = page.locator('text=Победа').first();
+    const header = page.getByRole('banner');
+    const brandOrLogo = header.getByRole('link', { name: 'Победа', exact: true });
     await expect(brandOrLogo).toBeVisible();
+    await expect(brandOrLogo).toHaveAttribute('href', '/');
+    await expect(page.getByRole('heading', { name: 'Популярные категории', exact: true })).toBeVisible();
 
     // Check catalog or categories link
     const catalogLink = page.locator('a[href*="/catalog"]:visible, button:has-text("Каталог"):visible').first();
     await expect(catalogLink).toBeVisible();
 
     // Check search input
-    const searchInput = page.locator('input[placeholder*="Поиск"]').first();
+    const searchInput = header.getByRole('textbox', { name: 'Поиск товаров' });
     await expect(searchInput).toBeVisible();
 
     // Ensure no unexpected fatal console errors

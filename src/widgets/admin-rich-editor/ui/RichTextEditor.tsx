@@ -1,5 +1,6 @@
 "use client";
 
+import { promptLink } from "@/shared/ui/action-dialog";
 import { sanitizeLegalHtml } from "@/shared/lib/sanitize-legal-html";
 import { handleLegalTableKeyDown, wrapLegalTablesForDisplay } from "@/shared/lib/legal-html";
 
@@ -147,8 +148,8 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
     setBlockFormat(tag);
   };
 
-  const handleAddLink = () => {
-    const url = window.prompt("Введите URL-ссылку:", "https://");
+  const handleAddLink = async () => {
+    const url = await promptLink("Введите URL-ссылку:", "https://");
     if (url && url.trim()) {
       exec("createLink", url.trim());
     }

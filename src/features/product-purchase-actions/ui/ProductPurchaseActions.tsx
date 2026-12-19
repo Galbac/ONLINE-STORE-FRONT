@@ -11,7 +11,6 @@ import { useStoreBranch } from "@/entities/delivery";
 import { StockAlertButton } from "@/features/catalog-product-actions";
 import { useFavoritesStore, useFavoritesHydrated } from "@/entities/favorite";
 import { cn } from "@/shared/config";
-import { notifyCartChanged } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
 
 interface ProductPurchaseActionsProps {
@@ -85,14 +84,13 @@ export const ProductPurchaseActions = ({
     const storeId = useStoreBranch.getState().selectedStore?.id;
     startCartTransition(async () => {
       try {
+        const previous = useCartStore.getState().cart;
         const response = await cartApi.addItem({
           product_id: productId,
           quantity: formatQuantityValue(quantity),
         });
-        if (storeId === useStoreBranch.getState().selectedStore?.id) {
-          useCartStore.setState({ cart: response.cart });
-        }
-        notifyCartChanged({ itemsCount: response.cart.items_count });
+        if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
+        useCartStore.getState().setCart(response.cart, previous);
         toast.success(`«${productName}» добавлен в корзину`);
       } catch (error) {
         const msg = extractErrorMessage(error, "Не удалось добавить товар в корзину");

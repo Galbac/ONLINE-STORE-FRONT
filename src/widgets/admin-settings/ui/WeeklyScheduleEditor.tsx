@@ -205,7 +205,7 @@ export const WeeklyScheduleEditor = ({
                 <div>
                   <span className="text-sm font-bold text-slate-800">{dayItem.day_name}</span>
                   <span className="block text-[11px] text-slate-600">
-                    {isWeekend ? "Выходной день недели" : "Будний день"}
+                    {dayItem.is_day_off ? "Магазин закрыт" : "Рабочий день"}
                   </span>
                 </div>
               </div>
@@ -228,7 +228,7 @@ export const WeeklyScheduleEditor = ({
                     className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 accent-emerald-600"
                   />
                   <span className={dayItem.is_day_off ? "text-rose-600 font-bold" : "text-slate-600"}>
-                    {dayItem.is_day_off ? "Выходной (закрыто)" : "Рабочий день"}
+                    Выходной день
                   </span>
                 </label>
               </div>

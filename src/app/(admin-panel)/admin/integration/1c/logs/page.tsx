@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { adminOneCApi, type AdminOneCLogsParams } from "@/entities/admin-integration";
 import { getAdminErrorMessage } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
-import { AdminOneCLogsView, type AdminOneCLogFilters } from "@/widgets/admin-one-c-logs";
+import { AdminOneCLogsView, createLogsHref, type AdminOneCLogFilters } from "@/widgets/admin-one-c-logs";
 
 interface AdminOneCLogsPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -24,10 +25,9 @@ export default async function Page({ searchParams }: AdminOneCLogsPageProps) {
 
   const filters = getFilters(await searchParams);
 
+  let logs;
   try {
-    const logs = await adminOneCApi.getLogs(getLogsParams(filters), accessToken);
-
-    return <AdminOneCLogsView filters={filters} logs={logs} />;
+    logs = await adminOneCApi.getLogs(getLogsParams(filters), accessToken);
   } catch (error: unknown) {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">
@@ -35,9 +35,18 @@ export default async function Page({ searchParams }: AdminOneCLogsPageProps) {
         <p role="alert" className="text-text-secondary mt-3 leading-7">
           {getAdminErrorMessage(error, "Не удалось загрузить логи обмена. Обновите страницу или войдите заново.")}
         </p>
+        <Link prefetch={false} href={ROUTES.ADMIN_INTEGRATION_1C_LOGS} className="text-accent-primary mt-4 inline-block font-bold underline">
+          Сбросить фильтры
+        </Link>
       </section>
     );
   }
+
+  const lastPage = Math.max(logs.pages, 1);
+  if (logs.page > lastPage) {
+    redirect(createLogsHref(filters, lastPage));
+  }
+  return <AdminOneCLogsView filters={filters} logs={logs} />;
 }
 
 const getFilters = (

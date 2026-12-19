@@ -11,20 +11,18 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Minus, Plus, ShoppingBag, Sparkles, Trash2, Truck, X } from "lucide-react";
-import { cartApi, useCartStore, type CartResponse } from "@/entities/cart";
+import { cartApi, useCartStore } from "@/entities/cart";
 import { productApi, type ProductShortResponse } from "@/entities/product";
 import { apiClient } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
-import { CART_CHANGED_EVENT, notifyCartChanged } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
-import { isAccessTokenValid } from "@/shared/lib/auth-token";
+import { getStoredAccessToken } from "@/shared/ui/auth-guard";
 
 export const CART_DRAWER_EVENT = "grocerystore:cart-drawer";
 
 export const openCartDrawer = (trigger?: HTMLElement, notice?: string) => {
   if (typeof window !== "undefined") {
-    const token = window.localStorage.getItem("access_token") ?? window.sessionStorage.getItem("access_token");
-    if (!token || !isAccessTokenValid(token)) {
+    if (!getStoredAccessToken()) {
       return;
     }
     window.dispatchEvent(new CustomEvent(CART_DRAWER_EVENT, { detail: { open: true, trigger, notice } }));
@@ -37,32 +35,14 @@ export const CartDrawer = () => {
   const [notice, setNotice] = useState<string>();
   const triggerRef = useRef<HTMLElement | null>(null);
   const dialogRef = useModalFocus<HTMLDivElement>(isOpen, () => setIsOpen(false), true, triggerRef);
-  const isOpenRef = useRef(isOpen);
-  isOpenRef.current = isOpen;
-  const [cart, setCart] = useState<CartResponse | null>(null);
+  const cart = useCartStore((state) => state.cart);
   const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState<number | null>(null);
   const [suggestedProducts, setSuggestedProducts] = useState<ProductShortResponse[]>([]);
   const [isPending, startTransition] = useTransition();
 
-  const loadCart = async () => {
-    const storeId = useStoreBranch.getState().selectedStore?.id;
-    try {
-      const data = await cartApi.get();
-      if (storeId === useStoreBranch.getState().selectedStore?.id) {
-        setCart(data);
-        useCartStore.setState({ cart: data });
-      }
-    } catch {
-      if (storeId === useStoreBranch.getState().selectedStore?.id) setCart(null);
-    }
-  };
-
   useEffect(() => {
-    setCart(null);
-    if (isOpenRef.current) void loadCart();
     const handleDrawer = (e: Event) => {
-      const token = window.localStorage.getItem("access_token") ?? window.sessionStorage.getItem("access_token");
-      if (!token || !isAccessTokenValid(token)) {
+      if (!getStoredAccessToken()) {
         window.location.assign(`/login?next=${encodeURIComponent(ROUTES.CART)}`);
         return;
       }
@@ -72,22 +52,11 @@ export const CartDrawer = () => {
         triggerRef.current = detail?.trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       }
       setIsOpen(detail?.open ?? true);
-      if (detail?.open !== false) {
-        void loadCart();
-      }
     };
 
     window.addEventListener(CART_DRAWER_EVENT, handleDrawer);
-    const handleCartChange = () => {
-      if (isOpenRef.current) void loadCart();
-    };
-    window.addEventListener(CART_CHANGED_EVENT, handleCartChange);
-
-    return () => {
-      window.removeEventListener(CART_DRAWER_EVENT, handleDrawer);
-      window.removeEventListener(CART_CHANGED_EVENT, handleCartChange);
-    };
-  }, [selectedStoreId]);
+    return () => window.removeEventListener(CART_DRAWER_EVENT, handleDrawer);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -114,13 +83,11 @@ export const CartDrawer = () => {
       try {
         if (newQty <= 0) {
           const res = await cartApi.deleteItem(itemId);
-          setCart(res.cart);
-          notifyCartChanged({ itemsCount: res.cart.items_count });
+          if (selectedStoreId === useStoreBranch.getState().selectedStore?.id) useCartStore.getState().setCart(res.cart, cart);
         } else {
           const normalized = Math.round(newQty * 1000) / 1000;
           const res = await cartApi.updateItem(itemId, { quantity: normalized });
-          setCart(res.cart);
-          notifyCartChanged({ itemsCount: res.cart.items_count });
+          if (selectedStoreId === useStoreBranch.getState().selectedStore?.id) useCartStore.getState().setCart(res.cart, cart);
         }
       } catch (error) {
         const msg = extractErrorMessage(error, "Не удалось изменить количество");
@@ -133,8 +100,7 @@ export const CartDrawer = () => {
     startTransition(async () => {
       try {
         const res = await cartApi.deleteItem(itemId);
-        setCart(res.cart);
-        notifyCartChanged({ itemsCount: res.cart.items_count });
+        if (selectedStoreId === useStoreBranch.getState().selectedStore?.id) useCartStore.getState().setCart(res.cart, cart);
       } catch (error) {
         const msg = extractErrorMessage(error, "Не удалось удалить товар из корзины");
         toast.error(msg);
@@ -149,8 +115,7 @@ export const CartDrawer = () => {
     startTransition(async () => {
       try {
         const res = await cartApi.addItem({ product_id: product.id, quantity: Number(product.min_quantity ?? product.quantity_step ?? 1) });
-        setCart(res.cart);
-        notifyCartChanged({ itemsCount: res.cart.items_count });
+        if (selectedStoreId === useStoreBranch.getState().selectedStore?.id) useCartStore.getState().setCart(res.cart, cart);
       } catch (error) {
         const msg = extractErrorMessage(error, "Не удалось добавить товар в корзину");
         toast.error(msg);
@@ -159,10 +124,7 @@ export const CartDrawer = () => {
   };
 
   if (!isOpen) return null;
-  const currentToken = typeof window !== "undefined"
-    ? (window.localStorage.getItem("access_token") ?? window.sessionStorage.getItem("access_token"))
-    : null;
-  if (!currentToken || !isAccessTokenValid(currentToken)) {
+  if (!getStoredAccessToken()) {
     return null;
   }
 

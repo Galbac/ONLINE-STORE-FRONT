@@ -25,6 +25,7 @@ export const PhoneVerificationModal = ({
   onSuccess,
   returnFocusRef,
 }: PhoneVerificationModalProps) => {
+  const [callPhone, setCallPhone] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [countdown, setCountdown] = useState(0);
   const retryAt = useRef(0);
@@ -39,12 +40,13 @@ export const PhoneVerificationModal = ({
     setError(null);
     startSending(async () => {
       try {
-        await userApi.sendPhoneOtp();
+        const challenge = await userApi.sendPhoneOtp();
+        setCallPhone(challenge.call_phone ?? null);
         retryAt.current = Date.now() + 60_000;
         setCountdown(60);
       } catch (err: unknown) {
         retryAt.current = 0;
-        setError(extractErrorMessage(err, "Не удалось отправить SMS. Повторите попытку позже."));
+        setError(extractErrorMessage(err, "Не удалось начать подтверждение. Повторите попытку позже."));
       }
     });
   }, []);
@@ -68,14 +70,14 @@ export const PhoneVerificationModal = ({
 
   const handleVerify = (e: React.FormEvent) => {
     e.preventDefault();
-    if (code.length !== 4) {
+    if (!callPhone && code.length !== 4) {
       setError("Введите 4 цифры из SMS");
       return;
     }
     setError(null);
     startVerifying(async () => {
       try {
-        const user = await userApi.verifyPhoneOtp(code);
+        const user = await userApi.verifyPhoneOtp(callPhone ? "call" : code);
         onSuccess(user);
         onClose();
       } catch (err: unknown) {
@@ -106,7 +108,7 @@ export const PhoneVerificationModal = ({
 
         <h3 id="phone-verification-title" className="text-lg font-bold text-slate-900">Подтверждение номера телефона</h3>
         <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-          {isSending ? "Отправляем SMS-код на номер" : countdown > 0 ? "Мы отправили 4-значный SMS-код на номер" : "Запросите 4-значный SMS-код для номера"} <span className="font-bold text-slate-800">{profilePhone(phone)}</span>.
+          {isSending ? "Запрашиваем подтверждение для номера" : callPhone ? "Позвоните с номера" : countdown > 0 ? "Мы отправили 4-значный SMS-код на номер" : "Запросите 4-значный SMS-код для номера"} <span className="font-bold text-slate-800">{profilePhone(phone)}</span>.
         </p>
 
         {error ? (
@@ -117,7 +119,7 @@ export const PhoneVerificationModal = ({
         ) : null}
 
         <form onSubmit={handleVerify} className="mt-5 space-y-4">
-          <div>
+          {callPhone ? <a className="block rounded-xl bg-emerald-50 p-4 text-center font-bold text-emerald-800" href={`tel:${callPhone}`}>Позвонить на {callPhone}</a> : <div>
             <label htmlFor="phone-verification-code" className="block text-xs font-bold text-slate-700 mb-1.5">
               Код из SMS:
             </label>
@@ -133,7 +135,7 @@ export const PhoneVerificationModal = ({
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
               className="h-12 w-full text-center text-xl font-black tracking-widest rounded-xl border border-slate-300 px-4 text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
             />
-          </div>
+          </div>}
 
           <div className="flex items-center justify-between text-xs pt-1">
             {countdown > 0 ? (
@@ -145,7 +147,7 @@ export const PhoneVerificationModal = ({
                 onClick={handleSendOtp}
                 className="font-bold text-emerald-600 hover:text-emerald-700 underline cursor-pointer"
               >
-                {isSending ? "Отправка..." : "Отправить код повторно"}
+                {isSending ? "Отправка..." : "Запросить повторно"}
               </button>
             )}
           </div>
@@ -160,7 +162,7 @@ export const PhoneVerificationModal = ({
             </button>
             <button
               type="submit"
-              disabled={isVerifying || code.length < 4}
+              disabled={isVerifying || isSending || (!callPhone && code.length < 4)}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-xs font-bold text-white shadow-sm shadow-emerald-700/20 hover:bg-emerald-700 active:scale-95 disabled:opacity-50 transition cursor-pointer"
             >
               {isVerifying ? (
@@ -169,7 +171,7 @@ export const PhoneVerificationModal = ({
                   <span>Проверка...</span>
                 </>
               ) : (
-                <span>Подтвердить</span>
+                <span>{callPhone ? "Проверить звонок" : "Подтвердить"}</span>
               )}
             </button>
           </div>

@@ -17,7 +17,7 @@ import {
   Truck,
   UserRound,
 } from "lucide-react";
-import { cartApi, type CartItemResponse, type CartResponse, type CartSummaryResponse } from "@/entities/cart";
+import { cartApi, useCartStore, type CartItemResponse, type CartResponse, type CartSummaryResponse } from "@/entities/cart";
 import { useStoreBranch } from "@/entities/delivery";
 import {
   deliveryApi,
@@ -34,7 +34,6 @@ import { paymentMethodsText, useDynamicStoreInfo } from "@/entities/settings";
 import { userApi, type UserMeResponse } from "@/entities/user";
 import { ApiError, apiClient, extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
-import { notifyCartChanged } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
 import {
   formatPhoneMask,
@@ -54,7 +53,7 @@ interface CheckoutViewProps {
   summary: CartSummaryResponse;
   timeSlots: DeliveryTimeSlotsResponse;
   currentUser?: UserMeResponse | null | undefined;
-  onCartChange: (cart: CartResponse, summary: CartSummaryResponse) => void;
+  onCartChange: (cart: CartResponse) => void;
 }
 
 interface ContactState {
@@ -143,7 +142,7 @@ export const CheckoutView = ({
   const [selectedSlotId, setSelectedSlotId] = useState(firstAvailableSlot?.id ?? null);
   const [order, setOrder] = useState<OrderCreateResponse | null>(null);
   const [payment, setPayment] = useState<PaymentCreateResponse | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<React.ReactNode>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [isPromoInvalid, setIsPromoInvalid] = useState(false);
   const invalidPromo = isPromoInvalid || cart.promo_code_invalid;
@@ -252,7 +251,7 @@ export const CheckoutView = ({
     }
     if (isInitialSlotsMount.current) {
       isInitialSlotsMount.current = false;
-      if (deliveryType === "delivery" && selectedDate === timeSlots.date) {
+      if (deliveryType === timeSlots.delivery_type && selectedDate === timeSlots.date) {
         return;
       }
     }
@@ -307,6 +306,7 @@ export const CheckoutView = ({
     selectedAddress?.city,
     selectedPickupPoint?.city,
     timeSlots.date,
+    timeSlots.delivery_type,
     slotsEnabled,
     slotsRetry,
   ]);
@@ -495,7 +495,8 @@ export const CheckoutView = ({
         }
         orderRequestRef.current = null;
         setOrder(createdOrder);
-        notifyCartChanged({ itemsCount: 0 });
+        // Sold-out lines stay in the cart after a partial checkout.
+        void useCartStore.getState().fetchCart();
 
         let createdPaymentId: number | null = null;
         if (paymentMethod === "online") {
@@ -527,14 +528,35 @@ export const CheckoutView = ({
         } else if (err instanceof ApiError && err.status === 409 && (err.data?.code === "PROMO_CODE_INVALID" || err.data?.detail === "Промокод больше недействителен")) {
           setIsPromoInvalid(true);
           setErrorMessage("Промокод больше недействителен. Удалите его, проверьте итоговую сумму и подтвердите заказ снова.");
-        } else if (err?.data?.items && Array.isArray(err.data.items)) {
-          const itemErrors = err.data.items
-            .map(
-              (i: { name?: string; reason?: string; available_quantity?: number | string }) =>
-                `${i.name || "Товар"}: ${i.reason || "недоступен"}${i.available_quantity !== undefined ? ` (осталось: ${i.available_quantity})` : ""}`,
-            )
-            .join(", ");
-          setErrorMessage(`Некоторые позиции не могут быть заказаны: ${itemErrors}`);
+        } else if (err instanceof ApiError && Array.isArray(err.data?.items) && err.data.items.length) {
+          const items: UnavailableItem[] = err.data.items;
+          setErrorMessage(
+            <>
+              <p className="font-semibold">Проверьте товары в корзине</p>
+              <ul className="mt-2 space-y-2">
+                {items.map((item, index) => {
+                  const product = cart.items.find((row) => row.product_id === item.product_id);
+                  const unit = product?.unit ? ` ${product.unit}` : "";
+                  const requested = item.requested_quantity ?? product?.quantity;
+                  const available = item.available_quantity;
+                  return (
+                    <li key={item.product_id ?? index}>
+                      <strong>{item.name || product?.name || "Товар"}</strong>
+                      <span className="block">{item.reason || "Товар сейчас недоступен"}</span>
+                      {available != null && requested != null && Number(available) < Number(requested) && (
+                        <span className="block">
+                          В корзине {formatQuantity(requested)}{unit}, доступно {formatQuantity(available)}{unit}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <Link className="mt-2 inline-flex min-h-11 items-center font-bold underline" href={ROUTES.CART} prefetch={false}>
+                Изменить корзину
+              </Link>
+            </>,
+          );
         } else {
           setErrorMessage(
             extractErrorMessage(
@@ -553,10 +575,9 @@ export const CheckoutView = ({
     setIsRemovingPromo(true);
     try {
       const response = await cartApi.removePromoCode();
-      const nextSummary = await cartApi.getSummary();
       if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
-      onCartChange(response.cart, nextSummary);
-      notifyCartChanged({ itemsCount: nextSummary.items_count });
+      onCartChange(response.cart);
+      useCartStore.getState().setCart(response.cart);
       setIsPromoInvalid(false);
       setErrorMessage(null);
       setNoticeMessage("Промокод удалён. Проверьте итоговую сумму и подтвердите заказ снова.");
@@ -1175,8 +1196,16 @@ const DateAndSlotPicker = ({
   );
 };
 
+interface UnavailableItem {
+  product_id?: number;
+  name?: string;
+  reason?: string;
+  requested_quantity?: number | string | null;
+  available_quantity?: number | string | null;
+}
+
 interface OrderSummaryProps {
-  errorMessage: string | null;
+  errorMessage: React.ReactNode;
   noticeMessage: string | null;
   onRemoveInvalidPromo: (() => void) | undefined;
   isPaymentAvailable: boolean;
@@ -1224,13 +1253,13 @@ const OrderSummary = ({
   const feedbackRef = useRef<HTMLDivElement>(null);
   const hasInvalidPromo = Boolean(onRemoveInvalidPromo);
   useEffect(() => {
-    if (!hasInvalidPromo && !noticeMessage) return;
+    if (!errorMessage && !noticeMessage) return;
     const frame = window.requestAnimationFrame(() => {
       feedbackRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
       feedbackRef.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [hasInvalidPromo, noticeMessage]);
+  }, [errorMessage, noticeMessage]);
   const finalWithDelivery = Number(summary.final_price) - pointsToSpend + Number(deliveryPrice);
   const freeFrom = !isRepricing && deliveryCalculation.available && deliveryCalculation.free_delivery_from != null ? Number(deliveryCalculation.free_delivery_from) : null;
   const amountLeft = freeFrom === null ? 0 : Math.max(0, freeFrom - itemsTotal);
@@ -1244,75 +1273,56 @@ const OrderSummary = ({
     >
       <h2 className="mb-5 text-xl font-bold text-slate-900">Ваш заказ</h2>
 
-      {itemsCount === 0 ? (
-        <div className="space-y-2 rounded-2xl border border-rose-200 bg-rose-50/80 p-4 text-xs font-semibold text-rose-800">
-          <p className="text-sm font-bold">
-            {cart.items.length ? "Нет доступных товаров" : "Корзина пуста"}
-          </p>
-          <p className="font-normal text-slate-600">
-            {cart.items.length
-              ? "Товары закончились в выбранном магазине и не включены в сумму оплаты."
-              : "Добавьте товары из каталога для оформления заказа."}
-          </p>
-          <Link
-            href={ROUTES.CATALOG}
-            className="inline-flex h-9 cursor-pointer items-center justify-center rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
-          >
-            Перейти в каталог
-          </Link>
-        </div>
-      ) : (
-        <div className="max-h-[280px] space-y-4 overflow-y-auto pr-1">
-          {cart.items.map((item) => {
-            const { lineDiscount, originalTotal } = getCartItemPriceBreakdown(item);
+      <div className="max-h-[280px] space-y-4 overflow-y-auto pr-1">
+        {cart.items.map((item) => {
+          const { lineDiscount, originalTotal } = getCartItemPriceBreakdown(item);
 
-            return (
-              <div
-                className="grid grid-cols-[48px_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[56px_minmax(0,1fr)_90px]"
-                key={item.id}
-              >
-                <ProductThumb item={item} size={56} />
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold sm:text-sm">{item.name}</p>
-                  <p className="text-text-secondary text-xs">
-                    {formatQuantity(item.quantity)} {item.unit}
-                  </p>
-                  <p className="text-text-secondary text-[11px]">
-                    {toPriceFormat(item.price)} x {formatQuantity(item.quantity)}
-                  </p>
-                </div>
-                <div className="col-start-2 flex flex-col items-end text-right sm:col-start-auto">
-                  {item.is_available ? (
-                    <>
-                      {lineDiscount > 0 ? (
-                        <>
-                          <span className="text-[10px] text-slate-400 line-through">
-                            {toPriceFormat(originalTotal)}
-                          </span>
-                          <span className="text-xs font-bold sm:text-sm">
-                            {toPriceFormat(item.final_price)}
-                          </span>
-                          <span className="text-[10px] font-semibold text-rose-600">
-                            −{toPriceFormat(lineDiscount)} скидка
-                          </span>
-                        </>
-                      ) : (
+          return (
+            <div
+              className="grid grid-cols-[48px_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[56px_minmax(0,1fr)_90px]"
+              key={item.id}
+            >
+              <ProductThumb item={item} size={56} />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold sm:text-sm">{item.name}</p>
+                <p className="text-text-secondary text-xs">
+                  {formatQuantity(item.quantity)} {item.unit}
+                </p>
+                <p className="text-text-secondary text-[11px]">
+                  {toPriceFormat(item.price)} x {formatQuantity(item.quantity)}
+                </p>
+              </div>
+              <div className="col-start-2 flex flex-col items-end text-right sm:col-start-auto">
+                {item.is_available ? (
+                  <>
+                    {lineDiscount > 0 ? (
+                      <>
+                        <span className="text-[10px] text-slate-400 line-through">
+                          {toPriceFormat(originalTotal)}
+                        </span>
                         <span className="text-xs font-bold sm:text-sm">
                           {toPriceFormat(item.final_price)}
                         </span>
-                      )}
-                    </>
-                  ) : (
-                    <span className="text-xs font-medium text-slate-500">
-                      Нет в наличии · не в сумме
-                    </span>
-                  )}
-                </div>
+                        <span className="text-[10px] font-semibold text-rose-600">
+                          −{toPriceFormat(lineDiscount)} скидка
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-xs font-bold sm:text-sm">
+                        {toPriceFormat(item.final_price)}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-xs font-medium text-slate-500">
+                    Нет в наличии · не в сумме
+                  </span>
+                )}
               </div>
-            );
-          })}
-        </div>
-      )}
+            </div>
+          );
+        })}
+      </div>
 
       <div className="border-border mt-5 space-y-3 border-y py-4 text-xs sm:text-sm">
         <SummaryLine
@@ -1377,7 +1387,7 @@ const OrderSummary = ({
           tabIndex={-1}
           className={cn("mt-4 scroll-mt-24 scroll-mb-28 rounded-lg border p-4 text-sm outline-none focus:ring-2 focus:ring-emerald-600", errorMessage ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-900")}
         >
-          <p>{errorMessage || noticeMessage}</p>
+          <div className="[overflow-wrap:anywhere]">{errorMessage || noticeMessage}</div>
           {onRemoveInvalidPromo ? (
             <Button type="button" className="mt-3" disabled={isPending || isRepricing} onClick={onRemoveInvalidPromo}>
               Удалить недействительный промокод

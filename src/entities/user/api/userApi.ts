@@ -7,11 +7,12 @@ const getAuthHeaders = (accessToken?: string | null): HeadersInit | undefined =>
 };
 
 export const userApi = {
-  getMe: async (accessToken?: string | null): Promise<UserMeResponse> => {
+  getMe: async (accessToken?: string | null, signal?: AbortSignal): Promise<UserMeResponse> => {
     return apiClient.get<UserMeResponse>(
       API_ENDPOINTS.USER.ME,
       undefined,
       getAuthHeaders(accessToken),
+      signal ? { signal } : undefined,
     );
   },
 
@@ -26,7 +27,7 @@ export const userApi = {
     );
   },
 
-  sendPhoneOtp: async (): Promise<MessageResponse> => {
+  sendPhoneOtp: async (): Promise<MessageResponse & { call_phone?: string | null }> => {
     return apiClient.post<undefined, MessageResponse>(API_ENDPOINTS.USER.PHONE_SEND_OTP);
   },
 

@@ -18,7 +18,7 @@ test('admin pages do not start client cart, favorites or recommendations request
     localStorage.setItem('pobeda_cookie_consent', 'accepted');
   }, { admin, customer });
   const paths: string[] = [];
-  const clientPaths = new Set(['/api/delivery/options', '/api/products/popular', '/api/cart', '/api/cart/summary', '/api/favorites']);
+  const clientPaths = new Set(['/api/delivery/options', '/api/delivery/pickup-points', '/api/profile/orders', '/api/products', '/api/products/popular', '/api/cart', '/api/cart/summary', '/api/favorites']);
   page.on('request', request => { const path = new URL(request.url()).pathname; if (clientPaths.has(path)) paths.push(path); });
   for (const width of [390, 768, 1440]) {
     paths.length = 0;
@@ -28,11 +28,14 @@ test('admin pages do not start client cart, favorites or recommendations request
     await page.waitForLoadState('networkidle');
     expect(paths).toEqual([]);
   }
-  const recommendations = page.waitForResponse(r => new URL(r.url()).pathname === '/api/products/popular');
+  const products = page.waitForResponse(r => new URL(r.url()).pathname === '/api/products');
   await page.goto('/catalog');
-  expect((await recommendations).status()).toBe(200);
+  const catalog = await products;
+  expect(catalog.status()).toBe(200);
+  expect((await catalog.json()).items.length).toBeGreaterThan(0);
   await page.waitForLoadState('networkidle');
   await expect(page.locator('main:visible')).toBeVisible();
   expect(paths).toContain('/api/cart');
+  expect(paths).toContain('/api/favorites');
   expect(consoleErrors.errors).toEqual([]);
 });

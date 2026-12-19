@@ -13,7 +13,7 @@ import {
   type AdminOrderSoundSettings,
 } from "@/shared/lib/admin-order-sound";
 
-const DEFAULT_SETTINGS: AdminOrderSoundSettings = { enabled: true, volume: 0.5 };
+const DEFAULT_SETTINGS: AdminOrderSoundSettings = { enabled: true, volume: 1 };
 
 export const AdminOrderSoundMonitor = () => {
   useEffect(() => {
@@ -115,7 +115,7 @@ export const AdminOrderSoundMonitor = () => {
         audio.volume > 0 &&
         !audio.ready
       ) {
-        void enableAdminOrderSound();
+        void enableAdminOrderSound(controller.signal);
       }
     };
 

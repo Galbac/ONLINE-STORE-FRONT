@@ -45,6 +45,8 @@ export const ROUTES = {
   CART: "/cart",
   CHECKOUT: "/checkout",
   CHECKOUT_SUCCESS: "/checkout/success",
+  PAYMENT_SUCCESS: "/payment/success",
+  PAYMENT_FAIL: "/payment/fail",
   COOKIE_POLICY: "/cookies",
   FAVORITES: "/profile/favorites",
   FORGOT_PASSWORD: "/forgot-password",

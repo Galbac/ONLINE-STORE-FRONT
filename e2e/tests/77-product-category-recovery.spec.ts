@@ -42,7 +42,7 @@ for (const operation of ['create', 'update'] as const) {
           await page.setViewportSize({ width, height: 1000 });
           const form = page.locator('main form').filter({ has: page.locator('[name=category_id]') });
           await form.locator('[name=name]').fill(name);await form.locator('[name=slug]').fill(slug);
-          await form.locator('[name=price]').fill('27.75');await form.locator('[name=stock_quantity]').fill('13');await form.locator('[name=meta_title]').fill('Preserved membership SEO');
+          await form.locator('[name=price]').fill('27.75');await expect(form.locator('[name=stock_quantity]')).toHaveCount(0);await form.locator('[name=meta_title]').fill('Preserved membership SEO');
           await form.locator('[name=category_id]').selectOption(String(stale.id));
           expect((await page.request.delete('/api/admin/categories/'+stale.id, { headers })).status()).toBe(200);
           const method = operation === 'create' ? 'POST' : 'PATCH';const path = '/api/admin/products'+(operation === 'create' ? '' : '/'+productId);

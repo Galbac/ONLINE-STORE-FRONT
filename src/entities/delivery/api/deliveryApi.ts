@@ -22,20 +22,21 @@ export const deliveryApi = {
     );
   },
 
-  getPickupPoints: async (params: PickupPointListParams = {}): Promise<PickupPointListResponse> => {
-    return apiClient.get<PickupPointListResponse>(API_ENDPOINTS.DELIVERY.PICKUP_POINTS, {
-      ...params,
-    });
+  getPickupPoints: async (params: PickupPointListParams = {}, signal?: AbortSignal): Promise<PickupPointListResponse> => {
+    return apiClient.get<PickupPointListResponse>(
+      API_ENDPOINTS.DELIVERY.PICKUP_POINTS, { ...params }, undefined, signal ? { signal } : undefined,
+    );
   },
 
   getAllPickupPoints: async (
     params: Omit<PickupPointListParams, "limit" | "offset"> = {},
+    signal?: AbortSignal,
   ): Promise<PickupPointListResponse> => {
-    let page = await deliveryApi.getPickupPoints({ ...params, limit: 100, offset: 0 });
+    let page = await deliveryApi.getPickupPoints({ ...params, limit: 100, offset: 0 }, signal);
     const items = [...page.items];
     let offset = page.items.length;
     while (offset < page.total && page.items.length > 0) {
-      page = await deliveryApi.getPickupPoints({ ...params, limit: 100, offset });
+      page = await deliveryApi.getPickupPoints({ ...params, limit: 100, offset }, signal);
       items.push(...page.items);
       offset += page.items.length;
     }

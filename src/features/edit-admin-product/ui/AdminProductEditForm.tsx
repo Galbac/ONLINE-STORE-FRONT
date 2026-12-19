@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ImagePlus, Save, Trash2, X } from "lucide-react";
@@ -97,8 +98,8 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
     });
   };
 
-  const handleDeleteProduct = (): void => {
-    if (!window.confirm("Удалить товар?")) {
+  const handleDeleteProduct = async (): Promise<void> => {
+    if (!await confirmAction("Удалить товар?")) {
       return;
     }
 

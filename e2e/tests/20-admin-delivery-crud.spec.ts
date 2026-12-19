@@ -16,6 +16,11 @@ for (const resource of ['zones', 'pickup-points']) {
     const headers = { Authorization: `Bearer ${token}` };
     const suffix = Date.now().toString();
     const name = `Delivery regression ${resource} ${suffix}`;
+    const expand = page.getByRole('button', { name: resource === 'zones' ? 'Создание зоны' : 'Создание точки' });
+    if (await expand.isVisible()) {
+      await expand.click();
+      await expect(expand).toHaveAttribute('aria-expanded', 'true');
+    }
     const form = page.locator('main form').filter({ has: page.locator('[name=name]') }).first();
     await form.locator('[name=name]').fill(name);
     await form.locator('[name=city]').fill('Кизляр');
@@ -85,6 +90,11 @@ for (const resource of ['zones', 'pickup-points']) {
     await page.waitForURL(url => url.pathname === route);
     const token = await page.evaluate(() => localStorage.getItem('admin_access_token') || sessionStorage.getItem('admin_access_token'));
     const headers = { Authorization: `Bearer ${token}` };
+    const expand = page.getByRole('button', { name: resource === 'zones' ? 'Создание зоны' : 'Создание точки' });
+    if (await expand.isVisible()) {
+      await expand.click();
+      await expect(expand).toHaveAttribute('aria-expanded', 'true');
+    }
     const form = page.locator('main form').filter({ has: page.locator('[name=name]') }).first();
     const name = 'Outside filter ' + suffix;
     await form.locator('[name=name]').fill(name);

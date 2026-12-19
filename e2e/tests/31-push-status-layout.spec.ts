@@ -43,7 +43,16 @@ for (const state of ['default', 'connected', 'denied', 'unsupported'] as const) 
       await card.getByRole('button', { name: 'Проверить уведомления', exact: true }).click();
       await expect(page.getByText('Проверочное уведомление отправлено. Посмотрите уведомления на устройстве.', { exact: true })).toBeVisible();
     } else if (state === 'denied' || state === 'unsupported') {
-      await expect(card.getByRole('button')).toHaveCount(0);
+      await expect(card.getByRole('button', { name: /уведомлен/i })).toHaveCount(0);
+      const sound = card.getByRole('button', { name: 'Включить звук в приложении', exact: true });
+      await expect(sound).toBeEnabled();
+      await sound.click();
+      const disable = card.getByRole('button', { name: 'Выключить звук в приложении', exact: true });
+      await expect(disable).toBeEnabled();
+      expect(await page.evaluate(() => localStorage.getItem('grocery_notification_sound_enabled'))).toBe('true');
+      await disable.click();
+      await expect(sound).toBeEnabled();
+      expect(await page.evaluate(() => localStorage.getItem('grocery_notification_sound_enabled'))).not.toBe('true');
     }
     await page.screenshot({ path: testInfo.outputPath(`notifications-push-${state}.png`), fullPage: true });
   });

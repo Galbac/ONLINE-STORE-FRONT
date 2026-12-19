@@ -50,6 +50,7 @@ for (const mode of ['false', 'throw', 'already-removed']) {
     await expect(disable).toBeVisible();
     await page.waitForLoadState('networkidle');
     const initialSubscribeAttempts = subscribeAttempts;
+    expect(initialSubscribeAttempts).toBe(1);
     await disable.click();
     if (mode !== 'already-removed') {
       await expect(page.getByText('Не удалось изменить подписку. Попробуйте ещё раз.', { exact: true })).toBeVisible();

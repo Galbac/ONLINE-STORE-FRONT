@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const ts = require("typescript");
 const { NextRequest } = require("next/server");
 
-function handler() {
+function handler(changeStatus = 200) {
   const calls = [];
   const exports = {};
   const code = ts.transpileModule(readFileSync(path.join(__dirname, "../src/app/api/session/[action]/route.ts"), "utf8"), {
@@ -17,6 +17,10 @@ function handler() {
     process: { env: { API_INTERNAL_URL: "http://localhost:8000" } },
     fetch: async (url, init) => {
       calls.push({ url, body: JSON.parse(init.body) });
+      if (url.endsWith("/change-password")) {
+        calls.at(-1).authorization = init.headers.Authorization;
+        return Response.json(changeStatus === 200 ? { message: "done" } : { detail: "error" }, { status: changeStatus });
+      }
       return Response.json(url.endsWith("/logout") ? {} : { access_token: "test-access", refresh_token: "test-refresh" });
     },
   });
@@ -27,9 +31,9 @@ function handler() {
   return { calls, post };
 }
 
-test("all four session handlers reject malformed request data locally with a readable error", async () => {
+test("all session handlers reject malformed request data locally with a readable error", async () => {
   const { calls, post } = handler();
-  for (const action of ["login", "register", "refresh", "logout"]) {
+  for (const action of ["login", "register", "refresh", "logout", "change-password"]) {
     for (const input of ["", "{", "null", "[]", "false", '{"remember":"false"}']) {
       const response = await post(action, input);
       assert.equal(response.status, 400);
@@ -61,6 +65,30 @@ for (const remember of [true, false]) {
     const logout = await post("logout", "{}", headers);
     for (const key of ["grocery_refresh_token", "grocery_session", "grocery_remember"]) {
       assert.equal(logout.cookies.get(key).value, "");
+    }
+  });
+}
+
+for (const status of [200, 400, 401, 403, 503]) {
+  test("password change clears the HttpOnly cookie only on success, status=" + status, async () => {
+    const { calls, post } = handler(status);
+    const body = { current_password: "Test1234", new_password: "Test4567", new_password_confirm: "Test4567" };
+    const response = await post("change-password", JSON.stringify(body), {
+      authorization: "Bearer test-access",
+      cookie: "grocery_refresh_token=test-refresh; grocery_session=1; grocery_remember=1",
+    });
+    assert.equal(response.status, status);
+    assert.deepEqual(calls, [{ url: "http://localhost:8000/api/auth/change-password", body, authorization: "Bearer test-access" }]);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    if (status === 200) {
+      const token = response.cookies.get("grocery_refresh_token");
+      assert.equal(token.httpOnly, true);
+      assert.equal(token.path, "/api/session");
+      assert.equal(token.maxAge, 0);
+      assert.equal(response.cookies.get("grocery_session").value, "");
+      assert.equal(response.cookies.get("grocery_remember").value, "");
+    } else {
+      assert.equal(response.cookies.getAll().length, 0);
     }
   });
 }

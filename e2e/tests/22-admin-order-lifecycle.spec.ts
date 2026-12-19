@@ -93,7 +93,7 @@ test('order comments, confirmation and cancellation agree with customer data and
       const saved = await getOrder();
       expect(saved.sync_status).toBe('synced');
       expect(saved.external_1c_id).toBe(synced.external_1c_id);
-      await expect(page.getByText('Синхронизация с 1С запущена.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Заказ синхронизирован с 1С.', { exact: true })).toBeVisible();
     } else {
       expect(syncResponse.status()).toBe(400);
       await expect(page.locator('main').getByRole('alert')).toContainText('Интеграция с 1С отключена');

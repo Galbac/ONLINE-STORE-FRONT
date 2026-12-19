@@ -34,6 +34,7 @@ export const StoreScheduleBadge = () => {
     ? workingHours
     : storeInfo.statusText || (storeInfo.settings ? isOpenNow ? "Открыто сегодня" : "Сейчас закрыто" : "График работы не указан");
 
+  if (!branchHours && !storeInfo.workingHours && !storeInfo.statusText) return null;
   return (
     <>
       <div className="mt-4 flex flex-col gap-1.5">

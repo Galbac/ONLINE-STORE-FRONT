@@ -24,10 +24,21 @@ for (const width of [390, 768, 1440]) {
       await page.getByRole('button', { name: 'Ежедневно 08:00–22:00' }).click();
       await page.getByLabel('Время открытия: Понедельник', { exact: true }).fill('20:00');
       await page.getByLabel('Время закрытия: Понедельник', { exact: true }).fill('08:00');
-      const rejected = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/settings' && response.request().method() === 'PATCH');
+      const patches: string[] = [];
+      page.on('request', request => {
+        if (new URL(request.url()).pathname === '/api/admin/settings' && request.method() === 'PATCH') patches.push(request.url());
+      });
       await page.getByRole('button', { name: 'Сохранить', exact: false }).click();
-      expect((await rejected).status()).toBe(400);
-      await expect(page.getByText('Время закрытия должно быть позже времени открытия', { exact: false })).toBeVisible();
+      const error = 'Время закрытия должно быть позже времени открытия';
+      const closing = page.getByLabel('Время закрытия: Понедельник', { exact: true });
+      await expect(closing).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.getByRole('alert').filter({ hasText: error })).toBeVisible();
+      expect(patches).toEqual([]);
+      const schedule = original.schedule.map((day: { day: number }) => day.day === 1
+        ? { ...day, is_day_off: false, open_time: '20:00', close_time: '08:00' } : day);
+      const rejected = await page.request.patch('/api/admin/settings', { headers, data: { schedule } });
+      expect(rejected.status()).toBe(400);
+      expect((await rejected.json()).detail[0].msg).toBe(error);
       const unchanged = await page.request.get('/api/admin/settings', { headers });
       expect(unchanged.status()).toBe(200);
       expect((await unchanged.json()).schedule).toEqual(original.schedule);
@@ -36,6 +47,7 @@ for (const width of [390, 768, 1440]) {
       const saved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/settings' && response.request().method() === 'PATCH');
       await page.getByRole('button', { name: 'Сохранить', exact: false }).click();
       expect((await saved).status()).toBe(200);
+      expect(patches).toHaveLength(1);
       await expect(page.getByText('Общие настройки сохранены.', { exact: true })).toBeVisible();
       await page.reload();
       await page.waitForLoadState('networkidle');

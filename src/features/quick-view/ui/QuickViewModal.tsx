@@ -6,7 +6,6 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Eye, ShoppingBag, Star, X } from "lucide-react";
-import { cartApi } from "@/entities/cart";
 import {
   productApi,
   type ProductDetailResponse,
@@ -16,9 +15,7 @@ import {
 import { CatalogCartButton, StockAlertButton } from "@/features/catalog-product-actions";
 import { cn, ROUTES } from "@/shared/config";
 import { extractErrorMessage } from "@/shared/api";
-import { CART_CHANGED_EVENT } from "@/shared/lib/cart-events";
 import { toPriceFormat } from "@/shared/lib/format";
-import { getStoredAccessToken } from "@/shared/ui/auth-guard";
 
 export interface QuickViewModalProps {
   product: ProductShortResponse;
@@ -40,7 +37,6 @@ export const QuickViewModal = ({
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailRetry, setDetailRetry] = useState(0);
-  const [isInCart, setIsInCart] = useState(initialInCart);
   const [reviewSummary, setReviewSummary] = useState<ProductReviewSummaryResponse | null>(null);
 
   useEffect(() => {
@@ -63,44 +59,6 @@ export const QuickViewModal = ({
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  useEffect(() => {
-    setIsInCart(initialInCart);
-  }, [initialInCart]);
-
-  // Sync cart status on modal open and on cart change events
-  useEffect(() => {
-    if (!isOpen || !getStoredAccessToken()) return;
-
-    let isSubscribed = true;
-
-    cartApi
-      .get()
-      .then((cart) => {
-        if (!isSubscribed) return;
-        const exists = cart.items?.some((it) => it.product_id === product.id);
-        setIsInCart(Boolean(exists));
-      })
-      .catch(() => {});
-
-    const handleCartChange = () => {
-      if (!getStoredAccessToken()) return;
-      cartApi
-        .get()
-        .then((cart) => {
-          if (!isSubscribed) return;
-          const exists = cart.items?.some((it) => it.product_id === product.id);
-          setIsInCart(Boolean(exists));
-        })
-        .catch(() => {});
-    };
-
-    window.addEventListener(CART_CHANGED_EVENT, handleCartChange);
-    return () => {
-      isSubscribed = false;
-      window.removeEventListener(CART_CHANGED_EVENT, handleCartChange);
-    };
-  }, [isOpen, product.id]);
 
   // Fetch full details (description, additional gallery photos) on open
   useEffect(() => {
@@ -404,7 +362,7 @@ export const QuickViewModal = ({
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div className="flex-1">
                   <CatalogCartButton
-                    initialInCart={isInCart}
+                    initialInCart={initialInCart}
                     productId={currentProduct.id}
                     productName={currentProduct.name}
                     minQuantity={currentProduct.min_quantity}

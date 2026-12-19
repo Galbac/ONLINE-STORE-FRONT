@@ -1,7 +1,9 @@
 "use client";
 
+import { safeSessionStorage } from "@/shared/lib/safe-storage";
 import React, { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { ROUTES } from "@/shared/config";
 import { useStoreBranch } from "@/entities/delivery";
 import { useCartStore, emptyCartResponse, emptyCartSummaryResponse } from "@/entities/cart";
 import { useFavoritesStore } from "@/entities/favorite";
@@ -55,7 +57,7 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
     pathname === "/offer" ||
     pathname === "/cookies";
   const showStoreHeader =
-    !pathname?.startsWith("/admin") && !isLegalDocumentPath(pathname ?? "");
+    !pathname?.startsWith("/admin");
 
   useEffect(() => {
     setMounted(true);
@@ -65,12 +67,12 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
   useEffect(() => {
     if (isLegalDocumentPath(pathname)) {
       if (!isLegalDocumentPath(previousPathnameRef.current)) {
-        sessionStorage.setItem(legalDocumentReturnPathKey, previousHrefRef.current);
-      } else if (!sessionStorage.getItem(legalDocumentReturnPathKey)) {
+        safeSessionStorage.setItem(legalDocumentReturnPathKey, previousHrefRef.current);
+      } else if (!safeSessionStorage.getItem(legalDocumentReturnPathKey)) {
         try {
           const referrer = new URL(document.referrer);
           if (referrer.origin === window.location.origin && !isLegalDocumentPath(referrer.pathname)) {
-            sessionStorage.setItem(
+            safeSessionStorage.setItem(
               legalDocumentReturnPathKey,
               `${referrer.pathname}${referrer.search}`,
             );
@@ -80,7 +82,7 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
         }
       }
     } else {
-      sessionStorage.removeItem(legalDocumentReturnPathKey);
+      safeSessionStorage.removeItem(legalDocumentReturnPathKey);
     }
 
     previousPathnameRef.current = pathname;
@@ -92,8 +94,14 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
     useCartStore.setState({ cart: emptyCartResponse, summary: emptyCartSummaryResponse, pendingAction: null, isLoading: false, errorMessage: null });
     useFavoritesStore.setState({ items: [], pendingProductId: null, isLoading: false, isClearing: false, isAddingAllToCart: false, errorMessage: null });
     if (getStoredAccessToken() || getStoredRefreshToken()) {
-      void useCartStore.getState().fetchCart();
-      void useFavoritesStore.getState().fetchFavorites();
+      // These pages load and publish their own data on mount and store changes.
+      const path = window.location.pathname;
+      if (path !== ROUTES.CART && path !== ROUTES.CHECKOUT) {
+        void useCartStore.getState().fetchCart();
+      }
+      if (path !== ROUTES.FAVORITES && path !== "/favorites") {
+        void useFavoritesStore.getState().fetchFavorites();
+      }
     }
   }, [mounted, selectedStoreId, isAdminRoute, isInstallRoute, isAuthRoute]);
 

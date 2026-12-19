@@ -95,6 +95,11 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
     await page.goto('/admin/uploads');
     await page.getByLabel('ID файла', { exact: true }).fill(String(files[0]));
     await page.getByRole('button', { name: 'Найти', exact: true }).click();
+    page.once('dialog', async dialog => {
+      expect(dialog.type()).toBe('confirm');
+      expect(dialog.message()).toContain('Удалить файл из хранилища?');
+      await dialog.accept();
+    });
     await page.getByRole('button', { name: 'Удалить файл', exact: true }).click();
     await expect.poll(async () => (await page.request.get(`/api/uploads/${files[0]}`, { headers })).status()).toBe(404);
   } finally {

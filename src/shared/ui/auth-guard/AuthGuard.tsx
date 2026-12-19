@@ -1,8 +1,9 @@
 "use client";
 
+import { safeLocalStorage, safeSessionStorage } from "@/shared/lib/safe-storage";
 import { type ReactNode, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ApiError, clearBrowserAuth, ensureAccessToken } from "@/shared/api/client";
+import { ApiError, clearBrowserAuth, ensureAccessToken, storeBrowserAuthTokens } from "@/shared/api/client";
 import { ROUTES } from "@/shared/config";
 import { isAccessTokenValid } from "@/shared/lib/auth-token";
 
@@ -17,8 +18,6 @@ export interface AuthTokens {
   remember?: boolean;
 }
 
-const AUTH_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
-
 export const getLoginRedirectHref = (pathname: string): string => {
   return `${ROUTES.LOGIN}?mode=form&next=${encodeURIComponent(pathname)}`;
 };
@@ -29,8 +28,8 @@ export const getStoredAccessToken = (): string | null => {
   }
 
   const accessToken =
-    window.localStorage.getItem("access_token") ??
-    window.sessionStorage.getItem("access_token") ??
+    safeLocalStorage.getItem("access_token") ??
+    safeSessionStorage.getItem("access_token") ??
     getCookieValue("access_token");
 
   if (!accessToken) {
@@ -50,8 +49,8 @@ export const getStoredRefreshToken = (): string | null => {
   }
 
   return (
-    window.localStorage.getItem("refresh_token") ??
-    window.sessionStorage.getItem("refresh_token") ??
+    safeLocalStorage.getItem("refresh_token") ??
+    safeSessionStorage.getItem("refresh_token") ??
     getCookieValue("refresh_token") ??
     (getCookieValue("grocery_session") ? "__cookie__" : null)
   );
@@ -59,20 +58,7 @@ export const getStoredRefreshToken = (): string | null => {
 
 export const clearStoredAuth = clearBrowserAuth;
 
-export const storeAuthTokens = ({ accessToken, remember = true }: AuthTokens): void => {
-  if (typeof window === "undefined") return;
-  const cookieMaxAge = `${remember ? `; max-age=${AUTH_COOKIE_MAX_AGE_SECONDS}` : ""}${window.location.protocol === "https:" ? "; secure" : ""}`;
-
-  (remember ? window.localStorage : window.sessionStorage).setItem("access_token", accessToken);
-  (remember ? window.sessionStorage : window.localStorage).removeItem("access_token");
-  window.localStorage.removeItem("refresh_token");
-  window.sessionStorage.removeItem("refresh_token");
-
-  document.cookie = `grocery_remember=${remember ? "1" : "0"}; path=/; samesite=lax${cookieMaxAge}`;
-  document.cookie = `access_token=${encodeURIComponent(accessToken)}; path=/; samesite=lax${cookieMaxAge}`;
-  document.cookie = "refresh_token=; path=/; max-age=0; samesite=lax";
-  window.dispatchEvent(new Event("grocery-auth-changed"));
-};
+export const storeAuthTokens = storeBrowserAuthTokens;
 
 const getCookieValue = (name: string): string | null => {
   const cookie = document.cookie

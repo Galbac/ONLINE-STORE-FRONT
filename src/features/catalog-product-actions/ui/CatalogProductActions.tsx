@@ -9,7 +9,6 @@ import { cartApi, useCartStore, type CartResponse } from "@/entities/cart";
 import { useStoreBranch } from "@/entities/delivery";
 import { useFavoritesStore, useFavoritesHydrated } from "@/entities/favorite";
 import { cn } from "@/shared/config";
-import { notifyCartChanged } from "@/shared/lib/cart-events";
 import { getStoredAccessToken, getStoredRefreshToken } from "@/shared/ui";
 
 interface CatalogCartButtonProps {
@@ -48,10 +47,10 @@ export const CatalogCartButton = ({
     setCartItemId(storedItem?.id ?? null);
   }, [storedItem, isCartLoading]);
 
-  const syncCart = (cart: CartResponse): void => {
-    if (selectedStoreId === useStoreBranch.getState().selectedStore?.id) {
-      useCartStore.setState({ cart });
-    }
+  const syncCart = (cart: CartResponse, previous: CartResponse) => {
+    if (selectedStoreId !== useStoreBranch.getState().selectedStore?.id) return false;
+    useCartStore.getState().setCart(cart, previous);
+    return true;
   };
 
   const checkAuth = (): boolean => {
@@ -72,12 +71,13 @@ export const CatalogCartButton = ({
     const finalQuantity = Number.isFinite(qty) && qty > 0 ? (Math.round(qty * 1000) / 1000) : 1;
 
     startTransition(async () => {
+      const previous = useCartStore.getState().cart;
       try {
         const response = await cartApi.addItem({
           product_id: productId,
           quantity: finalQuantity,
         });
-        syncCart(response.cart);
+        if (!syncCart(response.cart, previous)) return;
         const matched = response.cart.items.find((it) => it.product_id === productId);
         if (matched) {
           setCartItemId(matched.id);
@@ -85,7 +85,6 @@ export const CatalogCartButton = ({
         } else {
           setQuantity(finalQuantity);
         }
-        notifyCartChanged({ itemsCount: response.cart.items_count });
       } catch (error) {
         setQuantity(0);
         const msg = extractErrorMessage(error, "Не удалось добавить товар в корзину");
@@ -108,17 +107,16 @@ export const CatalogCartButton = ({
     setQuantity(nextQty); // Optimistic instant update
 
     startTransition(async () => {
+      const previous = useCartStore.getState().cart;
       try {
         if (cartItemId) {
           const response = await cartApi.updateItem(cartItemId, { quantity: nextQty });
-          syncCart(response.cart);
-          notifyCartChanged({ itemsCount: response.cart.items_count });
+          if (!syncCart(response.cart, previous)) return;
         } else {
           const response = await cartApi.addItem({ product_id: productId, quantity: step });
-          syncCart(response.cart);
+          if (!syncCart(response.cart, previous)) return;
           const matched = response.cart.items.find((it) => it.product_id === productId);
           if (matched) setCartItemId(matched.id);
-          notifyCartChanged({ itemsCount: response.cart.items_count });
         }
       } catch (error) {
         setQuantity(prevQty); // Rollback on error
@@ -137,19 +135,18 @@ export const CatalogCartButton = ({
     setQuantity(isRemove ? 0 : nextQty); // Optimistic instant update
 
     startTransition(async () => {
+      const previous = useCartStore.getState().cart;
       try {
         if (isRemove) {
           if (cartItemId) {
             const response = await cartApi.deleteItem(cartItemId);
-            syncCart(response.cart);
+            if (!syncCart(response.cart, previous)) return;
             setCartItemId(null);
-            notifyCartChanged({ itemsCount: response.cart.items_count });
           }
         } else {
           if (cartItemId) {
             const response = await cartApi.updateItem(cartItemId, { quantity: nextQty });
-            syncCart(response.cart);
-            notifyCartChanged({ itemsCount: response.cart.items_count });
+            if (!syncCart(response.cart, previous)) return;
           }
         }
       } catch (error) {

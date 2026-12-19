@@ -31,8 +31,12 @@ export const watchLogout = (): (() => void) => {
     if (!version || version === seen[area]) return;
     seen[area] = version;
     const prefix = area === "admin" ? "admin_" : "";
-    window.sessionStorage.removeItem(prefix + "access_token");
-    window.sessionStorage.removeItem(prefix + "refresh_token");
+    try {
+      window.sessionStorage.removeItem(prefix + "access_token");
+      window.sessionStorage.removeItem(prefix + "refresh_token");
+    } catch {
+      // The other tab may have logged out while this tab lost storage access.
+    }
 
     const path = window.location.pathname;
     const inAdmin = path === "/admin" || path.startsWith("/admin/");

@@ -39,7 +39,7 @@ export interface OneCImportItemErrorResponse {
   product_external_1c_id?: string | null;
 }
 
-export type AdminOneCSyncStatus = "error" | "started" | "success";
+export type AdminOneCSyncStatus = "error" | "partial" | "started" | "success";
 
 export interface AdminOneCSyncResponse {
   created?: number | null;
@@ -54,7 +54,7 @@ export interface AdminOneCOrderSyncResponse {
   errors: number;
   job_id: number;
   processed: number;
-  status: "success";
+  status: Exclude<AdminOneCSyncStatus, "started">;
   synced: number;
 }
 

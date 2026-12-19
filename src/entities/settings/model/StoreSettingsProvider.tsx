@@ -86,19 +86,19 @@ export const useDynamicStoreInfo = () => {
   const settings = storeSettings || contextSettings;
 
   const name = (settings?.shop_name || STORE_INFO.name).trim();
-  const rawPhone = (settings ? settings.phone ?? "" : STORE_INFO.phone).trim();
+  const rawPhone = (settings ? settings.phone ?? "" : "").trim();
   const phone = formatPhoneMask(rawPhone);
   const phoneHref = rawPhone ? `tel:${rawPhone.replace(/[^\d+]/g, "")}` : "";
-  const email = (settings ? settings.email ?? "" : STORE_INFO.email).trim();
-  const address = (settings?.address || STORE_INFO.address).trim();
-  const city = (settings?.default_city || STORE_INFO.city).trim();
-  const workingHours = (settings?.working_hours || STORE_INFO.workingHours).trim();
+  const email = (settings ? settings.email ?? "" : "").trim();
+  const address = (settings?.address || "").trim();
+  const city = (settings?.default_city || "").trim();
+  const workingHours = (settings?.working_hours || "").trim();
   const isMaintenance = Boolean(settings?.maintenance_mode);
-  const isOpenNow = settings?.is_open_now ?? true;
+  const isOpenNow = settings?.is_open_now ?? false;
   const statusText = settings?.current_status_text || null;
-  const legalName = settings?.legal_name || STORE_INFO.legalName;
-  const inn = settings?.inn || STORE_INFO.inn;
-  const ogrn = settings?.ogrn || STORE_INFO.ogrn;
+  const legalName = settings?.legal_name || "";
+  const inn = settings?.inn || "";
+  const ogrn = settings?.ogrn || "";
   const schedule = settings?.schedule || null;
 
   return {

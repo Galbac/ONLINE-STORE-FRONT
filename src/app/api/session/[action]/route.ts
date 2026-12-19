@@ -6,7 +6,7 @@ const backendUrl = (
   "http://localhost:8000"
 ).replace(/\/$/, "");
 const cookieName = "grocery_refresh_token";
-const actions = new Set(["login", "register", "refresh", "logout"]);
+const actions = new Set(["login", "register", "refresh", "logout", "change-password"]);
 
 export async function POST(request: NextRequest, context: { params: Promise<{ action: string }> }) {
   const { action } = await context.params;
@@ -50,7 +50,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
     }
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     const authorization = request.headers.get("authorization");
-    if (authorization && action === "logout") headers.Authorization = authorization;
+    if (authorization && (action === "logout" || action === "change-password")) {
+      headers.Authorization = authorization;
+    }
     const upstream = await fetch(`${backendUrl}/api/auth/${action}`, {
       method: "POST",
       headers,
@@ -83,7 +85,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ac
       response.cookies.set("grocery_remember", remember ? "1" : "0", markerOptions);
       response.cookies.set("refresh_token", "", { path: "/", maxAge: 0 });
     }
-    return finalizeResponse(response, action === "refresh" && [401, 403, 404].includes(upstream.status));
+    const clearSession =
+      (action === "change-password" && upstream.ok) ||
+      (action === "refresh" && [401, 403, 404].includes(upstream.status));
+    return finalizeResponse(response, clearSession);
   } catch {
     return finalizeResponse(NextResponse.json(
       { detail: "Сервер временно недоступен. Попробуйте ещё раз." },

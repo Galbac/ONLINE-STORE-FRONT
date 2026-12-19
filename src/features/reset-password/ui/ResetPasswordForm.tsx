@@ -6,6 +6,7 @@ import { ArrowRight, Check, CheckCircle2, Eye, EyeOff, Loader2, LockKeyhole } fr
 import { authApi } from "@/entities/auth";
 import { ROUTES } from "@/shared/config";
 import { extractErrorMessage } from "@/shared/api";
+import { useIsHydrated } from "@/shared/lib/hooks";
 
 interface ResetPasswordFormProps {
   token: string;
@@ -28,6 +29,8 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const isHydrated = useIsHydrated();
+  const isBusy = !isHydrated || isPending;
 
   const rules = useMemo(
     () => [
@@ -94,6 +97,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
 
   return (
     <form
+      aria-busy={isBusy}
       className="space-y-6 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-10 max-w-lg mx-auto"
       onSubmit={handleSubmit}
     >
@@ -110,6 +114,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
           <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
             <LockKeyhole size={17} className="text-slate-400 mr-2.5" />
             <input
+              disabled={isBusy}
               type={showPassword ? "text" : "password"}
               required
               placeholder="Минимум 8 знаков"
@@ -118,7 +123,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
               onChange={(e) => setValues((prev) => ({ ...prev, password: e.target.value }))}
               className="h-11 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
             />
-            <button type="button" aria-label={showPassword ? "Скрыть новый пароль" : "Показать новый пароль"} onClick={() => setShowPassword((p) => !p)} className="text-slate-400 hover:text-slate-600 p-1">
+            <button type="button" disabled={isBusy} aria-label={showPassword ? "Скрыть новый пароль" : "Показать новый пароль"} onClick={() => setShowPassword((p) => !p)} className="text-slate-400 hover:text-slate-600 p-1">
               {showPassword ? <Eye size={16} /> : <EyeOff size={16} />}
             </button>
           </div>
@@ -131,6 +136,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
           <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
             <LockKeyhole size={17} className="text-slate-400 mr-2.5" />
             <input
+              disabled={isBusy}
               type={showConfirm ? "text" : "password"}
               required
               placeholder="Повторите новый пароль"
@@ -139,7 +145,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
               onChange={(e) => setValues((prev) => ({ ...prev, passwordConfirm: e.target.value }))}
               className="h-11 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
             />
-            <button type="button" aria-label={showConfirm ? "Скрыть повтор пароля" : "Показать повтор пароля"} onClick={() => setShowConfirm((p) => !p)} className="text-slate-400 hover:text-slate-600 p-1">
+            <button type="button" disabled={isBusy} aria-label={showConfirm ? "Скрыть повтор пароля" : "Показать повтор пароля"} onClick={() => setShowConfirm((p) => !p)} className="text-slate-400 hover:text-slate-600 p-1">
               {showConfirm ? <Eye size={16} /> : <EyeOff size={16} />}
             </button>
           </div>
@@ -167,7 +173,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
 
       <button
         type="submit"
-        disabled={isPending}
+        disabled={isBusy}
         className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-xs font-extrabold uppercase tracking-wider text-white shadow-lg shadow-emerald-600/20 hover:from-emerald-700 hover:to-teal-800 hover:shadow-emerald-600/30 active:scale-[0.99] transition-all disabled:opacity-60"
       >
         {isPending ? (

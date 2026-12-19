@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Edit2, Save, Trash2, X } from "lucide-react";
 import {
@@ -95,8 +96,8 @@ export const AdminPickupPointsView = ({
       .finally(() => setPendingId(null));
   };
 
-  const handleDelete = (pointId: number): void => {
-    if (!window.confirm("Удалить точку самовывоза?")) return;
+  const handleDelete = async (pointId: number): Promise<void> => {
+    if (!await confirmAction("Удалить точку самовывоза?")) return;
     setPendingId(pointId);
     setMessage(null);
     setError(null);

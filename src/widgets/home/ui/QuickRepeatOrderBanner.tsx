@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { ArrowRight, RotateCcw } from "lucide-react";
 import { formatRepeatOrderMessage, orderApi, type OrderShortResponse } from "@/entities/order";
 import { getStoredAccessToken } from "@/shared/ui";
-import { notifyCartChanged } from "@/shared/lib/cart-events";
+import { useCartStore } from "@/entities/cart";
+import { useStoreBranch } from "@/entities/delivery";
 import { toPriceFormat } from "@/shared/lib/format";
 import { openCartDrawer } from "@/widgets/cart-drawer";
 import { extractErrorMessage } from "@/shared/api";
@@ -29,8 +30,11 @@ export const QuickRepeatOrderBanner = ({ lastOrder }: { lastOrder: OrderShortRes
     startTransition(async () => {
       setErrorMessage(null);
       try {
+        const storeId = useStoreBranch.getState().selectedStore?.id;
+        const previous = useCartStore.getState().cart;
         const response = await orderApi.repeatProfile(lastOrder.id, { replace_cart: false }, token);
-        notifyCartChanged({ itemsCount: response.cart.items.length });
+        if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
+        useCartStore.getState().setCart(response.cart, previous);
         openCartDrawer(trigger, response.warnings.length ? formatRepeatOrderMessage(response) : undefined);
       } catch (error) {
         setErrorMessage(extractErrorMessage(error, "Не удалось повторить заказ. Попробуйте снова."));

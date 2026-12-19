@@ -109,6 +109,11 @@ test('address UI preserves the building and updates warmed admin details after e
       await verify();
       await warm();
       const removed = page.waitForResponse(r => r.request().method() === 'DELETE' && new URL(r.url()).pathname === `/api/profile/addresses/${id}`);
+      page.once('dialog', async dialog => {
+        expect(dialog.type()).toBe('confirm');
+        expect(dialog.message()).toContain('Удалить сохранённый адрес доставки?');
+        await dialog.accept();
+      });
       await card.getByRole('button', { name: 'Удалить', exact: true }).click();
       expect((await removed).status()).toBe(200);
       await expect(card).toHaveCount(0);

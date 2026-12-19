@@ -41,3 +41,27 @@ test("admin requests localize network failures and preserve API details", () => 
   assert.equal(getAdminErrorMessage(new AdminApiError(409, "Conflict", "Цена изменилась"), "Ошибка"), "Цена изменилась");
   assert.equal(getAdminErrorMessage(new AdminApiError(500, "Internal Server Error"), "Нет данных"), "Нет данных");
 });
+
+test("storefront validation retains the server field label and handles incomplete error responses", () => {
+  const exports = {};
+  const deps = {
+    "../lib/format/localize-error": { localizeErrorMessage },
+    "./endpoints": { API_BASE_URL: "" },
+  };
+  const source = fs.readFileSync(path.join(__dirname, "../src/shared/api/client.ts"), "utf8");
+  vm.runInNewContext(ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, { exports, Error, require: name => deps[name] ?? {} });
+  const { ApiError, extractErrorMessage } = exports;
+  const message = "Поле «Номер телефона»: обязательно для заполнения";
+  for (const [body, expected] of [
+    [{ message, detail: [{ msg: "обязательно для заполнения" }] }, message],
+    [{ message }, message],
+    [{ detail: "Заказ уже отменён", message: "Конфликт" }, "Заказ уже отменён"],
+    [{ detail: [{ msg: "Field required" }] }, "Поле обязательно для заполнения."],
+    [{ detail: [null] }, "Повторите попытку"],
+    [{ detail: [{ msg: {} }] }, "Повторите попытку"],
+  ]) {
+    assert.equal(extractErrorMessage(new ApiError(400, "Bad Request", body), "Повторите попытку"), expected);
+  }
+});

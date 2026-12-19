@@ -1,3 +1,4 @@
+import { DeletePromoButton } from "./DeletePromoButton";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -162,6 +163,7 @@ const PromoCodeRow = ({ promoCode }: { promoCode: AdminPromoCodeListItemResponse
         >
           <Eye size={17} />
         </Link>
+        <DeletePromoButton id={promoCode.id} code={promoCode.code} />
       </TableCell>
     </tr>
   );

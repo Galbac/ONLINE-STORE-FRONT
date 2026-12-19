@@ -19,6 +19,7 @@ const load = (file, globals = {}, imports = {}) => {
     },
     console: { warn() {}, error() {} },
     Event,
+    CustomEvent,
     setTimeout,
     clearTimeout,
     ...globals,
@@ -49,7 +50,14 @@ const pushFixture = (choice = "granted", initial = "default") => {
       window: { PushManager: {}, Notification: {}, setTimeout, clearTimeout, dispatchEvent() {} },
       navigator: {
         userAgent: "test",
-        serviceWorker: { register: async () => registration, ready: Promise.resolve(registration) },
+        serviceWorker: {
+          getRegistration: async () => {
+            calls.push("read");
+            return registration;
+          },
+          register: async () => registration,
+          ready: Promise.resolve(registration),
+        },
       },
       Notification: {
         permission: initial,
@@ -101,6 +109,24 @@ test("dismissing the native prompt does not report a permanent denial", async ()
   assert.equal(result.success, false);
   assert.match(result.error, /позже/);
   assert.deepEqual(calls, ["permission"]);
+});
+
+test("an existing browser denial does not open a second permission request", async () => {
+  const { api, calls } = pushFixture("denied", "denied");
+  const result = await api.subscribeToPush();
+  assert.equal(result.success, false);
+  assert.match(result.error, /настройках/);
+  assert.deepEqual(calls, []);
+});
+
+test("background checks and logout never access PushManager before permission is granted", async () => {
+  for (const permission of ["default", "denied"]) {
+    const { api, calls } = pushFixture(permission, permission);
+    assert.equal(await api.getPushSubscription(), null);
+    assert.equal(await api.isPushSubscribedForAccount(), false);
+    assert.equal(await api.unsubscribeFromPush(), true);
+    assert.deepEqual(calls, []);
+  }
 });
 
 test("granted permission reconnects without another native prompt", async () => {

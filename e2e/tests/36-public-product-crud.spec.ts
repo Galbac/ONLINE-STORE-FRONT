@@ -2,7 +2,7 @@ import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
 
-test('product creation, store price, stock and deletion appear on a refreshed server-rendered home page', async ({ page, context, baseURL, consoleErrors }) => {
+test('product creation, store price, stock and deletion appear on a refreshed server-rendered home page', async ({ page, regularPriceCategoryId, context, baseURL, consoleErrors }) => {
   const admin = await page.request.post('/api/auth/login', { data: { login: '+79990000001', password: 'StrongPassword123' } });
   expect(admin.status()).toBe(200);
   const headers = { Authorization: `Bearer ${(await admin.json()).access_token}` };
@@ -10,7 +10,6 @@ test('product creation, store price, stock and deletion appear on a refreshed se
   expect(customer.status()).toBe(200);
   const token = (await customer.json()).access_token;
   const store = (await (await page.request.get('/api/delivery/pickup-points')).json()).items[0];
-  const category = (await (await page.request.get('/api/categories')).json()).items[0];
   await context.addCookies([
     { name: 'access_token', value: token, url: new URL(baseURL!).origin },
     { name: 'current_store_id', value: String(store.id), url: new URL(baseURL!).origin },
@@ -43,7 +42,7 @@ test('product creation, store price, stock and deletion appear on a refreshed se
   };
   try {
     const created = await page.request.post('/api/admin/products', { headers, data: {
-      name, slug: `public-product-crud-${suffix}`, category_id: category.id,
+      name, slug: `public-product-crud-${suffix}`, category_id: regularPriceCategoryId,
       price: '103.27', unit: 'шт', product_type: 'piece', quantity_step: 1, min_quantity: 1,
       stock_quantity: 5, low_stock_threshold: 0,
     } });

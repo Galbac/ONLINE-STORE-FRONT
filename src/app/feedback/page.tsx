@@ -9,7 +9,6 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  Clock,
   Copy,
   Headphones,
   ImageIcon,
@@ -23,7 +22,7 @@ import {
   UploadCloud,
   X,
 } from "lucide-react";
-import { apiClient, API_ENDPOINTS } from "@/shared/api";
+import { apiClient, API_ENDPOINTS, extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { Button, Container } from "@/shared/ui";
@@ -101,16 +100,25 @@ export default function FeedbackPage() {
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [isSuccess, setIsSuccess] = useState(false);
   const [submittedTicket, setSubmittedTicket] = useState<SubmittedTicketInfo | null>(null);
-  const [isCopied, setIsCopied] = useState(false);
+  const confirmationRef = useRef<HTMLHeadingElement>(null);
+  const [copyState, setCopyState] = useState<"idle" | "pending" | "copied" | "failed">("idle");
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
   const [isPending, startTransition] = useTransition();
 
   const photosRef = useRef(photos);
   photosRef.current = photos;
 
+  useEffect(() => {
+    if (!submittedTicket) return;
+    confirmationRef.current?.focus({ preventScroll: true });
+    confirmationRef.current?.scrollIntoView({ block: "start" });
+  }, [submittedTicket]);
+
   // Removed photos are released by their handler; remaining ones on unmount.
   useEffect(() => {
     return () => {
+      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
       photosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
     };
   }, []);
@@ -171,7 +179,7 @@ export default function FeedbackPage() {
   const validateForm = (): boolean => {
     const errors: Record<string, string> = {};
 
-    if (!name.trim() || name.trim().length < 2) {
+    if (Array.from(name.trim()).length < 2) {
       errors.name = "Укажите ваше имя (не менее 2 символов)";
     }
 
@@ -189,11 +197,15 @@ export default function FeedbackPage() {
       }
     }
 
+    if (orderId && (!/^\d+$/.test(orderId) || !Number.isSafeInteger(Number(orderId)) || Number(orderId) < 1)) {
+      errors.orderId = "Введите целый положительный номер заказа.";
+    }
+
     if (!subject) {
       errors.subject = "Выберите тему обращения из выпадающего списка";
     }
 
-    if (!message.trim() || message.trim().length < 5) {
+    if (Array.from(message.trim()).length < 5) {
       errors.message = "Опишите ваш вопрос или ситуацию подробнее (не менее 5 символов)";
     }
 
@@ -208,6 +220,7 @@ export default function FeedbackPage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (isPending) return;
     if (!validateForm()) {
       setErrorMsg("Пожалуйста, исправьте ошибки в форме перед отправкой.");
       return;
@@ -243,26 +256,31 @@ export default function FeedbackPage() {
 
         setSubmittedTicket({
           ticketNumber: `#POB-${ticketNum}`,
-          subject: subject,
-          name: name.trim(),
-          email: email.trim(),
-          phone: phone.trim() || undefined,
-          orderId: orderId.trim() || undefined,
+          subject: res.subject,
+          name: res.name,
+          email: res.email ?? email.trim(),
+          phone: res.phone ?? undefined,
+          orderId: res.order_id?.toString(),
           photosCount: res.attachments.length,
         });
 
         setIsSuccess(true);
-      } catch {
-        setErrorMsg("Не удалось отправить сообщение. Пожалуйста, проверьте данные или свяжитесь с нами по телефону.");
+      } catch (error) {
+        setErrorMsg(extractErrorMessage(error, "Не удалось отправить обращение. Проверьте данные и повторите попытку."));
       }
     });
   };
 
-  const handleCopyTicket = () => {
-    if (submittedTicket?.ticketNumber) {
-      navigator.clipboard.writeText(submittedTicket.ticketNumber);
-      setIsCopied(true);
-      setTimeout(() => setIsCopied(false), 2000);
+  const handleCopyTicket = async () => {
+    if (!submittedTicket || copyState === "pending") return;
+    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    setCopyState("pending");
+    try {
+      await navigator.clipboard.writeText(submittedTicket.ticketNumber);
+      setCopyState("copied");
+      copyTimer.current = setTimeout(() => setCopyState("idle"), 2000);
+    } catch {
+      setCopyState("failed");
     }
   };
 
@@ -279,13 +297,15 @@ export default function FeedbackPage() {
     setFormErrors({});
     setErrorMsg("");
     setPhotoError(null);
+    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    setCopyState("idle");
     setSubmittedTicket(null);
     setIsSuccess(false);
   };
 
   return (
     <>
-      <main className="min-h-[70vh] bg-slate-50/50 py-10">
+      <main className="min-h-[70vh] bg-slate-50/50 py-10 [overflow-wrap:anywhere]">
         <Container className="max-w-5xl space-y-8">
           {/* Header navigation & title */}
           <div className="flex flex-wrap items-center gap-4 sm:gap-6">
@@ -303,17 +323,17 @@ export default function FeedbackPage() {
             </div>
           </div>
 
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
             {/* Form Column */}
             <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
               {isSuccess && submittedTicket ? (
-                /* SUCCESS CARD (SLA & Ticket #) */
+                /* Подтверждение обращения */
                 <div className="space-y-6 py-4 animate-in fade-in-0 duration-300">
                   <div className="text-center space-y-3">
                     <span className="mx-auto flex size-16 items-center justify-center rounded-3xl bg-emerald-50 text-emerald-600 shadow-xs">
                       <CheckCircle2 size={38} className="animate-in zoom-in-50 duration-300" />
                     </span>
-                    <h2 className="text-2xl font-black text-slate-900">Ваше обращение принято!</h2>
+                    <h2 ref={confirmationRef} tabIndex={-1} className="scroll-mt-44 text-2xl font-black text-slate-900">Ваше обращение принято!</h2>
                     <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
                       Мы зафиксировали ваш запрос и передали дежурному специалисту службы клиентской поддержки.
                     </p>
@@ -332,49 +352,51 @@ export default function FeedbackPage() {
                     <button
                       type="button"
                       onClick={handleCopyTicket}
+                      disabled={copyState === "pending"}
                       className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-700 shadow-2xs transition hover:bg-emerald-50 active:scale-95 cursor-pointer"
                       title="Скопировать номер"
                     >
-                      {isCopied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-                      <span>{isCopied ? "Скопировано!" : "Скопировать"}</span>
+                      {copyState === "copied" ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+                      <span aria-live="polite">{copyState === "copied" ? "Скопировано!" : "Скопировать"}</span>
                     </button>
                   </div>
 
-                  {/* SLA Response Time Box */}
+                  {copyState === "failed" && (
+                    <p role="alert" className="text-sm text-rose-700">Не удалось скопировать номер. Выделите его и скопируйте вручную.</p>
+                  )}
                   <div className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/90 to-indigo-50/50 p-4 sm:p-5 space-y-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-blue-900">
-                      <Clock size={16} className="text-blue-600 shrink-0" />
-                      <span>SLA ответа: в течение 30–45 минут</span>
+                      <Mail size={16} className="text-blue-600 shrink-0" />
+                      <span>Как вы получите ответ</span>
                     </div>
                     <p className="text-xs text-blue-800/90 leading-relaxed">
                       Оператор ответит вам на email <span className="font-bold">{submittedTicket.email}</span>
                       {submittedTicket.phone ? (
                         <> или свяжется по телефону <span className="font-bold">{formatPhoneMask(submittedTicket.phone)}</span></>
-                      ) : null}{" "}
-                      в регламентные сроки (служба заботы работает ежедневно с 08:00 до 22:00).
+                      ) : null}.
                     </p>
                   </div>
 
                   {/* Summary of dispute / request */}
                   <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4 text-xs space-y-2 text-slate-600">
-                    <div className="flex justify-between border-b border-slate-200/60 pb-1.5">
-                      <span className="text-slate-400">Тема:</span>
-                      <span className="font-semibold text-slate-800 text-right">{submittedTicket.subject}</span>
+                    <div className="flex flex-col gap-1 border-b border-slate-200/60 pb-1.5 sm:flex-row sm:justify-between sm:gap-3">
+                      <span className="shrink-0 text-slate-600">Тема:</span>
+                      <span className="font-semibold text-slate-800 sm:text-right">{submittedTicket.subject}</span>
                     </div>
-                    <div className="flex justify-between border-b border-slate-200/60 pb-1.5">
-                      <span className="text-slate-400">Заявитель:</span>
-                      <span className="font-semibold text-slate-800">{submittedTicket.name}</span>
+                    <div className="flex flex-col gap-1 border-b border-slate-200/60 pb-1.5 sm:flex-row sm:justify-between sm:gap-3">
+                      <span className="shrink-0 text-slate-600">Заявитель:</span>
+                      <span className="min-w-0 font-semibold text-slate-800 sm:text-right">{submittedTicket.name}</span>
                     </div>
                     {submittedTicket.orderId && (
-                      <div className="flex justify-between border-b border-slate-200/60 pb-1.5">
-                        <span className="text-slate-400">Номер заказа:</span>
+                      <div className="flex flex-col gap-1 border-b border-slate-200/60 pb-1.5 sm:flex-row sm:justify-between sm:gap-3">
+                        <span className="shrink-0 text-slate-600">Номер заказа:</span>
                         <span className="font-semibold text-slate-800">№ {submittedTicket.orderId}</span>
                       </div>
                     )}
                     {submittedTicket.photosCount > 0 && (
                       <div className="flex justify-between">
-                        <span className="text-slate-400">Прикреплено фото:</span>
-                        <span className="font-semibold text-emerald-700">{submittedTicket.photosCount} файла</span>
+                        <span className="text-slate-600">Прикреплено фото:</span>
+                        <span className="font-semibold text-emerald-700">{submittedTicket.photosCount} {submittedTicket.photosCount === 1 ? "файл" : "файла"}</span>
                       </div>
                     )}
                   </div>
@@ -403,6 +425,7 @@ export default function FeedbackPage() {
                       </label>
                       <input
                         id="feedback-name"
+                        maxLength={255}
                         className={cn(
                           "w-full rounded-xl border bg-slate-50/50 p-3 text-xs outline-none transition focus:bg-white",
                           formErrors.name
@@ -418,7 +441,7 @@ export default function FeedbackPage() {
                         autoComplete="name"
                       />
                       {formErrors.name && (
-                        <p className="mt-1 text-[11px] font-medium text-rose-500 flex items-center gap-1">
+                        <p className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
                           <AlertCircle size={12} />
                           {formErrors.name}
                         </p>
@@ -431,6 +454,7 @@ export default function FeedbackPage() {
                       </label>
                       <input
                         id="feedback-email"
+                        maxLength={255}
                         type="email"
                         className={cn(
                           "w-full rounded-xl border bg-slate-50/50 p-3 text-xs outline-none transition focus:bg-white",
@@ -447,7 +471,7 @@ export default function FeedbackPage() {
                         autoComplete="email"
                       />
                       {formErrors.email && (
-                        <p className="mt-1 text-[11px] font-medium text-rose-500 flex items-center gap-1">
+                        <p className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
                           <AlertCircle size={12} />
                           {formErrors.email}
                         </p>
@@ -487,7 +511,7 @@ export default function FeedbackPage() {
                         autoComplete="tel"
                       />
                       {formErrors.phone && (
-                        <p className="mt-1 text-[11px] font-medium text-rose-500 flex items-center gap-1">
+                        <p className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
                           <AlertCircle size={12} />
                           {formErrors.phone}
                         </p>
@@ -504,8 +528,15 @@ export default function FeedbackPage() {
                         className="w-full rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-xs outline-none transition focus:border-emerald-500 focus:bg-white"
                         placeholder="Например: 1045"
                         value={orderId}
-                        onChange={(e) => setOrderId(e.target.value)}
+                        min={1}
+                        step={1}
+                        aria-invalid={Boolean(formErrors.orderId)}
+                        onChange={(e) => {
+                          setOrderId(e.target.value);
+                          if (formErrors.orderId) setFormErrors((prev) => ({ ...prev, orderId: "" }));
+                        }}
                       />
+                      {formErrors.orderId && <p className="mt-1 text-xs text-rose-700">{formErrors.orderId}</p>}
                     </div>
                   </div>
 
@@ -524,7 +555,7 @@ export default function FeedbackPage() {
                       options={[{ value: "", label: "Выберите тему обращения" }, ...FEEDBACK_SUBJECT_OPTIONS.map((option) => ({ value: option, label: option }))]}
                     />
                     {formErrors.subject && (
-                      <p className="mt-1 text-[11px] font-medium text-rose-500 flex items-center gap-1">
+                      <p className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
                         <AlertCircle size={12} />
                         {formErrors.subject}
                       </p>
@@ -538,6 +569,7 @@ export default function FeedbackPage() {
                     </label>
                     <textarea
                       id="feedback-message"
+                      maxLength={3000}
                       rows={4}
                       className={cn(
                         "w-full rounded-xl border bg-slate-50/50 p-3 text-xs outline-none transition focus:bg-white",
@@ -553,7 +585,7 @@ export default function FeedbackPage() {
                       }}
                     />
                     {formErrors.message && (
-                      <p className="mt-1 text-[11px] font-medium text-rose-500 flex items-center gap-1">
+                      <p className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
                         <AlertCircle size={12} />
                         {formErrors.message}
                       </p>
@@ -618,7 +650,7 @@ export default function FeedbackPage() {
                     )}
 
                     {photoError && (
-                      <p role="alert" className="text-[11px] font-medium text-rose-500 flex items-center gap-1">
+                      <p role="alert" className="text-[11px] font-medium text-rose-700 flex items-center gap-1">
                         <AlertCircle size={12} />
                         {photoError}
                       </p>
@@ -689,7 +721,7 @@ export default function FeedbackPage() {
                       </label>
                     </div>
                     {formErrors.agreement && (
-                      <p className="text-[11px] font-medium text-rose-500 flex items-center gap-1 pl-6">
+                      <p className="text-[11px] font-medium text-rose-700 flex items-center gap-1 pl-6">
                         <AlertCircle size={12} />
                         {formErrors.agreement}
                       </p>
@@ -697,7 +729,7 @@ export default function FeedbackPage() {
                   </div>
 
                   {errorMsg && (
-                    <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-3 text-xs font-semibold text-rose-600 flex items-center gap-2">
+                    <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50/80 p-3 text-xs font-semibold text-rose-700 flex items-center gap-2">
                       <AlertCircle size={15} className="shrink-0" />
                       <span>{errorMsg}</span>
                     </div>
@@ -755,12 +787,14 @@ export default function FeedbackPage() {
                       {storeEmail}
                     </a>
                   </div> : null}
-                  <div className="flex items-start gap-2.5">
-                    <MapPin size={15} className="text-slate-400 mt-0.5 shrink-0" />
-                    <span className="leading-relaxed">
-                      {storeCity}, {storeWorkingHours || "работаем без выходных с 08:00 до 22:00"}
-                    </span>
-                  </div>
+                  {storeCity || storeWorkingHours ? (
+                    <div className="flex items-start gap-2.5">
+                      <MapPin size={15} className="text-slate-400 mt-0.5 shrink-0" />
+                      <span className="leading-relaxed">
+                        {[storeCity, storeWorkingHours].filter(Boolean).join(", ")}
+                      </span>
+                    </div>
+                  ) : null}
                 </div>
               </div>
 

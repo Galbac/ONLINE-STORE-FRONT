@@ -19,7 +19,6 @@ test('reading reports errors and retries; read all includes notifications beyond
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     const notices = Array.from({ length: 21 }, (_, index) => ({ id: 980000 + index, type: 'order_status', title: `Read action ${index + 1}`, message: `Notification body ${index + 1}`, is_read: false, read_at: null as string | null, created_at: '2026-11-28T12:00:00+03:00' }));
-    let entering = true;
     let failSingle = true;
     let failAll = true;
     let allCalls = 0;
@@ -27,8 +26,7 @@ test('reading reports errors and retries; read all includes notifications beyond
     await context.route('**/api/notifications/unread-count', route => route.fulfill({ json: { unread_count: notices.filter(item => !item.is_read).length } }));
     await context.route('**/api/notifications/read-all', route => {
       allCalls++;
-      // Model messages arriving after the automatic read on entry.
-      if (entering) { entering = false; return route.fulfill({ json: { updated_count: 0 } }); }
+      expect(route.request().postData()).toBeNull();
       if (failAll) return route.fulfill({ status: 503, json: { detail: 'Все уведомления: попробуйте снова' } });
       const updated_count = notices.filter(item => !item.is_read).length;
       notices.forEach(item => { item.is_read = true; item.read_at = '2026-11-28T13:00:00+03:00'; });
@@ -51,6 +49,7 @@ test('reading reports errors and retries; read all includes notifications beyond
     });
     await page.goto('/profile/notifications');
     await expect(page.getByText('Read action 20', { exact: true })).toBeVisible();
+    expect(allCalls).toBe(0);
     await page.getByRole('button', { name: 'Отметить как прочитанное', exact: true }).first().click();
     await expect(page.locator('main [role=alert]')).toContainText('Одно уведомление: попробуйте снова');
     await expect(page.getByRole('button', { name: 'Отметить как прочитанное', exact: true })).toHaveCount(20);
@@ -63,7 +62,7 @@ test('reading reports errors and retries; read all includes notifications beyond
     await page.getByRole('button', { name: 'Прочитать все', exact: true }).click();
     await expect(page.locator('main [role=alert]')).toContainText('Все уведомления: попробуйте снова');
     expect(notices.filter(item => !item.is_read)).toHaveLength(20);
-    expect(allCalls).toBe(2);
+    expect(allCalls).toBe(1);
     expect(singleCalls).toBe(2);
     await page.screenshot({ path: testInfo.outputPath(`${width}-all-error.png`), fullPage: true });
     failAll = false;
@@ -71,7 +70,7 @@ test('reading reports errors and retries; read all includes notifications beyond
     await expect(page.getByRole('button', { name: 'Прочитать все', exact: true })).toBeDisabled();
     await expect(page.locator('main [role=alert]')).toHaveCount(0);
     expect(notices.filter(item => !item.is_read)).toHaveLength(0);
-    expect(allCalls).toBe(3);
+    expect(allCalls).toBe(2);
     expect(singleCalls).toBe(2);
     await page.getByRole('button', { name: 'Следующая страница уведомлений', exact: true }).click();
     await expect(page.getByText('Read action 21', { exact: true })).toBeVisible();
@@ -92,23 +91,30 @@ test('reading reports errors and retries; read all includes notifications beyond
 
 test('retry after a failed automatic read repeats the mutation before loading the list', async ({ page, context }) => {
   let fail = true;
-  let readCalls = 0;
-  let listCalls = 0;
+  const requests: (number[] | 'list')[] = [];
+  const first = { id: 101, type: 'order_status', title: 'Первое уведомление', message: 'Получено при входе',
+    is_read: false, read_at: null as string | null, created_at: '2026-11-28T12:00:00+03:00' };
+  const notices = [first];
   await context.route('**/api/notifications/read-all', route => {
-    readCalls++;
-    return fail ? route.fulfill({ status: 503, json: { detail: 'Чтение при входе недоступно' } }) : route.fulfill({ json: { updated_count: 1 } });
+    requests.push(route.request().postDataJSON());
+    if (fail) return route.fulfill({ status: 503, json: { detail: 'Чтение при входе недоступно' } });
+    first.is_read = true;
+    first.read_at = '2026-11-28T12:01:00+03:00';
+    return route.fulfill({ json: { updated_count: 1 } });
   });
   await context.route('**/api/notifications?*', route => {
-    listCalls++;
-    return route.fulfill({ json: { items: [], total: 0, unread_count: 0, page: 1, limit: 20, pages: 0 } });
+    requests.push('list');
+    return route.fulfill({ json: { items: notices, total: notices.length, unread_count: notices.filter(item => !item.is_read).length, page: 1, limit: 20, pages: 1 } });
   });
   await page.goto('/profile/notifications');
   await expect(page.locator('main [role=alert]')).toContainText('Чтение при входе недоступно');
-  expect(readCalls).toBe(1);
-  expect(listCalls).toBe(0);
+  expect(requests).toEqual(['list', [101]]);
+  await expect(page.getByText(first.title, { exact: true })).toBeVisible();
+  notices.unshift({ ...first, id: 102, title: 'Следующее уведомление' });
   fail = false;
   await page.getByRole('button', { name: 'Повторить загрузку уведомлений', exact: true }).click();
-  await expect(page.getByText('Уведомлений пока нет', { exact: true })).toBeVisible();
-  expect(readCalls).toBe(2);
-  expect(listCalls).toBe(1);
+  await expect(page.getByText('Следующее уведомление', { exact: true })).toBeVisible();
+  expect(requests).toEqual(['list', [101], [101], 'list']);
+  await expect(page.locator('main [role=alert]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Отметить как прочитанное', exact: true })).toHaveCount(1);
 });

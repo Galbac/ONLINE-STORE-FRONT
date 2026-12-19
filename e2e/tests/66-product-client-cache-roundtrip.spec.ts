@@ -2,7 +2,7 @@ import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
 
-test('saved base product names and prices replace warmed favorite and cart values after reload', async ({ page, context, baseURL, consoleErrors }, testInfo) => {
+test('saved base product names and prices replace warmed favorite and cart values after reload', async ({ page, regularPriceCategoryId, context, baseURL, consoleErrors }, testInfo) => {
   test.setTimeout(120_000);
   const login = async (phone: string) => {
     const response = await page.request.post('/api/auth/login', { data: { login: phone, password: 'StrongPassword123' } });
@@ -13,7 +13,6 @@ test('saved base product names and prices replace warmed favorite and cart value
   const customer = await login('+79990000003');
   const adminHeaders = { Authorization: `Bearer ${admin}` };
   const store = (await (await page.request.get('/api/delivery/pickup-points')).json()).items[0];
-  const category = (await (await page.request.get('/api/categories')).json()).items[0];
   const headers = { Authorization: `Bearer ${customer}`, 'X-Store-Id': String(store.id) };
   await context.addCookies([
     { name: 'access_token', value: customer, url: new URL(baseURL!).origin },
@@ -28,7 +27,7 @@ test('saved base product names and prices replace warmed favorite and cart value
   const suffix = Date.now();
   let name = `Audit fresh product ${suffix}`, price = 100;
   const created = await page.request.post('/api/admin/products', { headers: adminHeaders, data: {
-    name, slug: `audit-fresh-product-${suffix}`, category_id: category.id, price,
+    name, slug: `audit-fresh-product-${suffix}`, category_id: regularPriceCategoryId, price,
     unit: 'шт', product_type: 'piece', quantity_step: 1, min_quantity: 1, stock_quantity: 20, low_stock_threshold: 5,
   } });
   expect(created.status()).toBe(201);

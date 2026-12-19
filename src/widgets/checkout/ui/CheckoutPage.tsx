@@ -3,7 +3,10 @@
 import { useStoreBranch } from "@/entities/delivery";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { cartApi, type CartResponse, type CartSummaryResponse } from "@/entities/cart";
+import Link from "next/link";
+import { ShoppingBag } from "lucide-react";
+import { cartApi, summaryFromCart, useCartStore, type CartResponse } from "@/entities/cart";
+import { ROUTES } from "@/shared/config";
 import {
   deliveryApi,
   type DeliveryCalculateResponse,
@@ -31,7 +34,6 @@ interface CheckoutPageState {
   deliveryCalculation: DeliveryCalculateResponse | null;
   deliveryOptions: DeliveryOptionsResponse | null;
   pickupPoints: PickupPointListResponse | null;
-  summary: CartSummaryResponse | null;
   timeSlots: DeliveryTimeSlotsResponse | null;
   user: UserMeResponse | null;
   status: "loading" | "ready" | "error";
@@ -48,7 +50,6 @@ export const CheckoutPage = () => {
     deliveryCalculation: null,
     deliveryOptions: null,
     pickupPoints: null,
-    summary: null,
     timeSlots: null,
     user: null,
     status: "loading",
@@ -63,9 +64,8 @@ export const CheckoutPage = () => {
         const accessToken = await ensureAccessToken();
         if (!accessToken || !isActive) return;
         const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
-        const [cart, summary, addresses, deliveryOptions, pickupPoints, userMe] = await Promise.all([
-          cartApi.get(),
-          cartApi.getSummary(),
+        const [cart, addresses, deliveryOptions, pickupPoints, userMe] = await Promise.all([
+          cartApi.get(accessToken, selectedStoreId),
           profileApi.getAddresses(accessToken),
           deliveryApi.getOptions(),
           deliveryApi.getAllPickupPoints(),
@@ -74,28 +74,29 @@ export const CheckoutPage = () => {
 
         const defaultAddress =
           addresses.items.find((address) => address.is_default) ?? addresses.items[0];
-        const defaultPickupPoint = pickupPoints.items[0];
+        const defaultPickupPoint =
+          pickupPoints.items.find((point) => point.id === selectedStoreId) ?? pickupPoints.items[0];
 
         const deliveryCalculation = createDeliveryCalculationFallback(deliveryOptions);
 
         const initialMethod = deliveryOptions.delivery.enabled ? "delivery" : "pickup";
         const slotsEnabled = deliveryOptions[initialMethod].has_time_slots ?? deliveryOptions.delivery.has_time_slots ?? true;
-        const timeSlots: DeliveryTimeSlotsResponse = slotsEnabled ? await deliveryApi.getTimeSlots({
+        const timeSlots: DeliveryTimeSlotsResponse = slotsEnabled && cart.items.some((item) => item.is_available) ? await deliveryApi.getTimeSlots({
           date: today,
           delivery_type: initialMethod,
           address_id: initialMethod === "delivery" ? defaultAddress?.id ?? null : null,
           pickup_point_id: initialMethod === "pickup" ? defaultPickupPoint?.id ?? null : null,
-          city: defaultAddress?.city ?? defaultPickupPoint?.city ?? null,
+          city: initialMethod === "delivery" ? defaultAddress?.city ?? null : defaultPickupPoint?.city ?? null,
         }) : { date: today, delivery_type: initialMethod, items: [] };
 
         if (isActive) {
+          useCartStore.getState().setCart(cart);
           setState({
             addresses,
             cart,
             deliveryCalculation,
             deliveryOptions,
             pickupPoints,
-            summary,
             timeSlots,
             user: userMe ?? null,
             status: "ready",
@@ -128,15 +129,27 @@ export const CheckoutPage = () => {
   useEffect(() => {
     let isActive = true;
 
+    let refreshing = false;
     const refreshUser = async () => {
       const accessToken = getStoredAccessToken();
-      if (!accessToken || document.visibilityState !== "visible") return;
+      if (refreshing || !accessToken || document.visibilityState !== "visible") return;
+      refreshing = true;
+      const store = useCartStore.getState();
+      if (state.status === "ready" && !isRepricing && !store.isLoading && !store.pendingAction) {
+        void store.fetchCart().then(() => {
+          if (!isActive) return;
+          const cart = useCartStore.getState().cart;
+          if (cart !== store.cart) setState((current) => ({ ...current, cart }));
+        });
+      }
 
       try {
         const user = await userApi.getMe(accessToken);
         if (isActive) setState((current) => ({ ...current, user }));
       } catch {
         // Сохраняем последнее полученное состояние при ошибке запроса.
+      } finally {
+        refreshing = false;
       }
     };
 
@@ -147,7 +160,7 @@ export const CheckoutPage = () => {
       window.removeEventListener("focus", refreshUser);
       document.removeEventListener("visibilitychange", refreshUser);
     };
-  }, []);
+  }, [isRepricing, selectedStoreId, state.status]);
 
   const {
     addresses,
@@ -155,19 +168,19 @@ export const CheckoutPage = () => {
     deliveryCalculation,
     deliveryOptions,
     pickupPoints,
-    summary,
     timeSlots,
     user,
   } = state;
 
   const content =
-    state.status === "ready" &&
+    state.status === "ready" && cart && !cart.items.some((item) => item.is_available) ? (
+      <EmptyCheckout soldOut={cart.items.length > 0} />
+    ) : state.status === "ready" &&
     addresses &&
     cart &&
     deliveryCalculation &&
     deliveryOptions &&
     pickupPoints &&
-    summary &&
     timeSlots ? (
       <CheckoutView
         isRepricing={isRepricing}
@@ -176,10 +189,10 @@ export const CheckoutPage = () => {
         deliveryCalculation={deliveryCalculation}
         deliveryOptions={deliveryOptions}
         pickupPoints={pickupPoints}
-        summary={summary}
+        summary={summaryFromCart(cart)}
         timeSlots={timeSlots}
         currentUser={user}
-        onCartChange={(nextCart, nextSummary) => setState((current) => ({ ...current, cart: nextCart, summary: nextSummary }))}
+        onCartChange={(nextCart) => setState((current) => ({ ...current, cart: nextCart }))}
       />
     ) : state.status === "loading" ? (
       <CheckoutSkeleton />
@@ -194,6 +207,32 @@ export const CheckoutPage = () => {
     </AuthGuard>
   );
 };
+
+const EmptyCheckout = ({ soldOut }: { soldOut: boolean }) => (
+  <main className="bg-bg-primary min-h-[65vh]">
+    <Container className="py-10 md:py-16">
+      <section className="border-border mx-auto max-w-lg rounded-2xl border bg-white p-6 text-center shadow-xs md:p-9">
+        <ShoppingBag aria-hidden className="mx-auto mb-4 size-14 rounded-2xl bg-emerald-50 p-3 text-emerald-700" />
+        <h1 className="text-text-primary text-2xl font-bold">{soldOut ? "Нет доступных товаров" : "Корзина пуста"}</h1>
+        <p className="text-text-secondary mt-3 text-sm leading-relaxed">
+          {soldOut
+            ? "Товары закончились в выбранном магазине. Они останутся в корзине. Выберите другой магазин или добавьте товары из каталога."
+            : "Добавьте товары из каталога для оформления заказа."}
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3 text-sm font-bold">
+          <Link className="rounded-xl bg-emerald-700 px-5 py-3 text-white hover:bg-emerald-800" href={ROUTES.CATALOG}>
+            Перейти в каталог
+          </Link>
+          {soldOut && (
+            <Link className="rounded-xl border border-emerald-700 px-5 py-3 text-emerald-700" href={ROUTES.CART}>
+              Вернуться в корзину
+            </Link>
+          )}
+        </div>
+      </section>
+    </Container>
+  </main>
+);
 
 const CheckoutSkeleton = () => {
   return (

@@ -13,7 +13,8 @@ test('legal pages and their print headers show current public store and operator
       const settings = await response.json();
       for (const field of ['shop_name', 'legal_name', 'inn', 'ogrn', 'address']) expect(settings[field]).toBeTruthy();
       await page.goto(`/${slug}`);
-      const footer = page.locator('article footer');
+      const footer = page.getByRole('article').locator('footer');
+      await expect(footer).toHaveCount(1);
       await expect(footer.getByText(settings.legal_name, { exact: true })).toBeVisible();
       await expect(footer).toContainText(settings.inn);
       await expect(footer).toContainText(settings.ogrn);

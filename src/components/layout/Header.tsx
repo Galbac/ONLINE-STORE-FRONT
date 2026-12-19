@@ -1,6 +1,6 @@
 "use client";
 
-import { StoreBranchSelector } from "@/widgets/header/ui/StoreBranchSelector";
+import { StoreBranchSelector, useStoreBranchOptions } from "@/widgets/header/ui/StoreBranchSelector";
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { LayoutGrid, MapPin, Phone } from "lucide-react";
@@ -20,6 +20,7 @@ interface HeaderProps {
 
 export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
   const { city, phone, phoneHref, settings, isOpenNow, isMaintenance, statusText } = useDynamicStoreInfo();
+  const branchOptions = useStoreBranchOptions();
   const isOperating = Boolean(settings && isOpenNow && !isMaintenance);
   const headerRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -43,20 +44,20 @@ export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
               <MapPin size={13} className="text-emerald-600 shrink-0" />
               <span>{city}</span>
             </span>
-            <StoreBranchSelector />
+            <StoreBranchSelector {...branchOptions} />
 
             {/* Часы работы и статус доставки */}
             <div className="hidden min-w-0 items-center gap-2.5 lg:inline-flex">
-              <span className="text-slate-300 select-none">|</span>
-              <div className="inline-flex w-72 min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-800 shadow-2xs">
+              <span aria-hidden="true" className="text-slate-300 select-none">|</span>
+              <div className="inline-flex max-w-full min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-800 shadow-2xs">
                 <span className="relative flex h-2 w-2 shrink-0">
                   {isOperating ? <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" /> : null}
                   <span className={`relative inline-flex h-2 w-2 rounded-full ${isOperating ? "bg-emerald-600" : "bg-slate-400"}`} />
                 </span>
-                <span className="min-w-0 truncate font-bold" title={statusText || undefined}>{statusText || "Режим работы уточняется"}</span>
+                <span className="min-w-0 font-bold">{statusText || "Режим работы уточняется"}</span>
                 {settings?.working_hours ? <>
-                  <span className="select-none text-slate-300">•</span>
-                  <span className="min-w-0 truncate font-medium" title={settings.working_hours}>{settings.working_hours}</span>
+                  <span aria-hidden="true" className="select-none text-slate-300">•</span>
+                  <span className="min-w-0 font-medium">{settings.working_hours}</span>
                 </> : null}
               </div>
             </div>
@@ -83,7 +84,7 @@ export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
           <div className="flex items-center justify-between gap-3">
             <Logo />
             <div className="flex items-center gap-2 sm:hidden">
-              <StoreBranchSelector />
+              <StoreBranchSelector {...branchOptions} />
             </div>
           </div>
 

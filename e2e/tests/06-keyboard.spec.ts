@@ -62,11 +62,11 @@ test('admin navigation supports keyboard operation and releases the mobile focus
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden');
   } else {
-    const orders = page.locator('aside nav').getByRole('link', { name: 'Заказы', exact: true });
+    const orders = page.getByRole('navigation', { name: 'Разделы админки' }).getByRole('link', { name: 'Заказы', exact: true });
     await orders.focus();
     await page.keyboard.press('Enter');
     await page.waitForURL(url => url.pathname === '/admin/orders');
-    expect(await page.locator('aside').getAttribute('inert')).toBeNull();
+    expect(await page.getByRole('complementary', { name: 'Навигация админки' }).getAttribute('inert')).toBeNull();
   }
 });
 

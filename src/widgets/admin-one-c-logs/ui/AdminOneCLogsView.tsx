@@ -97,14 +97,14 @@ export const AdminOneCLogsView = ({ filters, logs }: AdminOneCLogsViewProps) => 
                 <tr>
                   <TableHeader>ID</TableHeader>
                   <TableHeader>Дата</TableHeader>
-                  <TableHeader>Direction</TableHeader>
-                  <TableHeader>Entity</TableHeader>
-                  <TableHeader>Status</TableHeader>
+                  <TableHeader>Направление</TableHeader>
+                  <TableHeader>Тип данных</TableHeader>
+                  <TableHeader>Статус</TableHeader>
                   <TableHeader>Создано</TableHeader>
                   <TableHeader>Обновлено</TableHeader>
                   <TableHeader>Ошибки</TableHeader>
                   <TableHeader>Сообщение</TableHeader>
-                  <TableHeader>Payload</TableHeader>
+                  <TableHeader>Данные</TableHeader>
                 </tr>
               </thead>
               <tbody>
@@ -141,7 +141,7 @@ const LogsFilters = ({ filters }: { filters: AdminOneCLogFilters }) => (
         </span>
       </label>
 
-      <FilterSelect defaultValue={filters.direction} label="Direction" name="direction">
+      <FilterSelect defaultValue={filters.direction} label="Направление" name="direction">
         {directionOptions.map((option) => (
           <option key={option.value || "all"} value={option.value}>
             {option.label}
@@ -189,11 +189,11 @@ const LogRow = ({ log }: { log: AdminOneCLogItemResponse }) => (
       </span>
     </TableCell>
     <TableCell>
-      <p className="max-w-[320px] whitespace-normal">{log.message ?? "-"}</p>
+      <p className="max-w-[320px] whitespace-normal [overflow-wrap:anywhere]">{log.message ?? "-"}</p>
     </TableCell>
     <TableCell>
-      <PayloadDetails label="Request" payload={log.request_payload} />
-      <PayloadDetails label="Response" payload={log.response_payload} />
+      <PayloadDetails label="Запрос" payload={log.request_payload} />
+      <PayloadDetails label="Ответ" payload={log.response_payload} />
     </TableCell>
   </tr>
 );
@@ -365,7 +365,7 @@ const StatusPill = ({ children, status }: { children: ReactNode; status: AdminOn
   );
 };
 
-const createLogsHref = (filters: AdminOneCLogFilters, page: number): string => {
+export const createLogsHref = (filters: AdminOneCLogFilters, page: number): string => {
   const params = new URLSearchParams();
 
   Object.entries({ ...filters, page: String(page) }).forEach(([key, value]) => {

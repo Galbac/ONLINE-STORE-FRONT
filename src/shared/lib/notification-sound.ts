@@ -2,6 +2,7 @@ export const NOTIFICATION_SOUND_CHANGED = "grocery-notification-sound-changed";
 const STORAGE_KEY = "grocery_notification_sound_enabled";
 let context: AudioContext | null = null;
 let enabled = false;
+let ring: AudioBuffer | null = null;
 
 export const getNotificationSoundState = (): { enabled: boolean; ready: boolean } => {
   try {
@@ -19,12 +20,19 @@ const notify = (): void => {
 
 export const playNotificationSound = (): void => {
   if (!getNotificationSoundState().enabled || context?.state !== "running") return;
+  if (ring) {
+    const source = context.createBufferSource();
+    source.buffer = ring;
+    source.connect(context.destination);
+    source.start();
+    return;
+  }
   const oscillator = context.createOscillator();
   const gain = context.createGain();
   const now = context.currentTime;
   oscillator.frequency.setValueAtTime(880, now);
   gain.gain.setValueAtTime(0.001, now);
-  gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.5, now + 0.02);
   gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
   oscillator.connect(gain);
   gain.connect(context.destination);
@@ -50,6 +58,11 @@ export const enableNotificationSound = async (preview = true): Promise<boolean> 
       ]);
     }
     if (context.state !== "running") return false;
+    if (!ring) {
+      const audio = context;
+      void fetch("/sounds/new-order.mp3").then(res => res.arrayBuffer())
+        .then(data => audio.decodeAudioData(data)).then(buffer => { ring = buffer; }).catch(() => {});
+    }
     enabled = true;
     try {
       localStorage.setItem(STORAGE_KEY, "true");

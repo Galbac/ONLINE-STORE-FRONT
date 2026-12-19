@@ -97,3 +97,56 @@ test('legal document loading failure blocks save and offers retry for the select
   await expect(page.getByRole('button', { name: 'Сохранить документ', exact: true }).first()).toBeEnabled();
   expect(consoleErrors.errors).toEqual([]);
 });
+
+test('1C imports display partial failures and retain the result when status reload fails', async ({ page, consoleErrors }, testInfo) => {
+  await login(page);
+  const api = '/api/admin/integration/1c';
+  const product = 'product-' + 'x'.repeat(90);
+  let failRefresh = false;
+  await page.route('**/api/health/1c', route => route.fulfill({ json: { enabled: true, available: true, status: 'ok' } }));
+  await page.route('**' + api + '/status', route => route.fulfill(failRefresh
+    ? { status: 503, json: { detail: 'Не удалось получить состояние обмена' } }
+    : { json: { status: 'ok', enabled: true, available: true, api_url_configured: true, active_jobs_count: 0 } }));
+  const responses = [
+    { job_id: 501, status: 'partial', updated: 3, errors: [{ product_external_1c_id: product, message: 'Товар не найден' }] },
+    { job_id: 502, status: 'error', updated: 0, errors: [{ message: 'Неизвестный магазин' }] },
+    { job_id: 503, status: 'success', updated: 4, errors: [] },
+  ];
+  let requests = 0;
+  await page.route('**' + api + '/sync/prices', route => {
+    expect(route.request().method()).toBe('POST');
+    return route.fulfill({ json: responses[requests++] });
+  });
+  await page.goto('/admin/integration/1c');
+  const main = page.locator('main');
+  const refresh = main.getByRole('button', { name: 'Обновить', exact: true });
+  const sync = main.getByRole('button', { name: 'Синхронизировать цены' });
+  await refresh.click();
+  await expect(main.getByText('Статус 1С обновлён.', { exact: true })).toBeVisible();
+  await sync.click();
+  const issue = main.getByRole('alert', { name: 'Результат обмена' });
+  await expect(issue).toContainText('Выполнено частично');
+  await expect(issue).toContainText(product + ' — Товар не найден');
+  await expect(issue.locator('dd')).toHaveText(['501', '3', '1']);
+  await expect(issue.getByRole('link', { name: 'Журнал обмена' })).toHaveAttribute('href', '/admin/integration/1c/logs');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('partial.png'), fullPage: true });
+  await sync.click();
+  await expect(issue).toContainText('Ошибка обмена');
+  await expect(issue).toContainText('Неизвестный магазин');
+  await expect(issue.locator('dd')).toHaveText(['502', '0', '1']);
+  await expect(sync).toBeEnabled();
+  failRefresh = true;
+  await sync.click();
+  const result = main.getByRole('status', { name: 'Результат обмена' });
+  await expect(result).toContainText('Успешно');
+  await expect(result.locator('dd')).toHaveText(['503', '4', '0']);
+  await expect(main.getByRole('alert')).toContainText('Не удалось получить состояние обмена');
+  await expect(sync).toBeDisabled();
+  failRefresh = false;
+  await refresh.click();
+  await expect(sync).toBeEnabled();
+  await expect(main.getByRole('alert')).toHaveCount(0);
+  expect(requests).toBe(3);
+  expect(consoleErrors.errors).toEqual([]);
+});

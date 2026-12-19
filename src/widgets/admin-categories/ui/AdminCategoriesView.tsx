@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   ArrowDown,
@@ -115,8 +116,8 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
     });
   };
 
-  const handleDelete = (): void => {
-    if (!editingCategory || !window.confirm("Удалить категорию?")) {
+  const handleDelete = async (): Promise<void> => {
+    if (!editingCategory || !await confirmAction("Удалить категорию?")) {
       return;
     }
 

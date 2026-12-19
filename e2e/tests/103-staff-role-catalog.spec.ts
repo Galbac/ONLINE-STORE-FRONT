@@ -25,10 +25,17 @@ test('staff role options and previews display the actual API catalog', async ({ 
       await page.goto(screen === 'create' ? '/admin/staff/create' : `/admin/staff/${id}`);
       const select = page.locator('select[name=role]');
       await expect(select).toBeVisible();
-      expect(await select.locator('option').evaluateAll(options => options.map(option => ({ code: (option as HTMLOptionElement).value, name: option.textContent?.trim() })))).toEqual(roles.map(({ code, name }) => ({ code, name })));
+      if (screen === 'create') {
+        await expect(select).toHaveValue('');
+        await expect(select).toHaveAttribute('required', '');
+        await expect(select.locator('option[value=""]')).toHaveCount(1);
+      } else {
+        await expect(select).not.toHaveValue('');
+      }
+      expect(await select.locator('option:not([value=""])').evaluateAll(options => options.map(option => ({ code: (option as HTMLOptionElement).value, name: option.textContent?.trim() })))).toEqual(roles.map(({ code, name }) => ({ code, name })));
       for (const role of roles) {
         await select.selectOption(role.code);
-        const card = screen === 'create' ? page.locator('aside').filter({ has: page.getByRole('heading', { name: 'Permissions роли', exact: true }) }) : page.locator('section').filter({ has: page.getByRole('heading', { name: 'Смена роли', exact: true }) });
+        const card = screen === 'create' ? page.getByRole('heading', { name: 'Права роли', exact: true }).locator('..') : page.locator('section').filter({ has: page.getByRole('heading', { name: 'Смена роли', exact: true }) });
         await expect(card.getByText(role.description, { exact: true })).toBeVisible();
         if (screen === 'create') {
           expect(await card.locator('span').allTextContents()).toEqual(role.permissions);

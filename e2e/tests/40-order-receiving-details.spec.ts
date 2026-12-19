@@ -68,12 +68,37 @@ test('selected receiving date and interval survive checkout, reload and customer
   expect(selected).toBeDefined();
   const selectedLabel = selected.label;
   await page.getByRole('button', { name: selectedLabel, exact: true }).click();
-  const placed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/orders' && response.request().method() === 'POST').then(async response => ({ status: response.status(), data: await response.json(), request: response.request().postDataJSON() }));
-  await page.locator('#checkout-step-6').getByRole('button', { name: 'Создать заказ', exact: true }).click();
+  const submit = page.locator('#checkout-step-6').getByRole('button', { name: 'Создать заказ', exact: true });
+  const createOrder = (url: URL) => url.pathname === '/api/orders';
+  await page.route(createOrder, route => {
+    expect(route.request().method()).toBe('POST');
+    return route.fulfill({ status: 409, json: {
+      detail: 'Проверьте товары в корзине',
+      items: [{ product_id: product.id, name: product.name, reason: 'Товар закончился', requested_quantity: 1, available_quantity: 0 }],
+    } });
+  }, { times: 1 });
+  const rejected = page.waitForResponse(response => createOrder(new URL(response.url())) && response.request().method() === 'POST');
+  await submit.click();
+  const conflict = await rejected;
+  expect(conflict.status()).toBe(409);
+  const retryKey = await conflict.request().headerValue('Idempotency-Key');
+  expect(retryKey).toBeTruthy();
+  const alert = page.locator('main').getByRole('alert').filter({ hasText: product.name });
+  await expect(alert).toBeFocused();
+  await expect(alert).toContainText('Товар закончился');
+  await expect(alert).toContainText('В корзине 1 шт, доступно 0 шт');
+  await expect(alert.getByRole('link', { name: 'Изменить корзину' })).toHaveAttribute('href', '/cart');
+  await expect(page.getByRole('textbox', { name: 'Имя', exact: true })).toHaveValue('Проверка даты получения');
+  await page.screenshot({ path: testInfo.outputPath('checkout-stock-conflict.png') });
+
+  const placed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/orders' && response.request().method() === 'POST').then(async response => ({ status: response.status(), data: await response.json(), request: response.request().postDataJSON(), key: await response.request().headerValue('Idempotency-Key') }));
+  await submit.click();
   const result = await placed;
   expect(result.status).toBe(201);
   const orderId = result.data.id;
   cleanup.orderId = orderId;
+  expect(result.key).toBe(retryKey);
+  expect(result.request).toEqual(conflict.request().postDataJSON());
   expect(result.request.delivery_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(result.request.delivery_time_slot_id).toBe(selected.id);
   expect(result.request.delivery_date).toBe(intervals.date);

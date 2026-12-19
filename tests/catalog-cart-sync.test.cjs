@@ -4,21 +4,16 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
+const { createCart } = require("./cart-store-fixture.cjs");
 
 function fixture(quantity = 3, quantityOptions = {}) {
-  const state = { cart: { items: quantity ? [{ id: 41, product_id: 7, quantity: String(quantity) }] : [], items_count: quantity ? 1 : 0 }, isLoading: false };
   const calls = [];
   const errors = [];
-  let selectedStoreId = 1;
   let reject = false;
   let task;
-  const useCartStore = selector => selector(state);
-  useCartStore.setState = patch => Object.assign(state, patch);
-  const useStoreBranch = selector => selector({ selectedStore: { id: selectedStoreId } });
-  useStoreBranch.getState = () => ({ selectedStore: { id: selectedStoreId } });
   const response = next => {
     if (reject) throw new Error("Stock limit");
-    const cart = { items: next ? [{ id: 41, product_id: 7, quantity: String(next) }] : [], items_count: next ? 1 : 0 };
+    const cart = { items: next ? [{ id: 41, product_id: 7, quantity: String(next) }] : [], items_count: next ? 1 : 0, warnings: [] };
     return { cart };
   };
   const cartApi = {
@@ -26,6 +21,8 @@ function fixture(quantity = 3, quantityOptions = {}) {
     updateItem: async (id, params) => { calls.push(["update", id, params]); return response(params.quantity); },
     deleteItem: async id => { calls.push(["delete", id]); return response(0); },
   };
+  const { state, useCartStore, useStoreBranch, changeStore } = createCart(cartApi);
+  state.cart = response(quantity).cart;
   const component = () => {
     const slots = [];
     let cursor = 0;
@@ -54,7 +51,6 @@ function fixture(quantity = 3, quantityOptions = {}) {
       "@/entities/delivery": { useStoreBranch },
       "@/entities/favorite": {},
       "@/shared/config": { cn: (...classes) => classes.filter(Boolean).join(" ") },
-      "@/shared/lib/cart-events": { notifyCartChanged: () => {} },
       "@/shared/ui": { getStoredAccessToken: () => "test-token", getStoredRefreshToken: () => null },
     };
     const module = { exports: {} };
@@ -87,7 +83,7 @@ function fixture(quantity = 3, quantityOptions = {}) {
       },
     };
   };
-  return { component, state, calls, errors, reject: () => { reject = true; }, switchStore: () => { selectedStoreId = 2; state.cart = { items: [], items_count: 0 }; } };
+  return { component, state, calls, errors, reject: () => { reject = true; }, switchStore: () => { changeStore(2); state.cart = response(0).cart; } };
 }
 
 test("catalog restores actual persisted quantity and decrements the existing cart line", async () => {

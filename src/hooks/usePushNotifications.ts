@@ -29,7 +29,7 @@ export interface UsePushNotificationsReturn {
   dismissBanner: () => void;
 }
 
-export function usePushNotifications(): UsePushNotificationsReturn {
+export function usePushNotifications({ reconnect = false } = {}): UsePushNotificationsReturn {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [permission, setPermission] = useState<PushPermissionStatus>("loading");
   const [isSubscribed, setIsSubscribed] = useState<boolean>(false);
@@ -56,32 +56,31 @@ export function usePushNotifications(): UsePushNotificationsReturn {
       setPermission("unsupported");
       return;
     }
-    setPermission(Notification.permission);
-
-    void (async () => {
-      try {
-        setIsSubscribed(await isPushSubscribedForAccount());
-      } catch {
-        setIsSubscribed(false);
-      }
-    })();
   }, []);
 
   useEffect(() => {
     if (!isPushSupported()) return;
-    const sync = () => {
+    let revision = 0;
+    const sync = (event?: Event) => {
+      const current = ++revision;
       setPermission(Notification.permission);
-      void isPushSubscribedForAccount()
-        .then(setIsSubscribed)
-        .catch(() => setIsSubscribed(false));
+      if (event instanceof CustomEvent && event.detail?.subscribed === true) {
+        setIsSubscribed(Notification.permission === "granted");
+        return;
+      }
+      void isPushSubscribedForAccount().catch(() => false).then((value) => {
+        if (current === revision) setIsSubscribed(value);
+      });
     };
     const syncAccount = async () => {
       if (
-        (getStoredAccessToken() || getStoredRefreshToken()) &&
+        reconnect &&
         Notification.permission === "granted" &&
+        (getStoredAccessToken() || getStoredRefreshToken()) &&
         (hasPwaPushOptIn() || (await getPushSubscription()))
       ) {
-        await subscribeToPush();
+        const { success } = await subscribeToPush();
+        if (success) return;
       }
       sync();
     };
@@ -91,12 +90,13 @@ export function usePushNotifications(): UsePushNotificationsReturn {
     window.addEventListener("focus", sync);
     window.addEventListener("grocery-push-changed", sync);
     return () => {
+      revision++;
       window.removeEventListener("grocery-auth-changed", syncAccount);
       window.removeEventListener(PWA_SETUP_CHANGED_EVENT, syncAccount);
       window.removeEventListener("focus", sync);
       window.removeEventListener("grocery-push-changed", sync);
     };
-  }, []);
+  }, [reconnect]);
 
   const dismissBanner = useCallback(() => {
     setIsBannerDismissed(true);

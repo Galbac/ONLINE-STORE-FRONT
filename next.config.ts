@@ -141,7 +141,7 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return {
       beforeFiles: [],
-      afterFiles: [],
+      afterFiles: [{ source: "/favicon.ico", destination: "/favicon-32x32.png" }],
       fallback: [
         {
           source: "/api/:path*",

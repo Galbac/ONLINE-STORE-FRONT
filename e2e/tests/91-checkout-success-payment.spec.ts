@@ -8,6 +8,7 @@ const cases = [
   { name: 'paid pickup', status: 'paid', method: 'online', type: 'pickup', pay: false, url: true },
   { name: 'reserved payment', status: 'waiting_for_capture', method: 'online', type: 'pickup', pay: false, url: true },
   { name: 'unknown cash payment', status: null, method: 'on_delivery', type: 'delivery', pay: false, url: false },
+  { name: 'outdated payment of the same order', status: 'pending', method: 'online', type: 'pickup', pay: true, url: true, stale: true },
   { name: 'another order payment', status: 'pending', method: 'online', type: 'pickup', pay: true, url: true, otherOrder: true },
 ] as const;
 
@@ -34,6 +35,7 @@ for (const scenario of cases) {
     const orderStatus = scenario.pay ? 'pending_payment' : 'new';
     await page.route(`**/api/orders/${id}`, route => route.fulfill({ json: {
       ...order, status: orderStatus, payment_method: scenario.method, payment_status: scenario.status, delivery_type: scenario.type,
+      payment: scenario.url ? { ...order.payment, id: 'stale' in scenario ? 999998 : 999999, status: scenario.status } : null,
     } }));
     await page.route(`**/api/orders/${id}/status`, route => route.fulfill({ json: {
       id, order_number: order.order_number, status: orderStatus, payment_status: scenario.status, payment_status_label: null,
@@ -54,7 +56,7 @@ for (const scenario of cases) {
       await expect(main).not.toContainText('доставим продукты прямо к вашей двери');
       const pay = main.getByRole('link', { name: 'Оплатить заказ', exact: true });
       if (scenario.pay) {
-        await expect(pay).toHaveAttribute('href', scenario.url && !('otherOrder' in scenario)
+        await expect(pay).toHaveAttribute('href', scenario.url && !('otherOrder' in scenario) && !('stale' in scenario)
           ? 'https://payments.example.test/checkout-test' : `/profile/orders/${id}`);
         await expect(main).toContainText('Завершите онлайн-оплату');
       } else {

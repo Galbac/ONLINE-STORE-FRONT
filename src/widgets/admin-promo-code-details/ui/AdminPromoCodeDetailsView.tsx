@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { useState, type ReactNode } from "react";
 import { Edit2, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -17,8 +18,8 @@ export const AdminPromoCodeDetailsView = ({ promoCode }: AdminPromoCodeDetailsVi
   const [error, setError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const handleDelete = (): void => {
-    if (!window.confirm("Удалить промокод? Действие нельзя отменить.")) {
+  const handleDelete = async (): Promise<void> => {
+    if (!await confirmAction("Удалить промокод? Действие нельзя отменить.")) {
       return;
     }
 

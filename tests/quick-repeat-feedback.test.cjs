@@ -4,6 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
+const { createCart } = require("./cart-store-fixture.cjs");
 
 const formatter = { exports: {} };
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, "../src/entities/order/model/formatRepeatOrderMessage.ts"), "utf8"), {
@@ -17,7 +18,7 @@ function fixture(warnings = []) {
   let fail = true;
   let opened = 0;
   let notice;
-  const notifications = [];
+  const { useCartStore, useStoreBranch, changeStore, events: notifications } = createCart({});
   const imports = {
     react: {
       useState: initial => { const index = cursor++; if (!(index in slots)) slots[index] = initial; return [slots[index], value => { slots[index] = value; }]; },
@@ -25,9 +26,10 @@ function fixture(warnings = []) {
     },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": { ArrowRight: "ArrowRight", RotateCcw: "RotateCcw" },
-    "@/entities/order": { ...formatter.exports, orderApi: { repeatProfile: async () => { if (fail) throw new Error("Товары заказа закончились"); return { cart: { items: [{ id: 1 }] }, warnings }; } } },
+    "@/entities/order": { ...formatter.exports, orderApi: { repeatProfile: async () => { if (fail) throw new Error("Товары заказа закончились"); return { cart: { items: [{ id: 1 }], items_count: 1, warnings: [], final_price: "100" }, warnings }; } } },
     "@/shared/ui": { getStoredAccessToken: () => "test-token" },
-    "@/shared/lib/cart-events": { notifyCartChanged: detail => notifications.push(detail) },
+    "@/entities/cart": { useCartStore },
+    "@/entities/delivery": { useStoreBranch },
     "@/shared/lib/format": { toPriceFormat: value => String(value) },
     "@/widgets/cart-drawer": { openCartDrawer: (_, message) => { opened++; notice = message; } },
     "@/shared/api": { extractErrorMessage: error => error.message },
@@ -44,7 +46,7 @@ function fixture(warnings = []) {
   return {
     alert: () => render().find(node => node.props?.role === "alert")?.props.children,
     click: async () => { render().find(node => node.type === "button").props.onClick({ currentTarget: {} }); await pending; },
-    recover: () => { fail = false; }, notifications,
+    recover: () => { fail = false; }, notifications, changeStore,
     get opened() { return opened; },
     get notice() { return notice; },
   };
@@ -66,7 +68,18 @@ test("successful retry clears previous error and opens the refreshed cart", asyn
   assert.equal(f.alert(), undefined);
   assert.equal(f.opened, 1);
   assert.equal(f.notifications[0].itemsCount, 1);
+  assert.deepEqual(f.notifications, [{ itemsCount: 1, finalPrice: "100" }]);
   assert.equal(f.notice, undefined);
+});
+
+test("a repeat completed after changing stores leaves the new cart untouched", async () => {
+  const f = fixture();
+  f.recover();
+  const action = f.click();
+  f.changeStore(2);
+  await action;
+  assert.equal(f.opened, 0);
+  assert.deepEqual(f.notifications, []);
 });
 
 test("partial repeat shows unavailable items, reasons and current quantities in the drawer", async () => {

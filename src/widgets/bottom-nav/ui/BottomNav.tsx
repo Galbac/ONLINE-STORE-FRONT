@@ -7,11 +7,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, LayoutGrid, ReceiptText, ShoppingBag, User } from "lucide-react";
 
-import { cartApi } from "@/entities/cart";
+import { useCartHydrated } from "@/entities/cart";
 import { orderApi } from "@/entities/order";
 import { ROUTES } from "@/shared/config";
 import { isAccessTokenValid } from "@/shared/lib/auth-token";
-import { CART_CHANGED_EVENT, type CartChangedDetail } from "@/shared/lib/cart-events";
 import { getStoredAccessToken } from "@/shared/ui";
 
 export const BottomNav = () => {
@@ -19,7 +18,7 @@ export const BottomNav = () => {
   const selectedStoreId = useStoreBranch((state) => state.selectedStore?.id);
   const rawPathname = usePathname();
   const pathname = rawPathname || "";
-  const [cartCount, setCartCount] = useState<number>(0);
+  const cartCount = useCartHydrated((state) => state.summary.items_count, 0);
   const [isAuth, setIsAuth] = useState<boolean>(false);
   const [ordersCount, setOrdersCount] = useState<number>(0);
 
@@ -92,45 +91,8 @@ export const BottomNav = () => {
   }, [pathname, selectedStoreId]);
 
   useEffect(() => {
-    let cancelled = false;
-    const updateAuth = () => {
-      const token = getStoredAccessToken();
-      setIsAuth(Boolean(token && isAccessTokenValid(token)));
-    };
-
-    updateAuth();
-
-    const fetchCartCount = async () => {
-      try {
-        const token = getStoredAccessToken();
-        if (token && isAccessTokenValid(token)) {
-          const summary = await cartApi.getSummary();
-          if (!cancelled) setCartCount(summary.items_count);
-        } else {
-          setCartCount(0);
-        }
-      } catch {
-        setCartCount(0);
-      }
-    };
-
-    if (!getStoredAccessToken()) setCartCount(0);
-
-    const handleCartChanged = (event: Event) => {
-      const customEvent = event as CustomEvent<CartChangedDetail>;
-      if (typeof customEvent.detail?.itemsCount === "number") {
-        setCartCount(customEvent.detail.itemsCount);
-      } else {
-        void fetchCartCount();
-      }
-    };
-
-    window.addEventListener(CART_CHANGED_EVENT, handleCartChanged);
-
-    return () => {
-      cancelled = true;
-      window.removeEventListener(CART_CHANGED_EVENT, handleCartChanged);
-    };
+    const token = getStoredAccessToken();
+    setIsAuth(Boolean(token && isAccessTokenValid(token)));
   }, [pathname, selectedStoreId]);
 
   if (pathname.startsWith("/admin")) {
@@ -198,7 +160,11 @@ export const BottomNav = () => {
             <Link
               key={item.label}
               href={item.href}
-              prefetch={item.href.startsWith(ROUTES.PROFILE) ? false : null}
+              prefetch={
+                !isAuth || pathname === ROUTES.PROFILE || pathname.startsWith(ROUTES.CHECKOUT) || item.href.startsWith(ROUTES.PROFILE)
+                  ? false
+                  : null
+              }
               onClick={() => {
                 if (typeof window !== "undefined" && "vibrate" in navigator) {
                   try { navigator.vibrate(12); } catch (_) {}

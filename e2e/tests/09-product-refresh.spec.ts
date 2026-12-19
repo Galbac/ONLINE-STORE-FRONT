@@ -2,17 +2,16 @@ import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
 
-test('product actions use the current API price and stock after the catalog was loaded', async ({ page, context, baseURL, isMobile }) => {
+test('product actions use the current API price and stock after the catalog was loaded', async ({ page, regularPriceCategoryId, context, baseURL, isMobile }) => {
   const auth = await page.request.post('/api/auth/login', { data: { login: '+79990000001', password: 'StrongPassword123' } });
   expect(auth.status()).toBe(200);
   const headers = { Authorization: `Bearer ${(await auth.json()).access_token}` };
   const userAuth = await page.request.post('/api/auth/login', { data: { login: '+79990000003', password: 'StrongPassword123' } });
   const token = (await userAuth.json()).access_token as string;
-  const categories = await (await page.request.get('/api/categories')).json();
   const store = (await (await page.request.get('/api/delivery/pickup-points')).json()).items[0];
   const suffix = Date.now();
   const created = await page.request.post('/api/admin/products', { headers, data: {
-    name: `Quick view refresh regression ${suffix}`, slug: `quick-view-refresh-${suffix}`, category_id: categories.items[0].id,
+    name: `Quick view refresh regression ${suffix}`, slug: `quick-view-refresh-${suffix}`, category_id: regularPriceCategoryId,
     price: '2500', unit: 'шт', product_type: 'piece', quantity_step: 1, min_quantity: 1, stock_quantity: 5, low_stock_threshold: 0,
   } });
   expect(created.status()).toBe(201);

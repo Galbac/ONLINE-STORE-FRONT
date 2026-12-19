@@ -29,6 +29,10 @@ test('staff creation protects early input until its handlers are ready', async (
     await expect(form.locator('[name=name]')).toHaveValue('Ввод после подготовки');
     await expect(form.locator('[name=phone]')).toHaveValue('+7 (999) 000-10-06');
     await expect(form.locator('[name=email]')).toHaveValue('hydration-staff@example.com');
+    const role = form.locator('select[name=role]');
+    await expect(role).toHaveValue('');
+    expect(await role.evaluate(field => (field as HTMLSelectElement).validity.valueMissing)).toBe(true);
+    await role.selectOption('manager');
     expect(await form.evaluate(form => (form as HTMLFormElement).checkValidity())).toBe(true);
     expect(consoleErrors.errors).toEqual([]);
   } finally {

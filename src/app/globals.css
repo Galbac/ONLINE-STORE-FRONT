@@ -34,15 +34,23 @@
   box-sizing: border-box;
 }
 
+@layer base {
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-text-muted);
+    opacity: 1;
+  }
+}
+
 :where(a, button, input, textarea, select, [tabindex]):focus-visible {
-  outline: 2px solid var(--color-accent-primary);
+  outline: 2px solid #64748b;
   outline-offset: 3px;
 }
 
 html {
   max-width: 100%;
   overflow-x: clip;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -353,4 +361,22 @@ select:-webkit-autofill:active {
   color: #94a3b8;
   font-style: italic;
   pointer-events: none;
+}
+
+:is(input, textarea, select):focus,
+:has(> input:focus):is([class*="focus-within:ring"],[class*="focus-within:border"]) {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: #94a3b8 !important;
+}
+button:focus:not(:focus-visible) { outline: none !important; box-shadow: none !important; }
+:is(input, select, textarea):is(:user-invalid, [aria-invalid="true"]) {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 1px #dc2626 !important;
+}
+form button[type="submit"]:disabled {
+  background: #e2e8f0;
+  color: #475569;
+  cursor: not-allowed;
+  box-shadow: none;
 }

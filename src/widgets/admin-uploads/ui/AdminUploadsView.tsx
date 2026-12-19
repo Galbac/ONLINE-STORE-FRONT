@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/shared/ui/action-dialog";
 import {
   useEffect,
   useMemo,
@@ -129,8 +130,8 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
     });
   };
 
-  const handleDelete = (): void => {
-    if (!currentFile || !window.confirm("Удалить файл из хранилища? Действие нельзя отменить.")) {
+  const handleDelete = async (): Promise<void> => {
+    if (!currentFile || !await confirmAction("Удалить файл из хранилища? Действие нельзя отменить.")) {
       return;
     }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { safeLocalStorage } from "@/shared/lib/safe-storage";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, Download, HelpCircle, Smartphone, Sparkles, X } from "lucide-react";
@@ -34,16 +35,16 @@ export const PwaInstallPrompt = () => {
 
     if (standalone) return;
 
-    // Проверяем, закрывал ли пользователь баннер установки недавно
-    const dismissedAt = localStorage.getItem("pwa_dismissed");
-    if (dismissedAt && Date.now() - Number(dismissedAt) < 3 * 24 * 60 * 60 * 1000) {
-      return;
-    }
+    const showOnce = () => {
+      if (safeLocalStorage.getItem("pwa_dismissed")) return;
+      safeLocalStorage.setItem("pwa_dismissed", String(Date.now()));
+      setShowPrompt(true);
+    };
 
     if (ios) {
       const timer = setTimeout(() => {
         setMode("install");
-        setShowPrompt(true);
+        showOnce();
       }, 3500);
       return () => clearTimeout(timer);
     }
@@ -54,7 +55,7 @@ export const PwaInstallPrompt = () => {
       setGlobalDeferredPrompt(e as BeforeInstallPromptEvent);
       setHasPrompt(true);
       setMode("install");
-      setShowPrompt(true);
+      showOnce();
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstall);
@@ -101,9 +102,9 @@ export const PwaInstallPrompt = () => {
   const handleDismiss = () => {
     setShowPrompt(false);
     if (mode === "push") {
-      localStorage.setItem("push_prompt_dismissed", String(Date.now()));
+      safeLocalStorage.setItem("push_prompt_dismissed", String(Date.now()));
     } else {
-      localStorage.setItem("pwa_dismissed", String(Date.now()));
+      safeLocalStorage.setItem("pwa_dismissed", String(Date.now()));
     }
   };
 

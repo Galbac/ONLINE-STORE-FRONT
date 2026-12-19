@@ -15,6 +15,29 @@ test.beforeEach(async ({ page, context, baseURL }) => {
 });
 
 const settingsPath = '/api/admin/notifications/settings';
+
+for (const [from, to] of [['/admin', '/admin/dashboard'], ['/admin/delivery', '/admin/delivery/settings']]) {
+  test(from + ' redirects before mounting a second admin shell', async ({ page, consoleErrors }) => {
+    const path = from + '?store=3';
+    const raw = await page.request.get(path, { maxRedirects: 0 });
+    expect(raw.status()).toBe(307);
+    const location = raw.headers().location;
+    if (!location) throw new Error('Missing redirect for ' + from);
+    expect(new URL(location, raw.url()).pathname).toBe(to);
+    let requests = 0;
+    page.on('request', request => {
+      if (new URL(request.url()).pathname === settingsPath) requests++;
+    });
+    await page.goto(path);
+    await page.waitForLoadState('networkidle');
+    expect(new URL(page.url()).pathname).toBe(to);
+    expect(new URL(page.url()).searchParams.get('store')).toBe('3');
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 }).first()).toBeVisible();
+    expect(requests).toBe(1);
+    expect(consoleErrors.errors).toEqual([]);
+  });
+}
+
 const isOrderPoll = (url: string) => new URL(url).pathname === '/api/admin/orders' && new URL(url).searchParams.get('limit') === '1';
 
 test('hidden admin pages defer background settings and order polling until visible', async ({ page, context, consoleErrors }) => {

@@ -16,7 +16,6 @@ export const PublicLegalDocument = async ({ config }: { config: LegalDocumentCon
   const updatedAt = doc.updated_date ? new Date(doc.updated_date) : null;
   return <LegalDocLayout document={{
     ...config,
-    title: doc.title,
     description: doc.description ?? "",
     sections: [],
     revisionIsoDate: updatedAt ? new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(updatedAt) : config.revisionIsoDate,

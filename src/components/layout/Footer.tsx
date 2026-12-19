@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Mail, MapPin, Phone } from "lucide-react";
-import { ROUTES, STORE_INFO } from "@/shared/config";
+import { LEGAL_DOCUMENTS, ROUTES, STORE_INFO } from "@/shared/config";
 import { paymentMethodsText, useDynamicStoreInfo } from "@/entities/settings";
 import { Container } from "@/shared/ui";
 import { StoreScheduleBadge } from "@/widgets/footer/ui/StoreScheduleBadge";
@@ -18,13 +18,10 @@ export interface FooterProps {
 }
 
 export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) => {
-  const { name, phone, phoneHref, email, city, legalName, inn, ogrn, offerHref, privacyHref, personalDataConsentHref, settings } = useDynamicStoreInfo();
+  const { name, phone, phoneHref, email, city, legalName, inn, ogrn, settings } = useDynamicStoreInfo();
   const helpAndDocLinks: FooterLink[] = [
     { href: ROUTES.FEEDBACK, label: "Служба поддержки" },
-    { href: offerHref, label: "Публичная оферта" },
-    { href: privacyHref, label: "Политика конфиденциальности" },
-    { href: personalDataConsentHref, label: "Обработка персональных данных" },
-    { href: ROUTES.COOKIE_POLICY, label: "Использование cookie" },
+    ...Object.values(LEGAL_DOCUMENTS).map(({ href, title }) => ({ href, label: title })),
   ];
   return (
     <footer className="hidden lg:block mt-16 border-t border-slate-200 bg-white text-slate-600">

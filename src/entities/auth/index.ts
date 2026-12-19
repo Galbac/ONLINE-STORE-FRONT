@@ -6,6 +6,7 @@ export type {
   MessageResponse,
   RefreshTokenRequest,
   RegisterAuthResponse,
+  SendRegisterOtpResponse,
   ResetPasswordRequest,
   TokenPairResponse,
   UserLoginRequest,

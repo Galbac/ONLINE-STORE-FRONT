@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 export const useVisibleRefresh = (
   refresh: (signal: AbortSignal) => Promise<void>,
   enabled = true,
+  intervalMs = 15_000,
 ) => {
   const latest = useRef(refresh);
   const [failed, setFailed] = useState(false);
@@ -35,7 +36,7 @@ export const useVisibleRefresh = (
       }
     };
 
-    const interval = window.setInterval(update, 15_000);
+    const interval = window.setInterval(update, intervalMs);
     document.addEventListener("visibilitychange", update);
     window.addEventListener("online", update);
     return () => {
@@ -44,7 +45,7 @@ export const useVisibleRefresh = (
       document.removeEventListener("visibilitychange", update);
       window.removeEventListener("online", update);
     };
-  }, [enabled]);
+  }, [enabled, intervalMs]);
 
   return failed;
 };

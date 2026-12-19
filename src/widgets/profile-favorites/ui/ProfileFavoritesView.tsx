@@ -1,5 +1,6 @@
 "use client";
 
+import { Pagination, useListPagination } from "@/shared/ui/pagination";
 import { useStoreBranch } from "@/entities/delivery";
 
 import { useEffect, useState } from "react";
@@ -62,6 +63,10 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
   useEffect(() => {
     void fetchFavorites();
   }, [fetchFavorites, selectedStoreId]);
+
+  const { page: requestedPage, setPage, limit, changeLimit } = useListPagination();
+  const pages = Math.ceil(items.length / limit);
+  const page = Math.min(requestedPage, Math.max(1, pages));
 
   if (!isHydrated || (isLoading && items.length === 0)) {
     return <FavoritesSkeleton />;
@@ -152,7 +157,7 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
             aria-label="Список избранных товаров"
             className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5"
           >
-            {items.map((product) => (
+            {items.slice((page - 1) * limit, page * limit).map((product) => (
               <FavoriteItemCard
                 key={product.id}
                 product={product}
@@ -167,6 +172,7 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
                 }
               />
             ))}
+            <Pagination className="col-span-full mt-4" page={page} pages={pages} limit={limit} onLimitChange={changeLimit} onPageChange={setPage} />
           </section>
         ) : !errorMessage ? (
           <div className="space-y-12">

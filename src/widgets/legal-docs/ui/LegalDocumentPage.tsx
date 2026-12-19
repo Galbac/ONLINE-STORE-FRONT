@@ -1,9 +1,10 @@
+import { LEGAL_DOCUMENTS } from "@/shared/config";
+import { LegalDocumentsLayout } from "./LegalDocumentsLayout";
 import { LegalDocLayout } from "./LegalDocLayout";
 import { DEFAULT_OPERATOR_INFO } from "../data/legalDocs";
 import type { LegalDocumentConfig, LegalSection } from "../types";
 
 export interface LegalDocumentPageProps {
-  title: string;
   description: string;
   sections?: LegalSection[];
   contentHtml?: string | null;
@@ -12,7 +13,6 @@ export interface LegalDocumentPageProps {
 }
 
 export const LegalDocumentPage = ({
-  title,
   description,
   sections,
   contentHtml,
@@ -37,10 +37,7 @@ export const LegalDocumentPage = ({
   }));
 
   const docConfig: LegalDocumentConfig = {
-    slug,
-    href: `/${slug}`,
-    title,
-    shortTitle: title.replace(/^Политика\s+/i, ""),
+    ...LEGAL_DOCUMENTS[slug],
     description,
     revisionIsoDate: updatedDate ? updatedDate.slice(0, 10) : "2026-09-25",
     effectiveDate,
@@ -48,5 +45,9 @@ export const LegalDocumentPage = ({
     operatorInfo: DEFAULT_OPERATOR_INFO,
   };
 
-  return <LegalDocLayout document={docConfig} contentHtml={contentHtml} />;
+  return (
+    <LegalDocumentsLayout>
+      <LegalDocLayout document={docConfig} contentHtml={contentHtml} />
+    </LegalDocumentsLayout>
+  );
 };

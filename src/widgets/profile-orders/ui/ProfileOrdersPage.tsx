@@ -11,7 +11,7 @@ const emptyOrders: ProfileOrderListResponse = {
   items: [],
   status_counts: {},
   total: 0,
-  limit: 20,
+  limit: 10,
   offset: 0,
 };
 

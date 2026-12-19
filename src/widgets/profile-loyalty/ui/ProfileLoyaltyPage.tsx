@@ -6,7 +6,8 @@ import { ArrowLeft, CheckCircle2, Copy, Send, Share2, Sparkles } from "lucide-re
 import { apiClient, extractErrorMessage } from "@/shared/api";
 import { ensureAccessToken } from "@/shared/api/client";
 import { ROUTES } from "@/shared/config";
-import { Button, Container, getStoredAccessToken } from "@/shared/ui";
+import { Button, Container, Pagination, getStoredAccessToken } from "@/shared/ui";
+import { useListPagination } from "@/shared/ui/pagination";
 import { Footer } from "@/widgets/footer";
 import { useDynamicStoreInfo } from "@/entities/settings";
 
@@ -24,6 +25,9 @@ interface LoyaltyResponse {
   level: string;
   cashback_percent: number;
   transactions: LoyaltyTransaction[];
+  page: number;
+  pages: number;
+  limit: number;
 }
 
 interface TelegramConnectResponse {
@@ -54,31 +58,53 @@ export const ProfileLoyaltyPage = () => {
     if (copyTimer.current !== null) clearTimeout(copyTimer.current);
   }, []);
 
-  const loadData = async () => {
-    setErrorMessage(null);
-    try {
-      const token = await ensureAccessToken();
-      if (!token) return;
-      const [loyaltyData, tgStatus, refData] = await Promise.all([
-        apiClient.get<LoyaltyResponse>("/api/profile/loyalty", undefined, {
+  const { page, setPage, limit, changeLimit } = useListPagination();
+  const [retry, setRetry] = useState(0);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const loadHistory = async () => {
+      setLoadingHistory(true);
+      setErrorMessage(null);
+      try {
+        const token = await ensureAccessToken();
+        if (!token || signal.aborted) return;
+        const data = await apiClient.get<LoyaltyResponse>("/api/profile/loyalty", { page, limit }, {
           Authorization: `Bearer ${token}`,
-        }),
+        }, { signal });
+        if (signal.aborted) return;
+        if (page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
+        else setLoyalty(data);
+      } catch (error: unknown) {
+        if (!signal.aborted) setErrorMessage(extractErrorMessage(error, "Не удалось загрузить бонусный счёт."));
+      } finally {
+        if (!signal.aborted) setLoadingHistory(false);
+      }
+    };
+    void loadHistory();
+    return () => controller.abort();
+  }, [page, limit, setPage, retry]);
+
+  useEffect(() => {
+    let active = true;
+    const loadProfile = async () => {
+      const token = await ensureAccessToken();
+      if (!token || !active) return;
+      const [tgStatus, refData] = await Promise.all([
         getTelegramStatus(token).catch(() => null),
         apiClient.get<{ code: string; link: string; reward_amount: number }>("/api/profile/referral", undefined, {
           Authorization: `Bearer ${token}`,
         }).catch(() => null),
       ]);
-      setLoyalty(loyaltyData);
+      if (!active) return;
       setTgConnected(tgStatus?.is_connected ?? null);
       setReferral(refData);
-    } catch (error: unknown) {
-      setErrorMessage(extractErrorMessage(error, "Не удалось загрузить бонусный счёт."));
-    }
-  };
-
-  useEffect(() => {
-    void loadData();
-  }, []);
+    };
+    void loadProfile().catch(() => undefined);
+    return () => { active = false; };
+  }, [retry]);
 
   useEffect(() => {
     if (!telegramLink) return;
@@ -136,7 +162,7 @@ export const ProfileLoyaltyPage = () => {
     return <main className="min-h-[70vh] py-10"><Container>
       <h1 className="text-2xl font-bold">Бонусная программа</h1>
       {errorMessage ? <><p role="alert" className="mt-4 text-error">{errorMessage}</p>
-        <Button className="mt-4" onClick={() => void loadData()}>Повторить загрузку</Button></>
+        <Button className="mt-4" onClick={() => setRetry(value => value + 1)}>Повторить загрузку</Button></>
         : <p role="status" className="mt-4">Загружаем бонусный счёт…</p>}
     </Container></main>;
   }
@@ -266,7 +292,7 @@ export const ProfileLoyaltyPage = () => {
 
           {/* Transactions history */}
           <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
-            <h2 className="text-lg font-extrabold text-slate-900 mb-6">История операций</h2>
+            <h2 id="transactions" className="scroll-mt-48 text-lg font-extrabold text-slate-900 mb-6">История операций</h2>
             {loyalty?.transactions && loyalty.transactions.length > 0 ? (
               <div className="divide-y divide-slate-100">
                 {loyalty.transactions.map((t) => (
@@ -291,6 +317,9 @@ export const ProfileLoyaltyPage = () => {
                     </span>
                   </div>
                 ))}
+                <Pagination className="pt-4" page={loyalty.page} pages={loyalty.pages} onPageChange={setPage}
+                  limit={loyalty.limit} onLimitChange={changeLimit}
+                  scrollTarget="transactions" disabled={isPending || loadingHistory} />
               </div>
             ) : (
               <div className="py-8 text-center text-xs text-slate-400">

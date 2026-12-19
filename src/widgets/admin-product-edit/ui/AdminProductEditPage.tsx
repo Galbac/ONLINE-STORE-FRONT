@@ -17,10 +17,11 @@ interface AdminProductEditPageProps {
 export const AdminProductEditPage = ({ canUpdate, canDelete, canDeleteUpload, categories, product }: AdminProductEditPageProps) => {
   const [currentProduct, setCurrentProduct] = useState(product);
   const [storesRevision, setStoresRevision] = useState(0);
-  const handleSaved = async (): Promise<void> => {
+  const handleSaved = async (leaving: boolean): Promise<void> => {
     const saved = await adminProductApi.getById(product.id, getStoredAdminAccessToken());
     setCurrentProduct(saved);
-    setStoresRevision(value => value + 1);
+    // A navigation save still needs to submit the modified store forms.
+    if (!leaving) setStoresRevision(value => value + 1);
   };
   const handleStoreSaved = async (): Promise<void> => {
     const saved = await adminProductApi.getById(product.id, getStoredAdminAccessToken());

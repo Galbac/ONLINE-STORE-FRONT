@@ -1,5 +1,7 @@
 "use client";
 
+import { guardNavigation, useUnsavedChanges } from "@/shared/lib/useUnsavedChanges";
+
 import { createPortal } from "react-dom";
 
 import { type FormEvent, useEffect, useId, useState } from "react";
@@ -11,7 +13,7 @@ interface AddressModalProps {
   isOpen: boolean;
   initialData?: Address | null;
   onClose: () => void;
-  onSave: (data: Omit<Address, "id">, id?: string) => Promise<void> | void;
+  onSave: (data: Omit<Address, "id">, id?: string) => Promise<boolean>;
   isSubmitting?: boolean;
   errorMessage?: string | null;
 }
@@ -45,7 +47,8 @@ export const AddressModal = ({
   errorMessage = null,
 }: AddressModalProps) => {
   const formId = useId();
-  const dialogRef = useModalFocus<HTMLDivElement>(isOpen, onClose, !isSubmitting);
+  const close = () => guardNavigation(onClose);
+  const dialogRef = useModalFocus<HTMLDivElement>(isOpen, close, !isSubmitting);
   const [formData, setFormData] = useState<FormState>({
     city: DEFAULT_CITY,
     street: "",
@@ -59,8 +62,8 @@ export const AddressModal = ({
     isDefault: false,
   });
 
-  const unchanged = initialData && (Object.keys(formData) as (keyof FormState)[]).every(key =>
-    formData[key] === (initialData[key] ?? (key === "isDefault" ? false : key === "city" ? DEFAULT_CITY : "")));
+  const unchanged = (Object.keys(formData) as (keyof FormState)[]).every(key =>
+    formData[key] === (initialData?.[key] ?? (key === "isDefault" ? false : key === "city" ? DEFAULT_CITY : "")));
   const [errors, setErrors] = useState<FormErrors>({});
 
   useEffect(() => {
@@ -96,7 +99,6 @@ export const AddressModal = ({
     }
   }, [isOpen, initialData]);
 
-  if (!isOpen) return null;
 
   const validate = (): boolean => {
     const newErrors: FormErrors = {};
@@ -110,11 +112,11 @@ export const AddressModal = ({
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!validate()) return;
+  const handleSubmit = async (e?: FormEvent<HTMLFormElement>) => {
+    e?.preventDefault();
+    if (isSubmitting || !validate()) return false;
 
-    await onSave(
+    return onSave(
       {
         city: formData.city.trim() || DEFAULT_CITY,
         street: formData.street.trim(),
@@ -131,7 +133,9 @@ export const AddressModal = ({
     );
   };
 
-  if (typeof document === "undefined") return null;
+  useUnsavedChanges(isOpen && !unchanged, handleSubmit);
+
+  if (!isOpen || typeof document === "undefined") return null;
   return createPortal(
     <div
       ref={dialogRef}
@@ -156,7 +160,7 @@ export const AddressModal = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             aria-label="Закрыть"
             disabled={isSubmitting}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
@@ -354,7 +358,7 @@ export const AddressModal = ({
             <button
               type="button"
               disabled={isSubmitting}
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50"
             >
               Отмена

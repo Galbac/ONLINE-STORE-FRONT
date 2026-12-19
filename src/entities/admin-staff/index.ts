@@ -1,3 +1,4 @@
+export { permissionLabel } from "./lib/permissionLabel";
 export { adminStaffApi } from "./api/adminStaffApi";
 export type {
   AdminRoleListResponse,

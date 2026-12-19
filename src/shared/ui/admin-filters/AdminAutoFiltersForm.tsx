@@ -1,5 +1,7 @@
 "use client";
 
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -30,7 +32,7 @@ export const AdminAutoFiltersForm = ({
   const formRef = useRef<HTMLFormElement>(null);
   const fieldsId = useId();
   const activeCount = Object.entries(mobileFilters ?? {}).filter(
-    ([key, value]) => key !== "page" && typeof value === "string" && value.trim(),
+    ([key, value]) => key !== "page" && key !== "limit" && typeof value === "string" && value.trim(),
   ).length;
   const [expanded, setExpanded] = useState(activeCount > 0);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -57,6 +59,8 @@ export const AdminAutoFiltersForm = ({
       }
     });
 
+    const limit = new URLSearchParams(queryKey).get("limit");
+    if (limit) params.set("limit", limit);
     const query = params.toString();
     const newUrl = query ? `${action}?${query}` : action;
 
@@ -65,7 +69,7 @@ export const AdminAutoFiltersForm = ({
     pendingFocus = active instanceof HTMLInputElement && active.form === formRef.current
       ? { url: newUrl, name: active.name, start: active.selectionStart, end: active.selectionEnd }
       : null;
-    startTransition(() => router.push(newUrl, { scroll: false }));
+    guardNavigation(() => startTransition(() => router.push(newUrl, { scroll: false })));
   };
 
   // Мгновенная отправка по нажатию Enter

@@ -28,6 +28,9 @@ export const authApi = {
     );
   },
 
+  registerCallStatus: async (data: { email: string; phone: string; challenge_id: string }) =>
+    apiClient.post<typeof data, { confirmed: boolean }>(API_ENDPOINTS.AUTH.REGISTER_CALL_STATUS, data),
+
   register: async (data: UserRegisterRequest): Promise<RegisterAuthResponse> => {
     return apiClient.post<UserRegisterRequest, RegisterAuthResponse>(
       API_ENDPOINTS.AUTH.REGISTER,

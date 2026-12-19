@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Cookie } from "lucide-react";
 
-import { ROUTES } from "@/shared/config";
+import { LEGAL_DOCUMENTS } from "@/shared/config";
 
 const COOKIE_CONSENT_STORAGE_KEY = "pobeda_cookie_consent";
 
@@ -38,11 +38,11 @@ export const CookieBanner = () => {
             улучшения сервиса.
           </p>
           <div className="mt-3 flex flex-wrap gap-3 text-sm font-semibold">
-            <Link className="text-accent-primary hover:text-accent-hover" href={ROUTES.COOKIE_POLICY}>
-              Подробнее
+            <Link className="text-accent-primary hover:text-accent-hover" href={LEGAL_DOCUMENTS.cookies.href}>
+              {LEGAL_DOCUMENTS.cookies.title}
             </Link>
-            <Link className="text-accent-primary hover:text-accent-hover" href={ROUTES.PRIVACY}>
-              Политика данных
+            <Link className="text-accent-primary hover:text-accent-hover" href={LEGAL_DOCUMENTS.privacy.href}>
+              {LEGAL_DOCUMENTS.privacy.title}
             </Link>
           </div>
         </div>

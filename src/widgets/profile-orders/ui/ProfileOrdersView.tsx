@@ -1,5 +1,7 @@
 "use client";
 
+import { toPageSize } from "@/shared/lib/pagination";
+import { Pagination } from "@/shared/ui/pagination";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -66,12 +68,13 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
   const [searchNumber, setSearchNumber] = useState(rawSearch);
   const requestedPeriod = searchParams.get("period") ?? "all";
   const datePeriod = ["month", "3months", "year"].includes(requestedPeriod) ? requestedPeriod : "all";
+  const limit = toPageSize(searchParams.get("limit"));
   const requestedPage = Number(searchParams.get("page") || 1);
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 100000000 ? requestedPage : 1;
   const [total, setTotal] = useState(0);
   const [statusCounts, setStatusCounts] = useState<Record<string, number> | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const pages = Math.ceil(total / 20);
+  const pages = Math.ceil(total / limit);
   const updateQuery = useCallback((changes: Record<string, string | null>, replace = false): void => {
     const params = new URLSearchParams(queryString);
     for (const [key, value] of Object.entries(changes)) {
@@ -93,13 +96,13 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
   const requestParams = useMemo<ProfileOrderListParams>(() => {
     const days = datePeriod === "month" ? 30 : datePeriod === "3months" ? 90 : 365;
     return {
-      limit: 20,
-      offset: (page - 1) * 20,
+      limit,
+      offset: (page - 1) * limit,
       q: rawSearch || null,
       status_group: activeFilter === "all" ? null : activeFilter,
       date_from: datePeriod === "all" ? null : new Date(Date.now() - days * 86400000).toISOString().slice(0, 10),
     };
-  }, [activeFilter, datePeriod, page, rawSearch]);
+  }, [activeFilter, datePeriod, page, limit, rawSearch]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingOrderId, setPendingOrderId] = useState<number | null>(null);
@@ -147,7 +150,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
           setOrders(response.items);
           setTotal(response.total);
           setStatusCounts(response.status_counts ?? null);
-          if (response.total > 0 && (page - 1) * 20 >= response.total) updateQuery({ page: String(Math.ceil(response.total / 20)) }, true);
+          if (response.total > 0 && (page - 1) * limit >= response.total) updateQuery({ page: String(Math.ceil(response.total / limit)) }, true);
           setIsLoading(false);
         }
       } catch (err: unknown) {
@@ -197,7 +200,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
     return () => {
       isMounted = false;
     };
-  }, [requestParams, reloadKey, page, updateQuery]);
+  }, [requestParams, reloadKey, page, limit, updateQuery]);
 
   // Динамические счетчики для каждого таба
   const counts = useMemo(() => Object.fromEntries(filterOptions.map(option => [
@@ -419,12 +422,11 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
           ) : (
             <EmptyOrdersFiltered onReset={handleResetFilters} />
           )}
-          {!isLoading && !errorMessage && pages > 1 && (
-            <nav aria-label="Страницы заказов" className="flex flex-wrap items-center justify-between gap-3 pt-4 text-sm">
-              <button type="button" disabled={page <= 1} aria-label="Предыдущая страница заказов" className="min-h-11 rounded-xl border px-4 disabled:opacity-50" onClick={() => updateQuery({ page: page === 2 ? null : String(page - 1) })}>Назад</button>
-              <p role="status">Страница {page} из {pages} · Всего {total}</p>
-              <button type="button" disabled={page >= pages} aria-label="Следующая страница заказов" className="min-h-11 rounded-xl border px-4 disabled:opacity-50" onClick={() => updateQuery({ page: String(page + 1) })}>Далее</button>
-            </nav>
+          {!isLoading && !errorMessage && total > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+              <p role="status" className="text-sm text-slate-600">Всего {total}</p>
+              <Pagination label="Страницы заказов" page={page} pages={pages} limit={limit} onPageChange={(next) => updateQuery({ page: next === 1 ? null : String(next) })} />
+            </div>
           )}
         </section>
 

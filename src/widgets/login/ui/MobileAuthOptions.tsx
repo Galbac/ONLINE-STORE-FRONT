@@ -15,7 +15,7 @@ export const MobileAuthOptions = () => {
   return (
     <main
       data-no-mobile-nav
-      className="auth-viewport flex items-center justify-center bg-white px-6"
+      className="auth-viewport lg:min-h-[calc(100dvh-var(--store-header-height,160px))] flex items-center justify-center bg-white px-6"
     >
       <div className="flex w-full max-w-sm flex-col items-center gap-10">
         <div className="flex items-center gap-3">

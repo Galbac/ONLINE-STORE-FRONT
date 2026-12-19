@@ -1,5 +1,7 @@
 "use client";
 
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Heart, LogOut, MapPin, Package, User } from "lucide-react";
@@ -80,7 +82,7 @@ export const ProfileSidebar = ({ activeItem, className }: ProfileSidebarProps) =
         })}
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => guardNavigation(handleLogout)}
           className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium whitespace-nowrap text-rose-600 transition hover:bg-rose-100"
         >
           <LogOut size={15} />
@@ -123,7 +125,7 @@ export const ProfileSidebar = ({ activeItem, className }: ProfileSidebarProps) =
 
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => guardNavigation(handleLogout)}
           className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium text-rose-600 transition-all duration-200 hover:bg-rose-50/80 hover:text-rose-700"
         >
           <LogOut size={19} className="text-rose-500" />

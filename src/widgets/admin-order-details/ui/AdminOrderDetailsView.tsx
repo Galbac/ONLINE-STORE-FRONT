@@ -1,5 +1,7 @@
 "use client";
 
+import { useFormChanges } from "@/shared/lib/useFormChanges";
+
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
@@ -52,6 +54,7 @@ export const AdminOrderDetailsView = ({
   const [order, setOrder] = useState(initialOrder);
   const [commentDraft, setCommentDraft] = useState(initialOrder.comment ?? "");
   const [internalCommentDraft, setInternalCommentDraft] = useState(initialOrder.internal_comment ?? "");
+  const changes = useFormChanges(order.id, commentDraft !== (order.comment ?? "") || internalCommentDraft !== (order.internal_comment ?? ""));
   const [payment, setPayment] = useState(initialPayment);
   const [pendingAction, setPendingAction] = useState<ActionName | null>(null);
   const [notifyCustomer, setNotifyCustomer] = useState(true);
@@ -86,7 +89,7 @@ export const AdminOrderDetailsView = ({
     setOrder(updated);
   }, pendingAction === null);
 
-  const runAction = async (action: ActionName, handler: () => Promise<void>): Promise<void> => {
+  const runAction = async (action: ActionName, handler: () => Promise<void>): Promise<boolean | void> => {
     setPendingAction(action);
     setError(null);
     setMessage(null);
@@ -104,6 +107,7 @@ export const AdminOrderDetailsView = ({
       } catch {
         setError("Действие выполнено, но обновить данные заказа не удалось. Обновите страницу.");
       }
+      return true;
     } catch (err: unknown) {
       const message = getAdminErrorMessage(err, "Операция не выполнена. Проверьте данные или войдите заново.");
       setError(message);
@@ -119,11 +123,11 @@ export const AdminOrderDetailsView = ({
     }
   };
 
-  const handleUpdateComment = (event: FormEvent<HTMLFormElement>): void => {
+  const handleUpdateComment = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
 
-    void runAction("comment", async () => {
+    return runAction("comment", async () => {
       await adminOrderApi.update(order.id, {
         comment: getNullableFormValue(formData, "comment"),
         internal_comment: getNullableFormValue(formData, "internal_comment"),
@@ -131,6 +135,7 @@ export const AdminOrderDetailsView = ({
       setOrder((currentOrder) => ({
         ...currentOrder,
         comment: getNullableFormValue(formData, "comment"),
+        internal_comment: getNullableFormValue(formData, "internal_comment"),
       }));
       setMessage("Комментарии сохранены.");
     });
@@ -447,7 +452,7 @@ export const AdminOrderDetailsView = ({
           </Card>
 
           <Card title="Комментарии">
-            <form className="space-y-3" onSubmit={handleUpdateComment}>
+            <form {...changes.bindings} className="space-y-3" onSubmit={changes.submit(handleUpdateComment)}>
               <Textarea
                 value={commentDraft}
                 onChange={setCommentDraft}

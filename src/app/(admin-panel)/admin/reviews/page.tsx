@@ -1,5 +1,6 @@
 "use client";
 
+import { Pagination, useListPagination } from "@/shared/ui/pagination";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { Check, Star, X } from "lucide-react";
 import { getAdminErrorMessage, adminApiClient, API_ENDPOINTS, getStoredAdminAccessToken } from "@/shared/api";
@@ -20,7 +21,10 @@ interface ReviewItem {
 export default function AdminReviewsPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
-  const [filterApproved, setFilterApproved] = useState<string>("all");
+  const { page, setPage, limit, changeLimit, searchParams } = useListPagination();
+  const status = searchParams.get("status");
+  const filterApproved = status === "approved" || status === "pending" ? status : "all";
+  const [pages, setPages] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
 
@@ -34,10 +38,14 @@ export default function AdminReviewsPage() {
       if (filterApproved === "approved") url += "?is_approved=true";
       if (filterApproved === "pending") url += "?is_approved=false";
 
-      const data = await adminApiClient.get<{ items: ReviewItem[] }>(url, undefined, {
+      const data = await adminApiClient.get<{ items: ReviewItem[]; pages: number }>(url, { page, limit }, {
         Authorization: `Bearer ${token}`,
       }, signal);
-      if (!signal?.aborted) setReviews(data.items);
+      if (!signal?.aborted) {
+        setPages(data.pages);
+        if (page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
+        else setReviews(data.items);
+      }
     } catch (error: unknown) {
       if (signal?.aborted) return;
       setReviews([]);
@@ -45,7 +53,7 @@ export default function AdminReviewsPage() {
     } finally {
       if (!signal?.aborted) setIsLoading(false);
     }
-  }, [filterApproved]);
+  }, [filterApproved, page, limit, setPage]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -87,7 +95,7 @@ export default function AdminReviewsPage() {
               key={f}
               disabled={isPending}
               aria-pressed={filterApproved === f}
-              onClick={() => setFilterApproved(f)}
+              onClick={() => setPage(1, { status: f === "all" ? "" : f })}
               variant={filterApproved === f ? "primary" : "secondary"}
               className="h-9 px-3.5 text-xs"
             >
@@ -163,6 +171,7 @@ export default function AdminReviewsPage() {
           </div>
         )}
       </div>
+      <Pagination page={page} pages={pages} limit={limit} onLimitChange={changeLimit} onPageChange={setPage} disabled={isLoading || isPending} />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { emptyFavoritesResponse } from "@/entities/favorite";
 import { AuthGuard } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
@@ -7,7 +8,9 @@ export const ProfileFavoritesPage = () => {
   return (
     <>
       <AuthGuard fallback={<FavoritesSkeleton />}>
-        <ProfileFavoritesView initialFavorites={emptyFavoritesResponse} />
+        <Suspense fallback={<FavoritesSkeleton />}>
+          <ProfileFavoritesView initialFavorites={emptyFavoritesResponse} />
+        </Suspense>
       </AuthGuard>
       <Footer />
     </>

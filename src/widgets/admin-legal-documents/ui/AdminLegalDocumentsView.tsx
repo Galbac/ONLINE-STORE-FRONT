@@ -1,12 +1,12 @@
 "use client";
 
-import { confirmAction } from "@/shared/ui/action-dialog";
+import { confirmNavigation, useUnsavedChanges } from "@/shared/lib/useUnsavedChanges";
+import { saveInTransition } from "@/shared/lib/useFormChanges";
 import React, { useCallback, useEffect, useState, useTransition } from "react";
 import {
   CheckCircle2,
   ExternalLink,
   FileText,
-  RotateCcw,
   Save,
   ShieldCheck,
 } from "lucide-react";
@@ -16,8 +16,11 @@ import {
   type AdminLegalDocumentListItem,
   type LegalDocument,
 } from "@/entities/legal-document";
+import { LEGAL_DOCUMENTS } from "@/shared/config";
 import { getAdminErrorMessage } from "@/shared/api";
 import { RichTextEditor } from "@/widgets/admin-rich-editor";
+
+const documentLinks = Object.values(LEGAL_DOCUMENTS);
 
 interface AdminLegalDocumentsViewProps {
   initialDocuments: AdminLegalDocumentListItem[];
@@ -39,28 +42,16 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
   const [isLoadingDoc, setIsLoadingDoc] = useState<boolean>(!initialActiveDoc);
 
   // Form states for the currently selected document
-  const [title, setTitle] = useState<string>("");
   const [description, setDescription] = useState<string>("");
   const [contentHtml, setContentHtml] = useState<string>("");
   const [isActive, setIsActive] = useState<boolean>(true);
   const [isPending, startTransition] = useTransition();
-  const hasChanges = !!currentDoc && (title !== currentDoc.title || description !== (currentDoc.description ?? "")
+  const hasChanges = !!currentDoc && (description !== (currentDoc.description ?? "")
     || contentHtml !== currentDoc.content_html || isActive !== currentDoc.is_active);
-
-  useEffect(() => {
-    if (!hasChanges) return;
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [hasChanges]);
 
   // Sync form when currentDoc changes
   useEffect(() => {
     if (currentDoc) {
-      setTitle(currentDoc.title || "");
       setDescription(currentDoc.description || "");
       setContentHtml(currentDoc.content_html || "");
       setIsActive(currentDoc.is_active);
@@ -87,10 +78,6 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
     setContentHtml(val);
   };
 
-  const handleTitleChange = (val: string) => {
-    setTitle(val);
-  };
-
   const handleDescriptionChange = (val: string) => {
     setDescription(val);
   };
@@ -99,28 +86,13 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
     setIsActive(!isActive);
   };
 
-  const handleReset = () => {
-    if (!currentDoc) return;
-    setTitle(currentDoc.title || "");
-    setDescription(currentDoc.description || "");
-    setContentHtml(currentDoc.content_html || "");
-    setIsActive(currentDoc.is_active);
-    
-  };
-
-  const handleSave = useCallback(() => {
-    if (isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug) return;
-    if (!title.trim()) {
-      setError("Введите название документа.");
-      return;
-    }
-
+  const handleSave = useCallback(async () => {
+    if (isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug) return false;
     setError(null);
     setMessage(null);
-    startTransition(async () => {
+    return saveInTransition(startTransition, async () => {
       try {
         const updated = await legalDocumentApi.updateAdmin(selectedSlug, {
-          title: title.trim(),
           description: description.trim() || null,
           content_html: contentHtml,
           is_active: isActive,
@@ -135,7 +107,6 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
             d.slug === updated.slug
               ? {
                   ...d,
-                  title: updated.title,
                   description: updated.description,
                   is_active: updated.is_active,
                   updated_date: updated.updated_date,
@@ -143,14 +114,15 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
               : d,
           ),
         );
-
-        
+        return true;
       } catch (err: unknown) {
         setError(getAdminErrorMessage(err, "Не удалось сохранить документ."));
-        
+        return false;
       }
     });
-  }, [selectedSlug, title, description, contentHtml, isActive, isPending, isLoadingDoc, currentDoc]);
+  }, [selectedSlug, description, contentHtml, isActive, isPending, isLoadingDoc, currentDoc]);
+
+  useUnsavedChanges(hasChanges, handleSave);
 
   // Keyboard shortcut Ctrl+S / Cmd+S
   useEffect(() => {
@@ -163,16 +135,6 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleSave]);
-
-  const getPublicUrl = (slug: string) => {
-    return slug === "offer"
-      ? "/offer"
-      : slug === "privacy"
-      ? "/privacy"
-      : slug === "personal-data-consent"
-      ? "/personal-data-consent"
-      : `/${slug}`;
-  };
 
   return (
     <div className="space-y-6">
@@ -192,7 +154,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
 
         <div className="flex items-center gap-2">
           <a
-            href={getPublicUrl(selectedSlug)}
+            href={documentLinks.find((item) => item.slug === selectedSlug)?.href}
             target="_blank"
             rel="noreferrer"
             className="border-border bg-bg-primary hover:bg-bg-secondary text-text-primary inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition"
@@ -200,18 +162,6 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
             <ExternalLink size={14} />
             Открыть на сайте
           </a>
-
-          {hasChanges && (
-            <button
-              type="button"
-              onClick={handleReset}
-              disabled={isPending}
-              className="border-border bg-bg-primary hover:bg-bg-secondary text-text-secondary hover:text-text-primary inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition"
-            >
-              <RotateCcw size={14} />
-              Сбросить
-            </button>
-          )}
 
           <button
             type="button"
@@ -237,7 +187,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
               aria-pressed={isSelected}
               onClick={async () => {
                 if (doc.slug !== selectedSlug) {
-                  if (hasChanges && !await confirmAction("Есть несохранённые изменения. Переключить документ и отменить их?")) return;
+                  if (!await confirmNavigation()) return;
                   setSelectedSlug(doc.slug);
                   setCurrentDoc(null);
                 }
@@ -249,7 +199,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
               }`}
             >
               <FileText size={15} />
-              <span>{doc.title}</span>
+              <span>{documentLinks.find((item) => item.slug === doc.slug)?.title ?? doc.title}</span>
               {doc.is_active ? (
                 <span
                   className={`size-2 rounded-full ${
@@ -280,49 +230,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
         </div>
       ) : currentDoc ? (
         <div className="space-y-4">
-          {/* Metadata Cards: Title, URL, Status */}
           <div className="border-border bg-bg-primary shadow-soft rounded-xl border p-4 sm:p-5 space-y-4">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label className="block text-xs font-bold text-text-primary mb-1.5">
-                  Название документа *
-                </label>
-                <input
-                  type="text"
-                  aria-label="Название документа"
-                  value={title}
-                  onChange={(e) => handleTitleChange(e.target.value)}
-                  placeholder="Публичная оферта"
-                  className="border-border focus:border-accent-primary bg-bg-secondary/40 text-text-primary h-10 w-full rounded-lg border px-3 text-sm font-semibold outline-none transition"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-text-primary mb-1.5">
-                  URL-адрес документа на сайте
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    readOnly
-                    aria-label="Адрес документа"
-                  value={getPublicUrl(selectedSlug)}
-                    className="border-border bg-bg-secondary/70 text-text-secondary h-10 w-full rounded-lg border px-3 text-xs font-mono select-all outline-none"
-                  />
-                  <a
-                    href={getPublicUrl(selectedSlug)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="border-border hover:bg-bg-secondary text-text-secondary hover:text-accent-primary flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition"
-                    title="Перейти на страницу"
-                  >
-                    <ExternalLink size={16} />
-                  </a>
-                </div>
-              </div>
-            </div>
-
             <div>
               <label className="block text-xs font-bold text-text-primary mb-1.5">
                 Краткое описание (подзаголовок для покупателей)

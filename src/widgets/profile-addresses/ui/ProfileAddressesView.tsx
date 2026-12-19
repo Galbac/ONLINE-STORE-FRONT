@@ -1,5 +1,6 @@
 "use client";
 
+import { Pagination, useListPagination } from "@/shared/ui/pagination";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
@@ -41,6 +42,8 @@ const sortAddresses = (items: Address[]): Address[] => {
 };
 
 export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewProps) => {
+  const { page, setPage, limit, changeLimit } = useListPagination();
+  const [pages, setPages] = useState(0);
   const [addresses, setAddresses] = useState<Address[]>(() => {
     if (initialAddresses?.items && initialAddresses.items.length > 0) {
       return sortAddresses(initialAddresses.items.map(mapResponseToAddress));
@@ -65,9 +68,13 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
       setIsLoading(false);
       return;
     }
-    profileApi.getAddresses(token)
+    profileApi.getAddresses(token, { limit, offset: (page - 1) * limit })
       .then((res) => {
-        if (subscribed) setAddresses(sortAddresses(res.items.map(mapResponseToAddress)));
+        if (subscribed) {
+          setPages(Math.ceil(res.total / limit));
+          if (!res.items.length && page > 1) setPage(Math.max(1, Math.ceil(res.total / limit)));
+          setAddresses(sortAddresses(res.items.map(mapResponseToAddress)));
+        }
       })
       .catch((error: unknown) => {
         if (subscribed) setErrorMessage(extractErrorMessage(error, "Не удалось загрузить адреса."));
@@ -76,10 +83,12 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
         if (subscribed) setIsLoading(false);
       });
     return () => { subscribed = false; };
-  }, []);
+  }, [page, limit, setPage]);
 
   const reloadAddresses = async (token: string) => {
-    const response = await profileApi.getAddresses(token);
+    const response = await profileApi.getAddresses(token, { limit, offset: (page - 1) * limit });
+    setPages(Math.ceil(response.total / limit));
+    if (!response.items.length && page > 1) setPage(Math.max(1, Math.ceil(response.total / limit)));
     setAddresses(sortAddresses(response.items.map(mapResponseToAddress)));
   };
 
@@ -101,7 +110,7 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
   };
 
   const handleSaveAddress = async (formData: Omit<Address, "id">, addressId?: string) => {
-    if (isSubmitting) return;
+    if (isSubmitting) return false;
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
@@ -123,8 +132,10 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
       else await profileApi.createAddress(payload, token);
       await reloadAddresses(token);
       handleCloseModal();
+      return true;
     } catch (error: unknown) {
       setErrorMessage(extractErrorMessage(error, "Не удалось сохранить адрес."));
+      return false;
     } finally {
       setIsSubmitting(false);
     }
@@ -250,6 +261,7 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
               </div>
             )}
 
+            <Pagination page={page} pages={pages} limit={limit} onLimitChange={changeLimit} onPageChange={setPage} disabled={isSubmitting || isPending} />
             {/* Helper tip: Shown ONLY when addresses.length >= 2 */}
             {isMounted && !isLoading && addresses.length >= 2 ? (
               <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4 sm:p-5 flex items-start gap-3.5 transition-all">

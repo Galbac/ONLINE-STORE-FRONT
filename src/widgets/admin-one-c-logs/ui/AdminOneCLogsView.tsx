@@ -1,3 +1,4 @@
+import { PaginationFooter } from "@/shared/ui/pagination";
 import { AdminAutoFiltersForm } from "@/shared/ui";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -16,6 +17,7 @@ export interface AdminOneCLogFilters {
   date_to: string;
   direction: string;
   entity_type: string;
+  limit: string;
   page: string;
   q: string;
   status: string;
@@ -118,7 +120,7 @@ export const AdminOneCLogsView = ({ filters, logs }: AdminOneCLogsViewProps) => 
           <p className="text-text-secondary p-5">По выбранным фильтрам логи не найдены.</p>
         )}
 
-        <Pagination filters={filters} logs={logs} />
+        <PaginationFooter list={logs} />
       </section>
     </div>
   );
@@ -218,69 +220,6 @@ const PayloadDetails = ({
         {JSON.stringify(payload, null, 2)}
       </pre>
     </details>
-  );
-};
-
-const Pagination = ({
-  filters,
-  logs,
-}: {
-  filters: AdminOneCLogFilters;
-  logs: AdminOneCLogsResponse;
-}) => {
-  const previousPage = Math.max(logs.page - 1, 1);
-  const nextPage = Math.min(logs.page + 1, logs.pages || 1);
-
-  return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t p-4">
-      <p className="text-text-secondary text-sm">
-        {logs.total > 0
-          ? `${(logs.page - 1) * logs.limit + 1}-${Math.min(
-              logs.page * logs.limit,
-              logs.total,
-            )} из ${logs.total}`
-          : "0 из 0"}
-      </p>
-      <div className="flex gap-2">
-        <PaginationLink
-          disabled={logs.page <= 1}
-          href={createLogsHref(filters, previousPage)}
-          label="Назад"
-        />
-        <PaginationLink
-          disabled={logs.page >= logs.pages}
-          href={createLogsHref(filters, nextPage)}
-          label="Вперед"
-        />
-      </div>
-    </div>
-  );
-};
-
-const PaginationLink = ({
-  disabled,
-  href,
-  label,
-}: {
-  disabled: boolean;
-  href: string;
-  label: string;
-}) => {
-  if (disabled) {
-    return (
-      <span aria-disabled="true" className="border-border text-text-muted inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold opacity-60">
-        {label}
-      </span>
-    );
-  }
-
-  return (
-    <a
-      className="border-border hover:bg-bg-hover inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold transition"
-      href={href}
-    >
-      {label}
-    </a>
   );
 };
 

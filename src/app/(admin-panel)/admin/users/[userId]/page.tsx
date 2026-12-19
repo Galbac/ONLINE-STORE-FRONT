@@ -1,3 +1,4 @@
+import { toPageSize } from "@/shared/lib/pagination";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { adminUserApi } from "@/entities/admin-user";
@@ -12,8 +13,6 @@ interface AdminUserDetailsRouteProps {
 }
 
 export const dynamic = "force-dynamic";
-
-const USER_ORDERS_LIMIT = "20";
 
 export default async function Page({ params, searchParams }: AdminUserDetailsRouteProps) {
   const { userId } = await params;
@@ -39,7 +38,7 @@ export default async function Page({ params, searchParams }: AdminUserDetailsRou
       adminUserApi.getOrders(
         parsedUserId,
         {
-          limit: USER_ORDERS_LIMIT,
+          limit: String(toPageSize(query.limit)),
           page: String(page),
         },
         accessToken,

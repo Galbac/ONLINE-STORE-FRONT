@@ -1,5 +1,7 @@
 "use client";
 
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
@@ -37,7 +39,7 @@ export const AdminLogoutButton = ({ className }: AdminLogoutButtonProps) => {
       )}
       type="button"
       disabled={isPending}
-      onClick={handleLogout}
+      onClick={() => guardNavigation(handleLogout)}
     >
       <LogOut size={17} />
       Выйти

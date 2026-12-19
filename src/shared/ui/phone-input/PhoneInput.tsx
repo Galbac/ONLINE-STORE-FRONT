@@ -33,7 +33,6 @@ export const PhoneInput = forwardRef<HTMLInputElement, PhoneInputProps>(
       disabled,
       name = "phone",
       id,
-      onFocus,
       onBlur,
       ...props
     },
@@ -63,19 +62,8 @@ export const PhoneInput = forwardRef<HTMLInputElement, PhoneInputProps>(
       }
     };
 
-    const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
-      if (!displayValue) {
-        const initial = "+7 (";
-        if (!isControlled) {
-          setInnerValue(initial);
-        }
-        onChange?.(initial);
-      }
-      onFocus?.(e);
-    };
-
     const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
-      if (displayValue === "+7 (" || displayValue === "+7") {
+      if (displayValue === "+" || displayValue === "+7 (" || displayValue === "+7") {
         if (!isControlled) {
           setInnerValue("");
         }
@@ -91,13 +79,12 @@ export const PhoneInput = forwardRef<HTMLInputElement, PhoneInputProps>(
         name={name}
         type="tel"
         autoComplete="tel"
-        maxLength={18}
+        inputMode="tel"
         placeholder={placeholder}
         required={required}
         disabled={disabled}
         value={displayValue}
         onChange={handleChange}
-        onFocus={handleFocus}
         onBlur={handleBlur}
         className={cn(
           "border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none",

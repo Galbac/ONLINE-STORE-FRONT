@@ -1,7 +1,10 @@
+import type { RegistrationMethod } from "@/shared/config";
 import type { DayScheduleItem } from "@/entities/admin-settings";
 
 export interface PublicStoreSettingsResponse {
   shop_name: string;
+  phone_verification_method?: "sms" | "call";
+  registration_verification_methods?: RegistrationMethod[];
   legal_name?: string | null;
   inn?: string | null;
   ogrn?: string | null;
@@ -19,7 +22,4 @@ export interface PublicStoreSettingsResponse {
   promo_codes_enabled: boolean;
   referral_program_enabled: boolean;
   loyalty_program_enabled: boolean;
-  privacy_policy_url?: string | null;
-  user_agreement_url?: string | null;
-  personal_data_consent_url?: string | null;
 }

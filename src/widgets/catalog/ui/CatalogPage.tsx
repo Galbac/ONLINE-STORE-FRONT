@@ -1,3 +1,4 @@
+import { pageSizeOptions, toPageSize } from "@/shared/lib/pagination";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Package } from "lucide-react";
@@ -280,9 +281,9 @@ const CatalogToolbar = ({
             action={ROUTES.CATALOG}
             defaultValue={String(toPageSize(currentParams.limit))}
             hiddenFields={getCatalogSortHiddenFields({ category_id: currentParams.category_id })}
-            label="Товаров за загрузку"
+            label="Товаров на странице"
             name="limit"
-            options={["24", "48", "96"].map(value => ({ value, label: value }))}
+            options={pageSizeOptions}
           />
           <ViewModeToggle
             gridHref={buildCatalogHref({ ...currentParams, page: undefined, view: undefined })}
@@ -354,12 +355,6 @@ const toPositiveNumber = (value: string | undefined, fallback: number): number =
   const parsed = Number(value);
 
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
-};
-
-const toPageSize = (value: string | undefined): number => {
-  const parsed = Number(value);
-
-  return parsed === 48 || parsed === 96 ? parsed : 24;
 };
 
 const toOptionalNumber = (value: string | undefined): number | undefined => {

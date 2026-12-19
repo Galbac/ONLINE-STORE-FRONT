@@ -1,5 +1,7 @@
 "use client";
 
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -185,7 +187,7 @@ export const ProductSearch = ({ defaultValue }: ProductSearchProps) => {
       saveRecentSearch(trimmed);
       trackSearch(trimmed);
       setIsOpen(false);
-      router.push(`${ROUTES.SEARCH}?q=${encodeURIComponent(trimmed)}`);
+      guardNavigation(() => router.push(`${ROUTES.SEARCH}?q=${encodeURIComponent(trimmed)}`));
     }
   };
 
@@ -193,7 +195,7 @@ export const ProductSearch = ({ defaultValue }: ProductSearchProps) => {
     saveRecentSearch(term);
     if (shouldTrack) trackSearch(term);
     setQuery(term);
-    router.push(`${ROUTES.SEARCH}?q=${encodeURIComponent(term)}`);
+    guardNavigation(() => router.push(`${ROUTES.SEARCH}?q=${encodeURIComponent(term)}`));
     setIsOpen(false);
   };
 

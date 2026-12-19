@@ -1,3 +1,4 @@
+import { toPageSize } from "@/shared/lib/pagination";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminDeliveryApi, type AdminDeliveryListParams } from "@/entities/admin-delivery";
@@ -11,8 +12,6 @@ interface AdminPickupPointsPageProps {
 }
 
 export const dynamic = "force-dynamic";
-
-const PAGE_LIMIT = "20";
 
 export default async function Page({ searchParams }: AdminPickupPointsPageProps) {
   const cookieStore = await cookies();
@@ -48,6 +47,7 @@ const getFilters = (
 ): AdminDeliveryFilters => ({
   city: getSearchParam(searchParams.city),
   is_active: getSearchParam(searchParams.is_active),
+  limit: String(toPageSize(searchParams.limit)),
   page: getPageParam(searchParams.page),
   q: getSearchParam(searchParams.q),
 });
@@ -55,7 +55,7 @@ const getFilters = (
 const getListParams = (filters: AdminDeliveryFilters): AdminDeliveryListParams => {
   const params: AdminDeliveryListParams = {
     include_deleted: "false",
-    limit: PAGE_LIMIT,
+    limit: filters.limit,
     page: filters.page,
   };
   if (filters.city) params.city = filters.city;

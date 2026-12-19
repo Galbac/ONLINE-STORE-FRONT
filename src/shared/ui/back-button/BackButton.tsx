@@ -1,5 +1,7 @@
 "use client";
 
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { cn, ROUTES } from "@/shared/config";
@@ -21,7 +23,7 @@ export const BackButton = ({
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
     } else {
-      router.push(fallbackHref);
+      guardNavigation(() => router.push(fallbackHref));
     }
   };
 

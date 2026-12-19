@@ -1,3 +1,4 @@
+import { toPageSize } from "@/shared/lib/pagination";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminUserApi } from "@/entities/admin-user";
@@ -10,8 +11,6 @@ interface AdminUsersPageProps {
 }
 
 export const dynamic = "force-dynamic";
-
-const USERS_PAGE_LIMIT = "20";
 
 export default async function Page({ searchParams }: AdminUsersPageProps) {
   const cookieStore = await cookies();
@@ -45,6 +44,7 @@ const getFilters = (
   return {
     is_active: getSearchParam(searchParams.is_active),
     is_blocked: getSearchParam(searchParams.is_blocked),
+    limit: String(toPageSize(searchParams.limit)),
     page: getPageParam(searchParams.page),
     q: getSearchParam(searchParams.q),
   };
@@ -52,7 +52,7 @@ const getFilters = (
 
 const getUserListParams = (filters: AdminUserFilters): AdminUserListParams => {
   const params: AdminUserListParams = {
-    limit: USERS_PAGE_LIMIT,
+    limit: filters.limit,
     page: filters.page,
   };
 

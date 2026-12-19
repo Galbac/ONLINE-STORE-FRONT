@@ -1,10 +1,13 @@
 "use client";
 
+import { Pagination, useListPagination } from "@/shared/ui/pagination";
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { CheckCircle2, Mail, MessageSquare, Phone, Send } from "lucide-react";
+import { createPortal } from "react-dom";
+import { CheckCircle2, Mail, MessageSquare, Phone, Send, X } from "lucide-react";
 import { adminApiClient, getAdminErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
 import { Button } from "@/shared/ui";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 
 const createdAtFormat = new Intl.DateTimeFormat("ru-RU", {
   day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
@@ -25,12 +28,39 @@ interface FeedbackItem {
 
 interface FeedbackAttachmentInfo { id: number; filename: string; mime_type: string; size: number }
 
+const STATUS_OPTIONS = [
+  ["", "Все"],
+  ["new", "Новые"],
+  ["in_progress", "В работе"],
+  ["resolved", "Решённые"],
+] as const;
+const initialFilters = { search: "", status: "", subject: "", from: "", to: "", withPhotos: false };
+const fieldClass = "mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-900";
+
+interface FeedbackPage {
+  limit: number;
+  items: FeedbackItem[];
+  page: number;
+  total: number;
+  overall_total: number;
+  status_counts: Record<string, number>;
+  subjects: string[];
+  pages: number;
+}
+
 function AttachmentPreview({feedbackId, attachment}: {feedbackId: number; attachment: FeedbackAttachmentInfo}) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const closePreview = () => setExpanded(false);
+  const dialogRef = useModalFocus<HTMLDivElement>(expanded, closePreview);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
-  const open = async () => {
+  const togglePreview = async () => {
+    if (url) {
+      setUrl(null);
+      return;
+    }
     setPending(true); setError(null);
     try {
       const token = getStoredAdminAccessToken();
@@ -41,12 +71,52 @@ function AttachmentPreview({feedbackId, attachment}: {feedbackId: number; attach
     finally { setPending(false); }
   };
   return <div className="min-w-0 space-y-2 rounded-xl border border-slate-200 p-3">
-    <button type="button" disabled={pending} onClick={() => void open()} className="min-h-11 break-all text-left text-xs font-semibold text-emerald-700 underline disabled:opacity-50">{pending ? "Загрузка…" : `Открыть фото: ${attachment.filename}`}</button>
+    <button
+      type="button"
+      aria-expanded={Boolean(url)}
+      disabled={pending}
+      onClick={() => void togglePreview()}
+      className="min-h-11 break-all text-left text-xs font-semibold text-emerald-700 underline disabled:opacity-50"
+    >
+      {pending ? "Загрузка…" : `${url ? "Скрыть" : "Открыть"} фото: ${attachment.filename}`}
+    </button>
     {error ? <p role="alert" className="text-xs text-rose-700">{error}</p> : null}
     {url ? <div className="space-y-2">
       {/* Authenticated blob URLs keep private photos out of public media. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt={`Вложение к обращению: ${attachment.filename}`} className="max-h-96 max-w-full rounded-lg object-contain" />
+      <button
+        type="button"
+        aria-label={`Увеличить фото ${attachment.filename}`}
+        aria-haspopup="dialog"
+        className="block max-w-full cursor-zoom-in rounded-lg"
+        onClick={() => setExpanded(true)}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt={`Вложение к обращению: ${attachment.filename}`} className="max-h-96 max-w-full rounded-lg object-contain" />
+      </button>
+      {expanded && createPortal(
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Просмотр фотографии ${attachment.filename}`}
+          className="fixed inset-0 z-[9999] flex cursor-zoom-out items-center justify-center bg-black/85 p-2 sm:p-5"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closePreview();
+          }}
+        >
+          <button
+            type="button"
+            onClick={closePreview}
+            aria-label="Закрыть фотографию"
+            className="absolute right-3 top-3 grid size-11 cursor-pointer place-items-center rounded-full bg-white text-slate-800 shadow-md hover:bg-slate-100"
+          >
+            <X size={22} />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt={attachment.filename} className="pointer-events-none h-full w-full object-contain" />
+        </div>,
+        document.body,
+      )}
       <a href={url} download={attachment.filename} className="mr-4 text-xs text-emerald-700 underline">Скачать фотографию</a>
       <button type="button" onClick={() => setUrl(null)} className="min-h-11 text-xs text-slate-600 underline">Скрыть фотографию</button>
     </div> : null}
@@ -56,36 +126,95 @@ function AttachmentPreview({feedbackId, attachment}: {feedbackId: number; attach
 export default function AdminFeedbackPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
+  const [result, setResult] = useState<FeedbackPage | null>(null);
+  const [revision, setRevision] = useState(0);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
-  const [isPending, startTransition] = useTransition();
+  const [isReplying, startTransition] = useTransition();
+  const [pendingStatus, setPendingStatus] = useState<Pick<FeedbackItem, "id" | "status"> | null>(null);
+  const isPending = isReplying || pendingStatus !== null;
   const replyTooShort = Array.from(replyText.trim()).length < 2;
+
+  const { page, setPage, limit, changeLimit, searchParams } = useListPagination();
+  const [filters, setFilters] = useState<typeof initialFilters>(() => {
+    const date = (key: string) => {
+      const value = searchParams.get(key) ?? "";
+      return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) ? value : "";
+    };
+    return {
+      search: searchParams.get("q")?.slice(0, 300) ?? "",
+      status: STATUS_OPTIONS.find(([key]) => key === searchParams.get("status"))?.[0] ?? "",
+      subject: searchParams.get("subject") ?? "",
+      from: date("from"),
+      to: date("to"),
+      withPhotos: searchParams.get("with_photos") === "true",
+    };
+  });
+  const invalidDates = Boolean(filters.from && filters.to && filters.from > filters.to);
+  const visible = invalidDates ? [] : result?.items ?? [];
+  const counts = invalidDates ? {} : result?.status_counts ?? {};
+  const matchingCount = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  const pagination = !invalidDates && (
+    <Pagination label="Страницы обращений" page={result?.page ?? page} pages={result?.pages ?? 0}
+      disabled={isLoading || isPending} limit={result?.limit ?? limit} onLimitChange={changeLimit} onPageChange={setPage} keepPosition />
+  );
+
+  function changeFilters(changes: Partial<typeof initialFilters>) {
+    const next = { ...filters, ...changes };
+    setFilters(next);
+    setPage(1, {
+      q: next.search, status: next.status, subject: next.subject, from: next.from, to: next.to,
+      with_photos: next.withPhotos ? "true" : "",
+    });
+  }
 
   const loadFeedback = useCallback(async (signal?: AbortSignal) => {
     const token = getStoredAdminAccessToken();
-    if (!token) return;
+    if (!token || invalidDates) return;
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const data = await adminApiClient.get<{ items: FeedbackItem[] }>("/api/admin/feedback", undefined, {
-        Authorization: `Bearer ${token}`,
-      }, signal);
-      if (!signal?.aborted) setFeedbacks(data.items);
+      const end = filters.to ? new Date(filters.to + "T00:00:00") : null;
+      if (end) end.setDate(end.getDate() + 1);
+      const data = await adminApiClient.get<FeedbackPage>("/api/admin/feedback", {
+        page, limit, status: filters.status || undefined, subject: filters.subject || undefined,
+        q: filters.search.trim() || undefined, with_photos: filters.withPhotos || undefined,
+        date_from: filters.from ? new Date(filters.from + "T00:00:00").toISOString() : undefined,
+        date_to: end?.toISOString(),
+      }, { Authorization: `Bearer ${token}` }, signal);
+      if (signal?.aborted) return;
+      if (page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
+      else setResult(data);
     } catch (error: unknown) {
       if (signal?.aborted) return;
-      setFeedbacks([]);
+      setResult(null);
       setErrorMessage(getAdminErrorMessage(error, "Не удалось загрузить обращения."));
     } finally {
       if (!signal?.aborted) setIsLoading(false);
     }
-  }, []);
+  }, [page, limit, filters, invalidDates, setPage]);
 
   useEffect(() => {
+    if (invalidDates) {
+      setIsLoading(false);
+      return;
+    }
     const controller = new AbortController();
-    void loadFeedback(controller.signal);
-    return () => controller.abort();
-  }, [loadFeedback]);
+    const timer = window.setTimeout(() => void loadFeedback(controller.signal), filters.search ? 250 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [loadFeedback, filters.search, invalidDates, revision]);
+
+  const applyStatus = ({ id, status }: FeedbackItem) => {
+    setResult((previous) => previous && ({
+      ...previous,
+      items: previous.items.map((item) => item.id === id ? { ...item, status } : item),
+    }));
+    window.dispatchEvent(new Event("admin:counts-updated"));
+    setRevision((value) => value + 1);
+  };
 
   const handleReply = (feedbackId: number) => {
     const token = getStoredAdminAccessToken();
@@ -94,36 +223,41 @@ export default function AdminFeedbackPage() {
     setErrorMessage(null);
     startTransition(async () => {
       try {
-        await adminApiClient.post(
+        const updated = await adminApiClient.post<{ message: string }, FeedbackItem>(
           `/api/admin/feedback/${feedbackId}/reply`,
           { message: replyText.trim() },
           { Authorization: `Bearer ${token}` },
         );
+        applyStatus(updated);
         setReplyText("");
         setSelectedId(null);
-        await loadFeedback();
       } catch (error: unknown) {
         setErrorMessage(getAdminErrorMessage(error, "Не удалось отправить ответ."));
       }
     });
   };
 
-  const handleStatusChange = (feedbackId: number, status: FeedbackItem["status"]) => {
+  const handleStatusChange = async (feedbackId: number, status: FeedbackItem["status"]) => {
     const token = getStoredAdminAccessToken();
-    if (!token) return;
+    if (!token || isPending) return;
     setErrorMessage(null);
-    startTransition(async () => {
-      try {
-        await adminApiClient.patch(`/api/admin/feedback/${feedbackId}/status`, { status }, { Authorization: `Bearer ${token}` });
-        if (status === "resolved" && selectedId === feedbackId) {
-          setSelectedId(null);
-          setReplyText("");
-        }
-        await loadFeedback();
-      } catch (error: unknown) {
-        setErrorMessage(getAdminErrorMessage(error, "Не удалось изменить статус обращения."));
+    setPendingStatus({ id: feedbackId, status });
+    try {
+      const updated = await adminApiClient.patch<{ status: FeedbackItem["status"] }, FeedbackItem>(
+        `/api/admin/feedback/${feedbackId}/status`,
+        { status },
+        { Authorization: `Bearer ${token}` },
+      );
+      applyStatus(updated);
+      if (updated.status === "resolved" && selectedId === feedbackId) {
+        setSelectedId(null);
+        setReplyText("");
       }
-    });
+    } catch (error: unknown) {
+      setErrorMessage(getAdminErrorMessage(error, "Не удалось изменить статус обращения."));
+    } finally {
+      setPendingStatus(null);
+    }
   };
 
   return (
@@ -134,31 +268,91 @@ export default function AdminFeedbackPage() {
       </div>
 
       {errorMessage ? <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700"><p>{errorMessage}</p><Button disabled={isLoading || isPending} variant="secondary" onClick={() => void loadFeedback()}>Повторить загрузку</Button></div> : null}
-      {isLoading ? <p role="status" className="text-sm text-slate-500">Загрузка обращений…</p> : null}
+      {isLoading && !result ? <p role="status" className="text-sm text-slate-500">Загрузка обращений…</p> : null}
 
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs divide-y divide-slate-100">
-        {feedbacks.length > 0 ? (
-          feedbacks.map((f) => (
-            <article key={f.id} aria-labelledby={`feedback-ticket-${f.id}`} className="min-w-0 space-y-3 p-4 [overflow-wrap:anywhere] sm:p-5">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-                <span id={`feedback-ticket-${f.id}`} className="font-mono font-semibold">
+      {(result?.overall_total ?? 0) > 0 && (
+        <section id="feedback-filters" aria-busy={isLoading} aria-label="Фильтры обращений" className="scroll-mt-24 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+          <div className="flex flex-wrap gap-2">
+            {STATUS_OPTIONS.map(([status, label]) => (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={filters.status === status}
+                onClick={() => changeFilters({ status })}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-700 aria-pressed:text-white"
+              >
+                {label}
+                <span className="tabular-nums">{status ? counts[status] ?? 0 : matchingCount}</span>
+              </button>
+            ))}
+          </div>
+          <div className="grid gap-3 text-xs font-semibold text-slate-700 sm:grid-cols-2 xl:grid-cols-[2fr_1.5fr_1fr_1fr]">
+            <label className="min-w-0">
+              Поиск
+              <input type="search" maxLength={300} className={fieldClass} value={filters.search}
+                placeholder="Номер обращения, имя, телефон, почта или текст"
+                onChange={(event) => changeFilters({ search: event.target.value })} />
+            </label>
+            <label className="min-w-0">
+              Тема обращения
+              <select className={fieldClass} value={filters.subject} onChange={(event) => changeFilters({ subject: event.target.value })}>
+                <option value="">Все темы</option>
+                {result?.subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+              </select>
+            </label>
+            <label className="min-w-0">
+              Дата с
+              <input type="date" className={fieldClass} value={filters.from} max={filters.to} aria-invalid={invalidDates}
+                onChange={(event) => changeFilters({ from: event.target.value })} />
+            </label>
+            <label className="min-w-0">
+              Дата по
+              <input type="date" className={fieldClass} value={filters.to} min={filters.from} aria-invalid={invalidDates}
+                onChange={(event) => changeFilters({ to: event.target.value })} />
+            </label>
+          </div>
+          {invalidDates && <p role="alert" className="text-sm text-rose-700">Дата начала должна быть не позже даты окончания.</p>}
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <label className="flex items-center gap-2 text-slate-700">
+              <input type="checkbox" className="size-4 accent-emerald-700" checked={filters.withPhotos}
+                onChange={(event) => changeFilters({ withPhotos: event.target.checked })} />
+              Только с фото
+            </label>
+            <button type="button" className="font-semibold text-emerald-700 hover:underline disabled:text-slate-400 disabled:no-underline"
+              disabled={!Object.values(filters).some(Boolean)} onClick={() => changeFilters(initialFilters)}>
+              Сбросить фильтры
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+            <span role="status" className="text-sm text-slate-600">Найдено {invalidDates ? 0 : result?.total} из {result?.overall_total}</span>
+            {pagination}
+          </div>
+        </section>
+      )}
+
+      <div className="space-y-4">
+        {visible.length > 0 ? (
+          visible.map((f) => (
+            <article key={f.id} aria-labelledby={`feedback-ticket-${f.id}`} className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs [overflow-wrap:anywhere] sm:p-5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+                <span id={`feedback-ticket-${f.id}`} className="font-mono font-bold text-slate-800">
                   <span className="sr-only">Обращение </span>#POB-{String(f.id).padStart(6, "0")}
                 </span>
                 <time dateTime={f.created_date}>{createdAtFormat.format(new Date(f.created_date))}</time>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <span className="block break-all text-sm font-bold text-slate-900">{f.subject}</span>
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-1">
-                    <span className="min-w-0 max-w-full break-all">{f.name}</span>
-                    {f.email ? <span className="flex min-w-0 max-w-full items-start gap-1 break-all"><Mail size={12} className="shrink-0" /> {f.email}</span> : null}
-                    {f.phone ? <span className="flex items-center gap-1"><Phone size={12} /> {formatPhoneMask(f.phone)}</span> : null}
+                  <span className="block break-words text-base font-bold text-slate-900">{f.subject}</span>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-slate-700 mt-1.5">
+                    <span className="min-w-0 max-w-full break-all font-semibold">{f.name}</span>
+                    {f.email ? <span className="flex min-w-0 max-w-full items-center gap-1.5 break-all"><Mail size={15} className="shrink-0" /> {f.email}</span> : null}
+                    {f.phone ? <span className="flex items-center gap-1"><Phone size={15} /> {formatPhoneMask(f.phone)}</span> : null}
                     {f.order_id ? <span className="rounded bg-slate-100 px-1.5 py-0.5 font-bold">Заказ #{f.order_id}</span> : null}
                   </div>
                 </div>
 
                 <span
-                  className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
+                  className={`min-w-20 rounded-lg px-3 py-1 text-center text-xs font-bold uppercase ${
                     f.status === "new"
                       ? "bg-rose-50 text-rose-700"
                       : f.status === "in_progress"
@@ -170,14 +364,23 @@ export default function AdminFeedbackPage() {
                 </span>
               </div>
 
-              <p className="text-xs text-slate-700 bg-slate-50 p-3.5 rounded-xl leading-relaxed break-all whitespace-pre-wrap">{f.message}</p>
+              <div className="space-y-1.5 rounded-xl bg-slate-50 p-3.5">
+                <h2 className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                  <MessageSquare size={14} aria-hidden="true" />
+                  Сообщение покупателя
+                </h2>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-900">{f.message}</p>
+              </div>
               {f.attachments?.length ? <div aria-label={`Фотографии обращения ${f.id}`} className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {f.attachments.map((attachment) => <AttachmentPreview key={attachment.id} feedbackId={f.id} attachment={attachment} />)}
               </div> : null}
               <label className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                 Статус обращения
-                <select aria-label={`Статус обращения ${f.id}`} value={f.status} disabled={isPending}
-                  onChange={(event) => handleStatusChange(f.id, event.target.value as FeedbackItem["status"])}
+                <select
+                  aria-label={`Статус обращения ${f.id}`}
+                  value={pendingStatus?.id === f.id ? pendingStatus.status : f.status}
+                  disabled={isPending}
+                  onChange={(event) => void handleStatusChange(f.id, event.target.value as FeedbackItem["status"])}
                   className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm">
                   <option value="new">Новое</option><option value="in_progress">В работе</option><option value="resolved">Решено</option>
                 </select>
@@ -206,12 +409,12 @@ export default function AdminFeedbackPage() {
                       disabled={isPending || replyTooShort}
                       className="min-h-11 whitespace-normal px-3 text-xs gap-1.5"
                     >
-                      <Send size={13} /> {isPending ? "Отправка..." : "Отправить ответ"}
+                      <Send size={13} /> {isReplying ? "Отправка..." : "Отправить ответ"}
                     </Button>
                   </div>
                 </div>
               ) : (
-                <div className="flex justify-end pt-1">
+                <div className="flex min-h-12 justify-end pt-1">
                   {f.status !== "resolved" ? (
                     <Button
                       onClick={() => { setErrorMessage(null); setReplyText(""); setSelectedId(f.id); }}
@@ -232,9 +435,10 @@ export default function AdminFeedbackPage() {
             </article>
           ))
         ) : (
-          <div className="py-12 text-center text-xs text-slate-400">{isLoading ? "Загружаем обращения…" : errorMessage ? "Данные обращений недоступны" : "Обращений пока нет"}</div>
+          <div className="py-12 text-center text-xs text-slate-400">{isLoading ? "Загружаем обращения…" : (result?.overall_total ?? 0) > 0 ? "По выбранным фильтрам обращений нет" : errorMessage ? "Данные обращений недоступны" : "Обращений пока нет"}</div>
         )}
       </div>
+      {pagination}
     </div>
   );
 }

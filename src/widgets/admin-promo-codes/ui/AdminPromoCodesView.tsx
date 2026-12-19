@@ -1,3 +1,4 @@
+import { PaginationFooter } from "@/shared/ui/pagination";
 import { DeletePromoButton } from "./DeletePromoButton";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import type { ReactNode } from "react";
@@ -11,6 +12,7 @@ import { ROUTES } from "@/shared/config";
 
 export interface AdminPromoCodeFilters {
   is_active: string;
+  limit: string;
   page: string;
   q: string;
 }
@@ -89,7 +91,7 @@ export const AdminPromoCodesView = ({ canDelete, filters, promoCodes }: AdminPro
           <p className="text-text-secondary p-5">По выбранным фильтрам промокоды не найдены.</p>
         )}
 
-        <Pagination filters={filters} promoCodes={promoCodes} />
+        <PaginationFooter list={promoCodes} />
       </section>
     </div>
   );
@@ -223,86 +225,10 @@ const StatusPill = ({
   );
 };
 
-const Pagination = ({
-  filters,
-  promoCodes,
-}: {
-  filters: AdminPromoCodeFilters;
-  promoCodes: AdminPromoCodeListResponse;
-}) => {
-  const previousPage = Math.max(promoCodes.page - 1, 1);
-  const nextPage = Math.min(promoCodes.page + 1, promoCodes.pages || 1);
-
-  return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t p-4">
-      <p className="text-text-secondary text-sm">
-        {promoCodes.total > 0
-          ? `${(promoCodes.page - 1) * promoCodes.limit + 1}-${Math.min(
-              promoCodes.page * promoCodes.limit,
-              promoCodes.total,
-            )} из ${promoCodes.total}`
-          : "0 из 0"}
-      </p>
-      <div className="flex gap-2">
-        <PaginationLink
-          disabled={promoCodes.page <= 1}
-          href={createPromoCodesHref(filters, previousPage)}
-          label="Назад"
-        />
-        <PaginationLink
-          disabled={promoCodes.page >= promoCodes.pages}
-          href={createPromoCodesHref(filters, nextPage)}
-          label="Вперед"
-        />
-      </div>
-    </div>
-  );
-};
-
-const PaginationLink = ({
-  disabled,
-  href,
-  label,
-}: {
-  disabled: boolean;
-  href: string;
-  label: string;
-}) => {
-  if (disabled) {
-    return (
-      <span aria-disabled="true" className="border-border text-text-muted inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold opacity-60">
-        {label}
-      </span>
-    );
-  }
-
-  return (
-    <a
-      className="border-border hover:bg-bg-hover inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold transition"
-      href={href}
-    >
-      {label}
-    </a>
-  );
-};
-
 const TableHeader = ({ children }: { children?: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
 };
 
-const createPromoCodesHref = (filters: AdminPromoCodeFilters, page: number): string => {
-  const params = new URLSearchParams();
-
-  Object.entries({ ...filters, page: String(page) }).forEach(([key, value]) => {
-    if (value) {
-      params.set(key, value);
-    }
-  });
-
-  const query = params.toString();
-
-  return query ? `${ROUTES.ADMIN_PROMO_CODES}?${query}` : ROUTES.ADMIN_PROMO_CODES;
-};
 
 const formatLimit = (value?: number | null): string => {
   return value === null || value === undefined ? "без лимита" : value.toLocaleString("ru-RU");

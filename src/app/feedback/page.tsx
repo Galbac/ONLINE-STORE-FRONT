@@ -497,11 +497,6 @@ export default function FeedbackPage() {
                         )}
                         placeholder="+7 (___) ___-__-__"
                         value={phone}
-                        onFocus={() => {
-                          if (!phone) {
-                            setPhone("+7 (");
-                          }
-                        }}
                         onBlur={() => {
                           if (phone === "+7 (" || phone === "+7") {
                             setPhone("");

@@ -1,3 +1,4 @@
+import { PaginationFooter } from "@/shared/ui/pagination";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -10,6 +11,7 @@ import { toPriceFormat } from "@/shared/lib/format";
 export interface AdminUserFilters {
   is_active: string;
   is_blocked: string;
+  limit: string;
   page: string;
   q: string;
 }
@@ -76,7 +78,7 @@ export const AdminUsersView = ({ filters, users }: AdminUsersViewProps) => {
           <p className="text-text-secondary p-5">По выбранным фильтрам пользователи не найдены.</p>
         )}
 
-        <Pagination filters={filters} users={users} />
+        <PaginationFooter list={users} />
       </section>
     </div>
   );
@@ -213,86 +215,10 @@ const StatusPill = ({
   );
 };
 
-const Pagination = ({
-  filters,
-  users,
-}: {
-  filters: AdminUserFilters;
-  users: AdminUserListResponse;
-}) => {
-  const previousPage = Math.max(users.page - 1, 1);
-  const nextPage = Math.min(users.page + 1, users.pages || 1);
-
-  return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t p-4">
-      <p className="text-text-secondary text-sm">
-        {users.total > 0
-          ? `${(users.page - 1) * users.limit + 1}-${Math.min(
-              users.page * users.limit,
-              users.total,
-            )} из ${users.total}`
-          : "0 из 0"}
-      </p>
-      <div className="flex gap-2">
-        <PaginationLink
-          disabled={users.page <= 1}
-          href={createUsersHref(filters, previousPage)}
-          label="Назад"
-        />
-        <PaginationLink
-          disabled={users.page >= users.pages}
-          href={createUsersHref(filters, nextPage)}
-          label="Вперед"
-        />
-      </div>
-    </div>
-  );
-};
-
-const PaginationLink = ({
-  disabled,
-  href,
-  label,
-}: {
-  disabled: boolean;
-  href: string;
-  label: string;
-}) => {
-  if (disabled) {
-    return (
-      <span aria-disabled="true" className="border-border text-text-muted inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold opacity-60">
-        {label}
-      </span>
-    );
-  }
-
-  return (
-    <a
-      className="border-border hover:bg-bg-hover inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold transition"
-      href={href}
-    >
-      {label}
-    </a>
-  );
-};
-
 const TableHeader = ({ children }: { children?: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
 };
 
-const createUsersHref = (filters: AdminUserFilters, page: number): string => {
-  const params = new URLSearchParams();
-
-  Object.entries({ ...filters, page: String(page) }).forEach(([key, value]) => {
-    if (value) {
-      params.set(key, value);
-    }
-  });
-
-  const query = params.toString();
-
-  return query ? `${ROUTES.ADMIN_USERS}?${query}` : ROUTES.ADMIN_USERS;
-};
 
 const formatDate = (value: string): string => {
   const date = new Date(value);

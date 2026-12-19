@@ -1,3 +1,4 @@
+import { toPageSize } from "@/shared/lib/pagination";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminCategoryApi } from "@/entities/admin-category";
@@ -13,8 +14,6 @@ interface AdminProductsPageProps {
 }
 
 export const dynamic = "force-dynamic";
-
-const PRODUCTS_PAGE_LIMIT = "20";
 
 export default async function Page({ searchParams }: AdminProductsPageProps) {
   const cookieStore = await cookies();
@@ -48,6 +47,7 @@ export default async function Page({ searchParams }: AdminProductsPageProps) {
 
     return (
       <AdminProductsView
+        canDelete={currentUser.role === "admin" || currentUser.permissions.includes("admin:products:delete")}
         canCreate={currentUser.role === "admin" || currentUser.permissions.includes("admin:products:create")}
         categories={categories}
         filters={filters}
@@ -75,6 +75,7 @@ const getFilters = (
     in_stock: getSearchParam(searchParams.in_stock),
     is_active: getSearchParam(searchParams.is_active),
     is_available: getSearchParam(searchParams.is_available),
+    limit: String(toPageSize(searchParams.limit)),
     page: getPageParam(searchParams.page),
     q: getSearchParam(searchParams.q),
     sync_status: getSearchParam(searchParams.sync_status),
@@ -83,7 +84,7 @@ const getFilters = (
 
 const getProductListParams = (filters: AdminProductFilters): AdminProductListParams => {
   const params: AdminProductListParams = {
-    limit: PRODUCTS_PAGE_LIMIT,
+    limit: filters.limit,
     page: filters.page,
   };
 

@@ -1,3 +1,5 @@
+import { AdminDeleteRowButton } from "@/features/admin-delete-row";
+import { PaginationFooter } from "@/shared/ui/pagination";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -12,18 +14,21 @@ import { formatPhoneMask } from "@/shared/lib/format/phone";
 
 export interface AdminStaffFilters {
   is_active: string;
+  limit: string;
   page: string;
   q: string;
   role: string;
 }
 
 interface AdminStaffViewProps {
+  canDelete: boolean;
+  currentUserId: number;
   filters: AdminStaffFilters;
   roles: AdminRoleResponse[];
   staff: AdminStaffListResponse;
 }
 
-export const AdminStaffView = ({ filters, roles, staff }: AdminStaffViewProps) => {
+export const AdminStaffView = ({ filters, roles, staff, canDelete, currentUserId }: AdminStaffViewProps) => {
   return (
     <div className="space-y-3 md:space-y-6">
       <section className="flex flex-wrap items-start justify-between gap-4">
@@ -46,7 +51,7 @@ export const AdminStaffView = ({ filters, roles, staff }: AdminStaffViewProps) =
       <section className="grid grid-cols-3 gap-2 md:gap-4">
         <SummaryCard label="Всего найдено" value={staff.total.toLocaleString("ru-RU")} />
         <SummaryCard label="На странице" value={staff.items.length.toLocaleString("ru-RU")} />
-        <SummaryCard label="Ролей" value={roles.length.toLocaleString("ru-RU")} />
+        <SummaryCard label="Всего ролей в системе" value={roles.length.toLocaleString("ru-RU")} />
       </section>
 
       <StaffFilters filters={filters} roles={roles} />
@@ -80,7 +85,9 @@ export const AdminStaffView = ({ filters, roles, staff }: AdminStaffViewProps) =
               </thead>
               <tbody className="@max-5xl:block">
                 {staff.items.map((staffItem) => (
-                  <StaffRow key={staffItem.id} roles={roles} staffItem={staffItem} />
+                  <StaffRow key={staffItem.id} roles={roles} staffItem={staffItem}
+                    canDelete={canDelete && staffItem.id !== currentUserId}
+                    lastOnPage={staff.items.length === 1 && staff.page > 1} />
                 ))}
               </tbody>
             </table>
@@ -89,7 +96,7 @@ export const AdminStaffView = ({ filters, roles, staff }: AdminStaffViewProps) =
           <p className="text-text-secondary p-5">По выбранным фильтрам сотрудники не найдены.</p>
         )}
 
-        <Pagination filters={filters} staff={staff} />
+        <PaginationFooter list={staff} />
       </section>
     </div>
   );
@@ -141,7 +148,11 @@ const StaffFilters = ({
 const StaffRow = ({
   roles,
   staffItem,
+  canDelete,
+  lastOnPage,
 }: {
+  canDelete: boolean;
+  lastOnPage: boolean;
   roles: AdminRoleResponse[];
   staffItem: AdminStaffListItemResponse;
 }) => {
@@ -174,14 +185,17 @@ const StaffRow = ({
       </TableCell>
       <TableCell label="Создан">{formatDate(staffItem.created_at)}</TableCell>
       <TableCell className="@max-5xl:col-span-2 @max-5xl:self-end @max-5xl:text-right @xl:col-end-5">
-        <Link
-          prefetch={false}
-          aria-label={`Открыть сотрудника ${staffItem.name}`}
-          className="border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9"
-          href={ROUTES.ADMIN_STAFF_DETAILS(staffItem.id)}
-        >
-          <Eye size={17} />
-        </Link>
+        <div className="flex items-start gap-2 @max-5xl:justify-end">
+          <Link
+            prefetch={false}
+            aria-label={`Открыть сотрудника ${staffItem.name}`}
+            className="border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9"
+            href={ROUTES.ADMIN_STAFF_DETAILS(staffItem.id)}
+          >
+            <Eye size={17} />
+          </Link>
+          {canDelete && <AdminDeleteRowButton entity="staff" id={staffItem.id} name={staffItem.name} lastOnPage={lastOnPage} />}
+        </div>
       </TableCell>
     </tr>
   );
@@ -240,86 +254,10 @@ const StatusPill = ({
   );
 };
 
-const Pagination = ({
-  filters,
-  staff,
-}: {
-  filters: AdminStaffFilters;
-  staff: AdminStaffListResponse;
-}) => {
-  const previousPage = Math.max(staff.page - 1, 1);
-  const nextPage = Math.min(staff.page + 1, staff.pages || 1);
-
-  return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t p-4">
-      <p className="text-text-secondary text-sm">
-        {staff.total > 0
-          ? `${(staff.page - 1) * staff.limit + 1}-${Math.min(
-              staff.page * staff.limit,
-              staff.total,
-            )} из ${staff.total}`
-          : "0 из 0"}
-      </p>
-      <div className="flex gap-2">
-        <PaginationLink
-          disabled={staff.page <= 1}
-          href={createStaffHref(filters, previousPage)}
-          label="Назад"
-        />
-        <PaginationLink
-          disabled={staff.page >= staff.pages}
-          href={createStaffHref(filters, nextPage)}
-          label="Вперед"
-        />
-      </div>
-    </div>
-  );
-};
-
-const PaginationLink = ({
-  disabled,
-  href,
-  label,
-}: {
-  disabled: boolean;
-  href: string;
-  label: string;
-}) => {
-  if (disabled) {
-    return (
-      <span aria-disabled="true" className="border-border text-text-muted inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold opacity-60">
-        {label}
-      </span>
-    );
-  }
-
-  return (
-    <a
-      className="border-border hover:bg-bg-hover inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold transition"
-      href={href}
-    >
-      {label}
-    </a>
-  );
-};
-
 const TableHeader = ({ children }: { children?: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
 };
 
-const createStaffHref = (filters: AdminStaffFilters, page: number): string => {
-  const params = new URLSearchParams();
-
-  Object.entries({ ...filters, page: String(page) }).forEach(([key, value]) => {
-    if (value) {
-      params.set(key, value);
-    }
-  });
-
-  const query = params.toString();
-
-  return query ? `${ROUTES.ADMIN_STAFF}?${query}` : ROUTES.ADMIN_STAFF;
-};
 
 const getRoleName = (roles: AdminRoleResponse[], code: string): string => {
   return roles.find((role) => role.code === code)?.name ?? code;

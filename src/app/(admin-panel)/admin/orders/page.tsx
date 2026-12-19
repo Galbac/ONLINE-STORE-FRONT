@@ -1,3 +1,4 @@
+import { toPageSize } from "@/shared/lib/pagination";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminOrderApi } from "@/entities/admin-order";
@@ -10,8 +11,6 @@ interface AdminOrdersPageProps {
 }
 
 export const dynamic = "force-dynamic";
-
-const ORDERS_PAGE_LIMIT = "20";
 
 export default async function Page({ searchParams }: AdminOrdersPageProps) {
   const cookieStore = await cookies();
@@ -47,6 +46,7 @@ const getFilters = (
     date_from: getSearchParam(searchParams.date_from),
     date_to: getSearchParam(searchParams.date_to),
     delivery_type: getSearchParam(searchParams.delivery_type),
+    limit: String(toPageSize(searchParams.limit)),
     page: getPageParam(searchParams.page),
     payment_status: getSearchParam(searchParams.payment_status),
     q: getSearchParam(searchParams.q),
@@ -57,7 +57,7 @@ const getFilters = (
 
 const getOrderListParams = (filters: AdminOrderFilters): AdminOrderListParams => {
   const params: AdminOrderListParams = {
-    limit: ORDERS_PAGE_LIMIT,
+    limit: filters.limit,
     page: filters.page,
   };
 

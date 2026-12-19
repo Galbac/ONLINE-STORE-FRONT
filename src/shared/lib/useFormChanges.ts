@@ -1,6 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useUnsavedChanges } from "./useUnsavedChanges";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
 function snapshot(form: HTMLFormElement) {
   return JSON.stringify(Array.from(form.elements).map(field => {
@@ -11,16 +12,69 @@ function snapshot(form: HTMLFormElement) {
   }));
 }
 
-export function useFormChanges(saved: unknown) {
+export type SaveResult = Promise<boolean | void> | void;
+export function saveInTransition<T extends boolean | void>(
+  start: (task: () => Promise<void>) => void,
+  save: () => Promise<T>,
+) {
+  return new Promise<T>((resolve, reject) => {
+    start(async () => {
+      try { resolve(await save()); } catch (error) { reject(error); }
+    });
+  });
+}
+
+type Submit = (event: FormEvent<HTMLFormElement>, leaving: boolean) => SaveResult;
+
+export function useFormChanges(saved: unknown, extraChanges = false) {
   const ref = useRef<HTMLFormElement>(null);
   const baseline = useRef("");
   const [changed, setChanged] = useState(false);
-  useLayoutEffect(() => {
+  const leaving = useRef(false);
+  const revision = useRef(0);
+  const pending = useRef<Promise<boolean> | null>(null);
+  const reset = () => {
     baseline.current = ref.current ? snapshot(ref.current) : "";
     setChanged(false);
-  }, [saved]);
+  };
+  useLayoutEffect(reset, [saved]);
   const check = () => {
     if (ref.current) setChanged(snapshot(ref.current) !== baseline.current);
   };
-  return { changed, bindings: { ref, onChange: () => queueMicrotask(check) } };
+
+  useUnsavedChanges(changed || extraChanges, async () => {
+    if (pending.current) return pending.current;
+    const form = ref.current;
+    if (!form) return false;
+    leaving.current = true;
+    try {
+      // Reuse the normal submission path, including native constraint validation.
+      form.requestSubmit();
+      if (!pending.current) {
+        requestAnimationFrame(() => form.reportValidity());
+        return false;
+      }
+      return await pending.current;
+    } finally {
+      leaving.current = false;
+    }
+  });
+
+  const submit = (handler: Submit) => (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pending.current) return;
+    const submitted = revision.current;
+    pending.current = Promise.resolve(handler(event, leaving.current))
+      .then(result => {
+        if (result !== true || revision.current !== submitted) return false;
+        reset();
+        return true;
+      })
+      .finally(() => { pending.current = null; });
+  };
+  const onChange = () => {
+    revision.current++;
+    queueMicrotask(check);
+  };
+  return { changed, submit, bindings: { ref, onChange } };
 }

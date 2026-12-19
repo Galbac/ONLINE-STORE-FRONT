@@ -1,5 +1,7 @@
 "use client";
 
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Smartphone, Sparkles } from "lucide-react";
@@ -34,7 +36,7 @@ export const PwaInstallButton = ({ variant = "compact", className }: PwaInstallB
       }
     }
     // На iPhone или если браузер еще не выдал prompt - открываем подробную инструкцию
-    router.push("/install");
+    guardNavigation(() => router.push("/install"));
   };
 
   if (variant === "card") {

@@ -1,5 +1,7 @@
 "use client";
 
+import { toPageSize } from "@/shared/lib/pagination";
+import { Pagination } from "@/shared/ui/pagination";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -51,7 +53,7 @@ const emptyNotifications: NotificationListResponse = {
   total: 0,
   unread_count: 0,
   page: 1,
-  limit: 20,
+  limit: 10,
   pages: 0,
 };
 
@@ -62,6 +64,7 @@ export const ProfileNotificationsView = () => {
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeFilter = filterOptions.find(option => option.value === searchParams.get("filter"))?.value ?? "all";
+  const limit = toPageSize(searchParams.get("limit"));
   const requestedPage = Number(searchParams.get("page") || 1);
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const [pages, setPages] = useState(0);
@@ -117,7 +120,7 @@ export const ProfileNotificationsView = () => {
         setErrorMessage(null);
         failedAutoReadIds.current = undefined;
 
-        const params = { ...toNotificationParams(activeFilter), page };
+        const params = { ...toNotificationParams(activeFilter, limit), page };
         let response = await notificationApi.getList(params, accessToken);
         if (!active) return;
 
@@ -170,7 +173,7 @@ export const ProfileNotificationsView = () => {
     return () => {
       active = false;
     };
-  }, [activeFilter, changePage, page, retryCount]);
+  }, [activeFilter, changePage, page, limit, retryCount]);
 
   const handleMarkAsRead = (notification: NotificationResponse): void => {
     const accessToken = getStoredAccessToken();
@@ -505,12 +508,11 @@ export const ProfileNotificationsView = () => {
               </div>
             </div>
           ) : null}
-          {!isLoading && !errorMessage && pages > 1 && (
-            <nav aria-label="Страницы уведомлений" className="flex flex-wrap items-center justify-between gap-3 pt-4">
-              <Button variant="secondary" disabled={page <= 1} aria-label="Предыдущая страница уведомлений" onClick={() => changePage(page - 1)}>Назад</Button>
-              <p role="status" className="text-sm text-text-secondary">Страница {page} из {pages} · Всего {total}</p>
-              <Button variant="secondary" disabled={page >= pages} aria-label="Следующая страница уведомлений" onClick={() => changePage(page + 1)}>Далее</Button>
-            </nav>
+          {!isLoading && !errorMessage && total > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+              <p role="status" className="text-sm text-slate-600">Всего {total}</p>
+              <Pagination label="Страницы уведомлений" page={page} pages={pages} limit={limit} onPageChange={(next) => changePage(next)} />
+            </div>
           )}
         </section>
 
@@ -643,16 +645,16 @@ const NotificationItem = ({
   );
 };
 
-const toNotificationParams = (filter: NotificationFilter): NotificationListParams => {
+const toNotificationParams = (filter: NotificationFilter, limit: number): NotificationListParams => {
   if (filter === "unread") {
-    return { unread_only: true, page: 1, limit: 20 };
+    return { unread_only: true, page: 1, limit };
   }
 
   if (filter === "all") {
-    return { page: 1, limit: 20 };
+    return { page: 1, limit };
   }
 
-  return { type: filter, page: 1, limit: 20 };
+  return { type: filter, page: 1, limit };
 };
 
 const getNotificationIcon = (type: string): typeof Bell => {

@@ -27,7 +27,6 @@ export interface LegalDocumentConfig {
   slug: "privacy" | "personal-data-consent" | "cookies" | "offer";
   href: string;
   title: string;
-  shortTitle: string;
   badge?: string | undefined;
   description: string;
   revisionIsoDate: string;
@@ -40,6 +39,5 @@ export interface LegalDocNavigationItem {
   slug: "privacy" | "personal-data-consent" | "cookies" | "offer";
   href: string;
   title: string;
-  shortTitle: string;
   badge?: string | undefined;
 }

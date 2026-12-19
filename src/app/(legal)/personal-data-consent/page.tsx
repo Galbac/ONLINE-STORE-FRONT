@@ -3,10 +3,10 @@ import { STORE_INFO } from "@/shared/config";
 import { PublicLegalDocument, PERSONAL_DATA_CONSENT_DOC } from "@/widgets/legal-docs";
 
 export const metadata: Metadata = {
-  title: `Согласие на обработку персональных данных - ${STORE_INFO.name}`,
+  title: `${PERSONAL_DATA_CONSENT_DOC.title} - ${STORE_INFO.name}`,
   description: PERSONAL_DATA_CONSENT_DOC.description,
   openGraph: {
-    title: `Согласие на обработку персональных данных (152-ФЗ) - ${STORE_INFO.name}`,
+    title: `${PERSONAL_DATA_CONSENT_DOC.title} - ${STORE_INFO.name}`,
     description: PERSONAL_DATA_CONSENT_DOC.description,
     type: "article",
   },

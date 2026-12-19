@@ -15,6 +15,7 @@ export const API_ENDPOINTS = {
     ME: "/api/auth/me",
     REFRESH: "/api/auth/refresh",
     REGISTER: "/api/auth/register",
+    REGISTER_CALL_STATUS: "/api/auth/register/call-status",
     REGISTER_SEND_OTP: "/api/auth/register/send-otp",
     RESET_PASSWORD: "/api/auth/reset-password",
   },

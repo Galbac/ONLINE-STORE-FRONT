@@ -1,6 +1,7 @@
 "use client";
 
 import { safeSessionStorage } from "@/shared/lib/safe-storage";
+import { useNavigationGuard } from "@/shared/lib/useUnsavedChanges";
 import { useFieldFeedback } from "@/shared/lib/useFieldFeedback";
 import React, { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
@@ -37,6 +38,7 @@ const isLegalDocumentPath = (pathname: string): boolean => {
 
 export const AppProviders = ({ children }: AppProvidersProps) => {
   useFieldFeedback();
+  useNavigationGuard();
   const selectedStoreId = useStoreBranch((state) => state.selectedStore?.id);
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
@@ -48,12 +50,14 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
   const previousHrefRef = useRef(
     typeof window === "undefined" ? pathname : `${window.location.pathname}${window.location.search}`,
   );
-  const isAuthRoute =
+  const isAccountRoute =
     pathname === "/login" ||
     pathname === "/register" ||
     pathname.startsWith("/register/") ||
     pathname === "/forgot-password" ||
-    pathname === "/reset-password" ||
+    pathname === "/reset-password";
+  const isAuthRoute =
+    isAccountRoute ||
     pathname === "/personal-data-consent" ||
     pathname === "/privacy" ||
     pathname === "/offer" ||
@@ -112,7 +116,7 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
   return (
     <StoreSettingsProvider>
       <PwaFirstLaunchSetup />
-      {showStoreHeader && <Header hideSearchOnMobile={pathname === "/feedback"} />}
+      {showStoreHeader && <Header hideSearchOnMobile={isAccountRoute || pathname === "/feedback"} />}
       {!isAuthRoute && !isAdminRoute && <PushPermissionPrompt />}
       <PullToRefresh>
         {hasCatalogFilters ? <QueryResults>{children}</QueryResults> : children}

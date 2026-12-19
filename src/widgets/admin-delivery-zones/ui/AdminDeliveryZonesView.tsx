@@ -1,12 +1,14 @@
 "use client";
 
+import { PaginationFooter } from "@/shared/ui/pagination";
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
 import { useRouter } from "next/navigation";
-import { useFormChanges } from "@/shared/lib/useFormChanges";
+import { useFormChanges, type SaveResult } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import Link from "next/link";
 import { ChevronDown, Edit2, Save, Trash2, X } from "lucide-react";
 import {
   adminDeliveryApi,
@@ -20,6 +22,7 @@ import { DeliveryTabs } from "@/widgets/admin-delivery-settings";
 export interface AdminDeliveryFilters {
   city: string;
   is_active: string;
+  limit: string;
   page: string;
   q: string;
 }
@@ -68,7 +71,7 @@ export const AdminDeliveryZonesView = ({
     }
   };
 
-  const handleCreate = (event: FormEvent<HTMLFormElement>): void => {
+  const handleCreate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -76,30 +79,32 @@ export const AdminDeliveryZonesView = ({
     setMessage(null);
     setError(null);
 
-    void adminDeliveryApi
+    return adminDeliveryApi
       .createZone(getZonePayload(formData))
       .then(async () => {
         form.reset();
         await refreshList();
         setMessage("Зона доставки создана.");
+        return true;
       })
       .catch((err: unknown) => setError(getAdminErrorMessage(err, "Не удалось создать зону.")))
       .finally(() => setPendingId(null));
   };
 
-  const handleUpdate = (event: FormEvent<HTMLFormElement>, zoneId: number): void => {
+  const handleUpdate = (event: FormEvent<HTMLFormElement>, zoneId: number) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     setPendingId(zoneId);
     setMessage(null);
     setError(null);
 
-    void adminDeliveryApi
+    return adminDeliveryApi
       .updateZone(zoneId, getZonePayload(formData))
       .then(async () => {
         await refreshList();
         setEditingZoneId(null);
         setMessage("Зона доставки сохранена.");
+        return true;
       })
       .catch((err: unknown) => setError(getAdminErrorMessage(err, "Не удалось сохранить зону.")))
       .finally(() => setPendingId(null));
@@ -168,9 +173,9 @@ export const AdminDeliveryZonesView = ({
                     canDelete={canDelete}
                     editing={editingZoneId === zone.id}
                     key={zone.id}
-                    onCancel={() => setEditingZoneId(null)}
+                    onCancel={() => guardNavigation(() => setEditingZoneId(null))}
                     onDelete={() => handleDelete(zone.id)}
-                    onEdit={() => setEditingZoneId(zone.id)}
+                    onEdit={() => guardNavigation(() => setEditingZoneId(zone.id))}
                     onUpdate={(event) => handleUpdate(event, zone.id)}
                     pending={pendingId === zone.id}
                     zone={zone}
@@ -182,12 +187,7 @@ export const AdminDeliveryZonesView = ({
         ) : (
           <p className="text-text-secondary p-5">Зоны доставки не найдены.</p>
         )}
-        <Pagination
-          filters={filters}
-          page={listing.page}
-          pages={listing.pages}
-          route={ROUTES.ADMIN_DELIVERY_ZONES}
-        />
+        <PaginationFooter list={listing} />
       </section>
     </div>
   );
@@ -210,7 +210,7 @@ const ZoneRow = ({
   onCancel: () => void;
   onDelete: () => void;
   onEdit: () => void;
-  onUpdate: (event: FormEvent<HTMLFormElement>) => void;
+  onUpdate: (event: FormEvent<HTMLFormElement>) => SaveResult;
   pending: boolean;
   zone: AdminDeliveryZoneResponse;
 }) => {
@@ -279,13 +279,13 @@ const ZoneForm = ({
   zone,
 }: {
   disabled: boolean;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => SaveResult;
   submitText: string;
   zone?: AdminDeliveryZoneResponse;
 }) => {
-  const changes = useFormChanges(zone);
+  const changes = useFormChanges(zone?.id);
   return (
-  <form {...changes.bindings} className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${zone ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={onSubmit}>
+  <form {...changes.bindings} className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${zone ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={changes.submit(onSubmit)}>
     <Input defaultValue={zone?.city} label="Город" name="city" required />
     <Input defaultValue={zone?.name} label="Название зоны" name="name" required />
     <Input
@@ -379,31 +379,6 @@ export const Filters = ({ filters, route }: { filters: AdminDeliveryFilters; rou
     </div>
   </AdminAutoFiltersForm>
 );
-
-export const Pagination = ({
-  filters,
-  page,
-  pages,
-  route,
-}: {
-  filters: AdminDeliveryFilters;
-  page: number;
-  pages: number;
-  route: string;
-}) => {
-  const prev = Math.max(page - 1, 1);
-  const next = Math.min(page + 1, pages || 1);
-  return (
-    <div className="border-border flex justify-end gap-2 border-t p-4">
-      <PageLink disabled={page <= 1} href={makeHref(route, filters, prev)}>
-        Назад
-      </PageLink>
-      <PageLink disabled={page >= pages} href={makeHref(route, filters, next)}>
-        Вперед
-      </PageLink>
-    </div>
-  );
-};
 
 const Input = ({
   defaultValue,
@@ -509,27 +484,6 @@ const IconButton = ({
   </button>
 );
 
-const PageLink = ({
-  children,
-  disabled,
-  href,
-}: {
-  children: ReactNode;
-  disabled: boolean;
-  href: string;
-}) =>
-  disabled ? (
-    <span aria-disabled="true" className="border-border text-text-muted rounded-lg border px-3 py-2 text-sm font-bold opacity-60">
-      {children}
-    </span>
-  ) : (
-    <Link
-      className="border-border hover:bg-bg-hover rounded-lg border px-3 py-2 text-sm font-bold"
-      href={href}
-    >
-      {children}
-    </Link>
-  );
 const TableHeader = ({ children }: { children?: ReactNode }) => (
   <th className="px-4 py-3 font-bold">{children}</th>
 );
@@ -577,11 +531,3 @@ const getZonePayload = (formData: FormData) => ({
   name: getRequiredFormValue(formData, "name"),
   sort_order: getNumberFormValue(formData, "sort_order"),
 });
-const makeHref = (route: string, filters: AdminDeliveryFilters, page: number): string => {
-  const params = new URLSearchParams();
-  Object.entries({ ...filters, page: String(page) }).forEach(([key, value]) => {
-    if (value) params.set(key, value);
-  });
-  const query = params.toString();
-  return query ? `${route}?${query}` : route;
-};

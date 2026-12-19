@@ -7,7 +7,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Loader2, LockKeyhole, UserRound } from "lucide-react";
 import { authApi } from "@/entities/auth";
-import { useDynamicStoreInfo } from "@/entities/settings";
 import { extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
@@ -16,19 +15,16 @@ import { getStoredAccessToken, storeAuthTokens } from "@/shared/ui";
 interface LoginFormValues {
   login: string;
   password: string;
-  rememberMe: boolean;
 }
 
 const initialValues: LoginFormValues = {
   login: "",
   password: "",
-  rememberMe: true,
 };
 
 type LoginStatus = "idle" | "submitting" | "success";
 
 export const LoginForm = () => {
-  const { offerHref, privacyHref } = useDynamicStoreInfo();
   const searchParams = useSearchParams();
   const [values, setValues] = useState<LoginFormValues>(initialValues);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -54,7 +50,7 @@ export const LoginForm = () => {
 
   const isLoading = !authCheckComplete || status === "submitting" || status === "success";
 
-  const handleChange = (field: keyof LoginFormValues, value: string | boolean): void => {
+  const handleChange = (field: keyof LoginFormValues, value: string): void => {
     setValues((currentValues) => ({
       ...currentValues,
       [field]: value,
@@ -86,13 +82,13 @@ export const LoginForm = () => {
       const response = await authApi.login({
         login: loginToSubmit,
         password: values.password,
-        remember: values.rememberMe,
+        remember: true,
       });
 
       storeAuthTokens({
         accessToken: response.access_token,
         refreshToken: response.refresh_token,
-        remember: values.rememberMe,
+        remember: true,
       });
 
       try {
@@ -118,7 +114,7 @@ export const LoginForm = () => {
     >
       <div>
         <h1 className="text-xl font-bold text-slate-900">Вход для клиентов</h1>
-        <p className="mt-1 text-xs text-slate-500">Войдите, чтобы использовать сохраненные адреса и бонусы</p>
+        <p className="login-subtitle mt-1 text-xs text-slate-500">Войдите, чтобы использовать сохраненные адреса и бонусы</p>
       </div>
 
       {isAlreadyAuth && (
@@ -141,7 +137,6 @@ export const LoginForm = () => {
             className={cn(
               "relative flex items-center rounded-xl border border-slate-200 bg-white px-3.5 transition-all focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10",
               isLoading && "bg-slate-50/70 opacity-80 cursor-not-allowed",
-              errorMessage && "border-rose-300 focus-within:border-rose-500 focus-within:ring-rose-500/10",
             )}
           >
             <UserRound className="text-slate-400 shrink-0 mr-2.5" size={18} />
@@ -189,7 +184,6 @@ export const LoginForm = () => {
             className={cn(
               "relative flex items-center rounded-xl border border-slate-200 bg-white px-3.5 transition-all focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10",
               isLoading && "bg-slate-50/70 opacity-80 cursor-not-allowed",
-              errorMessage && "border-rose-300 focus-within:border-rose-500 focus-within:ring-rose-500/10",
             )}
           >
             <LockKeyhole className="text-slate-400 shrink-0 mr-2.5" size={18} />
@@ -219,24 +213,6 @@ export const LoginForm = () => {
         </div>
       </div>
 
-      <div className="flex items-center">
-        <label
-          className={cn(
-            "flex items-center gap-2.5 text-xs font-semibold text-slate-600 cursor-pointer select-none",
-            isLoading && "cursor-not-allowed opacity-60",
-          )}
-        >
-          <input
-            className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500/20 cursor-pointer accent-emerald-600 disabled:cursor-not-allowed"
-            checked={values.rememberMe}
-            disabled={isLoading}
-            type="checkbox"
-            onChange={(event) => handleChange("rememberMe", event.target.checked)}
-          />
-          Запомнить меня на этом устройстве
-        </label>
-      </div>
-
       {errorMessage ? (
         <div id="login-user-error" role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
           {errorMessage}
@@ -245,12 +221,12 @@ export const LoginForm = () => {
 
       <p className="text-[11px] text-center text-slate-400 leading-relaxed px-1">
         Нажимая «Войти», вы соглашаетесь с{" "}
-        <Link className="underline hover:text-emerald-700" href={offerHref} target="_blank">
-          условиями Оферты
+        <Link className="underline hover:text-emerald-700" href={ROUTES.OFFER} target="_blank">
+          условиями публичной оферты
         </Link>{" "}
         и{" "}
-        <Link className="underline hover:text-emerald-700" href={privacyHref} target="_blank">
-          Политикой обработки персональных данных (152-ФЗ)
+        <Link className="underline hover:text-emerald-700" href={ROUTES.PRIVACY} target="_blank">
+          Политикой конфиденциальности
         </Link>
       </p>
 

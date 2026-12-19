@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { adminApiClient, getStoredAdminAccessToken } from "@/shared/api";
+import { useVisibleRefresh } from "@/shared/lib/hooks";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { QueryResults } from "@/shared/ui/query-results";
 import { LayoutDashboard, Menu, Store, X } from "lucide-react";
@@ -17,6 +19,54 @@ import {
   getAdminRoleLabel,
   getEffectiveAdminPermissions,
 } from "../lib/permissions";
+
+const countKeys: Record<string, string> = {
+  [ROUTES.ADMIN_PRODUCTS]: "products",
+  [ROUTES.ADMIN_CATEGORIES]: "categories",
+  [ROUTES.ADMIN_PROMO_CODES]: "promo_codes",
+  [ROUTES.ADMIN_USERS]: "users",
+  [ROUTES.ADMIN_STAFF]: "staff",
+  [ROUTES.ADMIN_FEEDBACK]: "feedback",
+};
+
+function useNavigationCounts(enabled: boolean) {
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const revision = useRef(0);
+
+  async function refresh(signal: AbortSignal) {
+    const token = getStoredAdminAccessToken();
+    if (!token) return;
+    const request = ++revision.current;
+    const data = await adminApiClient.get<Record<string, number>>("/api/admin/navigation-counts", undefined,
+      { Authorization: `Bearer ${token}` }, signal);
+    if (!signal.aborted && request === revision.current && token === getStoredAdminAccessToken()) setCounts(data);
+  }
+
+  useVisibleRefresh(refresh, enabled, 30_000);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    const update = () => void refresh(controller.signal).catch(() => undefined);
+    update();
+    window.addEventListener("admin:counts-updated", update);
+    return () => {
+      controller.abort();
+      window.removeEventListener("admin:counts-updated", update);
+    };
+  }, [enabled]);
+  return counts;
+}
+
+function NavigationCount({ href, count }: { href: string; count: number | undefined }) {
+  const feedback = href === ROUTES.ADMIN_FEEDBACK;
+  if (count === undefined || (feedback && !count)) return null;
+  return (
+    <span className={cn("ml-auto inline-flex min-w-5 shrink-0 justify-center rounded-full px-1.5 py-0.5 text-xs font-bold tabular-nums",
+      feedback ? "bg-rose-600 text-white" : "bg-slate-100 text-slate-600")}>
+      <span className="sr-only">{feedback ? "Новых обращений " : "Всего "}</span>{count.toLocaleString("ru-RU")}
+    </span>
+  );
+}
 
 interface AdminShellProps {
   children: React.ReactNode;
@@ -70,10 +120,11 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
   const visibleGroups = adminNavigationGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => canAccessAdminItem(item, currentUser, permissions)),
+      items: group.items.filter((item) => !item.hiddenInMenu && canAccessAdminItem(item, currentUser, permissions)),
     }))
     .filter((group) => group.items.length > 0);
 
+  const counts = useNavigationCounts(visibleGroups.some(group => group.items.some(item => countKeys[item.href])));
   const activeNavigationItem = getActiveAdminNavigationItem(adminNavigationItems, pathname);
   const currentNavigationItem = activeNavigationItem;
   const createPermissions: Record<string, string> = {
@@ -228,6 +279,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
                 </div>
                 {group.items.map((item) => {
                   const Icon = item.icon;
+                  const countKey = countKeys[item.href];
                   const isActive = activeNavigationItem?.href === item.href;
 
                   return (
@@ -245,6 +297,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
                     >
                       <Icon size={16} className={isActive ? "text-emerald-600" : "text-slate-400"} />
                       <span className="truncate">{item.label}</span>
+                      {countKey && <NavigationCount href={item.href} count={counts[countKey]} />}
                     </Link>
                   );
                 })}

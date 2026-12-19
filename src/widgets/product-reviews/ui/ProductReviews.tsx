@@ -1,5 +1,6 @@
 "use client";
 
+import { Pagination, useListPagination } from "@/shared/ui/pagination";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -23,6 +24,7 @@ interface ReviewListResponse {
   items: ReviewItem[];
   total: number;
   average_rating: number;
+  pages: number;
 }
 
 interface ProductReviewsProps {
@@ -33,6 +35,8 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
   const pathname = usePathname();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
+  const { page, setPage, limit, changeLimit } = useListPagination();
+  const [pages, setPages] = useState(0);
   const [total, setTotal] = useState(0);
   const [average, setAverage] = useState(5.0);
   const [canReview, setCanReview] = useState(false);
@@ -53,23 +57,6 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [isPending, startTransition] = useTransition();
-
-  const loadReviews = async () => {
-    setIsLoadingReviews(true);
-    setReviewsLoadError("");
-    try {
-      const data = await apiClient.get<ReviewListResponse>(
-        API_ENDPOINTS.REVIEW.BY_PRODUCT(productId),
-      );
-      setReviews(data.items);
-      setTotal(data.total);
-      setAverage(data.average_rating);
-    } catch (error: unknown) {
-      setReviewsLoadError(extractErrorMessage(error, "Не удалось загрузить отзывы."));
-    } finally {
-      setIsLoadingReviews(false);
-    }
-  };
 
   // Restore draft review if saved within 10 minutes (600,000 ms)
   useEffect(() => {
@@ -139,9 +126,11 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
     const fetchReviews = async () => {
       try {
         const data = await apiClient.get<ReviewListResponse>(
-          API_ENDPOINTS.REVIEW.BY_PRODUCT(productId),
+          API_ENDPOINTS.REVIEW.BY_PRODUCT(productId), { page, limit },
         );
         if (active) {
+          setPages(data.pages);
+          if (page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
           setReviews(data.items);
           setTotal(data.total);
           setAverage(data.average_rating);
@@ -154,7 +143,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
     };
     void fetchReviews();
     return () => { active = false; };
-  }, [productId, reviewsRetry]);
+  }, [productId, reviewsRetry, page, limit, setPage]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,7 +177,8 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
         setPros("");
         setCons("");
         setShowForm(false);
-        await loadReviews();
+        setPage(1);
+        setReviewsRetry((value) => value + 1);
       } catch (error: unknown) {
         setErrorMsg(extractErrorMessage(error, "Не удалось отправить отзыв. Попробуйте позже."));
       }
@@ -267,7 +257,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
   }
 
   return (
-    <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
+    <section id="product-reviews" className="scroll-mt-48 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-6">
         <div>
           <h2 className="text-2xl font-black text-slate-900">Отзывы покупателей</h2>
@@ -472,6 +462,8 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
           </div>
         )}
       </div>
+      <Pagination className="mt-5" label="Страницы отзывов" page={page} pages={pages}
+        limit={limit} onLimitChange={changeLimit} onPageChange={setPage} scrollTarget="product-reviews" disabled={isPending} />
     </section>
   );
 };

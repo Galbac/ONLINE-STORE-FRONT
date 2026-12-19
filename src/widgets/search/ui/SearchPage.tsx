@@ -1,3 +1,5 @@
+import { pageSizeOptions, toPageSize } from "@/shared/lib/pagination";
+import { Pagination } from "@/shared/ui/pagination";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -66,12 +68,6 @@ const sortOptions: Array<{ label: string; value: NonNullable<ProductSearchParams
   { label: "По цене: по возрастанию", value: "price_asc" },
   { label: "По цене: по убыванию", value: "price_desc" },
 ];
-
-const pageSizeOptions = [
-  { label: "24", value: "24" },
-  { label: "48", value: "48" },
-  { label: "96", value: "96" },
-] as const;
 
 const getEmptySearchResponse = (
   query: string,
@@ -681,43 +677,9 @@ const SearchPagination = ({
   searchParams,
   totalPages,
 }: SearchPaginationProps) => {
-  const first = Math.max(1, Math.min(currentPage - 1, totalPages - 2));
-  const pages = Array.from({ length: Math.min(totalPages, 3) }, (_, index) => first + index);
-  const last = first + pages.length - 1;
-  const currentParams = toSearchUrlParams(searchParams);
-
   return (
     <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
-      <nav aria-label="Страницы поиска" className="flex flex-wrap items-center justify-center gap-0.5 sm:gap-2">
-        <PageLink disabled={currentPage <= 1} page={currentPage - 1} searchParams={currentParams}>
-          ‹
-        </PageLink>
-        {first > 1 ? <PageLink page={1} searchParams={currentParams}>1</PageLink> : null}
-        {first > 2 ? <span aria-hidden="true" className="text-text-muted">…</span> : null}
-        {pages.map((page) => (
-          <PageLink
-            active={page === currentPage}
-            key={page}
-            page={page}
-            searchParams={currentParams}
-          >
-            {page}
-          </PageLink>
-        ))}
-        {totalPages > last + 1 ? <span aria-hidden="true" className="text-text-muted">…</span> : null}
-        {totalPages > last ? (
-          <PageLink page={totalPages} searchParams={currentParams}>
-            {totalPages}
-          </PageLink>
-        ) : null}
-        <PageLink
-          disabled={currentPage >= totalPages}
-          page={currentPage + 1}
-          searchParams={currentParams}
-        >
-          ›
-        </PageLink>
-      </nav>
+      <Pagination label="Страницы поиска" page={currentPage} pages={totalPages} />
       <div className="text-text-secondary flex items-center gap-3 text-sm">
         <AutoSubmitSelect
           action={ROUTES.SEARCH}
@@ -739,41 +701,6 @@ const SearchPagination = ({
         />
       </div>
     </div>
-  );
-};
-
-interface PageLinkProps {
-  active?: boolean;
-  disabled?: boolean;
-  page: number;
-  searchParams: SearchUrlParams;
-  children: React.ReactNode;
-}
-
-const PageLink = ({ active, children, disabled, page, searchParams }: PageLinkProps) => {
-  if (disabled) {
-    return (
-      <span aria-hidden="true" className="border-border text-text-muted grid size-9 place-items-center rounded-lg border sm:size-10">
-        {children}
-      </span>
-    );
-  }
-
-  return (
-    <Link
-      aria-current={active ? "page" : undefined}
-      aria-label={children === "‹" ? "Предыдущая страница" : children === "›" ? "Следующая страница" : undefined}
-      className={cn(
-        "border-border grid size-9 place-items-center rounded-lg border text-sm font-semibold transition sm:size-10",
-        active
-          ? "border-accent-primary bg-accent-primary text-white"
-          : "bg-bg-primary hover:bg-bg-hover",
-      )}
-      scroll={false}
-      href={buildSearchHref({ ...searchParams, page: String(page) })}
-    >
-      {children}
-    </Link>
   );
 };
 
@@ -817,12 +744,6 @@ const toOptionalNumber = (value: string | undefined): number | undefined => {
     return undefined;
   }
   return parsed;
-};
-
-const toPageSize = (value: string | undefined): number => {
-  if (value === "48") return 48;
-  if (value === "96") return 96;
-  return 24;
 };
 
 const toSearchSort = (

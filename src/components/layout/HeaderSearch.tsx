@@ -1,5 +1,7 @@
 "use client";
 
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -211,7 +213,7 @@ export const HeaderSearch = ({
       trackSearch(trimmed);
       setIsOpen(false);
       inputRef.current?.blur();
-      router.push(`${ROUTES.SEARCH}?q=${encodeURIComponent(trimmed)}`);
+      guardNavigation(() => router.push(`${ROUTES.SEARCH}?q=${encodeURIComponent(trimmed)}`));
     }
   };
 
@@ -221,7 +223,7 @@ export const HeaderSearch = ({
     setQuery(term);
     setIsOpen(false);
     inputRef.current?.blur();
-    router.push(`${ROUTES.SEARCH}?q=${encodeURIComponent(term)}`);
+    guardNavigation(() => router.push(`${ROUTES.SEARCH}?q=${encodeURIComponent(term)}`));
   };
 
   const hasOverlay =

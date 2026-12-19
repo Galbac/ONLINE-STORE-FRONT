@@ -1,9 +1,12 @@
 "use client";
 
+import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
+
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Check, Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { authApi } from "@/entities/auth";
+import { isValidPassword } from "@/shared/lib/password";
 import { cn, ROUTES } from "@/shared/config";
 import { extractErrorMessage } from "@/shared/api";
 import { clearStoredAuth, getStoredAccessToken } from "@/shared/ui/auth-guard";
@@ -23,6 +26,7 @@ const initialValues: ChangePasswordFormValues = {
 };
 
 export const ChangePasswordForm = () => {
+  const changes = useFormChanges(null);
   const [values, setValues] = useState<ChangePasswordFormValues>(initialValues);
   const [visibleFields, setVisibleFields] = useState<Record<PasswordFieldName, boolean>>({
     currentPassword: false,
@@ -47,7 +51,7 @@ export const ChangePasswordForm = () => {
     }));
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     const validationMessage = validateForm(values);
@@ -58,7 +62,7 @@ export const ChangePasswordForm = () => {
       return;
     }
 
-    startTransition(async () => {
+    return saveInTransition(startTransition, async () => {
       try {
         setErrorMessage(null);
 
@@ -76,6 +80,7 @@ export const ChangePasswordForm = () => {
         clearStoredAuth();
         setValues(initialValues);
         setIsSuccess(true);
+        return true;
       } catch (error: unknown) {
         setErrorMessage(extractErrorMessage(error, "Не удалось изменить пароль. Проверьте старый пароль и попробуйте снова."));
         setIsSuccess(false);
@@ -85,10 +90,10 @@ export const ChangePasswordForm = () => {
 
   return (
     <div className="mx-auto max-w-[790px]">
-      <form
+      <form {...changes.bindings}
         hidden={isSuccess}
         className="border-border bg-bg-primary space-y-8 rounded-lg border p-6 shadow-[0_14px_42px_rgb(28_43_22/0.08)] md:p-12"
-        onSubmit={handleSubmit}
+        onSubmit={changes.submit(handleSubmit)}
       >
         <PasswordField
           label="Старый пароль"
@@ -220,12 +225,8 @@ const validateForm = (values: ChangePasswordFormValues): string | null => {
     return "Введите старый пароль.";
   }
 
-  if (values.newPassword.length < 8) {
-    return "Новый пароль должен быть не короче 8 символов.";
-  }
-
-  if (!/\d/.test(values.newPassword) || !/[A-ZА-ЯЁ]/.test(values.newPassword) || !/[a-zа-яё]/.test(values.newPassword)) {
-    return "Новый пароль должен содержать цифру, заглавную и строчную буквы.";
+  if (!isValidPassword(values.newPassword)) {
+    return "Минимум 8 символов, хотя бы одна цифра, заглавная и строчная буквы.";
   }
 
   if (values.currentPassword === values.newPassword) {

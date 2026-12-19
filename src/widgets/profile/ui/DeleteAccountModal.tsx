@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 
 import { useState, useTransition } from "react";
-import { AlertTriangle, Loader2, Trash2, X } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, Loader2, Trash2, X } from "lucide-react";
 import { userApi } from "@/entities/user";
 import { authApi } from "@/entities/auth";
 import { clearStoredAuth, getStoredRefreshToken } from "@/shared/ui";
@@ -18,6 +18,7 @@ interface DeleteAccountModalProps {
 
 export const DeleteAccountModal = ({ isOpen, onClose }: DeleteAccountModalProps) => {
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDeleting, startDeleting] = useTransition();
@@ -88,16 +89,31 @@ export const DeleteAccountModal = ({ isOpen, onClose }: DeleteAccountModalProps)
             <label htmlFor="delete-account-password" className="block text-xs font-bold text-slate-700 mb-1.5">
               Пароль от аккаунта для подтверждения:
             </label>
-            <input
-              id="delete-account-password"
-              autoComplete="current-password"
-              type="password"
-              required
-              placeholder="Введите ваш текущий пароль"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-xs text-slate-900 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
-            />
+            <div data-field-group className="flex items-center rounded-xl border border-slate-300 bg-white pl-3.5 focus-within:border-slate-400">
+              <input
+                id="delete-account-password"
+                autoComplete="current-password"
+                type={showPassword ? "text" : "password"}
+                required
+                placeholder="Введите текущий пароль"
+                value={password}
+                aria-invalid={Boolean(error?.toLowerCase().includes("парол"))}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError(null);
+                }}
+                className="h-11 min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none"
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
+                aria-controls="delete-account-password"
+                onClick={() => setShowPassword((shown) => !shown)}
+                className="grid size-11 shrink-0 cursor-pointer place-items-center text-slate-500 hover:text-slate-700"
+              >
+                {showPassword ? <Eye size={17} /> : <EyeOff size={17} />}
+              </button>
+            </div>
           </div>
 
           <label className="flex items-start gap-2.5 cursor-pointer select-none">

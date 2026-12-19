@@ -1,5 +1,7 @@
+import { toPageSize } from "@/shared/lib/pagination";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { adminAuthApi } from "@/entities/admin-auth";
 import { adminStaffApi, type AdminStaffListParams } from "@/entities/admin-staff";
 import { ROUTES } from "@/shared/config";
 import { AdminStaffView, type AdminStaffFilters } from "@/widgets/admin-staff";
@@ -9,8 +11,6 @@ interface AdminStaffPageProps {
 }
 
 export const dynamic = "force-dynamic";
-
-const STAFF_PAGE_LIMIT = "20";
 
 export default async function Page({ searchParams }: AdminStaffPageProps) {
   const cookieStore = await cookies();
@@ -23,12 +23,14 @@ export default async function Page({ searchParams }: AdminStaffPageProps) {
   const filters = getFilters(await searchParams);
 
   try {
-    const [staff, rolesResponse] = await Promise.all([
+    const [staff, rolesResponse, user] = await Promise.all([
       adminStaffApi.getList(getStaffListParams(filters), accessToken),
       adminStaffApi.getRoles(accessToken),
+      adminAuthApi.getMe(accessToken),
     ]);
 
-    return <AdminStaffView filters={filters} roles={rolesResponse.items} staff={staff} />;
+    const canDelete = user.role === "admin" || user.permissions.includes("admin:staff:delete");
+    return <AdminStaffView canDelete={canDelete} currentUserId={user.id} filters={filters} roles={rolesResponse.items} staff={staff} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">
@@ -46,6 +48,7 @@ const getFilters = (
 ): AdminStaffFilters => {
   return {
     is_active: getSearchParam(searchParams.is_active),
+    limit: String(toPageSize(searchParams.limit)),
     page: getPageParam(searchParams.page),
     q: getSearchParam(searchParams.q),
     role: getSearchParam(searchParams.role),
@@ -54,7 +57,7 @@ const getFilters = (
 
 const getStaffListParams = (filters: AdminStaffFilters): AdminStaffListParams => {
   const params: AdminStaffListParams = {
-    limit: STAFF_PAGE_LIMIT,
+    limit: filters.limit,
     page: filters.page,
   };
 

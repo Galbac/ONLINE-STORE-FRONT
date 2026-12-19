@@ -4,7 +4,7 @@ services:
       context: .
       target: dev
     working_dir: /app
-    command: yarn dev
+    command: yarn dev:fast
     ports:
       - "3000:3000"
     env_file:
@@ -14,6 +14,8 @@ services:
     volumes:
       - .:/app
       - frontend_node_modules_dev:/app/node_modules
+      - frontend_next_dev:/app/.next
 
 volumes:
   frontend_node_modules_dev:
+  frontend_next_dev:

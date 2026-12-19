@@ -1,3 +1,4 @@
+import { toPageSize } from "@/shared/lib/pagination";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -12,8 +13,6 @@ interface AdminOneCLogsPageProps {
 }
 
 export const dynamic = "force-dynamic";
-
-const LOGS_PAGE_LIMIT = "50";
 
 export default async function Page({ searchParams }: AdminOneCLogsPageProps) {
   const cookieStore = await cookies();
@@ -57,6 +56,7 @@ const getFilters = (
     date_to: getSearchParam(searchParams.date_to),
     direction: getSearchParam(searchParams.direction),
     entity_type: getSearchParam(searchParams.entity_type),
+    limit: String(toPageSize(searchParams.limit)),
     page: getPageParam(searchParams.page),
     q: getSearchParam(searchParams.q),
     status: getSearchParam(searchParams.status),
@@ -65,7 +65,7 @@ const getFilters = (
 
 const getLogsParams = (filters: AdminOneCLogFilters): AdminOneCLogsParams => {
   const params: AdminOneCLogsParams = {
-    limit: LOGS_PAGE_LIMIT,
+    limit: filters.limit,
     page: filters.page,
   };
 

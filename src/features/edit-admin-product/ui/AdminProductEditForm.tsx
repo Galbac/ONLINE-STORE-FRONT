@@ -1,6 +1,6 @@
 "use client";
 
-import { useFormChanges } from "@/shared/lib/useFormChanges";
+import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
 import { FilePreview, UnitSelect, numberProps } from "@/shared/ui/catalog-fields";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useState, useTransition } from "react";
@@ -22,7 +22,7 @@ interface AdminProductEditFormProps {
   canUpdate: boolean;
   canDelete: boolean;
   canDeleteUpload: boolean;
-  onSaved: () => Promise<void>;
+  onSaved: (leaving: boolean) => Promise<void>;
   categories: AdminCategoryListItemResponse[];
   product: AdminProductDetailResponse;
 }
@@ -34,10 +34,10 @@ interface FormFieldProps {
 }
 
 export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, categories, onSaved, product }: AdminProductEditFormProps) => {
-  const changes = useFormChanges(product);
   const isHydrated = useIsHydrated();
   const [images, setImages] = useState<AdminProductImageResponse[]>(sortImages(product.images ?? []));
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const changes = useFormChanges(product.id, selectedFiles.length > 0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -47,7 +47,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
     event.target.value = "";
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>, leaving: boolean) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     const payload = buildUpdatePayload(formData);
@@ -59,7 +59,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
       return;
     }
 
-    startTransition(async () => {
+    return saveInTransition(startTransition, async () => {
       try {
         const accessToken = getStoredAdminAccessToken();
 
@@ -75,7 +75,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
           accessToken,
         );
 
-        await onSaved();
+        await onSaved(leaving);
         for (let index = 0; index < selectedFiles.length; index += 1) {
           const file = selectedFiles[index];
           if (!file) {
@@ -95,6 +95,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
         }
 
         setSuccessMessage("Товар обновлен.");
+        return true;
       } catch (error: unknown) {
         setErrorMessage(getAdminErrorMessage(error, "Не удалось сохранить товар. Проверьте поля и попробуйте снова."));
       }
@@ -188,7 +189,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
   };
 
   return (
-    <form {...changes.bindings} className="space-y-6" onSubmit={handleSubmit}>
+    <form {...changes.bindings} className="space-y-6" onSubmit={changes.submit(handleSubmit)}>
       <fieldset className="min-w-0 space-y-6" disabled={!canUpdate || !isHydrated || isPending}>
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">

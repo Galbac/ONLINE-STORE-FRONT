@@ -1,18 +1,22 @@
 "use client";
 
+import { useFormChanges } from "@/shared/lib/useFormChanges";
+
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Save } from "lucide-react";
-import { adminStaffApi, type AdminRoleResponse } from "@/entities/admin-staff";
+import { adminStaffApi, permissionLabel, type AdminRoleResponse } from "@/entities/admin-staff";
 import { ROUTES } from "@/shared/config";
 import { getAdminErrorMessage } from "@/shared/api";
-import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { PhoneInput } from "@/shared/ui/phone-input";
+import { normalizePhoneNumber } from "@/shared/lib/format/phone";
 
 interface AdminStaffCreateViewProps {
   roles: AdminRoleResponse[];
 }
 
 export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
+  const changes = useFormChanges(null);
   const [selectedRoleCode, setSelectedRoleCode] = useState("");
   const [isPending, setIsPending] = useState(false);
   const [isReady, setIsReady] = useState(false);
@@ -24,7 +28,7 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
     return roles.find((role) => role.code === selectedRoleCode) ?? null;
   }, [roles, selectedRoleCode]);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>, leaving: boolean) => {
     event.preventDefault();
     if (!isReady || isPending) return;
     const formData = new FormData(event.currentTarget);
@@ -41,7 +45,7 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
     setIsPending(true);
     setError(null);
 
-    void adminStaffApi
+    return adminStaffApi
       .create({
         email: getNullableFormValue(formData, "email"),
         is_active: formData.get("is_active") === "true",
@@ -51,7 +55,8 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
         role: selectedRole.code,
       })
       .then((staff) => {
-        window.location.assign(ROUTES.ADMIN_STAFF_DETAILS(staff.id));
+        if (!leaving) window.location.assign(ROUTES.ADMIN_STAFF_DETAILS(staff.id));
+        return true;
       })
       .catch((err: unknown) => {
         setError(getAdminErrorMessage(err, "Не удалось создать сотрудника. Проверьте поля и права доступа."));
@@ -82,10 +87,10 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
       {error ? <Alert tone="error">{error}</Alert> : null}
 
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <form
+        <form {...changes.bindings}
           aria-busy={!isReady || isPending}
           className="border-border bg-bg-primary shadow-soft rounded-lg border p-5"
-          onSubmit={handleSubmit}
+          onSubmit={changes.submit(handleSubmit)}
         >
           <fieldset className="grid min-w-0 gap-4 border-0 p-0 md:grid-cols-2" disabled={!isReady}>
             <Input label="Имя" name="name" required />
@@ -162,7 +167,7 @@ const RolePermissionsCard = ({ role }: { role: AdminRoleResponse | null }) => {
                   className="border-border bg-bg-secondary rounded-lg border px-2.5 py-1 text-xs font-bold"
                   key={permission}
                 >
-                  {permission}
+                  {permissionLabel(permission)}
                 </span>
               ))
             ) : (
@@ -191,38 +196,24 @@ const Input = ({
   type?: string;
 }) => {
   const isPhone = type === "tel" || name === "phone";
-  const [val, setVal] = useState(() => (defaultValue && isPhone ? formatPhoneMask(defaultValue) : defaultValue ?? ""));
+  const [val, setVal] = useState(defaultValue ?? "");
 
   return (
     <label className="block">
       <span className="mb-2 block text-sm font-bold">{label}</span>
-      <input
-        className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
-        name={name}
-        required={required}
-        type={isPhone ? "tel" : type}
-        placeholder={isPhone ? "+7 (___) ___-__-__" : undefined}
-        maxLength={isPhone ? 18 : undefined}
-        autoComplete={isPhone ? "tel" : type === "password" ? "new-password" : undefined}
-        value={val}
-        onChange={(e) => {
-          if (isPhone) {
-            setVal(handlePhoneInputChange(e.target.value, val));
-          } else {
-            setVal(e.target.value);
-          }
-        }}
-        onFocus={() => {
-          if (isPhone && !val) {
-            setVal("+7 (");
-          }
-        }}
-        onBlur={() => {
-          if (isPhone && (val === "+7 (" || val === "+7")) {
-            setVal("");
-          }
-        }}
-      />
+      {isPhone ? (
+        <PhoneInput name={name} defaultValue={defaultValue ?? ""} required={required} />
+      ) : (
+        <input
+          className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
+          name={name}
+          required={required}
+          type={type}
+          autoComplete={type === "password" ? "new-password" : undefined}
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+        />
+      )}
     </label>
   );
 };

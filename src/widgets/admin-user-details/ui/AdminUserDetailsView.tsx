@@ -1,5 +1,6 @@
 "use client";
 
+import { Pagination } from "@/shared/ui/pagination";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
@@ -13,7 +14,8 @@ import {
 } from "@/entities/admin-user";
 import { ROUTES } from "@/shared/config";
 import { getAdminErrorMessage } from "@/shared/api";
-import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { PhoneInput } from "@/shared/ui/phone-input";
+import { formatPhoneMask, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { toPriceFormat, formatOrderStatus, formatDeliveryType } from "@/shared/lib/format";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/shared/ui";
 
@@ -26,7 +28,7 @@ type PendingAction = "block" | "unblock" | "update";
 
 export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDetailsViewProps) => {
   const [user, setUser] = useState(initialUser);
-  const changes = useFormChanges(user);
+  const changes = useFormChanges(user.id);
   const orders = initialOrders;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +36,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
   const [feedbackAction, setFeedbackAction] = useState<PendingAction | null>(null);
   const mutationPending = useRef(false);
 
-  const runAction = async (action: PendingAction, handler: () => Promise<void>): Promise<void> => {
+  const runAction = async (action: PendingAction, handler: () => Promise<void>): Promise<boolean | void> => {
     if (mutationPending.current) return;
     mutationPending.current = true;
     setFeedbackAction(action);
@@ -44,6 +46,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
 
     try {
       await handler();
+      return true;
     } catch (err: unknown) {
       setError(getAdminErrorMessage(err, "Операция не выполнена. Проверьте данные или войдите заново."));
     } finally {
@@ -52,11 +55,11 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
     }
   };
 
-  const handleUpdate = (event: FormEvent<HTMLFormElement>): void => {
+  const handleUpdate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
 
-    void runAction("update", async () => {
+    return runAction("update", async () => {
       const response = await adminUserApi.update(user.id, {
         email: getNullableFormValue(formData, "email"),
         is_active: formData.get("is_active") === "true",
@@ -186,17 +189,14 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
               <span className="text-text-muted text-sm">
                 Страница {orders.page} из {orders.pages || 1}
               </span>
-              <nav aria-label="Страницы заказов покупателя" className="flex gap-3 text-sm font-bold">
-                {orders.page > 1 ? <Link scroll={false} className="underline" href={`${ROUTES.ADMIN_USER(user.id)}?page=${orders.page - 1}`}>Назад</Link> : <span aria-disabled="true">Назад</span>}
-                {orders.page < orders.pages ? <Link scroll={false} className="underline" href={`${ROUTES.ADMIN_USER(user.id)}?page=${orders.page + 1}`}>Вперед</Link> : <span aria-disabled="true">Вперед</span>}
-              </nav>
+              <Pagination label="Страницы заказов покупателя" page={orders.page} pages={orders.pages} limit={orders.limit} />
             </div>
           </Card>
         </div>
 
         <div className="min-w-0 space-y-6">
           <Card title="Редактирование">
-            <form {...changes.bindings} className="space-y-3" onSubmit={handleUpdate}>
+            <form {...changes.bindings} className="space-y-3" onSubmit={changes.submit(handleUpdate)}>
               <Input defaultValue={user.name} label="Имя" name="name" required />
               <Input defaultValue={user.phone} label="Телефон" name="phone" required />
               <Input defaultValue={user.email ?? ""} label="Электронная почта" name="email" />
@@ -384,38 +384,23 @@ const Input = ({
   required?: boolean;
 }) => {
   const isPhone = name === "phone";
-  const [val, setVal] = useState(() => (defaultValue && isPhone ? formatPhoneMask(defaultValue) : defaultValue ?? ""));
+  const [val, setVal] = useState(defaultValue ?? "");
 
   return (
     <label className="block">
       <span className="mb-2 block text-sm font-bold">{label}</span>
-      <input
-        className="border-border focus:border-accent-primary placeholder:text-text-muted h-11 w-full rounded-lg border bg-transparent px-3 text-sm transition outline-none"
-        name={name}
-        required={required}
-        type={isPhone ? "tel" : "text"}
-        placeholder={isPhone ? "+7 (___) ___-__-__" : undefined}
-        maxLength={isPhone ? 18 : undefined}
-        autoComplete={isPhone ? "tel" : undefined}
-        value={val}
-        onChange={(e) => {
-          if (isPhone) {
-            setVal(handlePhoneInputChange(e.target.value, val));
-          } else {
-            setVal(e.target.value);
-          }
-        }}
-        onFocus={() => {
-          if (isPhone && !val) {
-            setVal("+7 (");
-          }
-        }}
-        onBlur={() => {
-          if (isPhone && (val === "+7 (" || val === "+7")) {
-            setVal("");
-          }
-        }}
-      />
+      {isPhone ? (
+        <PhoneInput name={name} defaultValue={defaultValue ?? ""} required={required} />
+      ) : (
+        <input
+          className="border-border focus:border-accent-primary placeholder:text-text-muted h-11 w-full rounded-lg border bg-transparent px-3 text-sm transition outline-none"
+          name={name}
+          required={required}
+          type="text"
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+        />
+      )}
     </label>
   );
 };

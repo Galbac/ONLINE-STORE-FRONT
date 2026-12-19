@@ -1,9 +1,14 @@
+import type { RegistrationMethod } from "@/shared/config";
 export interface SendRegisterOtpRequest {
+  verification_method: RegistrationMethod;
   email: string;
   phone?: string | null;
 }
 
 export interface SendRegisterOtpResponse {
+  verification_method: RegistrationMethod;
+  call_phone: string | null;
+  challenge_id: string | null;
   message: string;
   email: string;
   expires_in: number;
@@ -13,6 +18,8 @@ export interface SendRegisterOtpResponse {
 export type UserRole = "customer" | "manager" | "admin" | string;
 
 export interface UserRegisterRequest {
+  verification_method: RegistrationMethod;
+  challenge_id: string | null;
   name: string;
   phone: string;
   password: string;

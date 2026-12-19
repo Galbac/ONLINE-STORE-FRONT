@@ -3,8 +3,9 @@ import { AdminCategoriesView } from "./AdminCategoriesView";
 
 interface AdminCategoriesPageProps {
   categories: AdminCategoryListItemResponse[];
+  canDelete: boolean;
 }
 
-export const AdminCategoriesPage = ({ categories }: AdminCategoriesPageProps) => {
-  return <AdminCategoriesView initialCategories={categories} />;
+export const AdminCategoriesPage = ({ categories, canDelete }: AdminCategoriesPageProps) => {
+  return <AdminCategoriesView initialCategories={categories} canDelete={canDelete} />;
 };

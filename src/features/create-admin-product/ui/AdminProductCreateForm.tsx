@@ -1,5 +1,7 @@
 "use client";
 
+import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
+
 import { FilePreview, UnitSelect, numberProps, fillSlug } from "@/shared/ui/catalog-fields";
 import { useState, useTransition } from "react";
 import Link from "next/link";
@@ -28,6 +30,7 @@ const defaultDecimal = {
 
 export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormProps) => {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const changes = useFormChanges(null, selectedFiles.length > 0);
   const [created, setCreated] = useState<{ id: number; uploaded: number } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -38,7 +41,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
     event.target.value = "";
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>, leaving: boolean) => {
     event.preventDefault();
 
     if (isPending) return;
@@ -51,7 +54,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
       return;
     }
 
-    startTransition(async () => {
+    return saveInTransition(startTransition, async () => {
       let productId = created?.id;
       let uploaded = created?.uploaded ?? 0;
       try {
@@ -72,7 +75,8 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
         }
 
         setSuccessMessage("Товар создан.");
-        window.location.replace(ROUTES.ADMIN_PRODUCT_EDIT(productId));
+        if (!leaving) window.location.replace(ROUTES.ADMIN_PRODUCT_EDIT(productId));
+        return true;
       } catch (error: unknown) {
         if (productId) {
           setCreated({ id: productId, uploaded });
@@ -86,7 +90,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
   };
 
   return (
-    <form className="space-y-6" onSubmit={handleSubmit}>
+    <form {...changes.bindings} className="space-y-6" onSubmit={changes.submit(handleSubmit)}>
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>

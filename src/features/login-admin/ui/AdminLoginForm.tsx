@@ -11,7 +11,6 @@ import { handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/forma
 interface AdminLoginFormValues {
   login: string;
   password: string;
-  rememberMe: boolean;
 }
 
 interface FormFieldProps {
@@ -23,7 +22,6 @@ interface FormFieldProps {
 const initialValues: AdminLoginFormValues = {
   login: "",
   password: "",
-  rememberMe: false,
 };
 
 export const AdminLoginForm = () => {
@@ -42,7 +40,7 @@ export const AdminLoginForm = () => {
 
   const isBusy = !isHydrated || isPending;
 
-  const handleChange = (field: keyof AdminLoginFormValues, value: string | boolean): void => {
+  const handleChange = (field: keyof AdminLoginFormValues, value: string): void => {
     setValues((currentValues) => ({
       ...currentValues,
       [field]: value,
@@ -76,7 +74,7 @@ export const AdminLoginForm = () => {
         storeAdminAuthTokens({
           accessToken: response.access_token,
           refreshToken: response.refresh_token,
-          remember: values.rememberMe,
+          remember: true,
         });
 
         await adminAuthApi.getMe(response.access_token);
@@ -166,18 +164,6 @@ export const AdminLoginForm = () => {
           </div>
         </FormField>
       </div>
-
-      {/* Запомнить этот браузер */}
-      <label className="mt-4 flex cursor-pointer items-center gap-2.5 select-none text-sm text-slate-600 transition-colors hover:text-slate-900">
-        <input
-          className="size-4 rounded border-slate-300 text-emerald-600 transition focus:ring-emerald-500/20"
-          checked={values.rememberMe}
-          disabled={isBusy}
-          type="checkbox"
-          onChange={(event) => handleChange("rememberMe", event.target.checked)}
-        />
-        <span>Запомнить этот браузер</span>
-      </label>
 
       {/* Сообщения об ошибках */}
       {errorMessage ? (

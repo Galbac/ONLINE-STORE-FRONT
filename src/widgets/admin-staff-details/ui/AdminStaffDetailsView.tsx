@@ -8,13 +8,15 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Save, Trash2, UserX } from "lucide-react";
 import {
   adminStaffApi,
+  permissionLabel,
   type AdminRoleResponse,
   type AdminStaffDetailResponse,
 } from "@/entities/admin-staff";
 import { ROUTES } from "@/shared/config";
 import type { AdminMeResponse } from "@/entities/admin-auth";
 import { getAdminErrorMessage } from "@/shared/api";
-import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { PhoneInput } from "@/shared/ui/phone-input";
+import { formatPhoneMask, normalizePhoneNumber } from "@/shared/lib/format/phone";
 
 interface AdminStaffDetailsViewProps {
   currentUser: AdminMeResponse;
@@ -27,7 +29,8 @@ type PendingAction = "deactivate" | "delete" | "role" | "update";
 export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: AdminStaffDetailsViewProps) => {
   const router = useRouter();
   const [staff, setStaff] = useState(initialStaff);
-  const changes = useFormChanges(staff);
+  const changes = useFormChanges(staff.id);
+  const roleChanges = useFormChanges(staff.role);
   const [selectedRoleCode, setSelectedRoleCode] = useState<string>(initialStaff.role);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +53,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
       ? staff.permissions
       : (currentRole?.permissions ?? []);
 
-  const runAction = async (action: PendingAction, handler: () => Promise<void>): Promise<void> => {
+  const runAction = async (action: PendingAction, handler: () => Promise<void>): Promise<boolean | void> => {
     setPendingAction(action);
     setMessage(null);
     setError(null);
@@ -58,6 +61,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
     try {
       await handler();
       if (action !== "delete") router.refresh();
+      return true;
     } catch (err: unknown) {
       setError(getAdminErrorMessage(err, "Операция не выполнена. Проверьте данные или войдите заново."));
     } finally {
@@ -65,11 +69,11 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
     }
   };
 
-  const handleUpdate = (event: FormEvent<HTMLFormElement>): void => {
+  const handleUpdate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
 
-    void runAction("update", async () => {
+    return runAction("update", async () => {
       const response = await adminStaffApi.update(staff.id, {
         email: getNullableFormValue(formData, "email"),
         is_active: formData.get("is_active") === "true",
@@ -82,11 +86,11 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
     });
   };
 
-  const handleRoleChange = (event: FormEvent<HTMLFormElement>): void => {
+  const handleRoleChange = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
 
-    void runAction("role", async () => {
+    return runAction("role", async () => {
       const response = await adminStaffApi.changeRole(staff.id, {
         role: getRequiredFormValue(formData, "role"),
       });
@@ -180,7 +184,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
                     className="border-border bg-bg-secondary rounded-lg border px-2.5 py-1 text-xs font-bold"
                     key={permission}
                   >
-                    {permission}
+                    {permissionLabel(permission)}
                   </span>
                 ))}
               </div>
@@ -192,7 +196,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
 
         <div className="space-y-6">
           <Card title="Редактирование">
-            <form {...changes.bindings} className="space-y-3" onSubmit={handleUpdate}>
+            <form {...changes.bindings} className="space-y-3" onSubmit={changes.submit(handleUpdate)}>
               <fieldset className="space-y-3" disabled={!canUpdate || pendingAction !== null}>
               <Input defaultValue={staff.name} label="Имя" name="name" required />
               <Input defaultValue={staff.phone} label="Телефон" name="phone" required />
@@ -217,7 +221,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
 
           {canChangeRole ? (
           <Card title="Смена роли">
-            <form className="space-y-3" onSubmit={handleRoleChange}>
+            <form {...roleChanges.bindings} className="space-y-3" onSubmit={roleChanges.submit(handleRoleChange)}>
               <label className="block">
                 <span className="mb-2 block text-sm font-bold">Роль</span>
                 <select
@@ -328,38 +332,23 @@ const Input = ({
   type?: string;
 }) => {
   const isPhone = type === "tel" || name === "phone";
-  const [val, setVal] = useState(() => (defaultValue && isPhone ? formatPhoneMask(defaultValue) : defaultValue ?? ""));
+  const [val, setVal] = useState(defaultValue ?? "");
 
   return (
     <label className="block">
       <span className="mb-2 block text-sm font-bold">{label}</span>
-      <input
-        className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
-        name={name}
-        required={required}
-        type={isPhone ? "tel" : type}
-        placeholder={isPhone ? "+7 (___) ___-__-__" : undefined}
-        maxLength={isPhone ? 18 : undefined}
-        autoComplete={isPhone ? "tel" : undefined}
-        value={val}
-        onChange={(e) => {
-          if (isPhone) {
-            setVal(handlePhoneInputChange(e.target.value, val));
-          } else {
-            setVal(e.target.value);
-          }
-        }}
-        onFocus={() => {
-          if (isPhone && !val) {
-            setVal("+7 (");
-          }
-        }}
-        onBlur={() => {
-          if (isPhone && (val === "+7 (" || val === "+7")) {
-            setVal("");
-          }
-        }}
-      />
+      {isPhone ? (
+        <PhoneInput name={name} defaultValue={defaultValue ?? ""} required={required} />
+      ) : (
+        <input
+          className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
+          name={name}
+          required={required}
+          type={type}
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+        />
+      )}
     </label>
   );
 };

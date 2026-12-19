@@ -1,3 +1,4 @@
+import type { RegistrationMethod } from "@/shared/config";
 export interface DayScheduleItem {
   day: number;
   day_name: string;
@@ -19,13 +20,11 @@ export interface AdminSettingsResponse {
   phone?: string | null;
   pickup_enabled: boolean;
   shop_name: string;
+  registration_verification_methods?: RegistrationMethod[];
   legal_name?: string | null;
   inn?: string | null;
   ogrn?: string | null;
   phone_verification_method?: "sms" | "call";
-  privacy_policy_url?: string | null;
-  user_agreement_url?: string | null;
-  personal_data_consent_url?: string | null;
   payment_provider?: "yookassa" | "robokassa" | string;
   robokassa_merchant_login?: string | null;
   robokassa_password_1_configured?: boolean;
@@ -41,6 +40,6 @@ export interface AdminSettingsResponse {
   current_status_text?: string | null;
 }
 
-export type AdminSettingsPayloadValue = boolean | number | string | DayScheduleItem[] | null;
+export type AdminSettingsPayloadValue = boolean | number | string | DayScheduleItem[] | RegistrationMethod[] | null;
 
 export type AdminSettingsPayload = Record<string, AdminSettingsPayloadValue>;

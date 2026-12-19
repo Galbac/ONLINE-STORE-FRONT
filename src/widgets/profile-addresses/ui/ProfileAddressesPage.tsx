@@ -6,7 +6,7 @@ import { ProfileAddressesView } from "./ProfileAddressesView";
 const emptyAddresses: AddressListResponse = {
   items: [],
   total: 0,
-  limit: 100,
+  limit: 10,
   offset: 0,
 };
 

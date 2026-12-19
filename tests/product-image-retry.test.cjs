@@ -27,6 +27,7 @@ for (const failedIndex of [0, 1]) {
     let cursor = 0, creates = 0, fail = true, pending;
     const state = [], images = [], redirects = [];
     const modules = {
+      "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/catalog-fields": {},
       react: {
         useState(initial) {

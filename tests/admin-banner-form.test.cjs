@@ -7,19 +7,21 @@ const ts = require("typescript");
 
 function fixture(confirmed) {
   const banner = { id: 45, title: "Баннер", bg_color: "#059669", sort_order: 0, is_active: true };
-  const state = [false, true, [banner], true, banner.title, "", "", "/catalog", banner.bg_color, 0, "", true, 45, null];
+  const state = [1, false, true, [banner], true, banner.title, "", "", "/catalog", banner.bg_color, 0, "", true, 45, null];
   const calls = [];
   const tasks = [];
   let cursor = 0;
   const noop = () => null;
   const imports = {
-    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true}) },
+    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
+    "@/shared/lib/useUnsavedChanges": { guardNavigation: proceed => proceed() },
     "@/shared/ui/action-dialog": { confirmAction: async () => confirmed },
     react: { useState: initial => { const slot = cursor++; if (!(slot in state)) state[slot] = initial; return [state[slot], value => { state[slot] = value; }]; }, useTransition: () => [false, callback => tasks.push(callback())], useCallback: callback => callback, useEffect: noop },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": new Proxy({}, { get: () => noop }),
     "@/shared/ui": { Button: noop },
-    "@/shared/api": { getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error", adminApiClient: { delete: async url => calls.push(url), get: async () => ({ items: [] }) } },
+    "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({ page: 1, limit: 10, setPage: noop, changeLimit: noop }) },
+    "@/shared/api": { getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error", adminApiClient: { delete: async url => calls.push(url), get: async () => ({ items: [], pages: 0 }) } },
   };
   const module = { exports: {} };
   const source = fs.readFileSync(path.join(__dirname, "../src/app/(admin-panel)/admin/banners/page.tsx"), "utf8");

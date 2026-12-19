@@ -27,6 +27,7 @@ export interface AdminNavigationItem {
   label: string;
   requiredPermissions: string[];
   allowedRoles?: string[];
+  hiddenInMenu?: boolean;
 }
 
 export interface AdminNavigationGroup {
@@ -164,6 +165,7 @@ export const adminNavigationGroups: AdminNavigationGroup[] = [
       },
       {
         href: ROUTES.ADMIN_SYSTEM_HEALTH,
+        hiddenInMenu: true,
         icon: Activity,
         label: "Состояние системы",
         requiredPermissions: ["admin:settings:read"],

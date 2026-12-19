@@ -646,11 +646,6 @@ export const CheckoutView = ({
                   type="tel"
                   placeholder="+7 (___) ___-__-__"
                   maxLength={18}
-                  onFocus={() => {
-                    if (!contact.phone) {
-                      handleContactChange("phone", "+7 (");
-                    }
-                  }}
                   onBlur={() => {
                     if (contact.phone === "+7 (" || contact.phone === "+7") {
                       handleContactChange("phone", "");
@@ -832,6 +827,7 @@ export const CheckoutView = ({
           </aside>
         </form>
         <PhoneVerificationModal
+          key={currentUser?.phone || contact.phone}
           returnFocusRef={verificationTriggerRef}
           isOpen={isVerifyModalOpen}
           phone={currentUser?.phone || contact.phone || ""}
@@ -877,7 +873,6 @@ interface FieldProps {
   placeholder?: string;
   maxLength?: number;
   required?: boolean;
-  onFocus?: () => void;
   onBlur?: () => void;
   onChange: (value: string) => void;
 }
@@ -886,7 +881,6 @@ const Field = ({
   label,
   error,
   onChange,
-  onFocus,
   onBlur,
   placeholder,
   maxLength,
@@ -902,9 +896,9 @@ const Field = ({
         aria-invalid={error || undefined}
         required={required}
         type={type}
+        autoComplete={type === "tel" ? "tel" : undefined}
         placeholder={placeholder}
         maxLength={maxLength}
-        onFocus={onFocus}
         onBlur={onBlur}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -1249,7 +1243,7 @@ const OrderSummary = ({
   onMarketingConsentChange,
   pointsToSpend,
 }: OrderSummaryProps) => {
-  const { isMaintenance, offerHref, personalDataConsentHref, privacyHref } = useDynamicStoreInfo();
+  const { isMaintenance } = useDynamicStoreInfo();
   const feedbackRef = useRef<HTMLDivElement>(null);
   const hasInvalidPromo = Boolean(onRemoveInvalidPromo);
   useEffect(() => {
@@ -1473,7 +1467,7 @@ const OrderSummary = ({
         Нажимая «Создать заказ», вы соглашаетесь с условиями{" "}
         <Link
           className="font-semibold text-emerald-700 hover:underline"
-          href={offerHref}
+          href={ROUTES.OFFER}
           target="_blank"
         >
           Публичной оферты
@@ -1481,7 +1475,7 @@ const OrderSummary = ({
         и даете{" "}
         <Link
           className="font-semibold text-emerald-700 hover:underline"
-          href={personalDataConsentHref}
+          href={ROUTES.PERSONAL_DATA_CONSENT}
           target="_blank"
         >
           Согласие на обработку персональных данных
@@ -1489,7 +1483,7 @@ const OrderSummary = ({
         в соответствии с{" "}
         <Link
           className="font-semibold text-emerald-700 hover:underline"
-          href={privacyHref}
+          href={ROUTES.PRIVACY}
           target="_blank"
         >
           Политикой конфиденциальности

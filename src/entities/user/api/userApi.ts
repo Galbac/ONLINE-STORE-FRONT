@@ -6,6 +6,11 @@ const getAuthHeaders = (accessToken?: string | null): HeadersInit | undefined =>
   return accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined;
 };
 
+type PhoneChallenge = MessageResponse & (
+  | { verification_method: "sms"; call_phone?: null }
+  | { verification_method: "call"; call_phone: string }
+);
+
 export const userApi = {
   getMe: async (accessToken?: string | null, signal?: AbortSignal): Promise<UserMeResponse> => {
     return apiClient.get<UserMeResponse>(
@@ -27,14 +32,13 @@ export const userApi = {
     );
   },
 
-  sendPhoneOtp: async (): Promise<MessageResponse & { call_phone?: string | null }> => {
-    return apiClient.post<undefined, MessageResponse>(API_ENDPOINTS.USER.PHONE_SEND_OTP);
+  sendPhoneOtp: async (): Promise<PhoneChallenge> => {
+    return apiClient.post<undefined, PhoneChallenge>(API_ENDPOINTS.USER.PHONE_SEND_OTP);
   },
 
-  verifyPhoneOtp: async (otp_code: string): Promise<UserMeResponse> => {
-    return apiClient.post<{ otp_code: string }, UserMeResponse>(API_ENDPOINTS.USER.PHONE_VERIFY_OTP, {
-      otp_code,
-    });
+  verifyPhoneOtp: async (otp_code: string): Promise<UserMeResponse | { pending: true }> => {
+    const data = { otp_code, allow_pending: otp_code === "call" };
+    return apiClient.post<typeof data, UserMeResponse | { pending: true }>(API_ENDPOINTS.USER.PHONE_VERIFY_OTP, data);
   },
 
   deleteMe: async (data: UserMeDeleteRequest): Promise<MessageResponse> => {

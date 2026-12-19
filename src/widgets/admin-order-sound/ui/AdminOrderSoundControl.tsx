@@ -84,11 +84,6 @@ export const AdminOrderSoundControl = () => {
             className="mt-1 h-11 w-full accent-emerald-600"
           />
         </label>
-
-        <p className="text-xs leading-5 text-slate-600">
-          Общие настройки — в разделе «Уведомления». На телефоне звук работает, пока админка
-          открыта.
-        </p>
         {error && (
           <p role="alert" className="text-xs text-red-700">
             {error}

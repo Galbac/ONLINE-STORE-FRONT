@@ -1,6 +1,9 @@
 "use client";
 
-import { useFormChanges } from "@/shared/lib/useFormChanges";
+import { Pagination, useListPagination } from "@/shared/ui/pagination";
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
+import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { Plus, Trash2, Pencil } from "lucide-react";
@@ -20,6 +23,8 @@ interface BannerItem {
 }
 
 export default function AdminBannersPage() {
+  const { page, setPage, limit, changeLimit } = useListPagination();
+  const [pages, setPages] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [banners, setBanners] = useState<BannerItem[]>([]);
@@ -33,7 +38,7 @@ export default function AdminBannersPage() {
   const [imageUrl, setImageUrl] = useState("");
   const [isActive, setIsActive] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const changes = useFormChanges(showCreate ? editingId : null);
+  const changes = useFormChanges(showCreate ? editingId ?? "new" : null);
   const [error, setError] = useState<string | null>(null);
 
   const resetForm = () => {
@@ -58,10 +63,15 @@ export default function AdminBannersPage() {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await adminApiClient.get<{ items: BannerItem[] }>("/api/admin/banners", undefined, {
+      const data = await adminApiClient.get<{ items: BannerItem[]; pages: number }>("/api/admin/banners", { page, limit }, {
         Authorization: `Bearer ${token}`,
       }, signal);
-      if (!signal?.aborted) { setBanners(data.items); setHasLoaded(true); }
+      if (!signal?.aborted) {
+        setPages(data.pages);
+        if (page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
+        else setBanners(data.items);
+        setHasLoaded(true);
+      }
     } catch (error: unknown) {
       if (signal?.aborted) return;
       setBanners([]);
@@ -70,7 +80,7 @@ export default function AdminBannersPage() {
     } finally {
       if (!signal?.aborted) setIsLoading(false);
     }
-  }, []);
+  }, [page, limit, setPage]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -87,7 +97,7 @@ export default function AdminBannersPage() {
       return;
     }
 
-    startTransition(async () => {
+    return saveInTransition(startTransition, async () => {
       try {
         setError(null);
         const payload = {
@@ -111,6 +121,7 @@ export default function AdminBannersPage() {
         setBadge("");
         setShowCreate(false);
         await loadBanners();
+        return true;
       } catch (error: unknown) {
         setError(getAdminErrorMessage(error, "Не удалось сохранить баннер"));
       }
@@ -146,7 +157,7 @@ export default function AdminBannersPage() {
           <p className="text-xs text-slate-500">Управление рекламными баннерами и акциями на главной странице</p>
         </div>
 
-        <Button disabled={isPending} onClick={() => { resetForm(); setShowCreate(!showCreate); }} className="gap-2">
+        <Button disabled={isPending} onClick={() => guardNavigation(() => { resetForm(); setShowCreate(!showCreate); })} className="gap-2">
           <Plus size={16} />
           {showCreate ? "Отмена" : "Добавить баннер"}
         </Button>
@@ -156,7 +167,7 @@ export default function AdminBannersPage() {
       {isLoading ? <p role="status">Загрузка баннеров…</p> : null}
       {!isLoading && hasLoaded && banners.length === 0 ? <p role="status">Баннеров пока нет</p> : null}
       {showCreate && (
-        <form {...changes.bindings} onSubmit={handleCreate} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4 animate-in fade-in-0 duration-150">
+        <form {...changes.bindings} onSubmit={changes.submit(handleCreate)} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4 animate-in fade-in-0 duration-150">
           <h2 className="text-sm font-bold text-slate-900">{editingId === null ? "Новый баннер" : "Редактирование баннера"}</h2>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -253,7 +264,7 @@ export default function AdminBannersPage() {
                     {b.badge}
                   </span>
                 ) : <span />}
-                <button type="button" aria-label={`Редактировать ${b.title}`} onClick={() => handleEdit(b)} className="p-1 text-slate-500 hover:text-emerald-600"><Pencil size={16} /></button>
+                <button type="button" aria-label={`Редактировать ${b.title}`} onClick={() => guardNavigation(() => handleEdit(b))} className="p-1 text-slate-500 hover:text-emerald-600"><Pencil size={16} /></button>
                 <button
                   aria-label={`Удалить ${b.title}`}
                   disabled={isPending}
@@ -275,6 +286,7 @@ export default function AdminBannersPage() {
           </div>
         ))}
       </div>
+      <Pagination page={page} pages={pages} limit={limit} onLimitChange={changeLimit} onPageChange={setPage} disabled={isLoading || isPending} />
     </div>
   );
 }

@@ -1,8 +1,10 @@
 "use client";
 
+import { PaginationFooter } from "@/shared/ui/pagination";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Eye, Plus, Search, Trash2, ToggleLeft, ToggleRight } from "lucide-react";
@@ -16,6 +18,7 @@ import { getAdminErrorMessage } from "@/shared/api";
 
 export interface AdminDiscountFilters {
   is_active: string;
+  limit: string;
   page: string;
   q: string;
   type: string;
@@ -29,7 +32,12 @@ interface AdminDiscountsViewProps {
 type PendingAction = `activate-${number}` | `deactivate-${number}` | `delete-${number}`;
 
 export const AdminDiscountsView = ({ discounts, filters }: AdminDiscountsViewProps) => {
-  const [items, setItems] = useState(discounts.items);
+  const router = useRouter();
+  const [updated, setUpdated] = useState<{ initial: typeof discounts; items: typeof discounts.items } | null>(null);
+  const items = updated?.initial === discounts ? updated.items : discounts.items;
+  const setItems = (update: (current: typeof items) => typeof items) => {
+    setUpdated({ initial: discounts, items: update(items) });
+  };
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
@@ -80,6 +88,13 @@ export const AdminDiscountsView = ({ discounts, filters }: AdminDiscountsViewPro
     void runAction(`delete-${discountId}`, async () => {
       const response = await adminDiscountApi.delete(discountId);
       setItems((currentItems) => currentItems.filter((item) => item.id !== discountId));
+      if (items.length === 1 && discounts.page > 1) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("page", String(discounts.page - 1));
+        router.replace(url.pathname + url.search, { scroll: false });
+      } else {
+        router.refresh();
+      }
       setMessage(response.message);
     });
   };
@@ -159,7 +174,7 @@ export const AdminDiscountsView = ({ discounts, filters }: AdminDiscountsViewPro
           <p className="text-text-secondary p-5">По выбранным фильтрам скидки не найдены.</p>
         )}
 
-        <Pagination discounts={discounts} filters={filters} />
+        <PaginationFooter list={discounts} />
       </section>
     </div>
   );
@@ -359,69 +374,6 @@ const StatusPill = ({
   );
 };
 
-const Pagination = ({
-  discounts,
-  filters,
-}: {
-  discounts: AdminDiscountListResponse;
-  filters: AdminDiscountFilters;
-}) => {
-  const previousPage = Math.max(discounts.page - 1, 1);
-  const nextPage = Math.min(discounts.page + 1, discounts.pages || 1);
-
-  return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t p-4">
-      <p className="text-text-secondary text-sm">
-        {discounts.total > 0
-          ? `${(discounts.page - 1) * discounts.limit + 1}-${Math.min(
-              discounts.page * discounts.limit,
-              discounts.total,
-            )} из ${discounts.total}`
-          : "0 из 0"}
-      </p>
-      <div className="flex gap-2">
-        <PaginationLink
-          disabled={discounts.page <= 1}
-          href={createDiscountsHref(filters, previousPage)}
-          label="Назад"
-        />
-        <PaginationLink
-          disabled={discounts.page >= discounts.pages}
-          href={createDiscountsHref(filters, nextPage)}
-          label="Вперед"
-        />
-      </div>
-    </div>
-  );
-};
-
-const PaginationLink = ({
-  disabled,
-  href,
-  label,
-}: {
-  disabled: boolean;
-  href: string;
-  label: string;
-}) => {
-  if (disabled) {
-    return (
-      <span aria-disabled="true" className="border-border text-text-muted inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold opacity-60">
-        {label}
-      </span>
-    );
-  }
-
-  return (
-    <a
-      className="border-border hover:bg-bg-hover inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold transition"
-      href={href}
-    >
-      {label}
-    </a>
-  );
-};
-
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => {
   return (
     <div
@@ -441,19 +393,6 @@ const TableHeader = ({ children }: { children?: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
 };
 
-const createDiscountsHref = (filters: AdminDiscountFilters, page: number): string => {
-  const params = new URLSearchParams();
-
-  Object.entries({ ...filters, page: String(page) }).forEach(([key, value]) => {
-    if (value) {
-      params.set(key, value);
-    }
-  });
-
-  const query = params.toString();
-
-  return query ? `${ROUTES.ADMIN_DISCOUNTS}?${query}` : ROUTES.ADMIN_DISCOUNTS;
-};
 
 const getTargetTypeLabel = (type: string): string => {
   const labels: Record<string, string> = {

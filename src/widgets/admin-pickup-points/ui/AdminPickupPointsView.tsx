@@ -1,7 +1,10 @@
 "use client";
 
+import { PaginationFooter } from "@/shared/ui/pagination";
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
 import { useRouter } from "next/navigation";
-import { useFormChanges } from "@/shared/lib/useFormChanges";
+import { useFormChanges, type SaveResult } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Edit2, Save, Trash2, X } from "lucide-react";
@@ -13,9 +16,10 @@ import {
 import { ROUTES } from "@/shared/config";
 import { AdminTableCell as TableCell } from "@/shared/ui";
 import { getAdminErrorMessage } from "@/shared/api";
-import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { PhoneInput } from "@/shared/ui/phone-input";
+import { formatPhoneMask, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { DeliveryTabs } from "@/widgets/admin-delivery-settings";
-import { DeliveryCreatePanel, Filters, Pagination, type AdminDeliveryFilters } from "@/widgets/admin-delivery-zones";
+import { DeliveryCreatePanel, Filters, type AdminDeliveryFilters } from "@/widgets/admin-delivery-zones";
 
 interface AdminPickupPointsViewProps {
   canUpdate: boolean;
@@ -62,7 +66,7 @@ export const AdminPickupPointsView = ({
     }
   };
 
-  const handleCreate = (event: FormEvent<HTMLFormElement>): void => {
+  const handleCreate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -70,31 +74,33 @@ export const AdminPickupPointsView = ({
     setMessage(null);
     setError(null);
 
-    void adminDeliveryApi
+    return adminDeliveryApi
       .createPickupPoint(getPickupPointPayload(formData))
       .then(async () => {
         form.reset();
         setCreateFormKey(value => value + 1);
         await refreshList();
         setMessage("Точка самовывоза создана.");
+        return true;
       })
       .catch((err: unknown) => setError(getAdminErrorMessage(err, "Не удалось создать точку самовывоза.")))
       .finally(() => setPendingId(null));
   };
 
-  const handleUpdate = (event: FormEvent<HTMLFormElement>, pointId: number): void => {
+  const handleUpdate = (event: FormEvent<HTMLFormElement>, pointId: number) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     setPendingId(pointId);
     setMessage(null);
     setError(null);
 
-    void adminDeliveryApi
+    return adminDeliveryApi
       .updatePickupPoint(pointId, getPickupPointPayload(formData))
       .then(async () => {
         await refreshList();
         setEditingPointId(null);
         setMessage("Точка самовывоза сохранена.");
+        return true;
       })
       .catch((err: unknown) => setError(getAdminErrorMessage(err, "Не удалось сохранить точку самовывоза.")))
       .finally(() => setPendingId(null));
@@ -168,9 +174,9 @@ export const AdminPickupPointsView = ({
                     canDelete={canDelete}
                     editing={editingPointId === point.id}
                     key={point.id}
-                    onCancel={() => setEditingPointId(null)}
+                    onCancel={() => guardNavigation(() => setEditingPointId(null))}
                     onDelete={() => handleDelete(point.id)}
-                    onEdit={() => setEditingPointId(point.id)}
+                    onEdit={() => guardNavigation(() => setEditingPointId(point.id))}
                     onUpdate={(event) => handleUpdate(event, point.id)}
                     pending={pendingId === point.id}
                     point={point}
@@ -182,12 +188,7 @@ export const AdminPickupPointsView = ({
         ) : (
           <p className="text-text-secondary p-5">Точки самовывоза не найдены.</p>
         )}
-        <Pagination
-          filters={filters}
-          page={listing.page}
-          pages={listing.pages}
-          route={ROUTES.ADMIN_DELIVERY_PICKUP_POINTS}
-        />
+        <PaginationFooter list={listing} />
       </section>
     </div>
   );
@@ -210,7 +211,7 @@ const PickupPointRow = ({
   onCancel: () => void;
   onDelete: () => void;
   onEdit: () => void;
-  onUpdate: (event: FormEvent<HTMLFormElement>) => void;
+  onUpdate: (event: FormEvent<HTMLFormElement>) => SaveResult;
   pending: boolean;
   point: AdminPickupPointResponse;
 }) => {
@@ -287,13 +288,13 @@ const PickupPointForm = ({
   submitText,
 }: {
   disabled: boolean;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => SaveResult;
   point?: AdminPickupPointResponse;
   submitText: string;
 }) => {
-  const changes = useFormChanges(point);
+  const changes = useFormChanges(point?.id);
   return (
-  <form {...changes.bindings} className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${point ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={onSubmit}>
+  <form {...changes.bindings} className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${point ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={changes.submit(onSubmit)}>
     <Input defaultValue={point?.city} label="Город" name="city" required />
     <Input defaultValue={point?.name} label="Название" name="name" required />
     <Input defaultValue={point?.address} label="Адрес" name="address" required />
@@ -353,40 +354,25 @@ const Input = ({
   type?: string;
 }) => {
   const isPhone = name === "phone" || type === "tel";
-  const [val, setVal] = useState(() => (defaultValue && isPhone ? formatPhoneMask(defaultValue) : defaultValue ?? ""));
+  const [val, setVal] = useState(defaultValue ?? "");
 
   return (
     <label className="block">
       <span className="mb-2 block text-sm font-bold">{label}</span>
-      <input
-        className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
-        name={name}
-        required={required}
-        min={min}
-        step={step}
-        type={isPhone ? "tel" : type}
-        placeholder={isPhone ? "+7 (___) ___-__-__" : undefined}
-        maxLength={isPhone ? 18 : undefined}
-        autoComplete={isPhone ? "tel" : undefined}
-        value={val}
-        onChange={(e) => {
-          if (isPhone) {
-            setVal(handlePhoneInputChange(e.target.value, val));
-          } else {
-            setVal(e.target.value);
-          }
-        }}
-        onFocus={() => {
-          if (isPhone && !val) {
-            setVal("+7 (");
-          }
-        }}
-        onBlur={() => {
-          if (isPhone && (val === "+7 (" || val === "+7")) {
-            setVal("");
-          }
-        }}
-      />
+      {isPhone ? (
+        <PhoneInput name={name} defaultValue={defaultValue ?? ""} required={required} />
+      ) : (
+        <input
+          className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
+          name={name}
+          required={required}
+          min={min}
+          step={step}
+          type={type}
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+        />
+      )}
     </label>
   );
 };

@@ -1,5 +1,7 @@
 "use client";
 
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
 import { Suspense, useEffect, useRef, useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -66,10 +68,10 @@ export const PullToRefresh = ({ children }: PullToRefreshProps) => {
   const handleTouchEnd = () => {
     const shouldRefresh = startRef.current !== null && distanceRef.current > 55 && !isRefreshing;
     reset();
-    if (shouldRefresh) startRefresh(() => {
+    if (shouldRefresh) guardNavigation(() => startRefresh(() => {
       router.refresh();
       setRefreshVersion(refreshVersion + 1);
-    });
+    }));
   };
 
   return (

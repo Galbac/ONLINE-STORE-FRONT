@@ -22,10 +22,10 @@ export const profileApi = {
     );
   },
 
-  getAddresses: async (accessToken?: string | null): Promise<AddressListResponse> => {
+  getAddresses: async (accessToken?: string | null, params?: { limit: number; offset: number }): Promise<AddressListResponse> => {
     return apiClient.get<AddressListResponse>(
       API_ENDPOINTS.PROFILE.ADDRESSES,
-      undefined,
+      params,
       getAuthHeaders(accessToken),
     );
   },

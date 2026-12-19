@@ -39,7 +39,7 @@ export const AdminPromoCodeFormView = ({
     () => new Set((promoCode?.categories ?? []).map((category) => category.id)),
   );
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>, leaving: boolean) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     const payload = createPromoCodePayload(formData);
@@ -68,9 +68,10 @@ export const AdminPromoCodeFormView = ({
         ? adminPromoCodeApi.create(payload)
         : adminPromoCodeApi.update(promoCode.id, payload);
 
-    void request
+    return request
       .then((response) => {
-        window.location.assign(ROUTES.ADMIN_PROMO_CODE_EDIT(response.id));
+        if (!leaving) window.location.assign(ROUTES.ADMIN_PROMO_CODE_EDIT(response.id));
+        return true;
       })
       .catch((submitError: unknown) => {
         if (submitError instanceof AdminApiError && submitError.detail) {
@@ -102,7 +103,7 @@ export const AdminPromoCodeFormView = ({
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <form {...changes.bindings} className="space-y-6" onSubmit={handleSubmit}>
+      <form {...changes.bindings} className="space-y-6" onSubmit={changes.submit(handleSubmit)}>
         <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="space-y-6">
             <Card title="Условия промокода">

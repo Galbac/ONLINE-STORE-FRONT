@@ -16,7 +16,6 @@ export interface AdminLegalDocumentListItem {
 }
 
 export interface AdminLegalDocumentUpdatePayload {
-  title?: string;
   description?: string | null;
   content_html?: string;
   is_active?: boolean;

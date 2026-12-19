@@ -19,7 +19,7 @@ import {
 import { CatalogCartButton, CatalogFavoriteButton } from "@/features/catalog-product-actions";
 import { ProductPurchaseActions } from "@/features/product-purchase-actions";
 import { fallbackOnUnauthorized } from "@/shared/api";
-import { ROUTES } from "@/shared/config";
+import { LEGAL_DOCUMENTS, ROUTES } from "@/shared/config";
 import { Container, ProductCard, BackButton } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
 import { ProductReviews } from "@/widgets/product-reviews";
@@ -453,7 +453,7 @@ const ProductDescription = ({ product, deliveryOptions, pickupPoint }: ProductDe
           </div>
           <div className="flex items-start gap-3">
             <RotateCcw size={17} className="mt-0.5 shrink-0 text-slate-500" />
-            <Link className="text-xs text-emerald-700 underline" href={ROUTES.OFFER}>Условия покупки и возврата</Link>
+            <Link className="text-xs text-emerald-700 underline" href={LEGAL_DOCUMENTS.offer.href}>{LEGAL_DOCUMENTS.offer.title}</Link>
           </div>
           <KizlyarDeliveryZonesModal options={deliveryOptions} initialCity={pickupPoint?.city ?? ""} />
         </section>

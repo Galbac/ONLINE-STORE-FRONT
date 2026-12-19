@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, Loader2, LockKeyhole, Mail, Phone, UserRound } from "lucide-react";
 import { authApi } from "@/entities/auth";
 import { useDynamicStoreInfo } from "@/entities/settings";
-import { extractErrorMessage } from "@/shared/api";
-import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
-import { cn, ROUTES } from "@/shared/config";
+import { ApiError, extractErrorMessage } from "@/shared/api";
+import { isValidPassword } from "@/shared/lib/password";
+import { PasswordRequirements } from "@/shared/ui/PasswordRequirements";
+import { PhoneInput } from "@/shared/ui/phone-input";
+import { formatPhoneMask, isValidPhone, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { cn, registrationLabels, ROUTES, type RegistrationMethod } from "@/shared/config";
 
 
 
@@ -19,7 +22,12 @@ export interface RegisterDraftData {
   password: string;
   agreement: boolean;
   marketingConsent: boolean;
-  otpExpiresIn?: number;
+  method?: RegistrationMethod;
+  callPhone?: string | null;
+  challengeId?: string | null;
+  expiresAt?: number;
+  resendAt?: number;
+  closedReason?: string;
 }
 
 const initialValues: RegisterDraftData & { confirmPassword: string } = {
@@ -33,8 +41,12 @@ const initialValues: RegisterDraftData & { confirmPassword: string } = {
 };
 
 export const RegisterForm = () => {
-  const { offerHref, personalDataConsentHref } = useDynamicStoreInfo();
+  const { settings } = useDynamicStoreInfo();
   const [values, setValues] = useState(initialValues);
+  const sending = useRef(false);
+  const methods = settings?.registration_verification_methods ?? [];
+  const method = values.method && methods.includes(values.method) ? values.method : methods[0];
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -54,6 +66,7 @@ export const RegisterForm = () => {
         const parsed = JSON.parse(saved);
         setValues((prev) => ({
           ...prev,
+          method: parsed.method,
           name: parsed.name || "",
           phone: parsed.phone ? formatPhoneMask(parsed.phone) : "",
           email: parsed.email || "",
@@ -74,33 +87,29 @@ export const RegisterForm = () => {
       ...currentValues,
       [field]: value,
     }));
+    if (field === "phone" || field === "method") setPhoneError(null);
     setErrorMessage(null);
   };
 
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    const masked = handlePhoneInputChange(e.target.value, values.phone);
-    handleChange("phone", masked);
-  };
-
-  // Live password matching check
+  const passwordValid = isValidPassword(values.password);
   const hasConfirmPassword = values.confirmPassword.length > 0;
   const passwordsMatch = values.password === values.confirmPassword;
   const showPasswordMismatch = hasConfirmPassword && !passwordsMatch;
 
   // Check if all fields are valid for button activation
-  const isPhoneComplete = normalizePhoneNumber(values.phone).length >= 11;
+  const isPhoneComplete = isValidPhone(values.phone);
   const isEmailValid = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(values.email.trim());
   const isFormComplete =
     values.name.trim().length >= 2 &&
     isPhoneComplete &&
     isEmailValid &&
-    values.password.length >= 8 &&
-    values.confirmPassword.length >= 8 &&
+    passwordValid &&
     passwordsMatch &&
     values.agreement;
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
+    if (!method || sending.current) return;
 
     const form = event.currentTarget;
     const name = ((form.elements.namedItem("name") as HTMLInputElement)?.value || values.name).trim();
@@ -111,23 +120,22 @@ export const RegisterForm = () => {
     const agreement = (form.querySelector("#reg-agreement") as HTMLInputElement)?.checked ?? values.agreement;
     const marketingConsent = (form.querySelector("#reg-marketing") as HTMLInputElement)?.checked ?? values.marketingConsent;
 
-    const pDigits = phone.replace(/\D/g, "");
     const emailValid = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(email);
 
     if (name.length < 2) {
       setErrorMessage("Имя должно содержать минимум 2 символа.");
       return;
     }
-    if (pDigits.length < 11) {
-      setErrorMessage("Введите номер телефона полностью в формате +7 (___) ___-__-__.");
+    if (!isValidPhone(phone)) {
+      setPhoneError("Введите номер телефона полностью в формате +7 (___) ___-__-__.");
       return;
     }
     if (!emailValid) {
       setErrorMessage("Электронная почта обязательна для регистрации. Укажите корректный email.");
       return;
     }
-    if (password.length < 8) {
-      setErrorMessage("Пароль должен содержать не менее 8 символов.");
+    if (!isValidPassword(password)) {
+      setErrorMessage("Проверьте требования к паролю.");
       return;
     }
     if (password !== confirmPassword) {
@@ -140,18 +148,19 @@ export const RegisterForm = () => {
     }
 
     try {
+      sending.current = true;
       setIsPending(true);
+      setPhoneError(null);
       setErrorMessage(null);
 
       const cleanPhone = normalizePhoneNumber(phone);
 
-      // Step 1: Request OTP code via SMTP
       const otp = await authApi.sendRegisterOtp({
         email,
         phone: cleanPhone,
+        verification_method: method,
       });
 
-      // Step 2: Save draft into sessionStorage
       const draft: RegisterDraftData = {
         name,
         phone: cleanPhone,
@@ -159,18 +168,26 @@ export const RegisterForm = () => {
         password,
         agreement,
         marketingConsent,
-        otpExpiresIn: otp.expires_in,
+        method: otp.verification_method,
+        callPhone: otp.call_phone,
+        challengeId: otp.challenge_id,
+        expiresAt: Date.now() + otp.expires_in * 1000,
+        resendAt: Date.now() + otp.cooldown_seconds * 1000,
       };
       if (typeof window !== "undefined") {
         sessionStorage.setItem("grocery_reg_draft", JSON.stringify(draft));
       }
 
-      // Step 3: Navigate to dedicated OTP verification page without full reload
       router.push(ROUTES.REGISTER_VERIFY);
-    } catch (err: any) {
-      const message = extractErrorMessage(err, "Пользователь с таким телефоном или email уже существует");
-      setErrorMessage(message);
-    } finally {
+    } catch (err) {
+      sending.current = false;
+      const message = extractErrorMessage(err, "Не удалось запросить подтверждение регистрации.");
+      const detail = err instanceof ApiError ? err.data?.detail : null;
+      if (Array.isArray(detail) && detail[0]?.loc?.at(-1) === "phone") {
+        setPhoneError(message);
+      } else {
+        setErrorMessage(message);
+      }
       setIsPending(false);
     }
   };
@@ -213,24 +230,22 @@ export const RegisterForm = () => {
           </label>
           <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 transition-all">
             <Phone size={17} className="text-slate-400 mr-2.5 shrink-0" />
-            <input
+            <PhoneInput
               disabled={!isReady}
-              type="tel"
               required
               id="register-user-phone"
-              name="phone"
-              placeholder="+7 (___) ___-__-__"
-              maxLength={18}
+              aria-invalid={Boolean(phoneError)}
+              aria-describedby={phoneError ? "register-phone-error" : undefined}
               value={values.phone}
-              onBlur={() => {
-                if (values.phone === "+7 (" || values.phone === "+7") {
-                  handleChange("phone", "");
-                }
-              }}
-              onChange={handlePhoneChange}
-              className="h-11 w-full bg-white text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
+              onChange={(value) => handleChange("phone", value)}
+              className="h-11 w-full rounded-none border-0 bg-white px-0 text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
             />
           </div>
+          {phoneError && (
+            <p id="register-phone-error" role="alert" className="mt-1 text-xs font-semibold text-rose-600">
+              {phoneError}
+            </p>
+          )}
         </div>
 
         <div>
@@ -265,8 +280,11 @@ export const RegisterForm = () => {
                 type={showPassword ? "text" : "password"}
                 required
                 id="register-user-password"
-              name="password"
-                placeholder="Минимум 8 знаков"
+                name="password"
+                aria-invalid={!!values.password && !passwordValid}
+                aria-describedby="register-password-hint"
+                autoComplete="new-password"
+                placeholder="Введите пароль"
                 value={values.password}
                 onChange={(e) => handleChange("password", e.target.value)}
                 className="h-11 w-full bg-white text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
@@ -286,19 +304,16 @@ export const RegisterForm = () => {
             <label htmlFor="register-user-confirmPassword" className="block text-xs font-bold text-slate-700 mb-1">
               Повторите пароль <span className="text-rose-500">*</span>
             </label>
-            <div className={cn(
-              "flex items-center rounded-xl border bg-white px-3.5 transition-all",
-              showPasswordMismatch
-                ? "border-rose-400 ring-2 ring-rose-400/20"
-                : "border-slate-200 focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10"
-            )}>
+            <div className="flex items-center rounded-xl border border-slate-200 bg-white px-3.5 transition-all focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10">
               <LockKeyhole size={17} className={cn("mr-2.5 shrink-0", showPasswordMismatch ? "text-rose-400" : "text-slate-400")} />
               <input
                 disabled={!isReady}
                 type={showConfirmPassword ? "text" : "password"}
                 required
                 id="register-user-confirmPassword"
-              name="confirmPassword"
+                name="confirmPassword"
+                autoComplete="new-password"
+                aria-invalid={showPasswordMismatch}
                 placeholder="Повторите пароль"
                 value={values.confirmPassword}
                 onChange={(e) => handleChange("confirmPassword", e.target.value)}
@@ -320,6 +335,7 @@ export const RegisterForm = () => {
             ) : null}
           </div>
         </div>
+        <PasswordRequirements id="register-password-hint" password={values.password} />
       </div>
 
       <div className="space-y-3 pt-1">
@@ -336,11 +352,11 @@ export const RegisterForm = () => {
           <label htmlFor="reg-agreement" className="text-xs text-slate-600 leading-normal cursor-pointer select-none">
             <span className="text-rose-500 font-bold">* </span>
             Я даю{" "}
-            <Link href={personalDataConsentHref} className="text-emerald-600 font-semibold underline hover:text-emerald-700">
+            <Link href={ROUTES.PERSONAL_DATA_CONSENT} className="text-emerald-600 font-semibold underline hover:text-emerald-700">
               согласие на обработку персональных данных
             </Link>{" "}
             и принимаю{" "}
-            <Link href={offerHref} className="text-emerald-600 font-semibold underline hover:text-emerald-700">
+            <Link href={ROUTES.OFFER} className="text-emerald-600 font-semibold underline hover:text-emerald-700">
               публичную оферту
             </Link>
           </label>
@@ -361,6 +377,24 @@ export const RegisterForm = () => {
         </div>
       </div>
 
+      {methods.length > 1 && (
+        <fieldset disabled={!isReady || isPending} className="space-y-2">
+          <legend className="text-xs font-bold text-slate-700">Способ подтверждения</legend>
+          {methods.map((option) => (
+            <label key={option} className={cn(
+              "flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm font-semibold",
+              method === option ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-slate-200 text-slate-700",
+            )}>
+              <input type="radio" name="verification_method" value={option} checked={method === option}
+                onChange={() => handleChange("method", option)} className="size-4 accent-emerald-700" />
+              {option === "email" ? <Mail size={17} /> : <Phone size={17} />}
+              {registrationLabels[option]}
+            </label>
+          ))}
+          {method === "call" && <p className="text-xs text-slate-500">На следующем шаге покажем номер, на который нужно позвонить.</p>}
+        </fieldset>
+      )}
+
       {errorMessage ? (
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
           {errorMessage}
@@ -369,7 +403,7 @@ export const RegisterForm = () => {
 
       <button
         type="submit"
-        disabled={!isReady || !isFormComplete || isPending}
+        disabled={!isReady || !method || !isFormComplete || isPending}
         className={cn(
           "flex h-12 w-full items-center justify-center gap-2 rounded-xl text-xs font-extrabold uppercase tracking-wider text-white shadow-lg transition-all",
           isFormComplete && !isPending
@@ -380,11 +414,11 @@ export const RegisterForm = () => {
         {isPending ? (
           <>
             <Loader2 size={16} className="animate-spin" />
-            <span>Отправка кода...</span>
+            <span>{method === "call" ? "Получаем номер…" : "Отправляем код…"}</span>
           </>
         ) : (
           <>
-            <span>Зарегистрироваться</span>
+            <span>{method === "call" ? "Получить номер для звонка" : "Получить код"}</span>
             <ArrowRight size={15} />
           </>
         )}

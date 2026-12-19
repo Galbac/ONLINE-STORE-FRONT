@@ -33,6 +33,7 @@ function fixture({ enabled = true, reward = 0, writeText = async () => {}, conne
     "@/shared/api/client": { ensureAccessToken: async () => null },
     "@/shared/config": { ROUTES: { PROFILE: "/profile" } },
     "@/shared/ui": { Button: "button", Container: "section", getStoredAccessToken: () => connect ? "test" : null },
+    "@/shared/ui/pagination": { useListPagination: () => ({ page: 1, limit: 10, setPage: noop, changeLimit: noop }) },
     "@/widgets/footer": { Footer: noop },
     "@/entities/settings": { useDynamicStoreInfo: () => ({ settings: { loyalty_program_enabled: enabled } }) },
   };

@@ -19,6 +19,11 @@ export const normalizePhoneNumber = (phone: string | null | undefined): string =
     return "";
   }
 
+  // Не дополняем уже введённый код страны у неполного или иностранного номера.
+  if (trimmed.startsWith("+") && !digits.startsWith("8")) {
+    return `+${digits}`;
+  }
+
   // Стандартный российский номер: 11 цифр (начинается с 7 или 8)
   if (digits.length === 11) {
     if (digits.startsWith("7") || digits.startsWith("8")) {
@@ -44,7 +49,7 @@ export const formatPhoneMask = (input: string | null | undefined): string => {
     return "";
   }
 
-  if (typeof input === "string" && input.includes("*")) {
+  if (input === "+" || input === "+7 (" || input.includes("*") || /^\+(?![78])\d/.test(input.trim())) {
     return input;
   }
 
@@ -96,12 +101,13 @@ export const formatPhoneMask = (input: string | null | undefined): string => {
  * - При вставке любого номера форматирует по маске
  */
 export const handlePhoneInputChange = (raw: string, currentValue: string = ""): string => {
+  if (raw === "+" && !currentValue) return "+";
   let cleaned = raw;
   const rawDigits = raw.replace(/\D/g, "");
   const currentDigits = currentValue.replace(/\D/g, "");
 
   // Если нажали Backspace и удалили символ разметки (количество цифр не изменилось)
-  if (raw.length < currentValue.length && rawDigits === currentDigits && rawDigits.length > 0) {
+  if (raw.length < currentValue.length && currentValue.startsWith(raw) && rawDigits === currentDigits && rawDigits.length > 0) {
     const lastDigitIndex = cleaned.search(/\d(?=[^\d]*$)/);
     if (lastDigitIndex !== -1) {
       cleaned = cleaned.slice(0, lastDigitIndex) + cleaned.slice(lastDigitIndex + 1);
@@ -115,8 +121,8 @@ export const handlePhoneInputChange = (raw: string, currentValue: string = ""): 
     return "";
   }
 
-  // Если пользователь только начал ввод с одной цифры 7, 8 или знака +
-  if ((raw === "7" || raw === "8" || raw === "+7" || raw === "+") && !currentValue) {
+  // Если пользователь только начал ввод с 7, 8 или +7
+  if ((raw === "7" || raw === "8" || raw === "+7") && (!currentValue || currentValue === "+")) {
     return "+7 (";
   }
 
@@ -133,7 +139,7 @@ export const handlePhoneInputChange = (raw: string, currentValue: string = ""): 
     return formatPhoneMask(digits.slice(1));
   }
 
-  return formatPhoneMask(cleaned);
+  return formatPhoneMask(digits);
 };
 
 /**
@@ -144,5 +150,5 @@ export const isValidPhone = (phone: string | null | undefined): boolean => {
     return false;
   }
   const normalized = normalizePhoneNumber(phone);
-  return normalized.startsWith("+7") && normalized.length === 12; // "+7" + 10 цифр
+  return /^\+7\d{10}$/.test(normalized);
 };

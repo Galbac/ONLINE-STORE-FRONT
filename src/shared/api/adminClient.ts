@@ -112,6 +112,12 @@ export class AdminApiError extends Error {
   }
 }
 
+function notifyCountChange(url: string) {
+  if (typeof window !== "undefined" && /^\/api\/admin\/(products|categories|promo-codes|users|staff)(\/\d+)?$/.test(url)) {
+    window.dispatchEvent(new Event("admin:counts-updated"));
+  }
+}
+
 class AdminApiClient {
   private readonly baseUrl: string;
 
@@ -216,6 +222,7 @@ class AdminApiClient {
       throw await this.createError(response);
     }
 
+    notifyCountChange(url);
     return (await response.json()) as TResponse;
   }
 
@@ -293,6 +300,7 @@ class AdminApiClient {
       throw await this.createError(response);
     }
 
+    notifyCountChange(url);
     if (response.status === 204) return undefined as TResponse;
     return (await response.json()) as TResponse;
   }

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { adminAuthApi } from "@/entities/admin-auth";
 import { adminCategoryApi } from "@/entities/admin-category";
 import { ROUTES } from "@/shared/config";
 import { AdminCategoriesPage } from "@/widgets/admin-categories";
@@ -15,9 +16,12 @@ export default async function Page() {
   }
 
   try {
-    const categories = await adminCategoryApi.getAll(accessToken);
-
-    return <AdminCategoriesPage categories={categories} />;
+    const [categories, currentUser] = await Promise.all([
+      adminCategoryApi.getAll(accessToken),
+      adminAuthApi.getMe(accessToken),
+    ]);
+    const canDelete = currentUser.role === "admin" || currentUser.permissions.includes("admin:categories:delete");
+    return <AdminCategoriesPage categories={categories} canDelete={canDelete} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">

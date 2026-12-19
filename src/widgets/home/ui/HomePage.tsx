@@ -16,7 +16,7 @@ import {
 import { BenefitsSection } from "@/components/home/BenefitsSection";
 import { DeliveryWidgets } from "@/components/home/DeliveryWidgets";
 import { cartApi, emptyCartResponse } from "@/entities/cart";
-import { categoryApi, type CategoryShortResponse } from "@/entities/category";
+import { categoryApi, CategoryThumbnail, type CategoryShortResponse } from "@/entities/category";
 import { deliveryApi } from "@/entities/delivery";
 import { discountApi, type DiscountShortResponse } from "@/entities/discount";
 import { emptyFavoritesResponse, favoriteApi } from "@/entities/favorite";
@@ -262,14 +262,16 @@ const CategorySection = ({ categories }: CategorySectionProps) => {
 
           return (
             <Link
-              className={`group relative flex flex-col items-center justify-center rounded-2xl border border-slate-200/70 bg-white p-4 text-center shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-emerald-500/40 hover:shadow-xl hover:shadow-emerald-950/5 ${index >= 4 ? "hidden md:flex" : ""}`}
+              className={`group relative flex flex-col items-center rounded-2xl border border-slate-200/70 bg-white p-4 text-center shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-emerald-500/40 hover:shadow-xl hover:shadow-emerald-950/5 ${index >= 4 ? "hidden md:flex" : ""}`}
               href={ROUTES.CATEGORY(category.slug)}
               key={category.id}
             >
               <span
-                className={`mb-3 flex size-15 items-center justify-center rounded-2xl ${colorClass} shadow-xs transition-transform duration-300 group-hover:scale-110`}
+                className={`mb-3 flex size-20 items-center justify-center overflow-hidden rounded-2xl ${colorClass} shadow-xs transition-transform duration-300 group-hover:scale-105`}
               >
-                <Icon size={28} />
+                <CategoryThumbnail src={category.image_url} size={80}>
+                  <Icon size={28} />
+                </CategoryThumbnail>
               </span>
               <span className="line-clamp-2 text-xs leading-tight font-bold text-slate-800 transition-colors group-hover:text-emerald-700">
                 {(category.name ?? "").trim()}

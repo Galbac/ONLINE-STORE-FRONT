@@ -1,9 +1,13 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
+
+import { useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, CheckCircle2, Eye, EyeOff, Loader2, LockKeyhole } from "lucide-react";
+import { ArrowRight, Check, Eye, EyeOff, Loader2, LockKeyhole } from "lucide-react";
 import { authApi } from "@/entities/auth";
+import { isValidPassword } from "@/shared/lib/password";
+import { PasswordRequirements } from "@/shared/ui/PasswordRequirements";
 import { ROUTES } from "@/shared/config";
 import { extractErrorMessage } from "@/shared/api";
 import { useIsHydrated } from "@/shared/lib/hooks";
@@ -23,6 +27,7 @@ const initialValues: ResetPasswordFormValues = {
 };
 
 export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
+  const changes = useFormChanges(null);
   const [values, setValues] = useState<ResetPasswordFormValues>(initialValues);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -32,23 +37,15 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
   const isHydrated = useIsHydrated();
   const isBusy = !isHydrated || isPending;
 
-  const rules = useMemo(
-    () => [
-      { title: "Не менее 8 символов", isValid: values.password.length >= 8 },
-      { title: "Минимум одна цифра", isValid: /\d/.test(values.password) },
-      { title: "Минимум одна заглавная буква", isValid: /[A-ZА-ЯЁ]/.test(values.password) },
-      { title: "Минимум одна строчная буква", isValid: /[a-zа-яё]/.test(values.password) },
-    ],
-    [values.password],
-  );
+  const passwordValid = isValidPassword(values.password);
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!token) {
       setErrorMessage("Ссылка недействительна: отсутствует токен восстановления.");
       return;
     }
-    if (!rules.every((r) => r.isValid)) {
+    if (!passwordValid) {
       setErrorMessage("Пароль не соответствует требованиям безопасности.");
       return;
     }
@@ -57,7 +54,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
       return;
     }
 
-    startTransition(async () => {
+    return saveInTransition(startTransition, async () => {
       try {
         setErrorMessage(null);
         await authApi.resetPassword({
@@ -67,6 +64,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
         });
         setIsSuccess(true);
         setValues(initialValues);
+        return true;
       } catch (error: unknown) {
         setErrorMessage(extractErrorMessage(error, "Не удалось сбросить пароль. Ссылка могла устареть."));
       }
@@ -96,10 +94,10 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
   }
 
   return (
-    <form
+    <form {...changes.bindings}
       aria-busy={isBusy}
       className="space-y-6 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-10 max-w-lg mx-auto"
-      onSubmit={handleSubmit}
+      onSubmit={changes.submit(handleSubmit)}
     >
       <div>
         <h2 className="text-xl font-bold text-slate-900">Придумайте новый пароль</h2>
@@ -120,7 +118,8 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
               placeholder="Минимум 8 знаков"
               id="reset-password"
               name="new_password"
-              aria-invalid={!!errorMessage && !rules.every(rule => rule.isValid)}
+              aria-invalid={!!errorMessage && !passwordValid}
+              aria-describedby="reset-password-hint"
               value={values.password}
               onChange={(e) => setValues((prev) => ({ ...prev, password: e.target.value }))}
               className="h-11 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
@@ -156,18 +155,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
         </div>
       </div>
 
-      {/* Rules */}
-      <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 space-y-2">
-        <p className="text-xs font-bold text-slate-800">Требования к паролю:</p>
-        <div className="space-y-1.5">
-          {rules.map((rule) => (
-            <div key={rule.title} className="flex items-center gap-2 text-xs font-medium">
-              <CheckCircle2 size={14} className={rule.isValid ? "text-emerald-600" : "text-slate-300"} />
-              <span className={rule.isValid ? "text-slate-900 font-semibold" : "text-slate-400"}>{rule.title}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      <PasswordRequirements id="reset-password-hint" password={values.password} />
 
       {errorMessage ? (
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">

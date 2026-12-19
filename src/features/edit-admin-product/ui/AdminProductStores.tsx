@@ -52,13 +52,13 @@ const StoreForm = ({ canUpdate, productId, store, onSaved }: { canUpdate: boolea
   const [error, setError] = useState<string | null>(null);
   const inputClass = "border-border mt-1 h-11 w-full rounded-lg border bg-transparent px-3 text-sm disabled:opacity-50";
 
-  const save = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const changes = buildStoreUpdate(new FormData(event.currentTarget), savedStore, useBasePrice);
     setError(null);
     if (!Object.keys(changes).length) {
       setMessage("Нет изменений");
-      return;
+      return true;
     }
     setIsSaving(true);
     setMessage(null);
@@ -72,6 +72,7 @@ const StoreForm = ({ canUpdate, productId, store, onSaved }: { canUpdate: boolea
       } catch {
         setError("Изменения сохранены. Обновите страницу, чтобы увидеть общий остаток.");
       }
+      return true;
     } catch (reason: unknown) {
       setError(getAdminErrorMessage(reason, "Не удалось сохранить"));
     } finally {
@@ -80,7 +81,7 @@ const StoreForm = ({ canUpdate, productId, store, onSaved }: { canUpdate: boolea
   };
 
   return (
-    <form {...changes.bindings} className="border-border rounded-lg border p-4" onSubmit={(event) => { void save(event); }}>
+    <form {...changes.bindings} className="border-border rounded-lg border p-4" onSubmit={changes.submit(save)}>
       <h3 className="font-semibold">{store.store_name}</h3>
       <p className="text-text-secondary mt-1 text-sm">{store.address}</p>
       <fieldset disabled={isSaving || !canUpdate} className="mt-4">

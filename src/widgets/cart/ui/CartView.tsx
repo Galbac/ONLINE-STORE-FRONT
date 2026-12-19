@@ -386,13 +386,13 @@ const CartItemCard = ({
         isCurrentBusy && "opacity-70",
       )}
     >
-      <div className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-x-3 gap-y-2 sm:flex sm:items-center sm:gap-4">
+      <div className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-x-3 gap-y-2 md:flex md:items-center md:gap-4">
         {/* Изображение товара */}
         <Link
           href={item.slug ? ROUTES.PRODUCT(item.slug) : ROUTES.CATALOG}
           prefetch={false}
           aria-label={item.name}
-          className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50 shadow-2xs sm:size-24"
+          className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50 shadow-2xs md:size-24"
         >
           {item.preview_image_url ? (
             <Image
@@ -437,9 +437,9 @@ const CartItemCard = ({
         </div>
 
         {/* Правый блок: Степпер + Сумма позиции + Кнопки действий */}
-        <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 sm:justify-end sm:gap-4 sm:border-0 sm:pt-0">
+        <div className="col-span-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 border-t border-slate-100 pt-2 min-[420px]:grid-cols-[auto_minmax(0,1fr)_auto] md:shrink-0 md:grid-cols-[auto_9rem_auto] md:gap-x-4 md:border-0 md:pt-0">
           {/* Степпер количества с доступными кнопками min-h-[44px] */}
-          <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50/60 p-1 shadow-inner">
+          <div data-field-group className="flex items-center rounded-xl max-[420px]:row-span-2 border border-slate-200 bg-slate-50/60 p-1 shadow-inner">
             <button
               type="button"
               disabled={isBusy || !item.is_available}
@@ -450,7 +450,7 @@ const CartItemCard = ({
               <Minus size={15} />
             </button>
 
-            <label className="flex items-center text-sm font-bold">
+            <label className="flex min-w-[4.5rem] items-center text-sm font-bold tabular-nums">
               <input className="w-12 text-center" inputMode="decimal" aria-label={`Количество — ${item.name}`}
                 disabled={isBusy || !item.is_available} value={draft ?? formatQty(quantity)}
                 aria-invalid={draft !== null && !valid}
@@ -483,10 +483,10 @@ const CartItemCard = ({
           </div>
 
           {/* Итоговая цена позиции */}
-          <div className="min-w-fit flex-1 text-right sm:flex-none">
+          <div className="min-w-0 text-right">
             <p
               aria-live="polite"
-              className="text-lg font-black tracking-tight whitespace-nowrap text-slate-900 sm:text-xl"
+              className="text-base font-black tracking-tight text-slate-900 tabular-nums [overflow-wrap:anywhere] sm:text-xl"
             >
               {item.is_available ? toPriceFormat(item.final_price) : "Не в сумме"}
             </p>

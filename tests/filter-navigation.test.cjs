@@ -57,6 +57,7 @@ test("admin search keeps false filters, resets pagination and restores the text 
   const restored = new HTMLInputElement();
   document.activeElement = original;
   const { AdminAutoFiltersForm } = load("shared/ui/admin-filters/AdminAutoFiltersForm.tsx", {
+    "@/shared/lib/useUnsavedChanges": { guardNavigation: proceed => proceed() },
     react: {
       useEffect: effect => effects.push(effect),
       useId: () => "filters",
@@ -90,20 +91,54 @@ test("admin search keeps false filters, resets pagination and restores the text 
   assert.equal(pushes.length, 1);
 });
 
-test("catalog keeps its loading control only while there are more pages", () => {
+function paginationFixture(props) {
   const react = require("react");
-  const { CatalogProductFeed } = load("widgets/catalog/ui/CatalogProductFeed.tsx", {
-    react, "lucide-react": {}, "@/entities/product": {}, "@/features/catalog-product-actions": {},
-    "@/shared/config": { cn: (...parts) => parts.join(" ") }, "@/shared/ui": {},
+  const exports = load("shared/ui/pagination/Pagination.tsx", {
+    "@/shared/lib/pagination": load("shared/lib/pagination.ts", {}),
+    react, "lucide-react": { ChevronLeft: () => null, ChevronRight: () => null },
+    "next/navigation": { useRouter: () => ({}) }, "@/shared/lib/useUnsavedChanges": {},
+    "@/shared/config/cn": { cn: (...parts) => parts.filter(Boolean).join(" ") },
   });
-  const render = page => require("react-dom/server").renderToStaticMarkup(
-    react.createElement(CatalogProductFeed, {
-      initialProducts: { items: [], page, pages: 2 }, params: {}, viewMode: "grid",
+  const render = Component => require("react-dom/server").renderToStaticMarkup(react.createElement(Component, props));
+  return { ...exports, render };
+}
+
+test("page sizes default to 10 and remain selectable even with a single page", () => {
+  const { PAGE_LIMITS, toPageSize } = load("shared/lib/pagination.ts", {});
+  assert.deepEqual([...PAGE_LIMITS], [10, 50, 100]);
+  assert.equal(toPageSize(), 10);
+  assert.equal(toPageSize("24"), 10);
+  assert.equal(toPageSize("50"), 50);
+  assert.equal(toPageSize(["100"]), 100);
+  const { Pagination, render } = paginationFixture({ page: 1, pages: 1, limit: 50 });
+  const html = render(Pagination);
+  assert.match(html, /Записей на странице/);
+  assert.doesNotMatch(html, /Перейти/);
+});
+
+test("pagination keeps a bounded window, both ends and the selected page", () => {
+  const { pageNumbers } = paginationFixture({});
+  assert.deepEqual([...pageNumbers(1, 1134)], [1, 2, 3, 4, 5, "end", 1134]);
+  assert.deepEqual([...pageNumbers(15, 1134)], [1, "start", 14, 15, 16, "end", 1134]);
+  assert.deepEqual([...pageNumbers(1134, 1134)], [1, "start", 1130, 1131, 1132, 1133, 1134]);
+  assert.deepEqual([...pageNumbers(2, 3)], [1, 2, 3]);
+});
+
+test("catalog paginates through the last page and hides controls on a single page", () => {
+  const renderPage = (page, pages) => {
+    const { Pagination, render } = paginationFixture({
+      initialProducts: { items: [], page, pages }, params: {}, viewMode: "grid",
       cartProductIds: [], favoriteProductIds: [],
-    }),
-  );
-  assert.match(render(1), /Показать ещё/);
-  assert.doesNotMatch(render(2), /role="status"|Показать ещё/);
+    });
+    const { CatalogProductFeed } = load("widgets/catalog/ui/CatalogProductFeed.tsx", {
+      react: require("react"), "@/features/catalog-product-actions": {},
+      "@/shared/config": { cn: (...parts) => parts.join(" ") }, "@/shared/ui": { Pagination },
+    });
+    return render(CatalogProductFeed);
+  };
+  assert.match(renderPage(1, 2), /Перейти/);
+  assert.match(renderPage(2, 2), /aria-label="Страница 2" aria-current="page"/);
+  assert.doesNotMatch(renderPage(1, 1), /Перейти/);
 });
 
 test("guest catalog skips personal requests and only a 401 can substitute empty data", async () => {
@@ -157,4 +192,28 @@ test("catalog fields keep manual slugs and reject invalid numeric input", () => 
   field.value = "0";
   numberProps("min_quantity").onInput({ currentTarget: field });
   assert.ok(field.error);
+});
+
+
+test("client list restores page, limit and filters from the URL after reload", () => {
+  const window = {
+    location: new URL("https://example.test/admin/feedback?status=new&limit=50#list"),
+    history: { replaceState: (_, __, url) => { window.location = url; } },
+  };
+  const { useListPagination } = load("shared/ui/pagination/Pagination.tsx", {
+    "@/shared/lib/pagination": load("shared/lib/pagination.ts", {}),
+    react: { useCallback: fn => fn }, "lucide-react": {},
+    "next/navigation": { useSearchParams: () => window.location.searchParams },
+    "@/shared/lib/useUnsavedChanges": {}, "@/shared/config/cn": {},
+  }, { window, URL });
+  useListPagination().setPage(6);
+  assert.equal(useListPagination().page, 6);
+  assert.equal(useListPagination().limit, 50);
+  useListPagination().changeLimit(100);
+  assert.equal(useListPagination().page, 1);
+  assert.equal(useListPagination().limit, 100);
+  assert.equal(window.location.searchParams.get("status"), "new");
+  assert.equal(window.location.hash, "#list");
+  useListPagination().setPage(1, { status: "" });
+  assert.equal(window.location.searchParams.has("status"), false);
 });

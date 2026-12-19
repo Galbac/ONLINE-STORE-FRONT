@@ -1,5 +1,6 @@
 "use client";
 
+import { PaginationFooter } from "@/shared/ui/pagination";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -24,6 +25,7 @@ export interface AdminOrderFilters {
   date_from: string;
   date_to: string;
   delivery_type: string;
+  limit: string;
   page: string;
   payment_status: string;
   q: string;
@@ -117,7 +119,7 @@ export const AdminOrdersView = ({ filters, orders: initialOrders, params }: Admi
           <p className="text-text-secondary p-5">По выбранным фильтрам заказы не найдены.</p>
         )}
 
-        <Pagination filters={filters} orders={orders} />
+        <PaginationFooter list={orders} />
       </section>
     </div>
   );
@@ -294,86 +296,10 @@ const OrderRow = ({ order }: { order: AdminOrderListItemResponse }) => {
   );
 };
 
-const Pagination = ({
-  filters,
-  orders,
-}: {
-  filters: AdminOrderFilters;
-  orders: AdminOrderListResponse;
-}) => {
-  const previousPage = Math.max(orders.page - 1, 1);
-  const nextPage = Math.min(orders.page + 1, orders.pages || 1);
-
-  return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t p-4">
-      <p className="text-text-secondary text-sm">
-        {orders.total > 0
-          ? `${(orders.page - 1) * orders.limit + 1}-${Math.min(
-              orders.page * orders.limit,
-              orders.total,
-            )} из ${orders.total}`
-          : "0 из 0"}
-      </p>
-      <div className="flex gap-2">
-        <PaginationLink
-          disabled={orders.page <= 1}
-          href={createOrdersHref(filters, previousPage)}
-          label="Назад"
-        />
-        <PaginationLink
-          disabled={orders.page >= orders.pages}
-          href={createOrdersHref(filters, nextPage)}
-          label="Вперед"
-        />
-      </div>
-    </div>
-  );
-};
-
-const PaginationLink = ({
-  disabled,
-  href,
-  label,
-}: {
-  disabled: boolean;
-  href: string;
-  label: string;
-}) => {
-  if (disabled) {
-    return (
-      <span aria-disabled="true" className="border-border text-text-muted inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold opacity-60">
-        {label}
-      </span>
-    );
-  }
-
-  return (
-    <a
-      className="border-border hover:bg-bg-hover inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold transition"
-      href={href}
-    >
-      {label}
-    </a>
-  );
-};
-
 const TableHeader = ({ children }: { children?: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
 };
 
-const createOrdersHref = (filters: AdminOrderFilters, page: number): string => {
-  const params = new URLSearchParams();
-
-  Object.entries({ ...filters, page: String(page) }).forEach(([key, value]) => {
-    if (value) {
-      params.set(key, value);
-    }
-  });
-
-  const query = params.toString();
-
-  return query ? `${ROUTES.ADMIN_ORDERS}?${query}` : ROUTES.ADMIN_ORDERS;
-};
 
 const formatDate = (value: string): string => {
   const date = new Date(value);

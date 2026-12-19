@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { Pagination, useListPagination } from "@/shared/ui/pagination";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { useVisibleRefresh } from "@/shared/lib/hooks";
 import Link from "next/link";
 import { CheckCircle2, Play, Printer } from "lucide-react";
@@ -23,33 +24,42 @@ interface AssemblyOrderItem {
 export default function AdminAssemblyPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [orders, setOrders] = useState<AssemblyOrderItem[]>([]);
+  const { page, setPage, limit, changeLimit } = useListPagination();
+  const [pages, setPages] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
 
-  const loadOrders = async (signal?: AbortSignal) => {
+  const loadOrders = useCallback(async (signal?: AbortSignal, background = Boolean(signal)) => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
-    if (!signal) {
+    if (!background) {
       setIsLoading(true);
       setErrorMessage(null);
     }
     try {
-      const data = await adminApiClient.get<{ items: AssemblyOrderItem[] }>("/api/admin/orders/assembly", undefined, {
+      const data = await adminApiClient.get<{ items: AssemblyOrderItem[]; pages: number }>("/api/admin/orders/assembly", { page, limit }, {
         Authorization: `Bearer ${token}`,
       }, signal);
-      if (!signal?.aborted && token === getStoredAdminAccessToken()) setOrders(data.items);
+      if (!signal?.aborted && token === getStoredAdminAccessToken()) {
+        setPages(data.pages);
+        if (page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
+        else setOrders(data.items);
+      }
     } catch (error: unknown) {
-      if (signal) throw error;
+      if (signal?.aborted) return;
+      if (background) throw error;
       setOrders([]);
       setErrorMessage(getAdminErrorMessage(error, "Не удалось загрузить очередь заказов."));
     } finally {
-      if (!signal) setIsLoading(false);
+      if (!background && !signal?.aborted) setIsLoading(false);
     }
-  };
+  }, [page, limit, setPage]);
 
   useEffect(() => {
-    void loadOrders();
-  }, []);
+    const controller = new AbortController();
+    void loadOrders(controller.signal, false);
+    return () => controller.abort();
+  }, [loadOrders]);
 
   const refreshFailed = useVisibleRefresh(loadOrders, !isPending && !isLoading && !errorMessage);
 
@@ -166,6 +176,7 @@ export default function AdminAssemblyPage() {
           </div>
         )}
       </div>
+      <Pagination page={page} pages={pages} limit={limit} onLimitChange={changeLimit} onPageChange={setPage} disabled={isLoading || isPending} />
     </div>
   );
 }

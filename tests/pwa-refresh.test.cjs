@@ -48,6 +48,7 @@ const fixture = () => {
     },
   };
   const imports = {
+    "@/shared/lib/useUnsavedChanges": { guardNavigation: proceed => proceed() },
     react, "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": { Loader2: () => null },
     "next/navigation": { useRouter: () => ({ refresh: () => { refreshes++; } }) },

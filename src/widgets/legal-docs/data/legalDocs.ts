@@ -1,4 +1,4 @@
-import { STORE_INFO } from "@/shared/config";
+import { LEGAL_DOCUMENTS, STORE_INFO } from "@/shared/config";
 import type { LegalDocNavigationItem, LegalDocumentConfig, LegalOperatorInfo } from "../types";
 
 export const DEFAULT_OPERATOR_INFO: LegalOperatorInfo = {
@@ -12,42 +12,14 @@ export const DEFAULT_OPERATOR_INFO: LegalOperatorInfo = {
 };
 
 export const LEGAL_DOCS_NAV: LegalDocNavigationItem[] = [
-  {
-    slug: "privacy",
-    href: "/privacy",
-    title: "Политика конфиденциальности",
-    shortTitle: "Конфиденциальность",
-    badge: "152-ФЗ",
-  },
-  {
-    slug: "personal-data-consent",
-    href: "/personal-data-consent",
-    title: "Согласие на обработку данных",
-    shortTitle: "Согласие 152-ФЗ",
-    badge: "152-ФЗ",
-  },
-  {
-    slug: "cookies",
-    href: "/cookies",
-    title: "Политика использования файлов cookie",
-    shortTitle: "Файлы Cookie",
-    badge: "Cookies",
-  },
-  {
-    slug: "offer",
-    href: "/offer",
-    title: "Публичная оферта",
-    shortTitle: "Оферта",
-    badge: "Договор",
-  },
+  LEGAL_DOCUMENTS.privacy,
+  LEGAL_DOCUMENTS["personal-data-consent"],
+  LEGAL_DOCUMENTS.cookies,
+  LEGAL_DOCUMENTS.offer,
 ];
 
 export const PRIVACY_POLICY_DOC: LegalDocumentConfig = {
-  slug: "privacy",
-  href: "/privacy",
-  title: "Политика обработки персональных данных",
-  shortTitle: "Конфиденциальность",
-  badge: "152-ФЗ",
+  ...LEGAL_DOCUMENTS["privacy"],
   description:
     "Настоящая Политика определяет порядок обработки и защиты информации о физических лицах (Пользователях), пользующихся сервисом доставки продуктов питания и сопутствующих товаров интернет-магазина «Победа».",
   revisionIsoDate: "2026-09-21",
@@ -138,11 +110,7 @@ export const PRIVACY_POLICY_DOC: LegalDocumentConfig = {
 };
 
 export const PERSONAL_DATA_CONSENT_DOC: LegalDocumentConfig = {
-  slug: "personal-data-consent",
-  href: "/personal-data-consent",
-  title: "Согласие на обработку персональных данных",
-  shortTitle: "Согласие 152-ФЗ",
-  badge: "152-ФЗ",
+  ...LEGAL_DOCUMENTS["personal-data-consent"],
   description:
     "Документ фиксирует условия и предмет информированного согласия Покупателя на обработку персональной информации при регистрации, использовании сайта и оформлении заказов.",
   revisionIsoDate: "2026-09-21",
@@ -199,11 +167,7 @@ export const PERSONAL_DATA_CONSENT_DOC: LegalDocumentConfig = {
 };
 
 export const COOKIES_POLICY_DOC: LegalDocumentConfig = {
-  slug: "cookies",
-  href: "/cookies",
-  title: "Политика использования файлов cookie",
-  shortTitle: "Файлы Cookie",
-  badge: "Cookies",
+  ...LEGAL_DOCUMENTS["cookies"],
   description:
     "В данном документе подробно разъясняется, какие типы файлов cookie и локального хранилища использует интернет-магазин «Победа», зачем они необходимы и как управлять их сохранением в вашем браузере.",
   revisionIsoDate: "2026-09-21",
@@ -246,11 +210,7 @@ export const COOKIES_POLICY_DOC: LegalDocumentConfig = {
 };
 
 export const PUBLIC_OFFER_DOC: LegalDocumentConfig = {
-  slug: "offer",
-  href: "/offer",
-  title: "Публичная оферта интернет-магазина",
-  shortTitle: "Оферта",
-  badge: "Договор",
+  ...LEGAL_DOCUMENTS["offer"],
   description:
     "Настоящий документ является официальным публичным предложением (публичной офертой в соответствии со ст. 437 ГК РФ) заключить договор розничной купли-продажи продовольственных и непродовольственных товаров дистанционным способом.",
   revisionIsoDate: "2026-09-25",

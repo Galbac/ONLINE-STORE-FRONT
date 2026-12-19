@@ -11,11 +11,12 @@ import {
   type DayScheduleItem,
 } from "@/entities/admin-settings";
 import { AdminApiError, API_ENDPOINTS } from "@/shared/api";
-import { ROUTES } from "@/shared/config";
+import { registrationLabels, registrationMethods, ROUTES } from "@/shared/config";
 import { localizeErrorMessage } from "@/shared/lib/format";
 import { notifySettingsUpdated } from "@/entities/settings";
 import { WeeklyScheduleEditor } from "./WeeklyScheduleEditor";
-import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { PhoneInput } from "@/shared/ui/phone-input";
+import { normalizePhoneNumber } from "@/shared/lib/format/phone";
 
 interface AdminSettingsViewProps {
   settings: AdminSettingsResponse;
@@ -23,10 +24,11 @@ interface AdminSettingsViewProps {
 
 export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsViewProps) => {
   const [settings, setSettings] = useState(initialSettings);
-  const changes = useFormChanges(settings);
   const [siteOrigin, setSiteOrigin] = useState("");
   useEffect(() => setSiteOrigin(window.location.origin), []);
   const [schedule, setSchedule] = useState<DayScheduleItem[] | null>(initialSettings.schedule ?? null);
+  const scheduleChanged = JSON.stringify(schedule) !== JSON.stringify(settings.schedule ?? null);
+  const changes = useFormChanges(settings, scheduleChanged);
   const [workingHours, setWorkingHours] = useState<string>(initialSettings.working_hours ?? "");
   const [paymentProvider, setPaymentProvider] = useState<string>(initialSettings.payment_provider || "yookassa");
   const [robokassaIsTest, setRobokassaIsTest] = useState<boolean>(Boolean(initialSettings.robokassa_is_test));
@@ -35,7 +37,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
   const [isPending, setIsPending] = useState(false);
   const [paymentRevision, setPaymentRevision] = useState(0);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isPending) return;
     const formData = new FormData(event.currentTarget);
@@ -43,15 +45,20 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
     setMessage(null);
     setError(null);
 
+    if (!formData.has("registration_verification_methods")) {
+      setIsPending(false);
+      setError("Выберите хотя бы один способ подтверждения регистрации.");
+      return;
+    }
     const payload = getSettingsPayload(formData, settings, schedule);
 
     if (Object.keys(payload).length === 0) {
       setIsPending(false);
       setMessage("Нет изменений для сохранения.");
-      return;
+      return Promise.resolve(true);
     }
 
-    void adminSettingsApi
+    return adminSettingsApi
       .update(payload)
       .then((response) => {
         setSettings(response);
@@ -60,6 +67,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         if (response.working_hours) setWorkingHours(response.working_hours);
         setMessage("Общие настройки сохранены.");
         notifySettingsUpdated();
+        return true;
       })
       .catch((updateError: unknown) => {
         setError(getSettingsErrorMessage(updateError));
@@ -90,7 +98,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
 
       <form {...changes.bindings}
         className="border-border bg-bg-primary shadow-soft rounded-lg border p-5"
-        onSubmit={handleSubmit}
+        onSubmit={changes.submit(handleSubmit)}
       >
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <Input
@@ -102,12 +110,46 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           <Input name="legal_name" label="ИП или организация" defaultValue={settings.legal_name ?? ""} />
           <Input name="inn" label="ИНН" inputMode="numeric" pattern="[0-9]{10}([0-9]{2})?" maxLength={12} defaultValue={settings.inn ?? ""} />
           <Input name="ogrn" label="ОГРН или ОГРНИП" inputMode="numeric" pattern="[0-9]{13}([0-9]{2})?" maxLength={15} defaultValue={settings.ogrn ?? ""} />
-          <label className="text-sm font-bold">Подтверждение телефона
-            <select className="mt-2 h-11 w-full rounded-lg border px-3" name="phone_verification_method" defaultValue={settings.phone_verification_method ?? "sms"}>
-              <option value="sms">Код из СМС</option>
-              <option value="call">Звонок покупателя на номер SMS.ru</option>
-            </select>
-          </label>
+          <fieldset className="rounded-xl border border-slate-200 p-4 md:col-span-2 xl:col-span-3">
+            <legend className="px-1 text-sm font-bold">Подтверждение регистрации</legend>
+            <p className="mb-3 text-xs text-slate-500">
+              Выберите один или несколько способов. Если их несколько, покупатель выберет удобный при регистрации.
+            </p>
+            <div className="flex flex-wrap gap-x-6 gap-y-3">
+              {registrationMethods.map((method) => (
+                <label key={method} className="flex items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    name="registration_verification_methods"
+                    value={method}
+                    defaultChecked={(settings.registration_verification_methods ?? ["email"]).includes(method)}
+                    className="size-4 accent-emerald-700"
+                  />
+                  {method === "call" ? "Звонок покупателя на номер SMS.ru" : registrationLabels[method]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="rounded-xl border border-slate-200 p-4 md:col-span-2 xl:col-span-3">
+            <legend className="px-1 text-sm font-bold">Подтверждение телефона в профиле и при оформлении заказа</legend>
+            <p className="mb-3 text-xs text-slate-500">
+              Выберите один способ. Для отправки СМС нужно согласовать имя отправителя в SMS.ru.
+            </p>
+            <div className="flex flex-wrap gap-x-6 gap-y-3">
+              {(["sms", "call"] as const).map((method) => (
+                <label key={method} className="flex items-center gap-2 text-sm font-medium">
+                  <input
+                    type="radio"
+                    name="phone_verification_method"
+                    value={method}
+                    defaultChecked={(settings.phone_verification_method ?? "sms") === method}
+                    className="size-4 accent-emerald-700"
+                  />
+                  {method === "call" ? "Звонок покупателя на номер SMS.ru" : "Код из СМС"}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <Input defaultValue={settings.phone ?? undefined} label="Телефон" name="phone" />
           <Input
             defaultValue={settings.email ?? undefined}
@@ -315,38 +357,6 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           )}
         </div>
 
-        <div className="mt-6 border-t border-border pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-sm font-bold text-text-primary">Юридические документы (152-ФЗ / Оферта)</h3>
-            <a
-              href="/admin/legal-documents"
-              className="text-xs font-bold text-accent-primary hover:underline inline-flex items-center gap-1"
-            >
-              Редактировать тексты документов в Word-редакторе →
-            </a>
-          </div>
-          <div className="grid gap-4 md:grid-cols-3">
-            <Input
-              defaultValue={settings.privacy_policy_url ?? undefined}
-              placeholder={ROUTES.PRIVACY}
-              label="Политика конфиденциальности (URL)"
-              name="privacy_policy_url"
-            />
-            <Input
-              defaultValue={settings.user_agreement_url ?? undefined}
-              placeholder={ROUTES.OFFER}
-              label="Публичная оферта (URL)"
-              name="user_agreement_url"
-            />
-            <Input
-              defaultValue={settings.personal_data_consent_url ?? undefined}
-              placeholder={ROUTES.PERSONAL_DATA_CONSENT}
-              label="Согласие на обработку ПД (URL)"
-              name="personal_data_consent_url"
-            />
-          </div>
-        </div>
-
         {message || error ? (
           <div className="mt-5">
             <Alert tone={error ? "error" : "success"}>{error || message}</Alert>
@@ -354,7 +364,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         ) : null}
         <button
           className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-          disabled={isPending || (!changes.changed && JSON.stringify(schedule) === JSON.stringify(settings.schedule ?? null))}
+          disabled={isPending || (!changes.changed && !scheduleChanged)}
           type="submit"
         >
           <Save size={16} />
@@ -445,44 +455,30 @@ const Input = ({
   type?: string;
 }) => {
   const isPhone = name === "phone" || type === "tel";
-  const [val, setVal] = useState(() => (defaultValue && isPhone ? formatPhoneMask(defaultValue) : defaultValue ?? ""));
+  const [val, setVal] = useState(defaultValue ?? "");
 
   return (
     <label className="block">
       <span className="mb-2 block text-sm font-bold">{label}</span>
-      <input
-        className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
-        name={name}
-        required={required}
-        min={min}
-        step={step}
-        type={isPhone ? "tel" : type}
-        placeholder={isPhone ? "+7 (___) ___-__-__" : placeholder}
-        disabled={disabled}
-        max={name === "min_order_amount" ? "9999999999.99" : undefined}
-        inputMode={inputMode} pattern={pattern} maxLength={isPhone ? 18 : type === "password" ? 255 : maxLength}
-        autoComplete={isPhone ? "tel" : type === "password" ? "new-password" : undefined}
-        value={val}
-        onChange={(e) => {
-          if (inputMode === "numeric") {
-            setVal(e.target.value.replace(/\D/g, ""));
-          } else if (isPhone) {
-            setVal(handlePhoneInputChange(e.target.value, val));
-          } else {
-            setVal(e.target.value);
-          }
-        }}
-        onFocus={() => {
-          if (isPhone && !val) {
-            setVal("+7 (");
-          }
-        }}
-        onBlur={() => {
-          if (isPhone && (val === "+7 (" || val === "+7")) {
-            setVal("");
-          }
-        }}
-      />
+      {isPhone ? (
+        <PhoneInput name={name} defaultValue={defaultValue ?? ""} required={required} disabled={disabled} />
+      ) : (
+        <input
+          className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
+          name={name}
+          required={required}
+          min={min}
+          step={step}
+          type={type}
+          placeholder={placeholder}
+          disabled={disabled}
+          max={name === "min_order_amount" ? "9999999999.99" : undefined}
+          inputMode={inputMode} pattern={pattern} maxLength={type === "password" ? 255 : maxLength}
+          autoComplete={type === "password" ? "new-password" : undefined}
+          value={val}
+          onChange={(e) => setVal(inputMode === "numeric" ? e.target.value.replace(/\D/g, "") : e.target.value)}
+        />
+      )}
     </label>
   );
 };
@@ -563,11 +559,13 @@ const getSettingsPayload = (
     robokassa_merchant_login: getNullableFormValue(formData, "robokassa_merchant_login"),
     robokassa_is_test: getBooleanFormValue(formData, "robokassa_is_test"),
     yookassa_shop_id: getNullableFormValue(formData, "yookassa_shop_id"),
-    privacy_policy_url: getNullableFormValue(formData, "privacy_policy_url"),
-    user_agreement_url: getNullableFormValue(formData, "user_agreement_url"),
-    personal_data_consent_url: getNullableFormValue(formData, "personal_data_consent_url"),
   };
   const payload: AdminSettingsPayload = {};
+  const selected = formData.getAll("registration_verification_methods");
+  const current = currentSettings.registration_verification_methods ?? ["email"];
+  if (selected.length && registrationMethods.some((method) => selected.includes(method) !== current.includes(method))) {
+    payload.registration_verification_methods = registrationMethods.filter((method) => selected.includes(method));
+  }
 
   for (const key of ["legal_name", "inn", "ogrn", "phone_verification_method"] as const) {
     addChangedField(payload, key, getNullableFormValue(formData, key), currentSettings[key] ?? null);
@@ -626,9 +624,6 @@ const getSettingsPayload = (
     currentSettings.working_hours ?? null,
   );
   addChangedField(payload, "payment_provider", nextSettings.payment_provider, currentSettings.payment_provider ?? "yookassa");
-  addChangedField(payload, "privacy_policy_url", nextSettings.privacy_policy_url, currentSettings.privacy_policy_url ?? null);
-  addChangedField(payload, "user_agreement_url", nextSettings.user_agreement_url, currentSettings.user_agreement_url ?? null);
-  addChangedField(payload, "personal_data_consent_url", nextSettings.personal_data_consent_url, currentSettings.personal_data_consent_url ?? null);
   if (formData.has("robokassa_merchant_login")) addChangedField(payload, "robokassa_merchant_login", nextSettings.robokassa_merchant_login, currentSettings.robokassa_merchant_login ?? null);
   if (formData.has("robokassa_is_test")) addChangedField(payload, "robokassa_is_test", nextSettings.robokassa_is_test, Boolean(currentSettings.robokassa_is_test));
   if (formData.has("yookassa_shop_id")) addChangedField(payload, "yookassa_shop_id", nextSettings.yookassa_shop_id, currentSettings.yookassa_shop_id ?? null);

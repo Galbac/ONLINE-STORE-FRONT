@@ -193,12 +193,54 @@ body:has([data-store-prompt="push"]) [data-store-prompt="install"] {
   display: none;
 }
 
-.auth-viewport {
-  min-height: calc(100dvh - var(--sat));
-}
 @media (max-width: 1023px) {
+  .auth-viewport {
+    --auth-height: calc(100dvh - var(--sat) - var(--store-header-height, 64px) - var(--sab));
+    min-height: var(--auth-height);
+  }
   body.mobile-bottom-padding:has([data-no-mobile-nav]) {
     padding-bottom: 0;
+  }
+  body.mobile-bottom-padding:has(.auth-viewport) {
+    padding-bottom: var(--sab);
+    background-color: white;
+  }
+  .auth-panel {
+    height: var(--auth-height);
+    overflow-y: auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-block: clamp(8px, 2dvh, 20px);
+    background: white;
+  }
+  .auth-panel > .container {
+    margin-block: auto;
+    max-width: 28rem;
+  }
+  .auth-panel form {
+    padding: clamp(14px, 3dvh, 24px);
+    display: flex;
+    flex-direction: column;
+    gap: clamp(10px, calc(8dvh - 38px), 24px);
+  }
+  .auth-panel form > * {
+    margin-block: 0;
+  }
+}
+@media (max-width: 1023px) and (max-height: 660px) {
+  .auth-panel form {
+    padding: 12px;
+    gap: 10px;
+  }
+  .auth-panel .login-subtitle {
+    display: none;
+  }
+  .auth-panel form > [role="alert"] {
+    padding: 8px;
+  }
+  .auth-panel form > .border-t {
+    padding-top: 10px;
   }
 }
 @media (min-width: 1024px) {
@@ -371,9 +413,16 @@ select:-webkit-autofill:active {
 }
 button:focus-visible { outline-color: #64748b !important; --tw-ring-color: #94a3b8 !important; }
 button:focus:not(:focus-visible) { outline: none !important; box-shadow: none !important; }
-:is(input, select, textarea):is(:user-invalid, [aria-invalid="true"]) {
+:is(input, select, textarea):is(:user-invalid, [aria-invalid="true"]),
+:is([class*="focus-within:border"], [class*="focus-within:ring"], [data-field-group]):has(input:is(:user-invalid, [aria-invalid="true"])) {
   border-color: #dc2626 !important;
+  background-color: #fef2f2 !important;
   box-shadow: 0 0 0 1px #dc2626 !important;
+}
+:is([class*="focus-within:border"], [class*="focus-within:ring"], [data-field-group]) input:is(:user-invalid, [aria-invalid="true"]) {
+  border-color: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
 }
 button[data-save-button]:disabled,
 form button[type="submit"]:disabled {

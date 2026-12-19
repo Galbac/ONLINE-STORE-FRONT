@@ -1,3 +1,4 @@
+import { toPageSize } from "@/shared/lib/pagination";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminDiscountApi, type AdminDiscountListParams } from "@/entities/admin-discount";
@@ -9,8 +10,6 @@ interface AdminDiscountsPageProps {
 }
 
 export const dynamic = "force-dynamic";
-
-const DISCOUNTS_PAGE_LIMIT = "20";
 
 export default async function Page({ searchParams }: AdminDiscountsPageProps) {
   const cookieStore = await cookies();
@@ -43,6 +42,7 @@ const getFilters = (
 ): AdminDiscountFilters => {
   return {
     is_active: getSearchParam(searchParams.is_active),
+    limit: String(toPageSize(searchParams.limit)),
     page: getPageParam(searchParams.page),
     q: getSearchParam(searchParams.q),
     type: getSearchParam(searchParams.type),
@@ -51,7 +51,7 @@ const getFilters = (
 
 const getDiscountListParams = (filters: AdminDiscountFilters): AdminDiscountListParams => {
   const params: AdminDiscountListParams = {
-    limit: DISCOUNTS_PAGE_LIMIT,
+    limit: filters.limit,
     page: filters.page,
   };
 

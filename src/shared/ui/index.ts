@@ -33,3 +33,4 @@ export * from "./admin-filters";
 export { AdminTableCell } from "./admin-table-cell/AdminTableCell";
 
 export { Select } from "./select";
+export { Pagination, PaginationFooter } from "./pagination";

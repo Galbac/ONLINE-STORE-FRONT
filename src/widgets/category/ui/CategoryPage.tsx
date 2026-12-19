@@ -1,3 +1,4 @@
+import { pageSizeOptions, toPageSize } from "@/shared/lib/pagination";
 import type { CSSProperties } from "react";
 import { cookies } from "next/headers";
 import Image from "next/image";
@@ -50,12 +51,6 @@ const sortOptions: Array<{ label: string; value: NonNullable<ProductListParams["
   { label: "По цене: по убыванию", value: "price_desc" },
   { label: "По названию", value: "name_asc" },
 ];
-
-const pageSizeOptions = [
-  { label: "24", value: "24" },
-  { label: "48", value: "48" },
-  { label: "96", value: "96" },
-] as const;
 
 export const CategoryPage = async ({ searchParams, slug }: CategoryPageProps) => {
   const page = toPositiveNumber(searchParams.page, 1);
@@ -554,7 +549,7 @@ const CategoryToolbar = ({
             sort: searchParams.sort,
             view: viewMode === "list" ? viewMode : undefined,
           })}
-          label="Товаров за загрузку:"
+          label="Товаров на странице:"
           name="limit"
           options={pageSizeOptions}
         />
@@ -589,12 +584,6 @@ const toOptionalPrice = (value: string | undefined): string | undefined => {
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed < 0) return undefined;
   return String(parsed);
-};
-
-const toPageSize = (value: string | undefined): number => {
-  if (value === "48") return 48;
-  if (value === "96") return 96;
-  return 24;
 };
 
 const toCategorySort = (value: string | undefined): NonNullable<ProductListParams["sort"]> => {

@@ -21,14 +21,14 @@ export const AdminDeliverySettingsView = ({
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     setIsPending(true);
     setMessage(null);
     setError(null);
 
-    void adminDeliveryApi
+    return adminDeliveryApi
       .updateSettings({
         base_delivery_price: getRequiredFormValue(formData, "base_delivery_price"),
         default_city: getNullableFormValue(formData, "default_city"),
@@ -43,6 +43,7 @@ export const AdminDeliverySettingsView = ({
       .then((response) => {
         setSettings(response);
         setMessage("Настройки доставки сохранены.");
+        return true;
       })
       .catch((err: unknown) => {
         setError(getAdminErrorMessage(err, "Не удалось сохранить настройки. Проверьте данные или войдите заново."));
@@ -76,7 +77,7 @@ export const AdminDeliverySettingsView = ({
 
       <form {...changes.bindings}
         className="border-border bg-bg-primary shadow-soft rounded-lg border p-5"
-        onSubmit={handleSubmit}
+        onSubmit={changes.submit(handleSubmit)}
       >
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <SelectBoolean

@@ -118,15 +118,15 @@ export const useStoreBranchOptions = () => {
 };
 
 export const StoreBranchSelector = ({
-  stores, selectedStore, selectStore, isLoading, isPending, loadError, retry,
-}: ReturnType<typeof useStoreBranchOptions>) => {
+  stores, selectedStore, selectStore, isLoading, isPending, loadError, retry, mobile = false,
+}: ReturnType<typeof useStoreBranchOptions> & { mobile?: boolean }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const retryFocusPending = useRef(false);
   const dialogId = useId();
-  const dialogRef = useModalFocus<HTMLDivElement>(isOpen, () => setIsOpen(false), true, triggerRef);
+  const dialogRef = useModalFocus<HTMLDivElement>(isOpen, () => setIsOpen(false), true, triggerRef, mobile);
 
   useEffect(() => {
     if (!isOpen) retryFocusPending.current = false;
@@ -147,8 +147,14 @@ export const StoreBranchSelector = ({
         setIsOpen(false);
       }
     };
+    const desktop = window.matchMedia("(min-width: 40rem)");
+    const closeOnLayoutChange = () => setIsOpen(false);
+    desktop.addEventListener("change", closeOnLayoutChange);
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    return () => {
+      desktop.removeEventListener("change", closeOnLayoutChange);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
   }, [isOpen]);
 
   const filteredStores = useMemo(() => {
@@ -207,7 +213,7 @@ export const StoreBranchSelector = ({
             onClick={() => setIsOpen(false)}
           />
 
-          <div ref={dialogRef} id={dialogId} role="dialog" aria-modal="true" aria-labelledby={`${dialogId}-heading`} className="fixed inset-x-3 bottom-[calc(80px+var(--sab,0px))] z-50 flex max-h-[calc(100dvh-100px-var(--sab,0px))] min-h-0 w-auto flex-col rounded-2xl border border-slate-200/90 bg-white/98 p-4 shadow-2xl shadow-slate-900/15 animate-in fade-in-0 zoom-in-95 duration-150 sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-2 sm:max-h-[500px] sm:w-[380px]">
+          <div ref={dialogRef} id={dialogId} role="dialog" aria-modal="true" aria-labelledby={`${dialogId}-heading`} className="fixed inset-x-3 bottom-[calc(80px+var(--sab,0px))] z-50 flex max-h-[calc(100dvh-100px-var(--sab,0px))] min-h-0 w-auto flex-col rounded-2xl border border-slate-200/90 bg-white/98 p-4 shadow-2xl shadow-slate-900/15 animate-in fade-in-0 zoom-in-95 duration-150 sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-2 sm:max-h-[min(500px,calc(100dvh-64px))] sm:w-[380px]">
             {/* Шапка выпадающего списка */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">

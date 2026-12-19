@@ -39,7 +39,7 @@ export const AdminDiscountFormView = ({
     () => new Set((discount?.categories ?? []).map((category) => category.id)),
   );
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>, leaving: boolean) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     if (targetType !== "cart" && !formData.has("product_ids") && !formData.has("category_ids")) {
@@ -58,9 +58,10 @@ export const AdminDiscountFormView = ({
         ? adminDiscountApi.create(payload)
         : adminDiscountApi.update(discount.id, payload);
 
-    void request
+    return request
       .then((response) => {
-        window.location.assign(ROUTES.ADMIN_DISCOUNT_EDIT(response.id));
+        if (!leaving) window.location.assign(ROUTES.ADMIN_DISCOUNT_EDIT(response.id));
+        return true;
       })
       .catch((submitError: unknown) => {
         setError(getAdminErrorMessage(submitError, "Не удалось сохранить скидку. Проверьте поля и права доступа."));
@@ -88,7 +89,7 @@ export const AdminDiscountFormView = ({
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <form {...changes.bindings} className="space-y-6" onSubmit={handleSubmit}>
+      <form {...changes.bindings} className="space-y-6" onSubmit={changes.submit(handleSubmit)}>
         <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="space-y-6">
             <Card title="Условия скидки">

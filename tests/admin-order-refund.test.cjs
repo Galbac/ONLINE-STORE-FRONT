@@ -20,6 +20,7 @@ function fixture(confirmed = true, refreshFails = false) {
     useRef(current) { return { current }; },
   };
   const imports = {
+    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/action-dialog": { confirmAction: async prompt => { prompts.push(prompt); return confirmed; } },
     react, "react/jsx-runtime": require("react/jsx-runtime"), "next/link": "link", "lucide-react": {},
     "@/entities/admin-order": { adminOrderApi: { getById: async () => {

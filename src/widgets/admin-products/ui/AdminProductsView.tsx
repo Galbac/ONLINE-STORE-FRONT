@@ -1,3 +1,5 @@
+import { AdminDeleteRowButton } from "@/features/admin-delete-row";
+import { PaginationFooter } from "@/shared/ui/pagination";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import Link from "next/link";
 import { Download, Edit, PackagePlus, Search } from "lucide-react";
@@ -13,6 +15,7 @@ export interface AdminProductFilters {
   in_stock: string;
   is_active: string;
   is_available: string;
+  limit: string;
   page: string;
   q: string;
   sync_status: string;
@@ -20,6 +23,7 @@ export interface AdminProductFilters {
 
 interface AdminProductsViewProps {
   canCreate: boolean;
+  canDelete: boolean;
   categories: AdminCategoryListItemResponse[];
   filters: AdminProductFilters;
   lowStock: AdminLowStockResponse;
@@ -28,6 +32,7 @@ interface AdminProductsViewProps {
 
 export const AdminProductsView = ({
   canCreate,
+  canDelete,
   categories,
   filters,
   lowStock,
@@ -103,7 +108,8 @@ export const AdminProductsView = ({
               </thead>
               <tbody className="@max-5xl:block">
                 {products.items.map((product) => (
-                  <ProductRow key={product.id} product={product} />
+                  <ProductRow key={product.id} product={product} canDelete={canDelete}
+                    lastOnPage={products.items.length === 1 && products.page > 1} />
                 ))}
               </tbody>
             </table>
@@ -112,7 +118,7 @@ export const AdminProductsView = ({
           <p className="text-text-secondary p-5">По выбранным фильтрам товары не найдены.</p>
         )}
 
-        <Pagination filters={filters} products={products} />
+        <PaginationFooter list={products} />
       </section>
 
       {lowStock.items.length > 0 ? (
@@ -236,7 +242,11 @@ const FilterSelect = ({ children, defaultValue, label, name }: FilterSelectProps
   );
 };
 
-const ProductRow = ({ product }: { product: AdminProductListItemResponse }) => {
+const ProductRow = ({ product, canDelete, lastOnPage }: {
+  product: AdminProductListItemResponse;
+  canDelete: boolean;
+  lastOnPage: boolean;
+}) => {
   const isLowStock = Number(product.stock_quantity) <= Number(product.low_stock_threshold);
 
   return (
@@ -271,14 +281,17 @@ const ProductRow = ({ product }: { product: AdminProductListItemResponse }) => {
       </TableCell>
       <TableCell label="Синхронизация 1С">{formatSyncStatus(product.sync_status)}</TableCell>
       <TableCell className="@max-5xl:self-end @max-5xl:text-right @xl:col-end-5">
-        <Link
-          prefetch={false}
-          className="relative z-10 border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9"
-          href={ROUTES.ADMIN_PRODUCT_EDIT(product.id)}
-          aria-label={`Редактировать ${product.name}`}
-        >
-          <Edit size={17} />
-        </Link>
+        <div className="relative z-10 inline-flex items-center gap-2">
+          <Link
+            prefetch={false}
+            className="relative z-10 border-border hover:bg-bg-hover inline-flex size-11 items-center justify-center rounded-lg border transition @5xl:size-9"
+            href={ROUTES.ADMIN_PRODUCT_EDIT(product.id)}
+            aria-label={`Редактировать ${product.name}`}
+          >
+            <Edit size={17} />
+          </Link>
+          {canDelete && <AdminDeleteRowButton entity="product" id={product.id} name={product.name} lastOnPage={lastOnPage} />}
+        </div>
       </TableCell>
     </tr>
   );
@@ -306,86 +319,10 @@ const StatusPill = ({
   );
 };
 
-const Pagination = ({
-  filters,
-  products,
-}: {
-  filters: AdminProductFilters;
-  products: AdminProductListResponse;
-}) => {
-  const previousPage = Math.max(products.page - 1, 1);
-  const nextPage = Math.min(products.page + 1, products.pages || 1);
-
-  return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t p-4">
-      <p className="text-text-secondary text-sm">
-        {products.total > 0
-          ? `${(products.page - 1) * products.limit + 1}-${Math.min(
-              products.page * products.limit,
-              products.total,
-            )} из ${products.total}`
-          : "0 из 0"}
-      </p>
-      <div className="flex gap-2">
-        <PaginationLink
-          disabled={products.page <= 1}
-          href={createProductsHref(filters, previousPage)}
-          label="Назад"
-        />
-        <PaginationLink
-          disabled={products.page >= products.pages}
-          href={createProductsHref(filters, nextPage)}
-          label="Вперед"
-        />
-      </div>
-    </div>
-  );
-};
-
-const PaginationLink = ({
-  disabled,
-  href,
-  label,
-}: {
-  disabled: boolean;
-  href: string;
-  label: string;
-}) => {
-  if (disabled) {
-    return (
-      <span aria-disabled="true" className="border-border text-text-muted inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold opacity-60">
-        {label}
-      </span>
-    );
-  }
-
-  return (
-    <a
-      className="border-border hover:bg-bg-hover inline-flex h-10 items-center rounded-lg border px-3 text-sm font-bold transition"
-      href={href}
-    >
-      {label}
-    </a>
-  );
-};
-
 const TableHeader = ({ children }: { children?: React.ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
 };
 
-const createProductsHref = (filters: AdminProductFilters, page: number): string => {
-  const params = new URLSearchParams();
-
-  Object.entries({ ...filters, page: String(page) }).forEach(([key, value]) => {
-    if (value) {
-      params.set(key, value);
-    }
-  });
-
-  const query = params.toString();
-
-  return query ? `${ROUTES.ADMIN_PRODUCTS}?${query}` : ROUTES.ADMIN_PRODUCTS;
-};
 
 const formatQuantity = (value: string): string => {
   const amount = Number(value);

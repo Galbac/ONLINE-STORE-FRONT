@@ -13,7 +13,7 @@ import {
   ShoppingBag,
   Wheat,
 } from "lucide-react";
-import type { CategoryShortResponse } from "@/entities/category";
+import { CategoryThumbnail, type CategoryShortResponse } from "@/entities/category";
 import { buildCatalogHref, type CatalogUrlParams } from "@/widgets/catalog/lib/catalogUrl";
 import { DietaryFilter } from "@/widgets/catalog/ui/DietaryFilter";
 import { ProductTypeFilter } from "@/widgets/catalog/ui/ProductTypeFilter";
@@ -123,7 +123,11 @@ export const CatalogSidebar = ({
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <Icon size={16} className={isActive ? "text-emerald-700" : "text-slate-400"} />
+                      <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-md">
+                        <CategoryThumbnail src={cat.image_url} size={24}>
+                          <Icon size={16} className={isActive ? "text-emerald-700" : "text-slate-400"} />
+                        </CategoryThumbnail>
+                      </span>
                       <span className="truncate">{cat.name}</span>
                     </span>
                     <span className="text-slate-400 shrink-0 font-mono text-[11px]">

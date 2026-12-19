@@ -1,5 +1,7 @@
 "use client";
 
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
 import { safeLocalStorage } from "@/shared/lib/safe-storage";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -64,7 +66,7 @@ export const PwaInstallPrompt = () => {
 
   const handleInstallClick = async () => {
     if (isIos || !hasPrompt) {
-      router.push("/install");
+      guardNavigation(() => router.push("/install"));
       setShowPrompt(false);
       return;
     }
@@ -73,13 +75,13 @@ export const PwaInstallPrompt = () => {
     if (outcome === "accepted") {
       setShowPrompt(false);
     } else if (outcome === "unsupported") {
-      router.push("/install");
+      guardNavigation(() => router.push("/install"));
       setShowPrompt(false);
     }
   };
 
   const handleOpenHelp = () => {
-    router.push("/install");
+    guardNavigation(() => router.push("/install"));
     setShowPrompt(false);
   };
 

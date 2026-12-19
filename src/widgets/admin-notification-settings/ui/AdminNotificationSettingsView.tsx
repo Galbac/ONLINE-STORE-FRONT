@@ -38,7 +38,7 @@ export const AdminNotificationSettingsView = ({
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [isSendingTelegram, setIsSendingTelegram] = useState(false);
 
-  const handleSettingsSubmit = (event: FormEvent<HTMLFormElement>): void => {
+  const handleSettingsSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pendingRequests.current.settings) return;
     pendingRequests.current.settings = true;
@@ -47,7 +47,7 @@ export const AdminNotificationSettingsView = ({
     setMessage(null);
     setError(null);
 
-    void adminNotificationApi
+    return adminNotificationApi
       .updateSettings({
         email_enabled: getBooleanFormValue(formData, "email_enabled"),
         email_from: getNullableFormValue(formData, "email_from"),
@@ -79,6 +79,7 @@ export const AdminNotificationSettingsView = ({
           }),
         );
         setMessage("Настройки уведомлений сохранены.");
+        return true;
       })
       .catch((err: unknown) => {
         setError(getAdminErrorMessage(err, "Не удалось сохранить настройки. Проверьте данные или войдите заново."));
@@ -160,7 +161,7 @@ export const AdminNotificationSettingsView = ({
 
       <form {...changes.bindings}
         className="border-border bg-bg-primary shadow-soft rounded-lg border p-5"
-        onSubmit={handleSettingsSubmit}
+        onSubmit={changes.submit(handleSettingsSubmit)}
       >
         <div className="mb-5 flex items-center gap-3">
           <span className="bg-bg-secondary text-accent-primary grid size-10 place-items-center rounded-lg">

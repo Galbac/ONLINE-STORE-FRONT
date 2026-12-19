@@ -1,6 +1,9 @@
 "use client";
 
-import { useFormChanges } from "@/shared/lib/useFormChanges";
+import { Pagination, useListPagination } from "@/shared/ui/pagination";
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
+import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
 import { FilePreview, fillSlug, numberProps } from "@/shared/ui/catalog-fields";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -28,6 +31,7 @@ import { cn } from "@/shared/config";
 
 interface AdminCategoriesViewProps {
   initialCategories: AdminCategoryListItemResponse[];
+  canDelete: boolean;
 }
 
 interface CategoryTreeItem extends AdminCategoryListItemResponse {
@@ -40,20 +44,28 @@ interface FormFieldProps {
   required?: boolean;
 }
 
-export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewProps) => {
+export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCategoriesViewProps) => {
   const [categories, setCategories] = useState<AdminCategoryListItemResponse[]>(
     sortCategories(initialCategories),
   );
   const [editingCategory, setEditingCategory] = useState<AdminCategoryDetailResponse | null>(null);
+  const [newCategoryKey, setNewCategoryKey] = useState(0);
   const [draggedCategoryId, setDraggedCategoryId] = useState<number | null>(null);
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [formErrorMessage, setFormErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { page: requestedPage, setPage, limit, changeLimit } = useListPagination();
+  const pages = Math.ceil(categories.length / limit);
+  const page = Math.min(requestedPage, Math.max(1, pages));
   const categoryTree = useMemo(() => buildCategoryTree(categories), [categories]);
 
   const handleEdit = (categoryId: number): void => {
+    if (categoryId !== editingCategory?.id) guardNavigation(() => loadCategory(categoryId));
+  };
+
+  const loadCategory = (categoryId: number): void => {
     startTransition(async () => {
       try {
         const category = await adminCategoryApi.getById(categoryId, getStoredAdminAccessToken());
@@ -67,15 +79,16 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
     });
   };
 
-  const handleNew = (): void => {
+  const handleNew = (): void => guardNavigation(() => {
+    setNewCategoryKey(key => key + 1);
     setEditingCategory(null);
     setSelectedImage(null);
     setErrorMessage(null);
     setFormErrorMessage(null);
     setSuccessMessage(null);
-  };
+  });
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage(null);
     setFormErrorMessage(null);
@@ -88,7 +101,7 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
       return;
     }
 
-    startTransition(async () => {
+    return saveInTransition(startTransition, async () => {
       try {
         const accessToken = getStoredAdminAccessToken();
         const image = selectedImage
@@ -111,6 +124,7 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
         setSuccessMessage(editingCategory ? "Категория обновлена." : "Категория создана.");
         setErrorMessage(null);
         setFormErrorMessage(null);
+        return true;
       } catch (err: unknown) {
         setFormErrorMessage(getAdminErrorMessage(err, "Не удалось сохранить категорию. Проверьте поля и попробуйте снова."));
         setSuccessMessage(null);
@@ -118,24 +132,23 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
     });
   };
 
-  const handleDelete = async (): Promise<void> => {
-    if (!editingCategory || !await confirmAction("Удалить категорию?")) {
-      return;
-    }
-
+  const handleDelete = async (target: Pick<AdminCategoryListItemResponse, "id" | "name">) => {
+    if (!canDelete || isPending || !await confirmAction(`Удалить категорию «${target.name}»?`)) return;
     startTransition(async () => {
       try {
-        setFormErrorMessage(null);
         setErrorMessage(null);
-        await adminCategoryApi.deleteById(editingCategory.id, getStoredAdminAccessToken());
-        setCategories((currentCategories) =>
-          currentCategories.filter((category) => category.id !== editingCategory.id),
-        );
-        setEditingCategory(null);
-        setFormErrorMessage(null);
+        setSuccessMessage(null);
+        await adminCategoryApi.deleteById(target.id, getStoredAdminAccessToken());
+        setCategories((items) => items.filter((item) => item.id !== target.id));
+        if (editingCategory?.id === target.id) {
+          setEditingCategory(null);
+          setSelectedImage(null);
+          setFormErrorMessage(null);
+          setNewCategoryKey((value) => value + 1);
+        }
         setSuccessMessage("Категория удалена.");
       } catch (err: unknown) {
-        setFormErrorMessage(getAdminErrorMessage(err, "Не удалось удалить категорию."));
+        setErrorMessage(getAdminErrorMessage(err, "Не удалось удалить категорию."));
       }
     });
   };
@@ -322,7 +335,7 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
                   </tr>
                 </thead>
                 <tbody>
-                  {categories.map((category) => (
+                  {categories.slice((page - 1) * limit, page * limit).map((category) => (
                     <tr className="border-border border-t" key={category.id}>
                       <TableCell>{category.name}</TableCell>
                       <TableCell>{category.slug}</TableCell>
@@ -339,30 +352,41 @@ export const AdminCategoriesView = ({ initialCategories }: AdminCategoriesViewPr
                         </span>
                       </TableCell>
                       <TableCell>
-                        <button
-                          className="border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition"
-                          type="button"
-                          onClick={() => handleEdit(category.id)}
-                          aria-label={`Редактировать ${category.name}`}
-                        >
-                          <Edit size={17} />
-                        </button>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            className="border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition"
+                            type="button"
+                            onClick={() => handleEdit(category.id)}
+                            aria-label={`Редактировать ${category.name}`}
+                          >
+                            <Edit size={17} />
+                          </button>
+                          {canDelete && (
+                            <button type="button" disabled={isPending} onClick={() => handleDelete(category)}
+                              aria-label={`Удалить категорию ${category.name}`}
+                              className="border-border text-error inline-flex size-9 items-center justify-center rounded-lg border transition hover:bg-red-50 disabled:opacity-50">
+                              <Trash2 size={17} />
+                            </button>
+                          )}
+                        </div>
                       </TableCell>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <Pagination className="mt-4 justify-end" page={page} pages={pages} limit={limit} onLimitChange={changeLimit} onPageChange={setPage} keepPosition />
           </section>
         </div>
 
         <CategoryForm
+          key={newCategoryKey}
           categories={categories}
           editingCategory={editingCategory}
           errorMessage={formErrorMessage}
           isPending={isPending}
           selectedImage={selectedImage}
-          onDelete={handleDelete}
+          onDelete={canDelete && editingCategory ? () => handleDelete(editingCategory) : undefined}
           onDeleteImage={handleDeleteImage}
           onImageChange={setSelectedImage}
           onSubmit={handleSubmit}
@@ -457,10 +481,10 @@ interface CategoryFormProps {
   errorMessage: string | null;
   isPending: boolean;
   selectedImage: File | null;
-  onDelete: () => void;
+  onDelete: (() => void) | undefined;
   onDeleteImage: () => void;
   onImageChange: (file: File | null) => void;
-  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  onSubmit: (event: React.FormEvent<HTMLFormElement>) => Promise<boolean | void> | void;
 }
 
 const CategoryForm = ({
@@ -474,7 +498,7 @@ const CategoryForm = ({
   onImageChange,
   onSubmit,
 }: CategoryFormProps) => {
-  const changes = useFormChanges(editingCategory);
+  const changes = useFormChanges(editingCategory?.id, !!selectedImage);
   const errorRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
@@ -487,7 +511,7 @@ const CategoryForm = ({
     <form {...changes.bindings}
       className="border-border bg-bg-primary shadow-soft h-fit min-w-0 rounded-lg border p-5 sm:p-6"
       key={editingCategory?.id ?? "new-category"}
-      onSubmit={onSubmit}
+      onSubmit={changes.submit(onSubmit)}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -498,7 +522,7 @@ const CategoryForm = ({
             {editingCategory ? `ID ${editingCategory.id}` : "Новая категория"}
           </p>
         </div>
-        {editingCategory ? (
+        {editingCategory && onDelete ? (
           <button
             className="border-border text-error inline-flex size-10 items-center justify-center rounded-lg border transition hover:bg-red-50"
             type="button"

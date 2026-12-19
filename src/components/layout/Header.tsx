@@ -84,7 +84,7 @@ export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
           <div className="flex items-center justify-between gap-3">
             <Logo />
             <div className="flex items-center gap-2 sm:hidden">
-              <StoreBranchSelector {...branchOptions} />
+              <StoreBranchSelector {...branchOptions} mobile />
             </div>
           </div>
 
@@ -111,7 +111,7 @@ export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
         </div>
 
         {/* 3. Подменю категорий товаров */}
-        <div className="mt-2 pt-2 border-t border-slate-100/80">
+        <div className="mt-2 hidden border-t border-slate-100/80 pt-2 lg:block">
           <HeaderNav />
         </div>
       </Container>

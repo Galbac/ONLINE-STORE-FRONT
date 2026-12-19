@@ -8,9 +8,9 @@ import { ShieldCheck, MailCheck, Clock } from "lucide-react";
 export const RegisterVerifyPage = () => {
   return (
     <>
-      <main className="min-h-[75vh] py-10 bg-gradient-to-b from-slate-50 to-white">
+      <main data-no-mobile-nav className="auth-panel auth-viewport lg:min-h-[75vh] lg:bg-gradient-to-b lg:from-slate-50 lg:to-white lg:py-10">
         <Container className="max-w-4xl">
-          <nav className="text-slate-400 mb-8 flex items-center gap-2 text-xs font-semibold">
+          <nav className="text-slate-400 mb-8 hidden lg:flex items-center gap-2 text-xs font-semibold">
             <Link className="hover:text-emerald-700 transition" href={ROUTES.HOME}>
               Главная
             </Link>
@@ -19,13 +19,13 @@ export const RegisterVerifyPage = () => {
               Регистрация
             </Link>
             <span>/</span>
-            <span className="text-slate-700">Подтверждение кода</span>
+            <span className="text-slate-700">Подтверждение регистрации</span>
           </nav>
 
           <div className="grid gap-10 lg:grid-cols-[1.2fr_0.8fr] lg:items-start">
             <VerifyOtpForm />
 
-            <aside className="rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50/70 via-teal-50/40 to-slate-50/30 p-8 shadow-xs space-y-6">
+            <aside className="hidden lg:block rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50/70 via-teal-50/40 to-slate-50/30 p-8 shadow-xs space-y-6">
               <div className="flex items-center gap-3">
                 <span className="flex size-11 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm shadow-emerald-700/20">
                   <ShieldCheck size={22} />
@@ -42,9 +42,9 @@ export const RegisterVerifyPage = () => {
                     <MailCheck size={18} />
                   </span>
                   <div>
-                    <p className="text-xs font-bold text-slate-800">Проверьте входящие</p>
+                    <p className="text-xs font-bold text-slate-800">Как подтвердить регистрацию</p>
                     <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                      Письмо отправлено мгновенно. Если во входящих пусто, проверьте папку «Спам» или «Рассылки».
+                      Введите код из последнего письма или СМС. Если выбрали звонок, позвоните с указанного при регистрации телефона.
                     </p>
                   </div>
                 </div>
@@ -54,9 +54,9 @@ export const RegisterVerifyPage = () => {
                     <Clock size={18} />
                   </span>
                   <div>
-                    <p className="text-xs font-bold text-slate-800">Срок действия кода</p>
+                    <p className="text-xs font-bold text-slate-800">Повторный запрос</p>
                     <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                      Используйте последний код из письма. Если срок его действия истёк, запросите новый.
+                      Если время вышло, запросите новый код или номер для звонка. Никому не сообщайте код.
                     </p>
                   </div>
                 </div>
@@ -65,7 +65,7 @@ export const RegisterVerifyPage = () => {
           </div>
         </Container>
       </main>
-      <Footer />
+      <div className="hidden lg:block"><Footer /></div>
     </>
   );
 };

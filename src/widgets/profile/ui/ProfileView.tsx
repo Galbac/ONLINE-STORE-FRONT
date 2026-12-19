@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -29,7 +29,7 @@ import {
 import type { ProfileSummaryResponse } from "@/entities/profile";
 import type { UserMeResponse } from "@/entities/user";
 import { userApi } from "@/entities/user";
-import { ROUTES } from "@/shared/config";
+import { LEGAL_DOCUMENTS, ROUTES } from "@/shared/config";
 import { extractErrorMessage } from "@/shared/api";
 import { useDynamicStoreInfo } from "@/entities/settings";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
@@ -71,14 +71,14 @@ const serviceBenefits = [
 ] as const;
 
 export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) => {
-  const { name, legalName, inn, ogrn, city, phone, offerHref, privacyHref, personalDataConsentHref } = useDynamicStoreInfo();
+  const { name, legalName, inn, ogrn, city, phone } = useDynamicStoreInfo();
   const [currentUser, setCurrentUser] = useState<UserMeResponse>(initialUser);
   const lastOrder = profile.recent_orders[0] ?? profile.active_order ?? null;
 
   return (
     <main className="bg-bg-primary min-h-[70vh] animate-in fade-in-0 duration-200">
       <Container className="py-4 md:py-8">
-        <nav className="text-text-secondary mb-4 flex items-center gap-2 text-sm md:mb-8">
+        <nav className="text-text-secondary mb-8 hidden items-center gap-2 text-sm lg:flex">
           <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
             Главная
           </Link>
@@ -144,53 +144,53 @@ export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) =>
               </summary>
               <div className="divide-y divide-slate-100 border-t border-slate-100">
                 <Link
-                  href={offerHref}
+                  href={LEGAL_DOCUMENTS.offer.href}
                   className="flex items-center justify-between p-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex size-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
                       <FileText size={16} />
                     </span>
-                    <span>Публичная оферта</span>
+                    <span>{LEGAL_DOCUMENTS.offer.title}</span>
                   </div>
                   <ChevronRight className="text-slate-400" size={16} />
                 </Link>
 
                 <Link
-                  href={privacyHref}
+                  href={LEGAL_DOCUMENTS.privacy.href}
                   className="flex items-center justify-between p-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex size-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
                       <ShieldCheck size={16} />
                     </span>
-                    <span>Политика конфиденциальности</span>
+                    <span>{LEGAL_DOCUMENTS.privacy.title}</span>
                   </div>
                   <ChevronRight className="text-slate-400" size={16} />
                 </Link>
 
                 <Link
-                  href={personalDataConsentHref}
+                  href={LEGAL_DOCUMENTS["personal-data-consent"].href}
                   className="flex items-center justify-between p-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex size-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
                       <FileText size={16} />
                     </span>
-                    <span>Обработка персональных данных (152-ФЗ)</span>
+                    <span>{LEGAL_DOCUMENTS["personal-data-consent"].title}</span>
                   </div>
                   <ChevronRight className="text-slate-400" size={16} />
                 </Link>
 
                 <Link
-                  href={ROUTES.COOKIE_POLICY}
+                  href={LEGAL_DOCUMENTS.cookies.href}
                   className="flex items-center justify-between p-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex size-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
                       <Cookie size={16} />
                     </span>
-                    <span>Использование файлов cookie</span>
+                    <span>{LEGAL_DOCUMENTS.cookies.title}</span>
                   </div>
                   <ChevronRight className="text-slate-400" size={16} />
                 </Link>
@@ -229,6 +229,11 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
   const [marketingError, setMarketingError] = useState<string | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved(false), 3_000);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
 
   const handleToggleMarketing = async (checked: boolean) => {
     setIsUpdatingMarketing(true);
@@ -274,7 +279,7 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
                 aria-pressed={showPhone}
                 title={showPhone ? "Скрыть номер" : "Показать номер"}
               >
-                {showPhone ? <EyeOff size={15} /> : <Eye size={15} />}
+                {showPhone ? <Eye size={15} /> : <EyeOff size={15} />}
               </button>
             </div>
           </div>
@@ -293,13 +298,13 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
                   aria-pressed={showEmail}
                   title={showEmail ? "Скрыть email" : "Показать email"}
                 >
-                  {showEmail ? <EyeOff size={15} /> : <Eye size={15} />}
+                  {showEmail ? <Eye size={15} /> : <EyeOff size={15} />}
                 </button>
               ) : null}
             </div>
           </div>
 
-          <div className={profileRowClass}>
+          <div className={`${profileRowClass} max-lg:hidden`}>
             <span className="text-text-secondary">Дата регистрации:</span>
             <span className="text-text-primary font-medium text-xs sm:text-sm">
               {formatDateTime(user.created_at)}
@@ -312,11 +317,7 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
               className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-800 hover:bg-slate-50">
               <Pencil size={16} /> Изменить данные
             </button>
-            {(user.is_phone_verified ?? user.is_verified) ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
-                <BadgeCheck size={16} /> Номер подтверждён
-              </span>
-            ) : (
+            {!(user.is_phone_verified ?? user.is_verified) && (
               <button type="button" disabled={isUpdatingMarketing} onClick={() => setIsVerifying(true)}
                 className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-semibold text-emerald-800 hover:underline">
                 <ShieldCheck size={16} /> Подтвердить номер

@@ -10,8 +10,10 @@ test("moving a category sends the backend category_id contract and preserves its
   const tasks = [];
   const noop = () => null;
   const imports = {
-    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true}) },
+    "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({ page: 1, limit: 10, setPage: noop, changeLimit: noop }) },
+    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/catalog-fields": {},
+    "@/shared/lib/useUnsavedChanges": { guardNavigation: proceed => proceed() },
     "@/shared/ui/action-dialog": { confirmAction: async () => false },
     react: { useState: initial => [initial, noop], useTransition: () => [false, callback => tasks.push(callback())], useMemo: callback => callback(), useRef: () => ({ current: null }), useEffect: noop },
     "react/jsx-runtime": require("react/jsx-runtime"),

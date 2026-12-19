@@ -7,7 +7,6 @@ import type { PublicStoreSettingsResponse } from "../types";
 import { STORE_INFO } from "@/shared/config/store";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 import { SETTINGS_UPDATED_EVENT, useStoreSettings } from "./settingsStore";
-import { getLegalDocumentLinks } from "../lib/legalDocumentLinks";
 import { scheduleRefreshDelay } from "../lib/scheduleRefresh";
 
 const StoreSettingsContext = createContext<PublicStoreSettingsResponse | null>(null);
@@ -103,7 +102,6 @@ export const useDynamicStoreInfo = () => {
 
   return {
     settings,
-    ...getLegalDocumentLinks(settings),
     name,
     phone,
     phoneHref,

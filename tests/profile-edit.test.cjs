@@ -49,3 +49,22 @@ test("a stored phone outside the domestic mask remains unchanged while editing a
   assert.equal(validProfilePhone(phone, phone), true);
   assert.deepEqual({ ...buildProfileUpdate({ ...user, phone }, { ...fields, phone, name: "Инна" }) }, { name: "Инна" });
 });
+
+test("phone mask handles typing, paste and erasing separators without changing the saved number", () => {
+  const { handlePhoneInputChange, isValidPhone, normalizePhoneNumber } = load("shared/lib/format/phone.ts");
+  for (const raw of ["89991234567", "+79991234567", "9991234567", "8 (999) 123-45-67"]) {
+    const pasted = handlePhoneInputChange(raw);
+    assert.equal(pasted, "+7 (999) 123-45-67");
+    assert.equal(normalizePhoneNumber(pasted), "+79991234567");
+    assert.equal(isValidPhone(pasted), true);
+  }
+  for (const raw of ["9991234567", "89991234567", "79991234567", "+79991234567"]) {
+    let value = "";
+    for (const char of raw) value = handlePhoneInputChange(value + char, value);
+    assert.equal(value, "+7 (999) 123-45-67");
+    for (let i = 0; i < 12 && value; i++) value = handlePhoneInputChange(value.slice(0, -1), value);
+    assert.equal(value, "");
+  }
+  assert.equal(isValidPhone("+7 (999) 123-45-6"), false);
+  assert.equal(normalizePhoneNumber("+7 (999) 123-45-6"), "+7999123456");
+});

@@ -1,3 +1,4 @@
+import { toPageSize } from "@/shared/lib/pagination";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminAuthApi } from "@/entities/admin-auth";
@@ -10,8 +11,6 @@ interface AdminPromoCodesPageProps {
 }
 
 export const dynamic = "force-dynamic";
-
-const PROMO_CODES_PAGE_LIMIT = "20";
 
 export default async function Page({ searchParams }: AdminPromoCodesPageProps) {
   const cookieStore = await cookies();
@@ -48,6 +47,7 @@ const getFilters = (
 ): AdminPromoCodeFilters => {
   return {
     is_active: getSearchParam(searchParams.is_active),
+    limit: String(toPageSize(searchParams.limit)),
     page: getPageParam(searchParams.page),
     q: getSearchParam(searchParams.q),
   };
@@ -55,7 +55,7 @@ const getFilters = (
 
 const getPromoCodeListParams = (filters: AdminPromoCodeFilters): AdminPromoCodeListParams => {
   const params: AdminPromoCodeListParams = {
-    limit: PROMO_CODES_PAGE_LIMIT,
+    limit: filters.limit,
     page: filters.page,
   };
 

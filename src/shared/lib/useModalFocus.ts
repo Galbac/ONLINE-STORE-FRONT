@@ -3,13 +3,15 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 const dialogs: HTMLElement[] = [];
-let previousBodyOverflow = "";
+let scrollLocks = 0;
+let previousOverflow = "";
 
 export const useModalFocus = <T extends HTMLElement>(
   isOpen: boolean,
   onClose: () => void,
   canClose = true,
   returnFocusRef?: RefObject<HTMLElement | null>,
+  lockScroll = true,
 ) => {
   const ref = useRef<T>(null);
   const actions = useRef({ onClose, canClose });
@@ -19,9 +21,13 @@ export const useModalFocus = <T extends HTMLElement>(
     const dialog = ref.current;
     if (!isOpen || !dialog) return;
     const previousFocus = returnFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    if (dialogs.length === 0) {
-      previousBodyOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
+    if (lockScroll) {
+      // Lock the viewport without making body the scroll container for sticky headers.
+      if (scrollLocks === 0) {
+        previousOverflow = document.documentElement.style.overflow;
+        document.documentElement.style.overflow = "hidden";
+      }
+      scrollLocks += 1;
     }
     dialogs.push(dialog);
     if (!dialog.hasAttribute("tabindex")) dialog.tabIndex = -1;
@@ -58,7 +64,10 @@ export const useModalFocus = <T extends HTMLElement>(
       document.removeEventListener("focusin", handleFocus);
       const index = dialogs.indexOf(dialog);
       if (index !== -1) dialogs.splice(index, 1);
-      if (dialogs.length === 0) document.body.style.overflow = previousBodyOverflow;
+      if (lockScroll) {
+        scrollLocks -= 1;
+        if (scrollLocks === 0) document.documentElement.style.overflow = previousOverflow;
+      }
       const top = dialogs.at(-1);
       if (previousFocus?.isConnected && previousFocus.getClientRects().length && (!top || top.contains(previousFocus))) {
         previousFocus.focus({ preventScroll: true });
@@ -66,7 +75,7 @@ export const useModalFocus = <T extends HTMLElement>(
         top?.focus({ preventScroll: true });
       }
     };
-  }, [isOpen, returnFocusRef]);
+  }, [isOpen, returnFocusRef, lockScroll]);
 
   return ref;
 };

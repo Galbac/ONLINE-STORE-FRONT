@@ -5,23 +5,28 @@ const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function fixture(lookupId, succeeds = false) {
+function fixture(search = "") {
   const file = { id: 45, url: "/media/old.webp", original_filename: "old.png", mime_type: "image/webp", size: 20, storage_type: "local", entity_type: "other", created_at: "2026-01-01T10:00:00Z" };
-  const slots = [null, "other", lookupId, file, null, null, null];
+  const items = [
+    { ...file, used_by: ["Категория"] },
+    { ...file, id: 66, url: "/media/new.webp", original_filename: "new.png", used_by: [] },
+  ];
+  const slots = [];
   let cursor = 0;
   const tasks = [];
   const calls = [];
   const react = {
     useState(initial) { const i = cursor++; if (!(i in slots)) slots[i] = initial; return [slots[i], next => { slots[i] = next; }]; },
-    useEffect() { cursor++; }, useMemo: callback => callback(),
+    useEffect(effect) { if (!slots[cursor]) { slots[cursor] = true; effect(); } cursor++; }, useMemo: callback => callback(),
     useTransition() { cursor++; return [false, callback => tasks.push(callback())]; },
   };
   const api = {
-    getById: async id => { calls.push(["lookup", id]); if (!succeeds) throw new Error("not found"); return { ...file, id, url: "/media/new.webp", original_filename: "new.png" }; },
+    getList: async () => ({ items, page: 1, pages: 1, total: items.length }),
     deleteById: async id => { calls.push(["delete", id]); return { message: "Deleted" }; },
   };
   const noop = () => null;
   const imports = {
+    "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({ page: 1, limit: 10, setPage: (page, filters) => calls.push([page, { ...filters }]), changeLimit: noop, searchParams: new URLSearchParams(search) }) },
     "@/shared/ui/action-dialog": { confirmAction: async () => true },
     react, "react/jsx-runtime": require("react/jsx-runtime"), "next/image": { default: noop },
     "lucide-react": new Proxy({}, { get: () => noop }),
@@ -32,7 +37,7 @@ function fixture(lookupId, succeeds = false) {
   const module = { exports: {} };
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, "../src/widgets/admin-uploads/ui/AdminUploadsView.tsx"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
-  }).outputText, { module, exports: module.exports, require: name => { assert.ok(name in imports, name); return imports[name]; }, window: { confirm: () => true } });
+  }).outputText, { module, exports: module.exports, require: name => { assert.ok(name in imports, name); return imports[name]; }, AbortController, requestAnimationFrame: noop, window: { setTimeout: fn => tasks.push(fn()) } });
   function flat(node) {
     if (node == null || typeof node === "boolean") return [];
     if (Array.isArray(node)) return node.flatMap(flat);
@@ -41,35 +46,48 @@ function fixture(lookupId, succeeds = false) {
   function render() { cursor = 0; return flat(module.exports.AdminUploadsView({ canDelete: true })); }
   return {
     render, calls,
-    lookup: async () => {
-      const form = render().find(node => node?.type === "form" && flat(node).some(child => child?.props?.["aria-label"] === "Номер файла"));
-      form.props.onSubmit({ preventDefault() {} });
-      await Promise.all(tasks);
-    },
+    load: async () => { render(); await Promise.all(tasks); },
+    open: name => render().find(node => node?.type === "button" && flat(node.props.children).includes(name)).props.onClick(),
     remove: async () => { await render().find(node => node?.type === "button" && flat(node.props.children).includes("Удалить файл")).props.onClick(); await Promise.all(tasks); },
   };
 }
 
-test("failed lookup removes the previous file and its delete action", async () => {
-  const f = fixture("999");
-  assert.ok(f.render().some(node => node?.type === "button" && node.props.onClick));
-  await f.lookup();
-  assert.equal(f.render().some(node => node?.type === "button" && node.props.children?.includes?.("Удалить файл")), false);
-  assert.equal(f.render().some(node => node?.props?.value === "/media/old.webp"), false);
-  assert.deepEqual(f.calls, [["lookup", 999]]);
+test("media filters restore from URL and a new purpose resets pagination", () => {
+  const f = fixture("entity_type=category&q=apple");
+  const select = f.render().find(node => node.props?.["aria-label"] === "Назначение");
+  assert.equal(select.props.value, "category");
+  assert.equal(f.render().find(node => node.props?.type === "search").props.value, "apple");
+  select.props.onChange({ target: { value: "banner" } });
+  assert.deepEqual(f.calls, [[1, { entity_type: "banner" }]]);
+  const invalid = fixture("entity_type=invalid");
+  assert.equal(invalid.render().find(node => node.props?.["aria-label"] === "Назначение").props.value, "");
 });
 
-test("invalid lookup ID cannot leave a previous file selected for deletion", async () => {
-  const f = fixture("invalid");
-  await f.lookup();
-  assert.equal(f.render().some(node => node?.props?.value === "/media/old.webp"), false);
-  assert.equal(f.calls.length, 0);
+test("media filters do not include a file number lookup", () => {
+  const view = fixture().render();
+  assert.ok(!view.includes("Открыть по номеру"));
+  assert.ok(!view.some(node => node.props?.["aria-label"] === "Номер файла"));
+  assert.ok(!view.includes("Найти"));
 });
 
-test("successful lookup selects and deletes the requested file", async () => {
-  const f = fixture("66", true);
-  await f.lookup();
-  assert.ok(f.render().some(node => node?.props?.value === "/media/new.webp"));
+test("changing the search clears the selected file and its delete action", async () => {
+  const f = fixture();
+  await f.load();
+  f.open("new.png");
+  assert.ok(f.render().includes("Удалить файл"));
+  f.render().find(node => node.props?.type === "search").props.onChange({ target: { value: "old" } });
+  assert.ok(!f.render().includes("Удалить файл"));
+  assert.ok(!f.render().some(node => node.props?.id === "media-details"));
+});
+
+test("gallery cards show details and allow deletion only for the selected unused file", async () => {
+  const f = fixture();
+  await f.load();
+  f.open("old.png");
+  assert.ok(f.render().some(node => node.props?.value === "/media/old.webp"));
+  assert.ok(!f.render().includes("Удалить файл"));
+  f.open("new.png");
+  assert.ok(f.render().some(node => node.props?.value === "/media/new.webp"));
   await f.remove();
-  assert.deepEqual(f.calls, [["lookup", 66], ["delete", 66]]);
+  assert.deepEqual(f.calls, [["delete", 66]]);
 });

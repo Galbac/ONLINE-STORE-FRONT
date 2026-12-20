@@ -1,6 +1,5 @@
 "use client";
 
-import { confirmAction } from "@/shared/ui/action-dialog";
 import {
   useEffect,
   useMemo,
@@ -10,14 +9,17 @@ import {
   type FormEvent,
 } from "react";
 import Image from "next/image";
-import { FileImage, Info, Search, Trash2, Upload } from "lucide-react";
+import { Copy, FileImage, Trash2, Upload, X } from "lucide-react";
 import {
   adminUploadApi,
   type AdminUploadEntityType,
   type AdminUploadFileResponse,
+  type AdminUploadListResponse,
 } from "@/entities/admin-upload";
 import { getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
 import { useIsHydrated } from "@/shared/lib/hooks";
+import { confirmAction } from "@/shared/ui/action-dialog";
+import { Pagination, useListPagination } from "@/shared/ui/pagination";
 
 const entityTypeOptions: Array<{ label: string; value: AdminUploadEntityType }> = [
   { label: "Товар", value: "product" },
@@ -30,16 +32,97 @@ const entityTypeOptions: Array<{ label: string; value: AdminUploadEntityType }> 
 export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
   const isHydrated = useIsHydrated();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [entityType, setEntityType] = useState<AdminUploadEntityType>("product");
-  const [fileId, setFileId] = useState("");
-  const [currentFile, setCurrentFile] = useState<AdminUploadFileResponse | null>(null);
+  const [currentFile, setCurrentFile] = useState<
+    (AdminUploadFileResponse & { used_by?: string[] }) | null
+  >(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [pendingAction, setPendingAction] = useState<"delete" | "lookup" | "upload" | null>(null);
+  const [pendingAction, setPendingAction] = useState<"delete" | "upload" | null>(null);
   const [isPending, startTransition] = useTransition();
   const isBusy = !isHydrated || isPending || pendingAction !== null;
   const previewUrl = useObjectUrl(selectedFile);
-  const visiblePreviewUrl = previewUrl ?? currentFile?.url ?? null;
+  const { page, limit, setPage, changeLimit, searchParams } = useListPagination();
+  const filter = entityTypeOptions.find(
+    ({ value }) => value === searchParams.get("entity_type"),
+  )?.value;
+  const purpose = entityTypeOptions.find(
+    ({ value }) => value === searchParams.get("purpose"),
+  )?.value;
+  const entityType = purpose ?? filter ?? "other";
+  const [query, setQuery] = useState(searchParams.get("q")?.slice(0, 255) ?? "");
+  const [result, setResult] = useState<AdminUploadListResponse | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision((n) => n + 1);
+  const usage =
+    result?.items.find((file) => file.id === currentFile?.id)?.used_by ?? currentFile?.used_by;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    setListError(null);
+    const timer = window.setTimeout(
+      async () => {
+        try {
+          const data = await adminUploadApi.getList(
+            { page, limit, entity_type: filter, q: query.trim() || undefined },
+            getStoredAdminAccessToken(),
+            signal,
+          );
+          if (signal.aborted) return;
+          if (page > Math.max(1, data.pages)) {
+            setPage(Math.max(1, data.pages));
+            return;
+          }
+          setResult(data);
+        } catch (error) {
+          if (!signal.aborted)
+            setListError(getAdminErrorMessage(error, "Не удалось загрузить медиатеку."));
+        } finally {
+          if (!signal.aborted) setLoading(false);
+        }
+      },
+      query ? 250 : 0,
+    );
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [page, limit, filter, query, revision, setPage]);
+
+  function clearSelection() {
+    setCurrentFile(null);
+    setStatusMessage(null);
+    setErrorMessage(null);
+  }
+
+  function changeFilters(changes: { q?: string; entity_type?: string }) {
+    clearSelection();
+    if (changes.q !== undefined) setQuery(changes.q);
+    setPage(1, changes);
+  }
+
+  function openFile(file: AdminUploadListResponse["items"][number]) {
+    setCurrentFile(file);
+    setStatusMessage(null);
+    setErrorMessage(null);
+    requestAnimationFrame(() =>
+      document.getElementById("media-details")?.scrollIntoView({ block: "nearest" }),
+    );
+  }
+
+  async function copyLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(new URL(url, window.location.origin).href);
+      setStatusMessage("Ссылка скопирована.");
+      setErrorMessage(null);
+    } catch {
+      setStatusMessage(null);
+      setErrorMessage("Скопируйте адрес файла вручную.");
+    }
+  }
 
   const selectedFileMeta = useMemo(() => {
     if (!selectedFile) {
@@ -53,10 +136,7 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
     const file = event.target.files?.[0] ?? null;
     setSelectedFile(file);
     event.target.value = "";
-    setCurrentFile(null);
-    setFileId("");
-    setStatusMessage(null);
-    setErrorMessage(null);
+    clearSelection();
 
     if (file && !file.type.startsWith("image/")) {
       setErrorMessage("Можно загрузить только изображение.");
@@ -90,40 +170,18 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
 
         setCurrentFile(response);
         setSelectedFile(null);
-        setFileId(String(response.id));
-        setStatusMessage("Изображение загружено.");
+        setStatusMessage("Изображение загружено в медиатеку.");
+        setQuery("");
+        setPage(1, { q: "", entity_type: filter ? entityType : "" });
+        refresh();
       } catch (err: unknown) {
         setStatusMessage(null);
-        setErrorMessage(getAdminErrorMessage(err, "Не удалось загрузить изображение. Проверьте файл или войдите заново."));
-      } finally {
-        setPendingAction(null);
-      }
-    });
-  };
-
-  const handleLookup = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    setCurrentFile(null);
-    setStatusMessage(null);
-    const parsedFileId = toPositiveInteger(fileId);
-
-    if (parsedFileId === null) {
-      setErrorMessage("Введите корректный номер файла.");
-      return;
-    }
-
-    startTransition(async () => {
-      try {
-        setPendingAction("lookup");
-        setErrorMessage(null);
-        const response = await adminUploadApi.getById(parsedFileId, getStoredAdminAccessToken());
-
-        setCurrentFile(response);
-        setSelectedFile(null);
-        setStatusMessage("Информация о файле обновлена.");
-      } catch (err: unknown) {
-        setStatusMessage(null);
-        setErrorMessage(getAdminErrorMessage(err, "Не удалось получить информацию о файле."));
+        setErrorMessage(
+          getAdminErrorMessage(
+            err,
+            "Не удалось загрузить изображение. Проверьте файл или войдите заново.",
+          ),
+        );
       } finally {
         setPendingAction(null);
       }
@@ -131,7 +189,10 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
   };
 
   const handleDelete = async (): Promise<void> => {
-    if (!currentFile || !await confirmAction("Удалить файл из хранилища? Действие нельзя отменить.")) {
+    if (
+      !currentFile ||
+      !(await confirmAction("Удалить файл из хранилища? Действие нельзя отменить."))
+    ) {
       return;
     }
 
@@ -145,12 +206,14 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
         );
 
         setCurrentFile(null);
-        setFileId("");
         setSelectedFile(null);
         setStatusMessage(response.message || "Файл удалён.");
+        refresh();
       } catch (err: unknown) {
         setStatusMessage(null);
-        setErrorMessage(getAdminErrorMessage(err, "Не удалось удалить файл. Проверьте права или войдите заново."));
+        setErrorMessage(
+          getAdminErrorMessage(err, "Не удалось удалить файл. Проверьте права или войдите заново."),
+        );
       } finally {
         setPendingAction(null);
       }
@@ -159,162 +222,299 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
 
   return (
     <div className="space-y-6">
-      <section>
-        <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Загрузка файлов</h1>
-        <p className="text-text-secondary mt-2">
-          Админская загрузка изображений, проверка файла по номеру и удаление из хранилища.
-        </p>
+      <section className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1 basis-96">
+          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Медиатека</h1>
+          <p className="text-text-secondary mt-2">
+            Выберите фото, чтобы узнать, где оно используется, или скопировать ссылку.
+          </p>
+        </div>
+        <label className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg px-4 text-sm font-bold focus-within:ring-2 focus-within:ring-emerald-500 focus-within:ring-offset-2">
+          <Upload size={17} />
+          {selectedFile ? "Выбрать другой файл" : "Загрузить изображение"}
+          <input
+            accept="image/*"
+            disabled={isBusy}
+            className="sr-only"
+            onChange={handleFileChange}
+            type="file"
+          />
+        </label>
       </section>
 
-      {statusMessage ? <Alert tone="success">{statusMessage}</Alert> : null}
-      {errorMessage ? <Alert tone="error">{errorMessage}</Alert> : null}
-
-      <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.65fr)]">
+      {selectedFile && (
         <form
-          className="border-border bg-bg-primary shadow-soft rounded-lg border p-5"
+          className="border-border bg-bg-primary flex flex-wrap items-center gap-5 rounded-lg border p-5"
           onSubmit={handleUpload}
         >
-          <SectionTitle icon={<Upload size={18} />} title="Загрузить изображение" />
-
-          <div className="mt-5 grid gap-4 sm:grid-cols-[180px_minmax(0,1fr)] lg:grid-cols-[220px_minmax(0,1fr)]">
-            <PreviewPanel
-              alt={selectedFile?.name ?? currentFile?.original_filename ?? "Preview"}
-              previewUrl={visiblePreviewUrl}
-            />
-
-            <div className="space-y-4">
-              <label className="border-border hover:border-accent-primary block cursor-pointer rounded-lg border border-dashed p-5 transition">
-                <span className="text-text-primary flex items-center gap-3 font-bold">
-                  <FileImage className="text-accent-primary" size={24} />
-                  <span className="min-w-0 wrap-anywhere">{selectedFile?.name ?? "Выберите файл"}</span>
-                </span>
-                {selectedFileMeta ? (
-                  <span className="text-text-secondary mt-2 block text-sm">{selectedFileMeta}</span>
-                ) : null}
-                <input
-                  accept="image/*"
-                  disabled={isBusy}
-                  className="sr-only"
-                  onChange={handleFileChange}
-                  type="file"
-                />
-              </label>
-
-              <label className="block">
-                <span className="mb-2 block text-sm font-bold">Назначение</span>
-                <select
-                  disabled={isBusy}
-                  className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
-                  onChange={(event) => setEntityType(event.target.value as AdminUploadEntityType)}
-                  value={entityType}
-                >
-                  {entityTypeOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <button
-                className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-                disabled={isBusy}
-                type="submit"
-              >
-                <Upload size={16} />
-                Загрузить
-              </button>
-            </div>
+          <div className="w-28 shrink-0">
+            <PreviewPanel alt={selectedFile.name} previewUrl={previewUrl} />
           </div>
-        </form>
-
-        <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-          <SectionTitle icon={<Search size={18} />} title="Найти файл" />
-          <form
-            className="mt-5 flex flex-col gap-3 sm:flex-row xl:flex-col"
-            onSubmit={handleLookup}
-          >
-            <input
-              className="border-border focus:border-accent-primary bg-bg-primary h-11 min-w-0 flex-1 rounded-lg border px-3 text-sm transition outline-none"
-              inputMode="numeric"
+          <div className="min-w-0 flex-1 basis-60">
+            <h2 className="font-bold wrap-anywhere">{selectedFile.name}</h2>
+            <p className="text-text-secondary mt-1 text-sm">{selectedFileMeta}</p>
+            <p className="text-text-secondary mt-2 text-sm">
+              Загрузка сохраняет файл в медиатеке. Чтобы привязать фото к товару или категории,
+              загрузите его в карточке.
+            </p>
+          </div>
+          <label className="min-w-0 flex-1 basis-48">
+            <span className="mb-2 block text-sm font-bold">Назначение нового файла</span>
+            <select
+              className={fieldClass}
+              value={entityType}
               disabled={isBusy}
-              onChange={(event) => {
-                setFileId(event.target.value);
-                setCurrentFile(null);
-                setStatusMessage(null);
+              onChange={(event) => setPage(page, { purpose: event.target.value })}
+            >
+              {entityTypeOptions.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={isBusy}
+              className="bg-accent-primary text-accent-contrast h-11 rounded-lg px-4 text-sm font-bold disabled:opacity-60"
+            >
+              {pendingAction === "upload" ? "Загрузка…" : "Загрузить"}
+            </button>
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={isBusy}
+              onClick={() => {
+                setSelectedFile(null);
                 setErrorMessage(null);
               }}
-              aria-label="Номер файла"
-              placeholder="Номер файла"
-              value={fileId}
-            />
-            <button
-              className="border-border hover:bg-bg-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
-              disabled={isBusy}
-              type="submit"
             >
-              <Search size={16} />
-              Найти
+              Отмена
             </button>
-          </form>
-        </section>
+          </div>
+        </form>
+      )}
+
+      <section className="border-border bg-bg-primary grid gap-4 rounded-lg border p-5 sm:grid-cols-2">
+        <label className="min-w-0">
+          <span className="mb-2 block text-sm font-bold">Поиск по названию</span>
+          <input
+            type="search"
+            className={fieldClass}
+            placeholder="Имя файла"
+            maxLength={255}
+            value={query}
+            onChange={(event) => changeFilters({ q: event.target.value })}
+          />
+        </label>
+        <label className="min-w-0">
+          <span className="mb-2 block text-sm font-bold">Назначение</span>
+          <select
+            aria-label="Назначение"
+            className={fieldClass}
+            value={filter ?? ""}
+            onChange={(event) => changeFilters({ entity_type: event.target.value })}
+          >
+            <option value="">Все назначения</option>
+            {entityTypeOptions.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
       </section>
 
-      <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-        <SectionTitle icon={<Info size={18} />} title="Информация о файле" />
+      {statusMessage && <Alert tone="success">{statusMessage}</Alert>}
+      {errorMessage && <Alert tone="error">{errorMessage}</Alert>}
 
-        {currentFile ? (
-          <div className="mt-5 grid gap-5 sm:grid-cols-[180px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)]">
-            <PreviewPanel alt={currentFile.original_filename} previewUrl={currentFile.url} />
+      {currentFile && (
+        <section
+          id="media-details"
+          className="border-border bg-bg-primary scroll-mt-24 rounded-lg border p-5"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-bold">Информация о файле № {currentFile.id}</h2>
+            <button
+              type="button"
+              aria-label="Закрыть информацию о файле"
+              className={buttonClass}
+              disabled={isBusy}
+              onClick={clearSelection}
+            >
+              <X size={17} />
+            </button>
+          </div>
+          <div className="mt-4 grid gap-5 sm:grid-cols-[180px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]">
+            <a
+              href={currentFile.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Открыть оригинал"
+              className="cursor-zoom-in"
+            >
+              <PreviewPanel alt={currentFile.original_filename} previewUrl={currentFile.url} />
+            </a>
             <div className="min-w-0">
-              <dl className="grid gap-4 sm:grid-cols-[170px_minmax(0,1fr)]">
-                <FileInfo label="Номер" value={String(currentFile.id)} />
+              <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[145px_minmax(0,1fr)]">
                 <FileInfo label="Файл" value={currentFile.original_filename} />
-                <FileInfo label="Тип файла" value={currentFile.mime_type} />
-                <FileInfo label="Размер" value={formatFileSize(currentFile.size)} />
-                <FileInfo label="Хранилище" value={currentFile.storage_type === "local" ? "Локальное (диск)" : currentFile.storage_type === "s3" ? "Облачное (S3)" : currentFile.storage_type} />
+                <FileInfo
+                  label="Тип и размер"
+                  value={`${currentFile.mime_type} · ${formatFileSize(currentFile.size)}`}
+                />
+                <FileInfo
+                  label="Хранилище"
+                  value={
+                    currentFile.storage_type === "local"
+                      ? "Локальное (диск)"
+                      : currentFile.storage_type === "s3"
+                        ? "Облачное (S3)"
+                        : currentFile.storage_type
+                  }
+                />
                 <FileInfo label="Назначение" value={getEntityTypeLabel(currentFile.entity_type)} />
+                {usage && (
+                  <FileInfo
+                    label="Использование"
+                    value={usage.join(", ") || "Связей с товарами, категориями и баннерами нет"}
+                  />
+                )}
                 <FileInfo label="Дата" value={formatDateTime(currentFile.created_at)} />
                 <FileInfo label="Адрес файла" value={currentFile.url} />
               </dl>
-              {canDelete ? <button
-                className="text-error border-border hover:bg-bg-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
-                disabled={isBusy}
-                onClick={handleDelete}
-                type="button"
-              >
-                <Trash2 size={16} />
-                Удалить файл
-              </button> : null}
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button
+                  className={buttonClass}
+                  type="button"
+                  onClick={() => copyLink(currentFile.url)}
+                >
+                  <Copy size={16} />
+                  Скопировать ссылку
+                </button>
+                {canDelete && !usage?.length && (
+                  <button
+                    className={buttonClass + " text-error"}
+                    disabled={isBusy}
+                    onClick={handleDelete}
+                    type="button"
+                  >
+                    <Trash2 size={16} />
+                    Удалить файл
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        ) : (
-          <div className="bg-bg-secondary text-text-secondary mt-5 rounded-lg p-5 text-sm">
-            Загрузите изображение или найдите файл по номеру.
+        </section>
+      )}
+
+      <section aria-busy={loading} aria-label="Галерея изображений" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold">
+            Изображения{" "}
+            {result && !listError && (
+              <span className="text-text-secondary ml-1 text-sm">{result.total}</span>
+            )}
+          </h2>
+          {(filter || query) && (
+            <button
+              type="button"
+              className="text-accent-primary text-sm font-bold hover:underline"
+              onClick={() => changeFilters({ entity_type: "", q: "" })}
+            >
+              Сбросить фильтры
+            </button>
+          )}
+        </div>
+        {listError ? (
+          <Alert tone="error">
+            {listError}{" "}
+            <button type="button" className="underline" onClick={refresh}>
+              Повторить
+            </button>
+          </Alert>
+        ) : loading && !result ? (
+          <p role="status" className="text-text-secondary py-8 text-center text-sm">
+            Загружаем изображения…
+          </p>
+        ) : result?.items.length ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+            {result.items.map((file) => (
+              <button
+                key={file.id}
+                type="button"
+                disabled={isBusy || loading}
+                aria-pressed={file.id === currentFile?.id}
+                onClick={() => openFile(file)}
+                className="border-border bg-bg-primary hover:border-accent-primary aria-pressed:border-accent-primary min-w-0 rounded-xl border p-3 text-left transition-colors aria-pressed:ring-1 aria-pressed:ring-emerald-600"
+              >
+                <PreviewPanel alt="" previewUrl={file.url} />
+                <span
+                  className="mt-3 block truncate text-sm font-bold"
+                  title={file.original_filename}
+                >
+                  {file.original_filename}
+                </span>
+                <span className="text-text-secondary mt-1 block text-xs">
+                  № {file.id} · {getEntityTypeLabel(file.entity_type)} · {formatFileSize(file.size)}
+                </span>
+                <span
+                  className="mt-2 block truncate text-xs font-semibold text-emerald-800"
+                  title={file.used_by.join(", ")}
+                >
+                  {file.used_by[0] ?? "Без привязки"}
+                  {file.used_by.length > 1 ? ` +${file.used_by.length - 1}` : ""}
+                </span>
+              </button>
+            ))}
           </div>
+        ) : (
+          <p className="border-border bg-bg-primary text-text-secondary rounded-lg border p-8 text-center text-sm">
+            {query
+              ? "Изображений с таким именем не найдено. Измените запрос или сбросьте фильтры."
+              : filter
+                ? `Изображений с назначением «${getEntityTypeLabel(filter)}» пока нет.`
+                : "В медиатеке пока нет изображений."}
+          </p>
+        )}
+        {result && !listError && (
+          <Pagination
+            label="Страницы медиатеки"
+            page={result.page}
+            pages={result.pages}
+            limit={limit}
+            onLimitChange={changeLimit}
+            onPageChange={setPage}
+            disabled={loading}
+            keepPosition
+          />
         )}
       </section>
     </div>
   );
 };
 
-const SectionTitle = ({ icon, title }: { icon: React.ReactNode; title: string }) => (
-  <div className="flex items-center gap-3">
-    <span className="bg-bg-secondary text-accent-primary grid size-10 place-items-center rounded-lg">
-      {icon}
-    </span>
-    <h2 className="text-text-primary text-lg font-bold">{title}</h2>
-  </div>
-);
+const fieldClass =
+  "border-border focus:border-accent-primary h-11 min-w-0 w-full rounded-lg border bg-transparent px-3 text-sm outline-none";
+const buttonClass =
+  "border-border hover:bg-bg-hover inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-bold transition disabled:opacity-60";
 
 const PreviewPanel = ({ alt, previewUrl }: { alt: string; previewUrl: string | null }) => (
-  <div className="border-border bg-bg-secondary relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg border">
+  <span className="bg-bg-secondary relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg">
     {previewUrl ? (
-      <Image alt={alt} className="object-cover" fill sizes="260px" src={previewUrl} unoptimized />
+      <Image
+        alt={alt}
+        className="object-contain p-2"
+        fill
+        sizes="260px"
+        src={previewUrl}
+        unoptimized
+      />
     ) : (
       <FileImage className="text-text-muted" size={42} />
     )}
-  </div>
+  </span>
 );
 
 const FileInfo = ({ label, value }: { label: string; value: string }) => (
@@ -355,16 +555,6 @@ const useObjectUrl = (file: File | null): string | null => {
   return objectUrl;
 };
 
-const toPositiveInteger = (value: string): number | null => {
-  const parsed = Number(value);
-
-  if (!/^\d+$/.test(value.trim()) || !Number.isSafeInteger(parsed) || parsed < 1) {
-    return null;
-  }
-
-  return parsed;
-};
-
 const formatFileSize = (size: number): string => {
   if (size < 1024) {
     return `${size} Б`;
@@ -392,5 +582,5 @@ const formatDateTime = (value: string): string => {
 };
 
 const getEntityTypeLabel = (value?: string | null): string => {
-  return entityTypeOptions.find((option) => option.value === value)?.label ?? "Не указано";
+  return entityTypeOptions.find((option) => option.value === value)?.label ?? "Другое";
 };

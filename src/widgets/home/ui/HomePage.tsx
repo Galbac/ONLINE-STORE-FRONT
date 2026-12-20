@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { BenefitsSection } from "@/components/home/BenefitsSection";
 import { DeliveryWidgets } from "@/components/home/DeliveryWidgets";
+import { BannerImage } from "@/entities/banner";
 import { cartApi, emptyCartResponse } from "@/entities/cart";
 import { categoryApi, CategoryThumbnail, type CategoryShortResponse } from "@/entities/category";
 import { deliveryApi } from "@/entities/delivery";
@@ -24,7 +25,7 @@ import { orderApi } from "@/entities/order";
 import { productApi, type ProductShortResponse } from "@/entities/product";
 import { CatalogCartButton, CatalogFavoriteButton } from "@/features/catalog-product-actions";
 import { apiClient, fallbackOnUnauthorized } from "@/shared/api";
-import { ROUTES } from "@/shared/config";
+import { ROUTES, STORE_SEO_NAME } from "@/shared/config";
 import { Container, ProductCard, Section } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
 import { QuickRepeatOrderBanner } from "./QuickRepeatOrderBanner";
@@ -63,7 +64,7 @@ export const HomePage = async () => {
       (token) => favoriteApi.getList({ page: 1, limit: 100 }, token, storeId),
       emptyFavoritesResponse,
     ).catch(() => emptyFavoritesResponse),
-    apiClient.get<{ items: any[] }>("/api/banners").catch(() => ({ items: [] })),
+    apiClient.get<{ items: BannerItem[] }>("/api/banners").catch(() => ({ items: [] })),
     accessToken ? orderApi.getMyOrders({ page: 1, limit: 1 }, accessToken).catch(() => null) : Promise.resolve(null),
   ]);
 
@@ -77,7 +78,7 @@ export const HomePage = async () => {
   return (
     <>
       <main className="space-y-8 pb-20 md:space-y-12 md:pb-8">
-        <h1 className="sr-only md:hidden">Магазин «Победа»</h1>
+        <h1 className="sr-only md:hidden">Магазин «{STORE_SEO_NAME}»</h1>
         <Container className="hidden pt-6 md:block">
           <Hero
             totalProducts={(categories?.items ?? []).reduce(
@@ -418,6 +419,14 @@ interface BannerItem {
   badge?: string | null;
   link?: string | null;
   bg_color?: string;
+  image_url?: string | null;
+}
+
+function bannerTextColor(color = "#059669") {
+  if (!/^#[a-f0-9]{6}$/i.test(color)) return "white";
+  const rgb = parseInt(color.slice(1), 16);
+  const brightness = (rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114;
+  return brightness > 145000 ? "#0f172a" : "white";
 }
 
 const PromoBanners = ({ banners }: { banners: BannerItem[] }) => {
@@ -427,21 +436,25 @@ const PromoBanners = ({ banners }: { banners: BannerItem[] }) => {
         <Link
           key={b.id}
           href={b.link || "/catalog"}
-          className="group relative flex flex-col justify-between overflow-hidden rounded-3xl p-6 text-white shadow-md transition-all duration-300 hover:scale-[1.02] hover:shadow-xl"
-          style={{ backgroundColor: b.bg_color || "#059669" }}
+          className="group flex min-w-0 items-center gap-3 overflow-hidden rounded-3xl p-5 shadow-md transition-all duration-300 hover:scale-[1.02] hover:shadow-xl sm:p-6"
+          style={{ backgroundColor: b.bg_color || "#059669", color: bannerTextColor(b.bg_color) }}
         >
-          <div>
-            {b.badge ? (
-              <span className="inline-block rounded-full bg-white/20 px-3 py-1 text-xs font-bold backdrop-blur-md">
+          <div className="flex min-w-0 flex-1 flex-col items-start self-stretch [overflow-wrap:anywhere]">
+            {b.badge && (
+              <span className="max-w-full rounded-full bg-white/20 px-3 py-1 text-xs font-bold">
                 {b.badge}
               </span>
-            ) : null}
+            )}
             <h3 className="mt-3 text-xl leading-tight font-extrabold">{b.title}</h3>
-            {b.subtitle ? <p className="mt-1 text-xs text-white/80">{b.subtitle}</p> : null}
+            {b.subtitle && <p className="mt-1 text-sm">{b.subtitle}</p>}
+            <span className="mt-auto inline-flex items-center gap-1.5 pt-4 text-xs font-bold transition-transform group-hover:translate-x-1">
+              Смотреть акцию <ArrowRight size={14} />
+            </span>
           </div>
-          <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-white transition-transform group-hover:translate-x-1">
-            Смотреть акцию <ArrowRight size={14} />
-          </span>
+          <BannerImage
+            src={b.image_url}
+            className="aspect-square h-auto w-1/3 max-w-40 shrink-0 rounded-xl object-contain"
+          />
         </Link>
       ))}
     </section>

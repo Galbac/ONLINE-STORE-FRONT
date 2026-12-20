@@ -81,11 +81,11 @@ export default function AdminReviewsPage() {
   };
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="space-y-6">
       {errorMessage ? <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700"><p>{errorMessage}</p><Button disabled={isLoading || isPending} variant="secondary" onClick={() => void loadReviews()}>Повторить загрузку</Button></div> : null}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-slate-900">Модерация отзывов</h1>
+          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Модерация отзывов</h1>
           <p className="text-xs text-slate-500">Проверка и управление отзывами покупателей на товары</p>
         </div>
 

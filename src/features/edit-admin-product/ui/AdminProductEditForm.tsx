@@ -14,7 +14,7 @@ import type {
   AdminProductUpdateRequest,
 } from "@/entities/admin-product";
 import { AdminApiError, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
-import { cn, ROUTES } from "@/shared/config";
+import { cn, ROUTES, STORE_SEO_NAME, STORE_SEO_TITLE } from "@/shared/config";
 import { formatSyncStatus } from "@/shared/lib/format";
 import { useIsHydrated } from "@/shared/lib/hooks";
 
@@ -520,8 +520,9 @@ const IconButton = ({
 
 const buildUpdatePayload = (formData: FormData): AdminProductUpdateRequest => {
   const name = getRequiredString(formData, "name");
-  const metaTitle = `${name} — купить с доставкой | Победа`.slice(0, 255);
-  const metaDescription = `Купить ${name} в интернет-магазине «Победа». Заказывайте продукты с доставкой на дом.`;
+  const suffix = ` — купить с доставкой | ${STORE_SEO_TITLE}`;
+  const metaTitle = name.slice(0, 255 - suffix.length) + suffix;
+  const metaDescription = `Купить ${name} в интернет-магазине «${STORE_SEO_NAME}». Заказывайте продукты с доставкой на дом.`;
   const categoryId = Number(getOptionalString(formData, "category_id"));
 
   return {

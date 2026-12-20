@@ -10,7 +10,7 @@ import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
 import { adminProductApi } from "@/entities/admin-product";
 import type { AdminProductCreateRequest } from "@/entities/admin-product";
 import { getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
-import { cn, ROUTES } from "@/shared/config";
+import { cn, ROUTES, STORE_SEO_NAME, STORE_SEO_TITLE } from "@/shared/config";
 
 interface AdminProductCreateFormProps {
   categories: AdminCategoryListItemResponse[];
@@ -344,8 +344,9 @@ const CheckboxField = ({
 
 const buildCreatePayload = (formData: FormData): AdminProductCreateRequest => {
   const name = getRequiredString(formData, "name");
-  const metaTitle = `${name} — купить с доставкой | Победа`.slice(0, 255);
-  const metaDescription = `Купить ${name} в интернет-магазине «Победа». Заказывайте продукты с доставкой на дом.`;
+  const suffix = ` — купить с доставкой | ${STORE_SEO_TITLE}`;
+  const metaTitle = name.slice(0, 255 - suffix.length) + suffix;
+  const metaDescription = `Купить ${name} в интернет-магазине «${STORE_SEO_NAME}». Заказывайте продукты с доставкой на дом.`;
 
   const payload: AdminProductCreateRequest = {
     category_id: Number(getOptionalString(formData, "category_id")),

@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { STORE_INFO } from "@/shared/config";
+import { STORE_SEO_TITLE } from "@/shared/config";
 
 export const alt = "Превью товара";
 export const size = {
@@ -48,7 +48,7 @@ export default async function Image({ params }: Props) {
           >
             ✨
           </div>
-          <div style={{ fontSize: 28, fontWeight: 800 }}>{STORE_INFO.name}</div>
+          <div style={{ fontSize: 28, fontWeight: 800 }}>{STORE_SEO_TITLE}</div>
           <div
             style={{
               marginLeft: 16,

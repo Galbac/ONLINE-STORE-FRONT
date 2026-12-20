@@ -154,7 +154,7 @@ export const adminNavigationGroups: AdminNavigationGroup[] = [
       {
         href: ROUTES.ADMIN_UPLOADS,
         icon: Images,
-        label: "Файлы",
+        label: "Медиатека",
         requiredPermissions: ["admin:uploads:create"],
       },
       {

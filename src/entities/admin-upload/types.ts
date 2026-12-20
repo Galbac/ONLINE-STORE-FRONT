@@ -17,6 +17,14 @@ export interface AdminUploadFileResponse {
   url: string;
 }
 
+export interface AdminUploadListResponse {
+  items: Array<AdminUploadFileResponse & { used_by: string[] }>;
+  total: number;
+  page: number;
+  pages: number;
+  limit: number;
+}
+
 export interface AdminUploadDeleteResponse {
   message: string;
 }

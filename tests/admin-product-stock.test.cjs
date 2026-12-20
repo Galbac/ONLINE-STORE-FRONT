@@ -21,7 +21,7 @@ function formFixture(kind) {
     "lucide-react": new Proxy({}, { get: () => noop }),
     "@/entities/admin-product": { adminProductApi: api },
     "@/shared/api": { getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error", AdminApiError: class extends Error {} },
-    "@/shared/config": { cn: (...args) => args.filter(Boolean).join(" "), ROUTES: { ADMIN_PRODUCT_EDIT: id => `/admin/products/${id}` } },
+    "@/shared/config": { STORE_SEO_NAME: "Победа Кизляр", STORE_SEO_TITLE: "Магазин Победа Кизляр", cn: (...args) => args.filter(Boolean).join(" "), ROUTES: { ADMIN_PRODUCT_EDIT: id => `/admin/products/${id}` } },
     "@/shared/lib/format": { formatSyncStatus: value => value },
     "@/shared/lib/hooks": { useIsHydrated: () => true },
   };
@@ -65,6 +65,18 @@ test("new product starts at zero until stocks are assigned to a specific store",
   const created = f.calls.find(call => call.method === "create");
   assert.equal(created.args[0].stock_quantity, "0");
   assert.equal(f.calls.find(call => call.method === "navigate").url, "/admin/products/45");
+});
+
+test("product creation and editing use the same local SEO title and description", async () => {
+  for (const kind of ["create", "edit"]) {
+    const f = formFixture(kind);
+    await f.submit({ name: "Яблоки Гала" });
+    const create = kind === "create";
+    const call = f.calls.find(item => item.method === (create ? "create" : "update"));
+    const { seo } = call.args[create ? 0 : 1];
+    assert.equal(seo.meta_title, "Яблоки Гала — купить с доставкой | Магазин Победа Кизляр");
+    assert.equal(seo.meta_description, "Купить Яблоки Гала в интернет-магазине «Победа Кизляр». Заказывайте продукты с доставкой на дом.");
+  }
 });
 
 test("invalid creation data never sends a product mutation", async () => {

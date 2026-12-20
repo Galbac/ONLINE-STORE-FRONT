@@ -5,23 +5,29 @@ const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function fixture(confirmed) {
+function fixture(confirmed, search = "", imageUrl = "") {
   const banner = { id: 45, title: "Баннер", bg_color: "#059669", sort_order: 0, is_active: true };
-  const state = [1, false, true, [banner], true, banner.title, "", "", "/catalog", banner.bg_color, 0, "", true, 45, null];
+  const state = [{ items: [banner], total: 1, page: 1, limit: 10, pages: 1 }, false, new URLSearchParams(search).get("q") ?? "", true, banner.title, "", "", "/catalog", banner.bg_color, 0, imageUrl, true, 45, null];
   const calls = [];
   const tasks = [];
   let cursor = 0;
   const noop = () => null;
   const imports = {
-    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
+    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: { onChange: noop }, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/lib/useUnsavedChanges": { guardNavigation: proceed => proceed() },
     "@/shared/ui/action-dialog": { confirmAction: async () => confirmed },
     react: { useState: initial => { const slot = cursor++; if (!(slot in state)) state[slot] = initial; return [state[slot], value => { state[slot] = value; }]; }, useTransition: () => [false, callback => tasks.push(callback())], useCallback: callback => callback, useEffect: noop },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": new Proxy({}, { get: () => noop }),
+    "@/entities/banner": { BannerImage: noop },
+    "@/shared/ui/catalog-fields": { FilePreview: noop },
+    "@/entities/admin-upload": { adminUploadApi: { uploadImage: async data => {
+      calls.push(["upload", data.entity_type, data.file.name]);
+      return { url: "/media/banner/upload.webp" };
+    } } },
     "@/shared/ui": { Button: noop },
-    "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({ page: 1, limit: 10, setPage: noop, changeLimit: noop }) },
-    "@/shared/api": { getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error", adminApiClient: { delete: async url => calls.push(url), get: async () => ({ items: [], pages: 0 }) } },
+    "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({ page: 1, limit: 10, searchParams: new URLSearchParams(search), setPage: (page, filters) => calls.push([page, { ...filters }]), changeLimit: noop }) },
+    "@/shared/api": { getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error", adminApiClient: { patch: async (url, data) => calls.push([url, data.bg_color, data.image_url]), delete: async url => calls.push(url), get: async () => ({ items: [], pages: 0 }) } },
   };
   const module = { exports: {} };
   const source = fs.readFileSync(path.join(__dirname, "../src/app/(admin-panel)/admin/banners/page.tsx"), "utf8");
@@ -36,7 +42,12 @@ function fixture(confirmed) {
     if (!value?.props) return [];
     return [value, ...nodes(value.props.children)];
   }
-  return { calls, render, nodes, remove: async () => { await nodes(render()).find(e => e.props["aria-label"] === "Удалить Баннер").props.onClick(); await Promise.all(tasks); } };
+  return { calls, render, nodes,
+    save: async () => {
+      nodes(render()).find(e => e.type === "form").props.onSubmit({ preventDefault() {} });
+      await Promise.all(tasks);
+    },
+    remove: async () => { await nodes(render()).find(e => e.props["aria-label"] === "Удалить Баннер").props.onClick(); await Promise.all(tasks); } };
 }
 
 test("cancelled banner deletion never calls the API", async () => {
@@ -72,3 +83,54 @@ test("whitespace-only banner title displays a validation error", () => {
   assert.ok(f.nodes(f.render()).some(e => e.props.children === "Введите заголовок баннера."));
   assert.equal(f.calls.length, 0);
 });
+
+test("banner palette saves the selected color without requiring an image", async () => {
+  const f = fixture(true);
+  const picker = f.nodes(f.render()).find(node => node.props.id === "banner-bg-color");
+  assert.equal(picker.props.type, "color");
+  picker.props.onChange({ target: { value: "#aa5522" } });
+  await f.save();
+  assert.deepEqual(f.calls, [["/api/admin/banners/45", "#aa5522", null]]);
+});
+
+test("banner image uploads on save with banner purpose and uses the returned URL", async () => {
+  const f = fixture(true);
+  const input = f.nodes(f.render()).find(node => node.props.type === "file");
+  input.props.onChange({ target: { files: [{ name: "delivery.png" }] } });
+  assert.equal(f.calls.length, 0);
+  await f.save();
+  assert.deepEqual(f.calls, [
+    ["upload", "banner", "delivery.png"],
+    ["/api/admin/banners/45", "#059669", "/media/banner/upload.webp"],
+  ]);
+});
+
+test("banner filters restore from URL, reset page and preserve scroll on pagination", () => {
+  const f = fixture(true, "is_active=false&has_image=true&q=apple");
+  const elements = f.nodes(f.render());
+  const status = elements.find(e => e.type === "select" && e.props.name === "is_active");
+  assert.equal(status.props.value, "false");
+  assert.equal(elements.find(e => e.props.name === "has_image").props.value, "true");
+  assert.equal(elements.find(e => e.props.type === "search").props.value, "apple");
+  assert.equal(elements.find(e => e.props.label === "Страницы баннеров").props.keepPosition, true);
+  status.props.onChange({target: {value: "true"}});
+  assert.deepEqual(f.calls, [[1, { is_active: "true" }]]);
+});
+
+for (const replacing of [false, true]) {
+  test(`remove banner image on save without deleting the stored file (replacement: ${replacing})`, async () => {
+    const f = fixture(true, "", "/media/banner/old.webp");
+    if (replacing) {
+      f.nodes(f.render()).find(node => node.props.type === "file")
+        .props.onChange({ target: { files: [{ name: "replacement.png" }] } });
+    }
+    const remove = () => f.nodes(f.render()).find(node =>
+      node.type === "button" && node.props.children?.includes?.("Удалить изображение"));
+    remove().props.onClick();
+    assert.equal(remove(), undefined);
+    assert.equal(f.nodes(f.render()).find(node => node.props.name === "image_url").props.value, "");
+    assert.deepEqual(f.calls, []);
+    await f.save();
+    assert.deepEqual(f.calls, [["/api/admin/banners/45", "#059669", null]]);
+  });
+}

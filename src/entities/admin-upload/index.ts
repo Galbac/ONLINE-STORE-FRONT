@@ -3,5 +3,6 @@ export type {
   AdminUploadDeleteResponse,
   AdminUploadEntityType,
   AdminUploadFileResponse,
+  AdminUploadListResponse,
   AdminUploadImageRequest,
 } from "./types";

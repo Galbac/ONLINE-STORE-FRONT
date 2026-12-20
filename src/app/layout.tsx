@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import { STORE_INFO } from "@/shared/config";
+import { STORE_INFO, STORE_SEO_TITLE } from "@/shared/config";
 import { AppProviders } from "./providers";
 import "./globals.css";
 
@@ -19,8 +19,8 @@ const siteUrl = (
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: `${STORE_INFO.name} - свежесть каждый день`,
-    template: `%s | ${STORE_INFO.name}`,
+    default: `${STORE_SEO_TITLE} - свежесть каждый день`,
+    template: `%s | ${STORE_SEO_TITLE}`,
   },
   description: "Онлайн-магазин свежих продуктов с быстрой доставкой и самовывозом.",
   icons: {
@@ -40,10 +40,10 @@ export const metadata: Metadata = {
     telephone: false,
   },
   openGraph: {
-    title: `${STORE_INFO.name} - свежесть каждый день`,
+    title: `${STORE_SEO_TITLE} - свежесть каждый день`,
     description: "Онлайн-магазин свежих продуктов с быстрой доставкой и самовывозом.",
     url: siteUrl,
-    siteName: STORE_INFO.name,
+    siteName: STORE_SEO_TITLE,
     locale: "ru_RU",
     type: "website",
   },

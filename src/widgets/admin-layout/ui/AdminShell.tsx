@@ -24,6 +24,8 @@ const countKeys: Record<string, string> = {
   [ROUTES.ADMIN_PRODUCTS]: "products",
   [ROUTES.ADMIN_CATEGORIES]: "categories",
   [ROUTES.ADMIN_PROMO_CODES]: "promo_codes",
+  [ROUTES.ADMIN_BANNERS]: "banners",
+  [ROUTES.ADMIN_UPLOADS]: "uploads",
   [ROUTES.ADMIN_USERS]: "users",
   [ROUTES.ADMIN_STAFF]: "staff",
   [ROUTES.ADMIN_FEEDBACK]: "feedback",
@@ -58,8 +60,8 @@ function useNavigationCounts(enabled: boolean) {
 }
 
 function NavigationCount({ href, count }: { href: string; count: number | undefined }) {
+  if (!count) return null;
   const feedback = href === ROUTES.ADMIN_FEEDBACK;
-  if (count === undefined || (feedback && !count)) return null;
   return (
     <span className={cn("ml-auto inline-flex min-w-5 shrink-0 justify-center rounded-full px-1.5 py-0.5 text-xs font-bold tabular-nums",
       feedback ? "bg-rose-600 text-white" : "bg-slate-100 text-slate-600")}>
@@ -189,7 +191,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
             className={cn(
               "inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-bold transition shadow-2xs shrink-0",
               isDashboardActive
-                ? "bg-emerald-600 text-white"
+                ? "border border-transparent bg-emerald-600 text-white"
                 : "bg-slate-100 text-slate-800 hover:bg-emerald-50 hover:text-emerald-800 border border-slate-200/80",
             )}
             title="Перейти в дашборд"
@@ -287,11 +289,12 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
                       prefetch={false}
                       onClick={() => setIsMobileMenuOpen(false)}
                       className={cn(
-                        "flex h-9 w-full items-center gap-2.5 rounded-xl px-3 text-xs font-bold transition-all",
+                        "flex h-9 w-full items-center gap-2.5 rounded-xl border px-3 text-xs font-bold transition-colors",
                         isActive
-                          ? "bg-emerald-50 text-emerald-800 font-extrabold border border-emerald-200/80 shadow-2xs"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+                          ? "border-emerald-200/80 bg-emerald-50 text-emerald-800 shadow-2xs"
+                          : "border-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900",
                       )}
+                      aria-current={isActive ? "page" : undefined}
                       href={item.href}
                       key={item.href}
                     >
@@ -319,7 +322,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition shadow-2xs",
                     isDashboardActive
-                      ? "bg-emerald-600 text-white"
+                      ? "border border-transparent bg-emerald-600 text-white"
                       : "bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 border border-slate-200/80",
                   )}
                   title="Перейти в дашборд"

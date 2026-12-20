@@ -19,6 +19,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { CategoryThumbnail } from "@/entities/category";
 import { adminCategoryApi } from "@/entities/admin-category";
 import type {
   AdminCategoryDetailResponse,
@@ -27,16 +28,15 @@ import type {
   AdminCategorySortPayload,
 } from "@/entities/admin-category";
 import { getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
-import { cn } from "@/shared/config";
+import { cn, STORE_SEO_TITLE } from "@/shared/config";
 
 interface AdminCategoriesViewProps {
   initialCategories: AdminCategoryListItemResponse[];
   canDelete: boolean;
 }
 
-interface CategoryTreeItem extends AdminCategoryListItemResponse {
-  children: CategoryTreeItem[];
-}
+type DropPosition = "before" | "after" | "inside";
+type DropTarget = { id: number | null; position: DropPosition };
 
 interface FormFieldProps {
   children: React.ReactNode;
@@ -51,6 +51,7 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
   const [editingCategory, setEditingCategory] = useState<AdminCategoryDetailResponse | null>(null);
   const [newCategoryKey, setNewCategoryKey] = useState(0);
   const [draggedCategoryId, setDraggedCategoryId] = useState<number | null>(null);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [formErrorMessage, setFormErrorMessage] = useState<string | null>(null);
@@ -59,7 +60,13 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
   const { page: requestedPage, setPage, limit, changeLimit } = useListPagination();
   const pages = Math.ceil(categories.length / limit);
   const page = Math.min(requestedPage, Math.max(1, pages));
-  const categoryTree = useMemo(() => buildCategoryTree(categories), [categories]);
+  const rows = useMemo(() => categoryRows(categories), [categories]);
+  const formKey = editingCategory
+    ? `${editingCategory.id}-${editingCategory.parent_id}-${editingCategory.sort_order}`
+    : `new-${newCategoryKey}`;
+  const changes = useFormChanges(formKey, !!selectedImage);
+  const editingDraft = !!editingCategory && (changes.changed || !!selectedImage);
+  const sortDisabled = isPending || editingDraft;
 
   const handleEdit = (categoryId: number): void => {
     if (categoryId !== editingCategory?.id) guardNavigation(() => loadCategory(categoryId));
@@ -177,65 +184,30 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
     });
   };
 
-  const handleDropOnCategory = (targetParentId: number | null): void => {
-    if (!draggedCategoryId || draggedCategoryId === targetParentId) {
-      setDraggedCategoryId(null);
-      return;
-    }
-
-    if (targetParentId && isDescendant(categories, draggedCategoryId, targetParentId)) {
-      setErrorMessage("Нельзя перенести категорию внутрь собственной ветки.");
-      setDraggedCategoryId(null);
-      return;
-    }
-
-    const movedCategories = categories.map((category) =>
-      category.id === draggedCategoryId ? { ...category, parent_id: targetParentId } : category,
-    );
-
-    persistSort(normalizeSortOrders(movedCategories));
+  const clearDrag = () => {
     setDraggedCategoryId(null);
+    setDropTarget(null);
   };
 
-  const handleMoveWithinParent = (categoryId: number, direction: "up" | "down"): void => {
-    const category = categories.find((item) => item.id === categoryId);
-
-    if (!category) {
-      return;
-    }
-
-    const siblings = sortCategories(
-      categories.filter((item) => (item.parent_id ?? null) === (category.parent_id ?? null)),
-    );
-    const currentIndex = siblings.findIndex((item) => item.id === categoryId);
-    const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
-
-    if (targetIndex < 0 || targetIndex >= siblings.length) {
-      return;
-    }
-
-    const reorderedSiblings = [...siblings];
-    const currentSibling = reorderedSiblings[currentIndex];
-    const targetSibling = reorderedSiblings[targetIndex];
-
-    if (!currentSibling || !targetSibling) {
-      return;
-    }
-
-    reorderedSiblings[currentIndex] = targetSibling;
-    reorderedSiblings[targetIndex] = currentSibling;
-
-    const nextCategories = categories.map((item) => {
-      const siblingIndex = reorderedSiblings.findIndex((sibling) => sibling.id === item.id);
-
-      return siblingIndex >= 0 ? { ...item, sort_order: siblingIndex } : item;
-    });
-
-    persistSort(nextCategories);
+  const handleDrop = (target: DropTarget) => {
+    clearDrag();
+    if (draggedCategoryId !== null) moveCategory(draggedCategoryId, target);
   };
 
-  const persistSort = (nextCategories: AdminCategoryListItemResponse[]): void => {
-    const normalizedCategories = normalizeSortOrders(nextCategories);
+  const handleMoveWithinParent = (id: number, direction: "up" | "down") => {
+    const row = rows.find(item => item.category.id === id);
+    const target = direction === "up" ? row?.previous : row?.next;
+    if (target) moveCategory(id, { id: target.id, position: direction === "up" ? "before" : "after" });
+  };
+
+  const moveCategory = (id: number, target: DropTarget) => {
+    if (sortDisabled || id === target.id) return;
+    if (target.id !== null && isDescendant(categories, id, target.id)) {
+      setErrorMessage("Нельзя перенести категорию внутрь собственной ветки.");
+      return;
+    }
+    const updated = reorderCategories(categories, id, target);
+    if (!updated) return;
     setErrorMessage(null);
     setFormErrorMessage(null);
     setSuccessMessage(null);
@@ -243,11 +215,17 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
     startTransition(async () => {
       try {
         await adminCategoryApi.sort(
-          toSortPayload(normalizedCategories),
+          toSortPayload(updated),
           getStoredAdminAccessToken(),
         );
-        setCategories(sortCategories(normalizedCategories));
-        setSuccessMessage("Порядок категорий обновлен.");
+        setCategories(sortCategories(updated));
+        if (editingCategory) {
+          const item = updated.find(category => category.id === editingCategory.id);
+          if (item) setEditingCategory({ ...editingCategory, parent_id: item.parent_id ?? null, sort_order: item.sort_order });
+        }
+        const index = categoryRows(updated).findIndex(row => row.category.id === id);
+        if (index >= 0 && Math.floor(index / limit) + 1 !== page) setPage(Math.floor(index / limit) + 1);
+        setSuccessMessage("Порядок категорий обновлён.");
       } catch (err: unknown) {
         setErrorMessage(getAdminErrorMessage(err, "Не удалось сохранить порядок категорий."));
       }
@@ -256,12 +234,12 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
 
   return (
     <div className="space-y-6">
-      <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">
+      <section>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Категории</h1>
             <p className="text-text-secondary mt-2">
-              Список, дерево, перенос, сортировка и изображения категорий.
+              Перетащите строку для сортировки или на «Вложить» для создания подкатегории.
             </p>
           </div>
           <button
@@ -283,104 +261,77 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
         ) : null}
       </section>
 
-      <section className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="min-w-0 space-y-6">
-          <section className="border-border bg-bg-primary shadow-soft min-w-0 rounded-lg border p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-text-primary text-xl font-bold">Дерево категорий</h2>
-              <span className="text-text-secondary text-sm font-bold">{categories.length}</span>
-            </div>
-            <button
-              className="border-border text-text-secondary hover:bg-bg-hover mt-4 flex w-full items-center gap-2 rounded-lg border border-dashed px-4 py-3 text-sm font-bold transition"
-              type="button"
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={() => handleDropOnCategory(null)}
-            >
-              <FolderTree size={18} />
-              Перенести в корень
-            </button>
-            <div className="mt-4 space-y-2">
-              {categoryTree.length > 0 ? (
-                categoryTree.map((category) => (
-                  <CategoryTreeNode
-                    category={category}
-                    editingCategoryId={editingCategory?.id ?? null}
-                    isPending={isPending}
+      <section className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_420px]">
+        <section className="@container border-border bg-bg-primary shadow-soft min-w-0 self-start rounded-lg border p-3 sm:p-5">
+          <div className="mb-4 flex min-h-10 items-center justify-between gap-2">
+            <h2 className={cn("text-text-primary text-lg font-bold @lg:text-xl", draggedCategoryId !== null && "@max-lg:sr-only")}>
+              Список категорий <span className="text-text-muted ml-1 text-sm">{categories.length}</span>
+            </h2>
+            {draggedCategoryId !== null && (
+              <div
+                className={cn("flex items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm font-bold",
+                  dropTarget?.id === null ? "border-emerald-600 bg-emerald-50" : "border-slate-300 text-slate-600")}
+                onDragEnter={event => event.preventDefault()}
+                onDragOver={event => {
+                  event.preventDefault();
+                  setDropTarget({ id: null, position: "inside" });
+                }}
+                onDrop={event => {
+                  event.preventDefault();
+                  handleDrop({ id: null, position: "inside" });
+                }}
+              >
+                <FolderTree size={16} /> На верхний уровень
+              </div>
+            )}
+          </div>
+          {editingDraft && <p className="text-text-secondary mb-3 text-sm">Сохраните изменения категории перед сортировкой.</p>}
+          {rows.length ? (
+            <table className="w-full table-fixed border-collapse text-left text-sm @max-xl:block" aria-label="Список категорий">
+              <thead className="bg-bg-secondary text-text-muted text-xs uppercase @max-xl:sr-only">
+                <tr>
+                  <th className="w-20"><span className="sr-only">Перенос и фото</span></th>
+                  <th className="px-2 py-3">Название</th>
+                  <th className="hidden w-[22%] px-2 @5xl:table-cell">Адрес страницы</th>
+                  <th className="w-20 text-center">Товары</th>
+                  <th className="w-24 text-center">Статус</th>
+                  <th className="w-44"><span className="sr-only">Действия</span></th>
+                </tr>
+              </thead>
+              <tbody className="@max-xl:block" onDragLeave={event => {
+                if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropTarget(null);
+              }}>
+                {rows.slice((page - 1) * limit, page * limit).map(({ category, depth, previous, next }) => (
+                  <CategoryRow
                     key={category.id}
+                    category={category}
+                    depth={depth}
+                    selected={editingCategory?.id === category.id}
+                    canMoveUp={!!previous && !sortDisabled}
+                    canMoveDown={!!next && !sortDisabled}
+                    draggable={!sortDisabled}
+                    draggedId={draggedCategoryId}
+                    position={dropTarget?.id === category.id ? dropTarget.position : undefined}
                     onDragStart={setDraggedCategoryId}
-                    onDropOnCategory={handleDropOnCategory}
+                    onDragEnd={clearDrag}
+                    onDragOver={setDropTarget}
+                    onDrop={handleDrop}
                     onEdit={handleEdit}
+                    onDelete={canDelete ? handleDelete : undefined}
+                    isPending={isPending}
                     onMoveWithinParent={handleMoveWithinParent}
                   />
-                ))
-              ) : (
-                <p className="text-text-secondary bg-bg-secondary rounded-lg p-4 text-sm">
-                  Категории не найдены.
-                </p>
-              )}
-            </div>
-          </section>
-
-          <section className="border-border bg-bg-primary shadow-soft min-w-0 rounded-lg border p-5 sm:p-6">
-            <h2 className="text-text-primary text-xl font-bold">Список категорий</h2>
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[720px] border-collapse text-left">
-                <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
-                  <tr>
-                    <TableHeader>Название</TableHeader>
-                    <TableHeader>Адрес страницы</TableHeader>
-                    <TableHeader>Товары</TableHeader>
-                    <TableHeader>Статус</TableHeader>
-                    <TableHeader><span className="sr-only">Действия</span></TableHeader>
-                  </tr>
-                </thead>
-                <tbody>
-                  {categories.slice((page - 1) * limit, page * limit).map((category) => (
-                    <tr className="border-border border-t" key={category.id}>
-                      <TableCell>{category.name}</TableCell>
-                      <TableCell>{category.slug}</TableCell>
-                      <TableCell>{category.products_count}</TableCell>
-                      <TableCell>
-                        <span
-                          className={
-                            category.is_active
-                              ? "text-success rounded-lg bg-green-50 px-2.5 py-1 text-xs font-bold"
-                              : "text-error rounded-lg bg-red-50 px-2.5 py-1 text-xs font-bold"
-                          }
-                        >
-                          {category.is_active ? "Активна" : "Неактивна"}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            className="border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition"
-                            type="button"
-                            onClick={() => handleEdit(category.id)}
-                            aria-label={`Редактировать ${category.name}`}
-                          >
-                            <Edit size={17} />
-                          </button>
-                          {canDelete && (
-                            <button type="button" disabled={isPending} onClick={() => handleDelete(category)}
-                              aria-label={`Удалить категорию ${category.name}`}
-                              className="border-border text-error inline-flex size-9 items-center justify-center rounded-lg border transition hover:bg-red-50 disabled:opacity-50">
-                              <Trash2 size={17} />
-                            </button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Pagination className="mt-4 justify-end" page={page} pages={pages} limit={limit} onLimitChange={changeLimit} onPageChange={setPage} keepPosition />
-          </section>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          ) : <p className="text-text-secondary text-sm">Категории не найдены.</p>}
+          <Pagination className="mt-4 justify-end" page={page} pages={pages} limit={limit}
+            onLimitChange={changeLimit} onPageChange={setPage} keepPosition />
+        </section>
 
         <CategoryForm
-          key={newCategoryKey}
+          key={formKey}
+          changes={changes}
           categories={categories}
           editingCategory={editingCategory}
           errorMessage={formErrorMessage}
@@ -396,86 +347,127 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
   );
 };
 
-interface CategoryTreeNodeProps {
-  category: CategoryTreeItem;
-  editingCategoryId: number | null;
+interface CategoryRowProps {
+  category: AdminCategoryListItemResponse;
+  depth: number;
+  selected: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  draggable: boolean;
+  draggedId: number | null;
+  position: DropPosition | undefined;
+  onDragStart: (id: number) => void;
+  onDragEnd: () => void;
+  onDragOver: (target: DropTarget) => void;
+  onDrop: (target: DropTarget) => void;
+  onEdit: (id: number) => void;
+  onDelete: ((category: AdminCategoryListItemResponse) => void) | undefined;
   isPending: boolean;
-  onDragStart: (categoryId: number) => void;
-  onDropOnCategory: (categoryId: number) => void;
-  onEdit: (categoryId: number) => void;
-  onMoveWithinParent: (categoryId: number, direction: "up" | "down") => void;
+  onMoveWithinParent: (id: number, direction: "up" | "down") => void;
 }
 
-const CategoryTreeNode = ({
-  category,
-  editingCategoryId,
-  isPending,
-  onDragStart,
-  onDropOnCategory,
-  onEdit,
-  onMoveWithinParent,
-}: CategoryTreeNodeProps) => {
+function CategoryRow({
+  category, depth, selected, canMoveUp, canMoveDown, draggable, draggedId, position,
+  onDragStart, onDragEnd, onDragOver, onDrop, onEdit, onDelete, isPending, onMoveWithinParent,
+}: CategoryRowProps) {
+  const { id, name } = category;
+  const dragging = draggedId !== null && draggedId !== id;
+  const getTarget = (event: React.DragEvent<HTMLTableRowElement>): DropTarget => {
+    if ((event.target as Element).closest("[data-nest]")) return { id, position: "inside" };
+    const rect = event.currentTarget.getBoundingClientRect();
+    return { id, position: event.clientY < rect.top + rect.height / 2 ? "before" : "after" };
+  };
+
+  const markTarget = (event: React.DragEvent<HTMLTableRowElement>) => {
+    if (!dragging) return;
+    event.preventDefault();
+    const target = getTarget(event);
+    if (position !== target.position) onDragOver(target);
+  };
+
   return (
-    <div className="space-y-2">
-      <div
-        className={cn(
-          "border-border bg-bg-primary flex items-center justify-between gap-3 rounded-lg border p-3 transition",
-          editingCategoryId === category.id && "border-accent-primary bg-bg-hover",
-        )}
-        draggable
-        onDragStart={() => onDragStart(category.id)}
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={() => onDropOnCategory(category.id)}
-      >
-        <button
-          className="flex min-w-0 flex-1 items-center gap-3 text-left"
-          type="button"
-          onClick={() => onEdit(category.id)}
-        >
-          <GripVertical className="text-text-muted shrink-0" size={18} />
-          <span className="min-w-0">
-            <span className="block truncate font-bold">{category.name}</span>
-            <span className="text-text-muted block truncate text-xs">{category.slug}</span>
+    <tr
+      draggable={draggable}
+      className={cn(
+        "border-border border-t @max-xl:grid @max-xl:grid-cols-[4.5rem_1fr_auto] @max-xl:items-center @max-xl:gap-y-2 @max-xl:py-3",
+        selected ? "bg-emerald-50" : "hover:bg-slate-50",
+        draggedId === id && "opacity-40",
+        dragging && "[&_td>*]:pointer-events-none",
+        position === "before" && "shadow-[inset_0_2px_0_#059669]",
+        position === "after" && "shadow-[inset_0_-2px_0_#059669]",
+        position === "inside" && "bg-emerald-100",
+      )}
+      onDragStart={event => {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", name);
+        onDragStart(id);
+      }}
+      onDragEnd={onDragEnd}
+      onDragEnter={markTarget}
+      onDragOver={markTarget}
+      onDrop={event => {
+        event.preventDefault();
+        if (dragging) onDrop(getTarget(event));
+      }}
+    >
+      <td className="@max-xl:row-span-2 @xl:py-3">
+        <div className={cn("flex items-center gap-1 @xl:gap-2 @xl:pl-1", draggable && "cursor-grab active:cursor-grabbing")}>
+          <GripVertical size={18} className="text-text-muted shrink-0" />
+          <span className="pointer-events-none size-11 shrink-0 overflow-hidden rounded-lg @xl:size-12 [&_img]:object-contain">
+            <CategoryThumbnail src={category.image_url} size={48}>{null}</CategoryThumbnail>
           </span>
+        </div>
+      </td>
+      <td className="min-w-0 px-2 @max-xl:col-span-2" style={{ paddingLeft: 8 + Math.min(depth, 4) * 14 }}>
+        <button type="button" disabled={isPending} onClick={() => onEdit(id)}
+          className="hover:text-accent-primary block w-full text-left font-bold [overflow-wrap:anywhere]">
+          {depth > 0 && <span className="text-text-muted mr-1" aria-hidden>↳</span>}{name}
         </button>
-        <div className="flex gap-2">
-          <IconButton
-            disabled={isPending}
-            label="Выше"
-            onClick={() => onMoveWithinParent(category.id, "up")}
-          >
-            <ArrowUp size={16} />
-          </IconButton>
-          <IconButton
-            disabled={isPending}
-            label="Ниже"
-            onClick={() => onMoveWithinParent(category.id, "down")}
-          >
-            <ArrowDown size={16} />
-          </IconButton>
-        </div>
-      </div>
-      {category.children.length > 0 ? (
-        <div className="border-border ml-4 space-y-2 border-l pl-3">
-          {category.children.map((childCategory) => (
-            <CategoryTreeNode
-              category={childCategory}
-              editingCategoryId={editingCategoryId}
-              isPending={isPending}
-              key={childCategory.id}
-              onDragStart={onDragStart}
-              onDropOnCategory={onDropOnCategory}
-              onEdit={onEdit}
-              onMoveWithinParent={onMoveWithinParent}
-            />
-          ))}
-        </div>
-      ) : null}
-    </div>
+        <span className="text-text-muted block text-xs [overflow-wrap:anywhere] @5xl:hidden">{category.slug}</span>
+      </td>
+      <td className="text-text-secondary hidden px-2 [overflow-wrap:anywhere] @5xl:table-cell">{category.slug}</td>
+      <td className="px-2 tabular-nums @xl:text-center">
+        <span className="text-text-secondary text-xs @xl:hidden">Товары </span>{category.products_count}
+      </td>
+      <td className="@xl:text-center">
+        <span className={cn("rounded-lg px-2 py-1 text-xs font-bold",
+          category.is_active ? "text-success bg-green-50" : "text-error bg-red-50")}>
+          {category.is_active ? "Активна" : "Неактивна"}
+        </span>
+      </td>
+      <td data-nest={dragging || undefined} className="@max-xl:col-span-3 @xl:pr-2">
+        {dragging ? (
+          <div className={cn("flex h-9 items-center justify-center gap-2 rounded-lg border border-dashed text-xs font-semibold",
+            position === "inside" ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-300 text-slate-600")}>
+            <FolderTree size={16} /> Вложить
+          </div>
+        ) : (
+          <div className="flex items-center justify-end gap-2 @xl:gap-1">
+            <IconButton disabled={!canMoveUp} label={`Выше — ${name}`} onClick={() => onMoveWithinParent(id, "up")}>
+              <ArrowUp size={16} />
+            </IconButton>
+            <IconButton disabled={!canMoveDown} label={`Ниже — ${name}`} onClick={() => onMoveWithinParent(id, "down")}>
+              <ArrowDown size={16} />
+            </IconButton>
+            <IconButton disabled={isPending} label={`Редактировать ${name}`} onClick={() => onEdit(id)}>
+              <Edit size={17} />
+            </IconButton>
+            {onDelete && (
+              <button type="button" disabled={isPending} onClick={() => onDelete(category)}
+                aria-label={`Удалить категорию ${name}`}
+                className="border-border text-error inline-flex size-9 items-center justify-center rounded-lg border transition hover:bg-red-50 disabled:opacity-50">
+                <Trash2 size={17} />
+              </button>
+            )}
+          </div>
+        )}
+      </td>
+    </tr>
   );
-};
+}
 
 interface CategoryFormProps {
+  changes: ReturnType<typeof useFormChanges>;
   categories: AdminCategoryListItemResponse[];
   editingCategory: AdminCategoryDetailResponse | null;
   errorMessage: string | null;
@@ -488,6 +480,7 @@ interface CategoryFormProps {
 }
 
 const CategoryForm = ({
+  changes,
   categories,
   editingCategory,
   errorMessage,
@@ -498,8 +491,8 @@ const CategoryForm = ({
   onImageChange,
   onSubmit,
 }: CategoryFormProps) => {
-  const changes = useFormChanges(editingCategory?.id, !!selectedImage);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const imageLabel = editingCategory?.image_url ? "Заменить изображение" : "Загрузить изображение";
 
   useEffect(() => {
     if (errorMessage) {
@@ -606,7 +599,7 @@ const CategoryForm = ({
           <label className="border-border hover:bg-bg-hover flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-4 text-center transition">
             <ImagePlus className="text-accent-primary" size={24} />
             <span className="mt-2 text-sm font-bold">
-              {selectedImage ? <FilePreview file={selectedImage} /> : "Загрузить изображение"}
+              {selectedImage ? <FilePreview file={selectedImage} /> : imageLabel}
             </span>
             <input
               className="sr-only"
@@ -687,17 +680,10 @@ const IconButton = ({
   );
 };
 
-const TableHeader = ({ children }: { children?: React.ReactNode }) => {
-  return <th className="px-4 py-3 font-bold">{children}</th>;
-};
-
-const TableCell = ({ children }: { children: React.ReactNode }) => {
-  return <td className="px-4 py-4 text-sm">{children}</td>;
-};
-
 const buildPayload = (formData: FormData): AdminCategoryPayload => {
   const parentId = Number(getOptionalString(formData, "parent_id"));
-  const metaTitle = `${getRequiredString(formData, "name")} с доставкой — Победа`.slice(0, 255);
+  const suffix = ` с доставкой — ${STORE_SEO_TITLE}`;
+  const metaTitle = getRequiredString(formData, "name").slice(0, 255 - suffix.length) + suffix;
   const metaDescription = getOptionalString(formData, "description")?.slice(0, 500) ?? null;
 
   const payload: AdminCategoryPayload = {
@@ -750,7 +736,7 @@ const upsertListCategory = (
   const nextCategory: AdminCategoryListItemResponse = {
     created_at: detail.created_at ?? new Date().toISOString(),
     id: detail.id,
-    image_url: detail.image_url ?? null,
+    image_url: detail.image_url ?? detail.image?.url ?? null,
     is_active: detail.is_active,
     is_deleted: false,
     name: detail.name,
@@ -768,29 +754,31 @@ const upsertListCategory = (
   );
 };
 
-const buildCategoryTree = (categories: AdminCategoryListItemResponse[]): CategoryTreeItem[] => {
-  const categoryMap = new Map<number, CategoryTreeItem>();
+function categoryRows(categories: AdminCategoryListItemResponse[]) {
+  const ids = new Set(categories.map(item => item.id));
+  const groups = new Map<number | null, AdminCategoryListItemResponse[]>();
+  for (const item of sortCategories(categories)) {
+    const parent = item.parent_id && ids.has(item.parent_id) ? item.parent_id : null;
+    const siblings = groups.get(parent);
+    if (siblings) siblings.push(item);
+    else groups.set(parent, [item]);
+  }
 
-  sortCategories(categories).forEach((category) => {
-    categoryMap.set(category.id, { ...category, children: [] });
-  });
-
-  const roots: CategoryTreeItem[] = [];
-
-  categoryMap.forEach((category) => {
-    const parentId = category.parent_id ?? null;
-    const parent = parentId ? categoryMap.get(parentId) : null;
-
-    if (parent) {
-      parent.children.push(category);
-      return;
-    }
-
-    roots.push(category);
-  });
-
-  return roots;
-};
+  const rows: Array<{
+    category: AdminCategoryListItemResponse;
+    depth: number;
+    previous: AdminCategoryListItemResponse | undefined;
+    next: AdminCategoryListItemResponse | undefined;
+  }> = [];
+  function visit(parent: number | null, depth: number) {
+    groups.get(parent)?.forEach((category, i, siblings) => {
+      rows.push({ category, depth, previous: siblings[i - 1], next: siblings[i + 1] });
+      visit(category.id, depth + 1);
+    });
+  }
+  visit(null, 0);
+  return rows;
+}
 
 const sortCategories = <TCategory extends { sort_order: number; name: string }>(
   categories: TCategory[],
@@ -804,26 +792,31 @@ const sortCategories = <TCategory extends { sort_order: number; name: string }>(
   });
 };
 
-const normalizeSortOrders = (
-  categories: AdminCategoryListItemResponse[],
-): AdminCategoryListItemResponse[] => {
-  const groupedCategories = new Map<number | null, AdminCategoryListItemResponse[]>();
+function reorderCategories(categories: AdminCategoryListItemResponse[], id: number, target: DropTarget) {
+  const item = categories.find(category => category.id === id);
+  const anchor = categories.find(category => category.id === target.id);
+  if (!item || (target.id !== null && !anchor)) return null;
 
-  categories.forEach((category) => {
-    const parentId = category.parent_id ?? null;
-    groupedCategories.set(parentId, [...(groupedCategories.get(parentId) ?? []), category]);
-  });
+  const oldParent = item.parent_id ?? null;
+  const parent = target.position === "inside" ? target.id : anchor?.parent_id ?? null;
+  const siblings = (parentId: number | null) => sortCategories(
+    categories.filter(category => (category.parent_id ?? null) === parentId && category.id !== id),
+  );
+  const destination = siblings(parent);
+  const index = target.position === "inside" ? destination.length
+    : destination.findIndex(category => category.id === target.id) + (target.position === "after" ? 1 : 0);
+  destination.splice(index, 0, { ...item, parent_id: parent });
 
-  return categories.map((category) => {
-    const siblings = sortCategories(groupedCategories.get(category.parent_id ?? null) ?? []);
-    const sortOrder = siblings.findIndex((sibling) => sibling.id === category.id);
-
-    return {
-      ...category,
-      sort_order: sortOrder >= 0 ? sortOrder : category.sort_order,
-    };
-  });
-};
+  const moved = new Map<number, AdminCategoryListItemResponse>();
+  const renumber = (items: AdminCategoryListItemResponse[]) => {
+    items.forEach((category, sort_order) => moved.set(category.id, { ...category, sort_order }));
+  };
+  if (oldParent !== parent) renumber(siblings(oldParent));
+  renumber(destination);
+  const updated = categories.map(category => moved.get(category.id) ?? category);
+  return updated.some((category, i) => category.sort_order !== categories[i]?.sort_order ||
+    (category.parent_id ?? null) !== (categories[i]?.parent_id ?? null)) ? updated : null;
+}
 
 const toSortPayload = (categories: AdminCategoryListItemResponse[]): AdminCategorySortPayload => {
   return {

@@ -12,3 +12,6 @@ export const STORE_INFO = {
   workingHours: "Ежедневно 08:00–22:00",
   ordersOnline: "Заказы онлайн 24/7",
 } as const;
+
+export const STORE_SEO_NAME = `${STORE_INFO.name} ${STORE_INFO.city}`;
+export const STORE_SEO_TITLE = `Магазин ${STORE_SEO_NAME}`;

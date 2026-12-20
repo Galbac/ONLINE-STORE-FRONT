@@ -69,6 +69,12 @@ body {
   letter-spacing: -0.011em;
 }
 
+@media (min-width: 1024px) {
+  html:has(#admin-navigation-panel) {
+    overflow-y: scroll;
+  }
+}
+
 /* Custom modern scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

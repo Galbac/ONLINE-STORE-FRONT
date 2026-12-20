@@ -2,10 +2,24 @@ import { adminApiClient, API_ENDPOINTS } from "@/shared/api";
 import type {
   AdminUploadDeleteResponse,
   AdminUploadFileResponse,
+  AdminUploadListResponse,
+  AdminUploadEntityType,
   AdminUploadImageRequest,
 } from "../types";
 
 export const adminUploadApi = {
+  getList: (
+    params: {
+      page: number;
+      limit: number;
+      entity_type?: AdminUploadEntityType | undefined;
+      q?: string | undefined;
+    },
+    accessToken?: string | null,
+    signal?: AbortSignal,
+  ): Promise<AdminUploadListResponse> =>
+    adminApiClient.get(API_ENDPOINTS.ADMIN.UPLOADS, params, getAuthHeaders(accessToken), signal),
+
   uploadImage: async (
     data: AdminUploadImageRequest,
     accessToken?: string | null,

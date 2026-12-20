@@ -261,9 +261,9 @@ export default function AdminFeedbackPage() {
   };
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-black text-slate-900">Обращения покупателей</h1>
+        <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Обращения покупателей</h1>
         <p className="text-xs text-slate-500">Вопросы, отзывы и запросы в службу поддержки магазина</p>
       </div>
 

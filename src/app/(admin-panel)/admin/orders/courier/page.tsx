@@ -103,10 +103,10 @@ export default function AdminCourierPage() {
   };
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black text-slate-900">Доставка заказов (Маршрутный лист курьера)</h1>
+          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Доставка заказов (Маршрутный лист курьера)</h1>
           <p className="text-xs text-slate-500">Заказы, готовые к погрузке и доставке покупателям</p>
         </div>
         {!errorMessage && (

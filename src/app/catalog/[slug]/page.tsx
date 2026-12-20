@@ -16,7 +16,7 @@ const getCategory = cache(async (slug: string) => {
 export async function generateMetadata({ params }: PageProps) {
   const category = await getCategory((await params).slug);
   return {
-    title: { absolute: category.seo?.meta_title || category.name },
+    title: category.seo?.meta_title ? { absolute: category.seo.meta_title } : category.name,
     description: category.seo?.meta_description || category.description,
   };
 }

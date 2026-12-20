@@ -25,7 +25,7 @@ export async function generateMetadata({ searchParams }: PageProps) {
   const category = await categoryApi.getById(id, storeId || undefined).catch(() => null);
   if (!category) return {};
   return {
-    title: { absolute: category.seo?.meta_title || category.name },
+    title: category.seo?.meta_title ? { absolute: category.seo.meta_title } : category.name,
     description: category.seo?.meta_description || category.description,
     alternates: { canonical: `/catalog/${category.slug}` },
   };

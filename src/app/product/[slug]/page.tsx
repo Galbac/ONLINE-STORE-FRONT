@@ -6,7 +6,7 @@ export async function generateMetadata({ params }: PageProps) {
   const product = await productApi.getBySlug((await params).slug, storeId ? { store_id: storeId } : {}).catch(() => null);
   if (!product) return {};
   return {
-    title: { absolute: product.seo?.meta_title || product.name },
+    title: product.seo?.meta_title ? { absolute: product.seo.meta_title } : product.name,
     description: product.seo?.meta_description || product.description,
   };
 }

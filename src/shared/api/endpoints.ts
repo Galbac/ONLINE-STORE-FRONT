@@ -82,6 +82,7 @@ export const API_ENDPOINTS = {
     STAFF: "/api/admin/staff",
     STAFF_BY_ID: (staffId: number): string => `/api/admin/staff/${staffId}`,
     STAFF_ROLE: (staffId: number): string => `/api/admin/staff/${staffId}/role`,
+    UPLOADS: "/api/admin/uploads",
     UPLOAD_BY_ID: (fileId: number): string => `/api/admin/uploads/${fileId}`,
     UPLOAD_IMAGE: "/api/admin/uploads/image",
     USERS: "/api/admin/users",

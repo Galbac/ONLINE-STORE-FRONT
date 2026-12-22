@@ -11,6 +11,8 @@ export type HomeSection = "shortcuts" | "account" | "stories" | "collections" | 
 
 export interface MobileHomeSettings {
   show_banner: boolean;
+  store_map_enabled: boolean;
+  nearby_stores_enabled: boolean;
   story_seconds: number;
   sections: HomeSection[];
   collection_ids: number[];

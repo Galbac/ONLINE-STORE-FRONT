@@ -82,6 +82,20 @@ export function MobileHomeEditor({ value, onChange, disabled }: {
           onChange={e => update({ show_banner: e.target.checked })} />
         Большой баннер вверху
       </label>
+      <div className="mb-5 space-y-3 rounded-lg bg-slate-50 p-3">
+        <h3 className="text-sm font-bold">Поиск магазинов</h3>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-emerald-700" checked={value.store_map_enabled ?? false}
+            onChange={e => update({ store_map_enabled: e.target.checked })} />
+          Показывать карту OpenStreetMap
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-emerald-700" checked={value.nearby_stores_enabled ?? false}
+            onChange={e => update({ nearby_stores_enabled: e.target.checked })} />
+          Разрешить поиск ближайших магазинов
+        </label>
+        <p className="text-xs text-slate-600">Координаты задаются в точках самовывоза. Без координат магазин доступен в списке. Расстояние рассчитывается на телефоне после согласия покупателя.</p>
+      </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0">
           <h3 className="mb-2 text-sm font-bold">Порядок разделов</h3>

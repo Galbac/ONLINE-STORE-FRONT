@@ -76,6 +76,8 @@ export interface OrderAddressResponse {
 }
 
 export interface OrderPickupPointResponse {
+  city?: string | null;
+  address?: string | null;
   id: number;
   name: string;
 }

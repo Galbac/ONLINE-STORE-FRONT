@@ -920,7 +920,8 @@ const getTotalDiscount = (order: OrderDetailResponse): number => {
 
 const formatDestination = (order: OrderDetailResponse): string => {
   if (order.delivery_type === "pickup") {
-    return order.pickup_point ? order.pickup_point.name : "Точка самовывоза не передана";
+    const point = order.pickup_point;
+    return point ? [point.name, point.city, point.address].filter(Boolean).join(", ") : "Точка самовывоза не передана";
   }
 
   if (!order.address) {

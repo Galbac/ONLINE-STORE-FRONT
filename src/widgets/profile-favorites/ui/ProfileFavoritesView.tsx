@@ -17,7 +17,8 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { apiClient } from "@/shared/api";
-import { useCartStore } from "@/entities/cart";
+import { CatalogCartButton } from "@/features/catalog-product-actions";
+import { useCartHydrated, useCartStore } from "@/entities/cart";
 import {
   useFavoritesStore,
   type FavoriteProductResponse,
@@ -195,6 +196,22 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
   );
 };
 
+function FavoriteCartAction({ product, children }: { product: ProductShortResponse; children: React.ReactNode }) {
+  const item = useCartHydrated(state => state.cart.items.find(line => line.product_id === product.id), undefined);
+  if (!item || !product.is_available) return children;
+  return (
+    <CatalogCartButton
+      initialInCart
+      productId={product.id}
+      productName={product.name}
+      minQuantity={product.min_quantity}
+      quantityStep={product.quantity_step}
+      unit={product.unit}
+      className="min-h-11 w-full"
+    />
+  );
+}
+
 interface FavoriteItemCardProps {
   product: FavoriteProductResponse;
   isPending: boolean;
@@ -300,16 +317,18 @@ const FavoriteItemCard = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          disabled={!isAvailable || isPending}
-          onClick={onAddToCart}
-          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white shadow-xs shadow-emerald-700/20 transition-all hover:bg-emerald-700 active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-          aria-label={'Добавить ' + product.name + ' в корзину'}
-        >
-          <ShoppingCart size={17} />
-          <span>{isAvailable ? "В корзину" : "Нет в наличии"}</span>
-        </button>
+        <FavoriteCartAction product={product}>
+          <button
+            type="button"
+            disabled={!isAvailable || isPending}
+            onClick={onAddToCart}
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white shadow-xs shadow-emerald-700/20 transition-all hover:bg-emerald-700 active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            aria-label={'Добавить ' + product.name + ' в корзину'}
+          >
+            <ShoppingCart size={17} />
+            <span>{isAvailable ? "В корзину" : "Нет в наличии"}</span>
+          </button>
+        </FavoriteCartAction>
       </div>
     </article>
   );
@@ -464,7 +483,7 @@ const RecommendedSection = ({
                 </Link>
               </div>
 
-              <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                 <div>
                   <span className="text-lg font-extrabold text-slate-900">
                     {toPriceFormat(product.price)}
@@ -472,15 +491,17 @@ const RecommendedSection = ({
                   <span className="text-xs text-slate-400 ml-1">/ {product.unit}</span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onAddToCart(product)}
-                  className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition cursor-pointer"
-                  aria-label={'Добавить ' + product.name + ' в корзину'}
-                >
-                  <Plus size={16} />
-                  <span>В корзину</span>
-                </button>
+                <FavoriteCartAction product={product}>
+                  <button
+                    type="button"
+                    onClick={() => onAddToCart(product)}
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition cursor-pointer"
+                    aria-label={'Добавить ' + product.name + ' в корзину'}
+                  >
+                    <Plus size={16} />
+                    <span>В корзину</span>
+                  </button>
+                </FavoriteCartAction>
               </div>
             </div>
           );

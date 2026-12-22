@@ -80,12 +80,14 @@ const getFilters = (
   const from = viewDate(getSearchParam(searchParams.views_from)) || (period === "custom" ? today : "");
   const to = viewDate(getSearchParam(searchParams.views_to));
   const hasViews = getSearchParam(searchParams.has_views);
+  const hasImage = getSearchParam(searchParams.has_image);
   const sort = getSearchParam(searchParams.sort);
   return {
     views_period: period && period !== "all" ? period : "",
     views_from: from,
     views_to: to >= from ? to : "",
     has_views: hasViews === "true" || hasViews === "false" ? hasViews : "",
+    has_image: hasImage === "true" || hasImage === "false" ? hasImage : "",
     sort: sort === "views_desc" || sort === "views_asc" ? sort : "",
     category_id: getSearchParam(searchParams.category_id),
     in_stock: getSearchParam(searchParams.in_stock),
@@ -108,6 +110,7 @@ const getProductListParams = (filters: AdminProductFilters): AdminProductListPar
   if (filters.views_from) params.views_from = filters.views_from;
   if (filters.views_to) params.views_to = filters.views_to;
   if (filters.has_views) params.has_views = filters.has_views;
+  if (filters.has_image) params.has_image = filters.has_image;
   if (filters.sort) params.sort = filters.sort;
 
   if (filters.category_id) {

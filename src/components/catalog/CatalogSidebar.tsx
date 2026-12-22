@@ -86,7 +86,7 @@ export const CatalogSidebar = ({
         {isCategoriesOpen && (
           <ul className="mt-3.5 space-y-1 max-h-[380px] overflow-y-auto pr-1 text-xs">
             <li>
-              <Link scroll={false}
+              <Link
                 href={buildCatalogHref({
                   ...currentParams,
                   category_id: undefined,
@@ -110,7 +110,7 @@ export const CatalogSidebar = ({
 
               return (
                 <li key={cat.id}>
-                  <Link scroll={false}
+                  <Link
                     href={buildCatalogHref({
                       ...currentParams,
                       category_id: String(cat.id),

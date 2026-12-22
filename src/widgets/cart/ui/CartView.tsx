@@ -1,6 +1,5 @@
 "use client";
 import { CatalogFavoriteButton } from "@/features/catalog-product-actions";
-import { toast } from "sonner";
 
 import { FormEvent, useEffect, useLayoutEffect, useState, useTransition } from "react";
 import Image from "next/image";
@@ -21,6 +20,8 @@ import {
   Truck,
 } from "lucide-react";
 import {
+  getStockLimit,
+  StockLimitNotice,
   useCartStore,
   type CartItemResponse,
   type CartResponse,
@@ -359,22 +360,28 @@ const CartItemCard = ({
       ? rawStep
       : (quantityStepByType[item.product_type ?? ""] ?? 1);
 
+  const limit = item.is_available ? getStockLimit(quantity, step, item.stock_quantity, item.unit) : null;
   const isCurrentBusy =
     pendingAction === "quantity-" + item.id ||
     pendingAction === "delete-" + item.id;
 
   const [draft, setDraft] = useState<string | null>(null);
+  const [inputError, setInputError] = useState<string | null>(null);
   const minimum = Number(item.min_quantity ?? step);
   const amount = Number(draft?.replace(",", "."));
   const valid = amount >= minimum && amount <= Number(item.stock_quantity)
     && Math.abs((amount - minimum) / step - Math.round((amount - minimum) / step)) < 1e-6;
+  const notice = inputError ?? limit?.label;
   const handleMinus = () => {
+    setInputError(null);
     const next = roundQty(quantity - step);
     const minimum = Number(item.min_quantity ?? step);
     onQuantityChange(next < minimum ? 0 : next);
   };
 
   const handlePlus = () => {
+    if (limit) return;
+    setInputError(null);
     const next = roundQty(quantity + step);
     onQuantityChange(next);
   };
@@ -439,47 +446,63 @@ const CartItemCard = ({
         {/* Правый блок: Степпер + Сумма позиции + Кнопки действий */}
         <div className="col-span-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 border-t border-slate-100 pt-2 min-[420px]:grid-cols-[auto_minmax(0,1fr)_auto] md:shrink-0 md:grid-cols-[auto_9rem_auto] md:gap-x-4 md:border-0 md:pt-0">
           {/* Степпер количества с доступными кнопками min-h-[44px] */}
-          <div data-field-group className="flex items-center rounded-xl max-[420px]:row-span-2 border border-slate-200 bg-slate-50/60 p-1 shadow-inner">
-            <button
-              type="button"
-              disabled={isBusy || !item.is_available}
-              onClick={handleMinus}
-              className="flex min-h-[44px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg text-slate-600 transition hover:bg-white hover:text-slate-900 active:scale-90 disabled:opacity-40"
-              aria-label={"Уменьшить количество " + item.name}
-            >
-              <Minus size={15} />
-            </button>
+          <div className="grid justify-items-center gap-1.5 max-[420px]:row-span-2">
+            <div data-field-group className={cn(
+              "flex items-center rounded-xl border p-1 shadow-inner",
+              limit ? "border-amber-300 bg-amber-50/50" : "border-slate-200 bg-slate-50/60",
+            )}>
+              <button
+                type="button"
+                disabled={isBusy || !item.is_available}
+                onClick={handleMinus}
+                className="flex min-h-[44px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg text-slate-600 transition hover:bg-white hover:text-slate-900 active:scale-90 disabled:opacity-40"
+                aria-label={"Уменьшить количество " + item.name}
+              >
+                <Minus size={15} />
+              </button>
 
-            <label className="flex min-w-[4.5rem] items-center text-sm font-bold tabular-nums">
-              <input className="w-12 text-center" inputMode="decimal" aria-label={`Количество — ${item.name}`}
-                disabled={isBusy || !item.is_available} value={draft ?? formatQty(quantity)}
-                aria-invalid={draft !== null && !valid}
-                onFocus={e => e.currentTarget.select()}
-                onChange={e => { if (/^\d*([.,]\d{0,3})?$/.test(e.target.value)) setDraft(e.target.value); }}
-                onKeyDown={e => {
-                  if (e.key === "Escape") setDraft(null);
-                  if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
-                }}
-                onBlur={() => {
-                  if (draft === null) return;
-                  if (!valid) { toast.error(`От ${minimum} до ${item.stock_quantity} ${item.unit}, шаг ${step}`); }
-                  else if (amount !== quantity) onQuantityChange(amount);
-                  setDraft(null);
-                }} />
-              {item.unit}
-            </label>
+              <label className="flex min-w-[4.5rem] items-center text-sm font-bold tabular-nums">
+                <input className="w-12 text-center" inputMode="decimal" aria-label={`Количество — ${item.name}`}
+                  disabled={isBusy || !item.is_available} value={draft ?? formatQty(quantity)}
+                  aria-invalid={draft !== null && !valid}
+                  aria-describedby={notice ? "cart-stock-" + item.id : undefined}
+                  onFocus={e => { setInputError(null); e.currentTarget.select(); }}
+                  onChange={e => { if (/^\d*([.,]\d{0,3})?$/.test(e.target.value)) setDraft(e.target.value); }}
+                  onKeyDown={e => {
+                    if (e.key === "Escape") setDraft(null);
+                    if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                  }}
+                  onBlur={() => {
+                    if (draft === null) return;
+                    if (!valid) {
+                      setInputError(amount > Number(item.stock_quantity)
+                        ? "В магазине осталось " + formatQty(Number(item.stock_quantity)) + " " + item.unit
+                        : "От " + formatQty(minimum) + " " + item.unit + " с шагом " + formatQty(step) + " " + item.unit);
+                    } else if (amount !== quantity) onQuantityChange(amount);
+                    setDraft(null);
+                  }} />
+                {item.unit}
+              </label>
 
-            <button
-              type="button"
-              disabled={
-                isBusy || !item.is_available || quantity + step > Number(item.stock_quantity)
-              }
-              onClick={handlePlus}
-              className="flex min-h-[44px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg text-slate-600 transition hover:bg-white hover:text-slate-900 active:scale-90 disabled:opacity-40"
-              aria-label={"Увеличить количество " + item.name}
-            >
-              <Plus size={15} />
-            </button>
+              <button
+                type="button"
+                disabled={isBusy || !item.is_available || !!limit}
+                aria-describedby={notice ? "cart-stock-" + item.id : undefined}
+                onClick={handlePlus}
+                className={cn(
+                  "flex min-h-[44px] min-w-[40px] items-center justify-center rounded-lg transition disabled:opacity-40",
+                  limit ? "cursor-not-allowed text-slate-600" : "cursor-pointer text-slate-600 hover:bg-white hover:text-slate-900 active:scale-90",
+                )}
+                aria-label={"Увеличить количество " + item.name}
+              >
+                <Plus size={15} />
+              </button>
+            </div>
+            {notice && (
+              <div id={"cart-stock-" + item.id} className="flex w-0 min-w-full justify-center text-center">
+                <StockLimitNotice text={notice} />
+              </div>
+            )}
           </div>
 
           {/* Итоговая цена позиции */}
@@ -769,7 +792,7 @@ const roundQty = (val: number): number => {
 };
 
 const formatQty = (val: number): string => {
-  return Number.isInteger(val) ? String(val) : String(Number(val.toFixed(3)));
+  return val.toLocaleString("ru-RU", { useGrouping: false, maximumFractionDigits: 3 });
 };
 
 const pluralizeProducts = (count: number): string => {

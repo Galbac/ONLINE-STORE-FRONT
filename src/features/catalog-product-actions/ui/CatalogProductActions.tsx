@@ -3,9 +3,9 @@
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/shared/api";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { Heart, Minus, Plus, ShoppingCart } from "lucide-react";
-import { cartApi, useCartStore, type CartResponse } from "@/entities/cart";
+import { cartApi, getStockLimit, useCartStore, type CartResponse } from "@/entities/cart";
 import { useStoreBranch } from "@/entities/delivery";
 import { useFavoritesStore, useFavoritesHydrated } from "@/entities/favorite";
 import { cn } from "@/shared/config";
@@ -37,8 +37,8 @@ export const CatalogCartButton = ({
   const isCartLoading = useCartStore((state) => state.isLoading);
   const step = quantityStep ? Number(quantityStep) : 1;
   const minQty = minQuantity ? Number(minQuantity) : (Number.isFinite(step) && step > 0 ? step : 1);
-  const [quantity, setQuantity] = useState<number>(initialInCart ? minQty : 0);
-  const [cartItemId, setCartItemId] = useState<number | null>(null);
+  const [quantity, setQuantity] = useState<number>(initialInCart ? Number(storedItem?.quantity ?? minQty) : 0);
+  const [cartItemId, setCartItemId] = useState<number | null>(storedItem?.id ?? null);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -99,7 +99,11 @@ export const CatalogCartButton = ({
     }
   };
 
+  const limitId = useId();
+  const limit = getStockLimit(quantity, step, storedItem?.stock_quantity, unit ?? storedItem?.unit ?? "");
+
   const handleIncrement = (): void => {
+    if (limit) return;
     if (!checkAuth()) return;
     triggerHaptic();
     const prevQty = quantity;
@@ -165,6 +169,7 @@ export const CatalogCartButton = ({
           "flex h-9 sm:h-9.5 items-center justify-between rounded-xl bg-emerald-600 px-1.5 text-white shadow-xs shadow-emerald-700/20 transition-all select-none min-w-[96px] sm:min-w-[108px] shrink-0",
           showText && "h-12 px-2.5 min-w-[140px] text-sm",
           className,
+          limit && "grid h-auto grid-cols-[auto_minmax(0,1fr)_auto] gap-y-0.5 bg-amber-50 py-1 text-amber-950 ring-1 ring-amber-300 ring-inset sm:h-auto",
           isPending && "opacity-75 cursor-wait",
         )}
       >
@@ -175,26 +180,34 @@ export const CatalogCartButton = ({
           className={cn(
             "flex size-6 sm:size-7 items-center justify-center rounded-lg hover:bg-emerald-700 active:scale-90 transition cursor-pointer",
             showText && "size-8",
+            limit && "text-slate-800 hover:bg-amber-100",
           )}
           aria-label={`Уменьшить на ${step}${unitLabel} ${productName}`}
         >
           <Minus size={showText ? 16 : 13} />
         </button>
-        <span className={cn("text-[11px] sm:text-xs font-extrabold px-1 tracking-tight whitespace-nowrap", showText && "text-sm font-bold px-2")}>
-          {quantity}{unitLabel}
+        <span className={cn("text-center text-[11px] sm:text-xs font-extrabold px-1 tracking-tight whitespace-nowrap", showText && "text-sm font-bold px-2")}>
+          {quantity.toLocaleString("ru-RU", { maximumFractionDigits: 3 })}{unitLabel}
         </span>
         <button
           type="button"
-          disabled={isPending || isCartLoading}
+          disabled={isPending || isCartLoading || !!limit}
+          aria-describedby={limit ? limitId : undefined}
           onClick={handleIncrement}
           className={cn(
             "flex size-6 sm:size-7 items-center justify-center rounded-lg hover:bg-emerald-700 active:scale-90 transition cursor-pointer",
             showText && "size-8",
+            limit && "cursor-not-allowed text-slate-400 hover:bg-transparent active:scale-100",
           )}
           aria-label={`Увеличить на ${step}${unitLabel} ${productName}`}
         >
           <Plus size={showText ? 16 : 13} />
         </button>
+        {limit && (
+          <span id={limitId} role="status" className="col-span-full text-center text-[11px] leading-tight font-semibold text-balance text-amber-900">
+            {limit.label}
+          </span>
+        )}
       </div>
     );
   }

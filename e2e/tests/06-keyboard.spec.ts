@@ -32,7 +32,6 @@ async function checkFocus(page: Page, trigger: Locator, title: string) {
 test('profile dialogs trap keyboard focus and restore their trigger', async ({ page, consoleErrors }) => {
   await login(page);
   await checkFocus(page, page.getByRole('button', { name: 'Удалить аккаунт', exact: true }), 'Удаление аккаунта');
-  await page.goto('/profile/addresses');
   await checkFocus(page, page.getByRole('button', { name: 'Добавить адрес', exact: true }).first(), 'Новый адрес доставки');
   expect(consoleErrors.errors).toEqual([]);
 });

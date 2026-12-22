@@ -59,12 +59,14 @@ test('address UI preserves the building and updates warmed admin details after e
       await page.setViewportSize({ width, height: 1000 });
       await adminPage.setViewportSize({ width, height: 1000 });
       const street = `Проверка корпуса ${width} ${Date.now()}`;
-      await page.goto('/profile/addresses');
+      await page.goto('/profile');
       await page.getByRole('button', { name: 'Добавить адрес', exact: true }).click();
-      const dialog = page.getByRole('dialog');
+      const dialog = page.getByRole('dialog', { name: /Новый адрес доставки|Редактировать адрес/ });
+      await dialog.getByLabel('Название адреса').fill('Работа');
       await dialog.getByRole('button', { name: 'Добавить адрес', exact: true }).click();
       await expect(dialog.getByText('Укажите улицу', { exact: true })).toBeVisible();
       await expect(dialog.getByText('Укажите номер дома', { exact: true })).toBeVisible();
+      await dialog.getByLabel('Город').fill('Кизляр');
       await dialog.getByLabel('Улица').fill(street);
       await dialog.getByLabel(/^Дом\s*\*/).fill('17');
       await expect(dialog.getByLabel('Корпус', { exact: true })).toBeVisible();
@@ -78,10 +80,15 @@ test('address UI preserves the building and updates warmed admin details after e
       const id = (await response.json()).id as number;
       owned.push(id);
       await expect(dialog).toHaveCount(0);
-      const card = page.locator('main article').filter({ hasText: street });
+      const manage = page.getByRole('button', { name: 'Управлять', exact: true });
+      await manage.click();
+      const book = page.getByRole('dialog', { name: 'Мои адреса' });
+      const card = book.locator('article').filter({ hasText: street });
+      await expect(card).toContainText('Работа');
       await expect(card).toContainText('к. Б');
       await verify();
       await page.reload();
+      await manage.click();
       await expect(card).toContainText('к. Б');
       await card.getByRole('button', { name: 'Редактировать', exact: true }).click();
       await expect(dialog.getByLabel('Корпус', { exact: true })).toHaveValue('Б');
@@ -96,7 +103,8 @@ test('address UI preserves the building and updates warmed admin details after e
       await card.getByRole('button', { name: 'Редактировать', exact: true }).click();
       await expect(dialog.getByLabel('Корпус', { exact: true })).toHaveValue('В');
       await dialog.getByLabel('Корпус', { exact: true }).fill('');
-      await dialog.getByRole('checkbox', { name: 'Сделать основным адресом доставки' }).check();
+      const primary = dialog.getByRole('checkbox');
+      if (!await primary.isChecked()) await primary.check();
       await warm();
       const cleared = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/profile/addresses/${id}`);
       await dialog.getByRole('button', { name: 'Сохранить изменения', exact: true }).click();
@@ -109,14 +117,12 @@ test('address UI preserves the building and updates warmed admin details after e
       await verify();
       await warm();
       const removed = page.waitForResponse(r => r.request().method() === 'DELETE' && new URL(r.url()).pathname === `/api/profile/addresses/${id}`);
-      page.once('dialog', async dialog => {
-        expect(dialog.type()).toBe('confirm');
-        expect(dialog.message()).toContain('Удалить сохранённый адрес доставки?');
-        await dialog.accept();
-      });
       await card.getByRole('button', { name: 'Удалить', exact: true }).click();
+      await page.getByRole('dialog', { name: 'Удалить сохранённый адрес доставки?' })
+        .getByRole('button', { name: 'Удалить', exact: true }).click();
       expect((await removed).status()).toBe(200);
       await expect(card).toHaveCount(0);
+      await book.getByRole('button', { name: 'Закрыть' }).click();
       await verify();
     }
   } finally {

@@ -3,14 +3,14 @@
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/shared/api";
 
-
+import Link from "next/link";
 import { useState, useTransition } from "react";
-import { Heart, Minus, Plus, ShoppingCart } from "lucide-react";
-import { cartApi, useCartStore } from "@/entities/cart";
+import { Heart, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
+import { type CartItemResponse, cartApi, getStockLimit, StockLimitNotice, useCartHydrated, useCartStore } from "@/entities/cart";
 import { useStoreBranch } from "@/entities/delivery";
 import { StockAlertButton } from "@/features/catalog-product-actions";
 import { useFavoritesStore, useFavoritesHydrated } from "@/entities/favorite";
-import { cn } from "@/shared/config";
+import { cn, ROUTES } from "@/shared/config";
 import { toPriceFormat } from "@/shared/lib/format";
 
 interface ProductPurchaseActionsProps {
@@ -25,11 +25,13 @@ interface ProductPurchaseActionsProps {
   unit: string;
   isAvailable: boolean;
   initialFavorite: boolean;
+  initialCartItem: CartItemResponse | undefined;
 }
 
 export const ProductPurchaseActions = ({
   discountPercent,
   initialFavorite,
+  initialCartItem,
   isAvailable,
   minQuantity,
   oldPrice,
@@ -42,8 +44,14 @@ export const ProductPurchaseActions = ({
 }: ProductPurchaseActionsProps) => {
   const step = toPositiveNumber(quantityStep, 1);
   const min = toPositiveNumber(minQuantity, step);
-  const stock = toPositiveNumber(stockQuantity, 0);
-  const [quantity, setQuantity] = useState(min);
+  const cartItem = useCartHydrated(
+    state => state.cart.items.find(item => item.product_id === productId),
+    initialCartItem,
+  );
+  const isCartLoading = useCartHydrated(state => state.isLoading, true);
+  const stock = toPositiveNumber(cartItem?.stock_quantity ?? stockQuantity, 0);
+  const [draftQuantity, setDraftQuantity] = useState(min);
+  const quantity = cartItem ? Number(cartItem.quantity) : draftQuantity;
   const isFavorite = useFavoritesHydrated(
     (state) => state.items.some((it) => it.id === productId),
     initialFavorite,
@@ -55,42 +63,37 @@ export const ProductPurchaseActions = ({
   const currentTotal = calculateTotal(price, quantity);
   const currentOldTotal = oldPrice ? calculateTotal(oldPrice, quantity) : null;
 
+  const busy = isCartPending || isCartLoading;
+  const belowMinimum = normalizeQuantity(quantity - step) < min;
+  const limit = getStockLimit(quantity, step, stock, unitLabel(unit));
+  const limitText = limit?.atStock && !cartItem ? "Вы выбрали весь остаток магазина" : limit?.label;
+  const displayQuantity = quantity.toLocaleString("ru-RU", { maximumFractionDigits: 3 });
 
-
-  const canDecrease = quantity - step >= min;
-  const canIncrease = isAvailable && quantity + step <= stock;
-
-  const handleDecrease = (): void => {
-    if (canDecrease) {
-      setQuantity((currentQuantity) => {
-        const curGrams = Math.round(currentQuantity * 1000);
-        const stepGrams = Math.round(step * 1000);
-        return Math.max(min, (curGrams - stepGrams) / 1000);
-      });
+  const changeQuantity = (delta: number) => {
+    if (busy || (delta > 0 && limit)) return;
+    const next = normalizeQuantity(quantity + delta);
+    if (!cartItem) {
+      setDraftQuantity(Math.max(min, next));
+      return;
     }
-  };
-
-  const handleIncrease = (): void => {
-    if (canIncrease) {
-      setQuantity((currentQuantity) => {
-        const curGrams = Math.round(currentQuantity * 1000);
-        const stepGrams = Math.round(step * 1000);
-        return (curGrams + stepGrams) / 1000;
-      });
-    }
+    startCartTransition(async () => {
+      await useCartStore.getState().updateQuantity(cartItem.id, next < min ? 0 : next, cartItem);
+    });
   };
 
   const handleAddToCart = (): void => {
+    if (busy || cartItem || quantity > stock) return;
     const storeId = useStoreBranch.getState().selectedStore?.id;
     startCartTransition(async () => {
       try {
         const previous = useCartStore.getState().cart;
         const response = await cartApi.addItem({
           product_id: productId,
-          quantity: formatQuantityValue(quantity),
+          quantity: normalizeQuantity(quantity),
         });
         if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
         useCartStore.getState().setCart(response.cart, previous);
+        setDraftQuantity(min);
         toast.success(`«${productName}» добавлен в корзину`);
       } catch (error) {
         const msg = extractErrorMessage(error, "Не удалось добавить товар в корзину");
@@ -134,7 +137,7 @@ export const ProductPurchaseActions = ({
             ) : null}
           </div>
           <p className="mt-1.5 text-xs font-semibold text-slate-500">
-            Итого за {formatQuantityValue(quantity)} {unitLabel(unit)} (из расчета {toPriceFormat(price)} / {unit})
+            Итого за {displayQuantity} {unitLabel(unit)} (из расчета {toPriceFormat(price)} / {unit})
           </p>
         </div>
         <div className="rounded-xl bg-white/90 border border-emerald-200/60 px-3.5 py-1.5 text-xs font-bold text-emerald-800 shadow-2xs">
@@ -143,44 +146,61 @@ export const ProductPurchaseActions = ({
       </div>
 
       {isAvailable ? <div>
-        <p className="mb-2 text-xs font-bold text-slate-600 uppercase tracking-wider">Количество для заказа</p>
+        <p className="mb-2 text-xs font-bold text-slate-600 uppercase tracking-wider">
+          {cartItem ? "В корзине" : "Количество для заказа"}
+        </p>
         <div className="grid gap-3 sm:grid-cols-[170px_minmax(180px,1fr)]">
           <div className="flex h-12 items-center justify-between overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
             <button
               className="grid h-full w-12 place-items-center hover:bg-slate-50 transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
               type="button"
-              disabled={!canDecrease || isCartPending}
-              onClick={handleDecrease}
-              aria-label={`Уменьшить количество ${productName}`}
+              disabled={busy || (!cartItem && belowMinimum)}
+              onClick={() => changeQuantity(-step)}
+              aria-label={(cartItem && belowMinimum ? "Удалить из корзины " : "Уменьшить количество ") + productName}
             >
-              <Minus size={18} />
+              {cartItem && belowMinimum ? <Trash2 size={17} /> : <Minus size={18} />}
             </button>
             <span className="text-base font-extrabold text-slate-900">
-              {formatQuantityValue(quantity)} {unitLabel(unit)}
+              {displayQuantity} {unitLabel(unit)}
             </span>
             <button
-              className="grid h-full w-12 place-items-center hover:bg-slate-50 transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
+              className={cn(
+                "grid h-full w-12 place-items-center transition disabled:opacity-40",
+                limit ? "cursor-not-allowed text-slate-600" : "hover:bg-slate-50 active:scale-90",
+              )}
               type="button"
-              disabled={!canIncrease || isCartPending}
-              onClick={handleIncrease}
+              disabled={busy || !!limit}
+              aria-describedby={limitText ? "product-stock-" + productId : undefined}
+              onClick={() => changeQuantity(step)}
               aria-label={`Увеличить количество ${productName}`}
             >
               <Plus size={18} />
             </button>
           </div>
-          <button
-            className={cn(
-              "flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm sm:text-base font-bold text-white shadow-sm shadow-emerald-700/20 transition-all hover:bg-emerald-700 hover:scale-[1.01] active:scale-98 disabled:cursor-not-allowed disabled:opacity-55 whitespace-nowrap",
-              isCartPending && "cursor-wait opacity-75",
-            )}
-            type="button"
-            disabled={quantity > stock || isCartPending}
-            onClick={handleAddToCart}
-          >
-            <ShoppingCart size={18} />
-            {isCartPending ? "Добавление..." : `В корзину • ${toPriceFormat(currentTotal)}`}
-          </button>
+          {cartItem ? (
+            <Link
+              href={ROUTES.CART}
+              className="flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 sm:text-base"
+            >
+              <ShoppingCart size={18} />
+              Перейти в корзину
+            </Link>
+          ) : (
+            <button
+              className={cn(
+                "flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm sm:text-base font-bold text-white shadow-sm shadow-emerald-700/20 transition-all hover:bg-emerald-700 hover:scale-[1.01] active:scale-98 disabled:cursor-not-allowed disabled:opacity-55 whitespace-nowrap",
+                isCartPending && "cursor-wait opacity-75",
+              )}
+              type="button"
+              disabled={quantity > stock || busy}
+              onClick={handleAddToCart}
+            >
+              <ShoppingCart size={18} />
+              {isCartPending ? "Добавление..." : `В корзину • ${toPriceFormat(currentTotal)}`}
+            </button>
+          )}
         </div>
+        {limitText && <div id={"product-stock-" + productId} className="mt-2"><StockLimitNotice text={limitText} /></div>}
       </div> : <StockAlertButton productId={productId} productName={productName} />}
 
       <button
@@ -199,8 +219,6 @@ export const ProductPurchaseActions = ({
     </div>
   );
 };
-
-
 
 const toPositiveNumber = (value: string | number | null | undefined, fallback: number): number => {
   const parsed = Number(value);
@@ -222,15 +240,10 @@ const calculateTotal = (price: string, quantity: number): number => {
   return Number(kopecks * grams) / 100000;
 };
 
-const formatQuantityValue = (value: number): string => {
-  return Number.isInteger(value) ? String(value) : String(normalizeQuantity(value));
-};
-
 const unitLabel = (unit?: string | null): string => {
   if (!unit) return "";
   const firstPart = unit.split(" ")[1];
 
   return firstPart ?? unit;
 };
-
 

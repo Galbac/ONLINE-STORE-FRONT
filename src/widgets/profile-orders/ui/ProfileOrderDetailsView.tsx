@@ -929,7 +929,7 @@ const formatDestination = (order: OrderDetailResponse): string => {
 
   return [
     order.address.city,
-    `ул. ${order.address.street}`,
+    order.address.street,
     `д. ${order.address.house}`,
     order.address.building ? `корп. ${order.address.building}` : null,
     order.address.apartment ? `кв. ${order.address.apartment}` : null,

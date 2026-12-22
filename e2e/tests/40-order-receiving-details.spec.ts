@@ -86,11 +86,21 @@ test('selected receiving date and interval survive checkout, reload and customer
   const alert = page.locator('main').getByRole('alert').filter({ hasText: product.name });
   await expect(alert).toBeFocused();
   await expect(alert).toContainText('Товар закончился');
-  await expect(alert).toContainText('В корзине 1 шт, доступно 0 шт');
-  await expect(alert.getByRole('link', { name: 'Изменить корзину' })).toHaveAttribute('href', '/cart');
+  await expect(alert.getByRole('button', { name: /Удалить/ })).toBeVisible();
+  await expect(alert.getByRole('link', { name: /Выбрать другой товар/ })).toHaveAttribute('href', '/catalog');
+  await expect(page.getByRole('button', { name: 'Проверьте товары' })).toBeDisabled();
   await expect(page.getByRole('textbox', { name: 'Имя', exact: true })).toHaveValue('Проверка даты получения');
   await page.screenshot({ path: testInfo.outputPath('checkout-stock-conflict.png') });
 
+  // После возврата на вкладку сервер снова подтверждает наличие товара.
+  const refreshed = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/cart' && url.searchParams.get('fresh') === 'true';
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await refreshed;
+  await expect(alert).toHaveCount(0);
+  await expect(submit).toBeEnabled();
   const placed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/orders' && response.request().method() === 'POST').then(async response => ({ status: response.status(), data: await response.json(), request: response.request().postDataJSON(), key: await response.request().headerValue('Idempotency-Key') }));
   await submit.click();
   const result = await placed;

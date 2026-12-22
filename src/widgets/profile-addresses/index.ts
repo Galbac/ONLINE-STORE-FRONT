@@ -1,5 +1,3 @@
-export { ProfileAddressesPage } from "./ui/ProfileAddressesPage";
-export { ProfileAddressesView } from "./ui/ProfileAddressesView";
-export type { Address } from "./types";
-export { AddressModal } from "./ui/AddressModal";
-export { addressPayload } from "./addressPayload";
+export { AddressBook } from "./ui/AddressBook";
+export { ProfileAddressCard } from "./ui/ProfileAddressCard";
+export { formatAddress, resolveSelection, deliveryAddressKey } from "./addressBook";

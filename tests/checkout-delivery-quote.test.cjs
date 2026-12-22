@@ -1,0 +1,77 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+const ts = require("typescript");
+
+const file = path.join(__dirname, "../src/widgets/checkout/deliveryQuote.ts");
+const quoteModule = {};
+vm.runInNewContext(
+  ts.transpileModule(readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText,
+  { exports: quoteModule },
+);
+
+const base = {
+  key: "delivery",
+  attempt: 0,
+  result: null,
+  hasLocation: true,
+  itemsTotal: 1000,
+  minimum: 1000,
+  isRepricing: false,
+};
+const state = (changes) => quoteModule.deliveryQuoteState({ ...base, ...changes });
+const failed = { key: base.key, attempt: 0, error: "Расчёт недоступен" };
+const outside = { key: base.key, attempt: 0, calculation: { available: false } };
+
+test("below the minimum the checkout skips quotes, retries and zone warnings", () => {
+  for (const result of [null, failed, outside]) {
+    const view = state({ itemsTotal: 139.9, result });
+    assert.equal(view.canCalculate, false);
+    assert.equal(view.pending, false);
+    assert.equal(view.error, undefined);
+    assert.equal(view.outsideZone, false);
+    assert.equal(view.minOrderAmount, 1000);
+  }
+  assert.equal(state({ itemsTotal: 1000 }).canCalculate, true);
+});
+
+test("a retry keeps the original error visible until the new quote arrives", () => {
+  for (const attempt of [0, 1]) {
+    const view = state({ result: failed, attempt });
+    assert.equal(view.pending, attempt === 1);
+    assert.equal(view.error, failed.error);
+    assert.equal(view.calculation, undefined);
+    assert.equal(view.outsideZone, false);
+  }
+  const calculation = { available: true, delivery_price: "199", min_order_amount: "1200" };
+  const ready = state({
+    itemsTotal: 1500,
+    attempt: 1,
+    result: { key: base.key, attempt: 1, calculation },
+  });
+  assert.equal(ready.pending, false);
+  assert.equal(ready.error, undefined);
+  assert.equal(ready.calculation, calculation);
+  assert.equal(ready.minOrderAmount, 1200);
+});
+
+test("only an explicit unavailable result for this location can show a zone warning", () => {
+  assert.equal(state({ result: outside }).outsideZone, true);
+  assert.equal(state({ result: null }).outsideZone, false);
+  assert.equal(state({ result: outside, attempt: 1 }).outsideZone, false);
+  assert.equal(state({ result: outside, key: "different address" }).outsideZone, false);
+  assert.equal(state({ result: failed, key: "pickup" }).error, undefined);
+});
+
+test("no quote is sent during cart repricing or without a location", () => {
+  for (const change of [{ isRepricing: true }, { hasLocation: false }]) {
+    const view = state({ ...change, result: outside });
+    assert.equal(view.canCalculate, false);
+    assert.equal(view.outsideZone, false);
+    assert.equal(view.pending, false);
+  }
+});

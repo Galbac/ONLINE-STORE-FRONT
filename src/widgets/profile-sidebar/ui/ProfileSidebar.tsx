@@ -4,18 +4,18 @@ import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Heart, LogOut, MapPin, Package, User } from "lucide-react";
+import { Heart, LogOut, Package, User } from "lucide-react";
 import { authApi } from "@/entities/auth";
 import { cn, ROUTES } from "@/shared/config";
 import { clearStoredAuth, getStoredRefreshToken } from "@/shared/ui";
 
 interface ProfileSidebarProps {
-  activeItem?: "profile" | "orders" | "addresses" | "favorites";
+  activeItem?: "profile" | "orders" | "favorites";
   className?: string;
 }
 
 interface NavItem {
-  id: "profile" | "orders" | "addresses" | "favorites";
+  id: "profile" | "orders" | "favorites";
   label: string;
   href: string;
   icon: typeof User;
@@ -24,7 +24,6 @@ interface NavItem {
 const navItems: NavItem[] = [
   { id: "profile", label: "Личные данные", href: ROUTES.PROFILE, icon: User },
   { id: "orders", label: "Мои заказы", href: ROUTES.PROFILE_ORDERS, icon: Package },
-  { id: "addresses", label: "Адреса доставки", href: ROUTES.PROFILE_ADDRESSES, icon: MapPin },
   { id: "favorites", label: "Избранное", href: ROUTES.PROFILE_FAVORITES, icon: Heart },
 ];
 

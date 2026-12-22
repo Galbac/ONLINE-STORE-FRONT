@@ -29,8 +29,8 @@ import {
 } from "@/entities/delivery";
 import { orderApi, type OrderCreateRequest, type OrderCreateResponse } from "@/entities/order";
 import { paymentApi, type PaymentCreateResponse } from "@/entities/payment";
-import { AddressModal, addressPayload, type Address } from "@/widgets/profile-addresses";
-import { profileApi, type AddressListResponse, type AddressResponse } from "@/entities/profile";
+import { AddressBook, deliveryAddressKey, formatAddress, resolveSelection } from "@/widgets/profile-addresses";
+import type { AddressResponse } from "@/entities/profile";
 import { paymentMethodsText, useDynamicStoreInfo } from "@/entities/settings";
 import { userApi, type UserMeResponse } from "@/entities/user";
 import { ApiError, apiClient, extractErrorMessage } from "@/shared/api";
@@ -43,10 +43,14 @@ import {
 } from "@/shared/lib/format/phone";
 import { Button, Container } from "@/shared/ui";
 import { PhoneVerificationModal } from "@/widgets/profile/ui/PhoneVerificationModal";
+import { checkoutStockIssues, type StockIssue, type StockReport } from "../stockIssues";
+import { StockIssues } from "./StockIssues";
+import { deliveryQuoteState, type DeliveryQuote } from "../deliveryQuote";
 
 interface CheckoutViewProps {
   isRepricing?: boolean;
-  addresses: AddressListResponse;
+  addresses: AddressResponse[];
+  onAddressesChange: (items: AddressResponse[]) => void;
   cart: CartResponse;
   deliveryCalculation: DeliveryCalculateResponse;
   deliveryOptions: DeliveryOptionsResponse;
@@ -68,7 +72,8 @@ type PaymentMethod = "online" | "on_delivery";
 
 export const CheckoutView = ({
   isRepricing = false,
-  addresses,
+  addresses: addressItems,
+  onAddressesChange,
   cart,
   deliveryCalculation,
   deliveryOptions,
@@ -83,15 +88,7 @@ export const CheckoutView = ({
   const payOnDeliveryEnabled = settings?.pay_on_delivery_enabled ?? true;
   const loyaltyEnabled = settings?.loyalty_program_enabled ?? false;
   const isPaymentAvailable = onlinePaymentEnabled || payOnDeliveryEnabled;
-  const [addedAddresses, setAddedAddresses] = useState<AddressResponse[]>([]);
-  const [showAddressForm, setShowAddressForm] = useState(false);
-  const [savingAddress, setSavingAddress] = useState(false);
-  const [addressError, setAddressError] = useState<string | null>(null);
-  const addressItems = useMemo(() => [
-    ...addedAddresses, ...addresses.items.filter(item => !addedAddresses.some(added => added.id === item.id)),
-  ], [addedAddresses, addresses.items]);
-  const defaultAddress =
-    addresses.items.find((address) => address.is_default) ?? addresses.items[0];
+  const [addressMode, setAddressMode] = useState<"list" | "add" | null>(null);
   const { selectedStore } = useStoreBranch();
   const defaultPickupPoint =
     (selectedStore && pickupPoints.items.find((point) => point.id === selectedStore.id)) ??
@@ -114,13 +111,14 @@ export const CheckoutView = ({
     email: currentUser?.email || "",
   });
   const verificationTriggerRef = useRef<HTMLElement | null>(null);
+  const editedContact = useRef(new Set<keyof ContactState>());
 
   useEffect(() => {
     if (currentUser) {
       setContact((prev) => ({
-        name: prev.name || currentUser.name || "",
-        phone: prev.phone || (currentUser.phone ? formatPhoneMask(currentUser.phone) : ""),
-        email: prev.email || currentUser.email || "",
+        name: editedContact.current.has("name") ? prev.name : prev.name || currentUser.name || "",
+        phone: editedContact.current.has("phone") ? prev.phone : prev.phone || (currentUser.phone ? formatPhoneMask(currentUser.phone) : ""),
+        email: editedContact.current.has("email") ? prev.email : prev.email || currentUser.email || "",
       }));
     }
   }, [currentUser]);
@@ -130,18 +128,10 @@ export const CheckoutView = ({
   const paymentMethod: PaymentMethod = preferredPaymentMethod === "online"
     ? onlinePaymentEnabled ? "online" : "on_delivery"
     : payOnDeliveryEnabled ? "on_delivery" : "online";
-  const [selectedAddressId, setSelectedAddressId] = useState(defaultAddress?.id ?? null);
-  const [activeCalculation, setActiveCalculation] =
-    useState<DeliveryCalculateResponse>(deliveryCalculation);
-  const [validatedQuoteKey, setValidatedQuoteKey] = useState<string | null>(null);
-  const [isCalculatingDelivery, setIsCalculatingDelivery] = useState(true);
-  const [deliveryError, setDeliveryError] = useState<string | null>(null);
+  const [chosenAddressId, setChosenAddressId] = useState(() => resolveSelection(addressItems, null));
+  const selectedAddressId = resolveSelection(addressItems, chosenAddressId);
+  const [quote, setQuote] = useState<DeliveryQuote | null>(null);
   const [deliveryRetry, setDeliveryRetry] = useState(0);
-
-  useEffect(() => {
-    setActiveCalculation(deliveryCalculation);
-    setValidatedQuoteKey(null);
-  }, [deliveryCalculation]);
 
   const [selectedPickupPointId, setSelectedPickupPointId] = useState(
     defaultPickupPoint?.id ?? null,
@@ -157,6 +147,14 @@ export const CheckoutView = ({
   const [isRemovingPromo, setIsRemovingPromo] = useState(false);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [stockConflict, setStockConflict] = useState<{ cart: CartResponse; reports: StockReport[] } | null>(null);
+  const [isChangingItem, setIsChangingItem] = useState(false);
+  const checkingCart = useCartStore(state => state.isLoading);
+  const reports = stockConflict?.cart === cart ? stockConflict.reports : [];
+  const stockIssues = checkoutStockIssues(cart.items, reports);
+  const stockBlocked = stockIssues.length > 0;
+  const stockBusy = isChangingItem || checkingCart || isRepricing || isRemovingPromo || isPending;
+  const hasAvailableItems = cart.items.some(item => item.is_available);
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [loyaltyBalance, setLoyaltyBalance] = useState<number | null>(null);
@@ -172,28 +170,7 @@ export const CheckoutView = ({
   }, [currentUser?.id]);
   const orderRequestRef = useRef<{ key: string; payload: string } | null>(null);
 
-  const selectedAddress = useMemo(() => {
-    return addressItems.find((address) => address.id === selectedAddressId) ?? defaultAddress;
-  }, [addressItems, defaultAddress, selectedAddressId]);
-
-  const addAddress = async (data: Omit<Address, "id">) => {
-    if (savingAddress) return false;
-    setSavingAddress(true);
-    setAddressError(null);
-    try {
-      const created = await profileApi.createAddress(addressPayload(data));
-      setAddedAddresses(previous => [created, ...previous]);
-      setSelectedAddressId(created.id);
-      setShowAddressForm(false);
-      return true;
-    } catch (error) {
-      setAddressError(extractErrorMessage(error, "Не удалось сохранить адрес."));
-      return false;
-    } finally {
-      setSavingAddress(false);
-    }
-  };
-
+  const selectedAddress = addressItems.find(address => address.id === selectedAddressId);
 
   useEffect(() => {
     if (selectedStore && pickupPoints.items.some((point) => point.id === selectedStore.id)) {
@@ -207,61 +184,61 @@ export const CheckoutView = ({
     );
   }, [defaultPickupPoint, pickupPoints.items, selectedPickupPointId]);
 
-  const hasSelectedLocation = Boolean(
-    deliveryType === "delivery" ? selectedAddress?.id : selectedPickupPoint?.id,
-  );
+  const addressId = deliveryType === "delivery" ? selectedAddress?.id ?? null : null;
+  const pickupId = deliveryType === "pickup" ? selectedPickupPoint?.id ?? null : null;
+  const hasSelectedLocation = Boolean(addressId || pickupId);
+  const addressKey = deliveryType === "delivery" ? deliveryAddressKey(selectedAddress) : null;
+  const orderAmount = summary.final_price ?? summary.subtotal ?? "0";
+  const itemsTotal = Number(orderAmount);
   const quoteKey = JSON.stringify({
     method: deliveryType,
-    address: deliveryType === "delivery" ? selectedAddress?.id : null,
-    pickup: deliveryType === "pickup" ? selectedPickupPoint?.id : null,
-    amount: summary.final_price ?? summary.subtotal ?? "0",
+    address: addressKey,
+    pickup: pickupId,
+    amount: orderAmount,
   });
-  const hasCurrentQuote = validatedQuoteKey === quoteKey;
+  const {
+    canCalculate,
+    pending: isCalculatingDelivery,
+    calculation,
+    error: deliveryError,
+    outsideZone,
+    minOrderAmount,
+  } = deliveryQuoteState({
+    key: quoteKey,
+    attempt: deliveryRetry,
+    result: quote,
+    hasLocation: hasSelectedLocation && hasAvailableItems && !stockBlocked,
+    itemsTotal,
+    minimum: Number(deliveryOptions[deliveryType].min_order_amount ?? deliveryOptions.delivery.min_order_amount ?? 0),
+    isRepricing,
+  });
 
   useEffect(() => {
-    if (isRepricing) return;
-    if (!hasSelectedLocation) {
-      setIsCalculatingDelivery(false);
-      setDeliveryError(null);
-      setValidatedQuoteKey(null);
-      setActiveCalculation({
-        available: false,
-        delivery_price: null,
-        message: deliveryType === "delivery"
-          ? "Добавьте или выберите адрес доставки."
-          : "Выберите пункт самовывоза.",
-      });
+    if (!canCalculate) {
+      setQuote(null);
       return;
     }
     let active = true;
-    setIsCalculatingDelivery(true);
-    setDeliveryError(null);
+    setQuote(previous => previous?.key === quoteKey ? previous : null);
     const loadQuote = async () => {
       try {
-        const calculation = await deliveryApi.calculate({
+        const response = await deliveryApi.calculate({
           delivery_type: deliveryType,
-          order_amount: summary.final_price ?? summary.subtotal ?? "0",
-          address_id: deliveryType === "delivery" ? selectedAddress?.id ?? null : null,
-          pickup_point_id: deliveryType === "pickup" ? selectedPickupPoint?.id ?? null : null,
+          order_amount: orderAmount,
+          address_id: addressId,
+          pickup_point_id: pickupId,
         });
-        if (active) {
-          setActiveCalculation(calculation);
-          setValidatedQuoteKey(quoteKey);
-        }
+        if (active) setQuote({ key: quoteKey, attempt: deliveryRetry, calculation: response });
       } catch (error) {
         if (active) {
           const message = extractErrorMessage(error, "Не удалось рассчитать стоимость получения заказа.");
-          setDeliveryError(message);
-          setActiveCalculation({ available: false, delivery_price: null, message });
-          setValidatedQuoteKey(quoteKey);
+          setQuote({ key: quoteKey, attempt: deliveryRetry, error: message });
         }
-      } finally {
-        if (active) setIsCalculatingDelivery(false);
       }
     };
     void loadQuote();
     return () => { active = false; };
-  }, [quoteKey, deliveryType, hasSelectedLocation, selectedAddress?.id, selectedPickupPoint?.id, summary.final_price, summary.subtotal, isRepricing, deliveryRetry]);
+  }, [quoteKey, deliveryType, canCalculate, addressId, pickupId, orderAmount, deliveryRetry]);
 
   const selectedSlot = useMemo(() => {
     if (slotsData.date !== selectedDate || slotsData.delivery_type !== deliveryType) return null;
@@ -271,7 +248,8 @@ export const CheckoutView = ({
   // Динамическая подгрузка слотов при смене типа доставки, даты или точки получения
   useEffect(() => {
     setSlotsError(false);
-    if (!slotsEnabled) {
+    if (!slotsEnabled || !hasAvailableItems) {
+      isInitialSlotsMount.current = false;
       setIsLoadingSlots(false);
       return;
     }
@@ -329,27 +307,25 @@ export const CheckoutView = ({
     selectedDate,
     selectedPickupPointId,
     selectedAddressId,
+    addressKey,
     selectedAddress?.city,
     selectedPickupPoint?.city,
     timeSlots.date,
     timeSlots.delivery_type,
     slotsEnabled,
+    hasAvailableItems,
     slotsRetry,
   ]);
 
-  const isDeliveryUnavailable = deliveryType === "delivery" && hasCurrentQuote && !activeCalculation.available && !deliveryError;
+  const isDeliveryUnavailable = deliveryType === "delivery" && outsideZone;
 
   const itemsCount = cart.items.filter((item) => item.is_available).length;
-  const itemsTotal = Number(summary.final_price || summary.subtotal || 0);
   const maxPoints = Math.min(loyaltyBalance ?? 0, Math.max(0, Math.floor(itemsTotal) - 1));
   const pointsToSpend = loyaltyEnabled ? Math.min(requestedPoints, maxPoints) : 0;
-  const deliveryPrice = hasCurrentQuote && !isCalculatingDelivery && activeCalculation.available
-    ? activeCalculation.delivery_price ?? null
-    : null;
-  const minOrderAmount = Number(
-    activeCalculation.min_order_amount ?? deliveryOptions.delivery.min_order_amount ?? 0,
-  );
+  const deliveryPrice = calculation?.available ? calculation.delivery_price ?? null : null;
   const isMinOrderMet = itemsCount > 0 && itemsTotal >= minOrderAmount;
+  const isUpdatingTotal = isRepricing || isRemovingPromo ||
+    (isMinOrderMet && !deliveryError && (isCalculatingDelivery || (slotsEnabled && isLoadingSlots)));
 
   const [isSubmitted, setIsSubmitted] = useState(false);
   const contactErrors = {
@@ -361,6 +337,7 @@ export const CheckoutView = ({
   const timeError = slotsEnabled && (!selectedDate || !selectedSlot?.available || isLoadingSlots);
 
   const handleContactChange = (field: keyof ContactState, value: string): void => {
+    editedContact.current.add(field);
     let nextValue = value;
     if (field === "phone") {
       nextValue = handlePhoneInputChange(value, contact.phone);
@@ -373,7 +350,7 @@ export const CheckoutView = ({
 
   const handleCreateOrder = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (invalidPromo) return;
+    if (invalidPromo || stockBlocked || stockBusy || order || !cart.items.length) return;
     setNoticeMessage(null);
     if (isMaintenance || !isPaymentAvailable) {
       setErrorMessage(isMaintenance
@@ -389,7 +366,12 @@ export const CheckoutView = ({
       document.getElementById("checkout-step-3")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    if (isCalculatingDelivery || !hasCurrentQuote || !activeCalculation.available) {
+    if (!isMinOrderMet) return;
+    if (isDeliveryUnavailable) {
+      setErrorMessage("По указанному адресу доставка недоступна. Выберите другой адрес или самовывоз.");
+      return;
+    }
+    if (!calculation?.available || deliveryPrice === null) {
       setErrorMessage(deliveryError || "Дождитесь расчёта стоимости получения заказа.");
       return;
     }
@@ -435,17 +417,6 @@ export const CheckoutView = ({
       intercom: selectedAddress?.intercom ?? null,
     };
 
-    const minAmount = activeCalculation.min_order_amount
-      ? Number(activeCalculation.min_order_amount)
-      : deliveryOptions.delivery.min_order_amount
-        ? Number(deliveryOptions.delivery.min_order_amount)
-        : 0;
-
-    if (minAmount > 0 && Number(summary.final_price) < minAmount) {
-      setErrorMessage(`Минимальная сумма заказа для оформления: ${minAmount} ₽.`);
-      return;
-    }
-
     if (deliveryType === "delivery") {
       if (!selectedAddress?.id) {
         setErrorMessage("Пожалуйста, выберите или добавьте адрес доставки.");
@@ -460,25 +431,6 @@ export const CheckoutView = ({
       }
       request.address_id = null;
       request.pickup_point_id = selectedPickupPoint.id;
-    }
-
-    if (itemsCount === 0) {
-      setErrorMessage("Ваша корзина пуста. Пожалуйста, добавьте товары из каталога.");
-      return;
-    }
-
-    if (!isMinOrderMet) {
-      setErrorMessage(
-        `Минимальная сумма заказа для доставки — ${minOrderAmount} ₽. Добавьте товаров еще на ${minOrderAmount - itemsTotal} ₽.`,
-      );
-      return;
-    }
-
-    if (deliveryType === "delivery" && isDeliveryUnavailable) {
-      setErrorMessage(
-        "По указанному адресу доставка недоступна. Выберите другой адрес или самовывоз.",
-      );
-      return;
     }
 
     startTransition(async () => {
@@ -521,7 +473,6 @@ export const CheckoutView = ({
         }
         orderRequestRef.current = null;
         setOrder(createdOrder);
-        // Sold-out lines stay in the cart after a partial checkout.
         void useCartStore.getState().fetchCart();
 
         let createdPaymentId: number | null = null;
@@ -554,35 +505,15 @@ export const CheckoutView = ({
         } else if (err instanceof ApiError && err.status === 409 && (err.data?.code === "PROMO_CODE_INVALID" || err.data?.detail === "Промокод больше недействителен")) {
           setIsPromoInvalid(true);
           setErrorMessage("Промокод больше недействителен. Удалите его, проверьте итоговую сумму и подтвердите заказ снова.");
-        } else if (err instanceof ApiError && Array.isArray(err.data?.items) && err.data.items.length) {
-          const items: UnavailableItem[] = err.data.items;
-          setErrorMessage(
-            <>
-              <p className="font-semibold">Проверьте товары в корзине</p>
-              <ul className="mt-2 space-y-2">
-                {items.map((item, index) => {
-                  const product = cart.items.find((row) => row.product_id === item.product_id);
-                  const unit = product?.unit ? ` ${product.unit}` : "";
-                  const requested = item.requested_quantity ?? product?.quantity;
-                  const available = item.available_quantity;
-                  return (
-                    <li key={item.product_id ?? index}>
-                      <strong>{item.name || product?.name || "Товар"}</strong>
-                      <span className="block">{item.reason || "Товар сейчас недоступен"}</span>
-                      {available != null && requested != null && Number(available) < Number(requested) && (
-                        <span className="block">
-                          В корзине {formatQuantity(requested)}{unit}, доступно {formatQuantity(available)}{unit}
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              <Link className="mt-2 inline-flex min-h-11 items-center font-bold underline" href={ROUTES.CART} prefetch={false}>
-                Изменить корзину
-              </Link>
-            </>,
-          );
+        } else if (err instanceof ApiError && err.status === 409 && Array.isArray(err.data?.items) && err.data.items.length) {
+          if (selectedStore?.id !== useStoreBranch.getState().selectedStore?.id) return;
+          const current = useCartStore.getState().cart;
+          const reports: StockReport[] = err.data.items;
+          if (checkoutStockIssues(current.items, reports).length) {
+            setStockConflict({ cart: current, reports });
+          } else {
+            setErrorMessage("Корзина изменилась. Проверьте товары перед оформлением.");
+          }
         } else {
           setErrorMessage(
             extractErrorMessage(
@@ -595,8 +526,51 @@ export const CheckoutView = ({
     });
   };
 
+  useEffect(() => {
+    if (stockConflict?.cart !== cart) return;
+    const panel = document.getElementById("checkout-stock");
+    panel?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: "nearest" });
+  }, [cart, stockConflict]);
+
+  const handleStockChange = async (itemId: number, quantity: number | null) => {
+    if (stockBusy || order) return;
+    const storeId = selectedStore?.id;
+    const currentStore = () => storeId === useStoreBranch.getState().selectedStore?.id;
+    setIsChangingItem(true);
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    try {
+      const response = quantity === null
+        ? await cartApi.deleteItem(itemId)
+        : await cartApi.updateItem(itemId, { quantity });
+      if (!currentStore()) return;
+      const next = response.cart;
+      useCartStore.getState().setCart(next);
+      onCartChange(next);
+      const changed = cart.items.find(item => item.id === itemId);
+      const remaining = reports.filter(row => row.product_id !== changed?.product_id);
+      setStockConflict(remaining.length ? { cart: next, reports: remaining } : null);
+      if (next.items.length && !checkoutStockIssues(next.items, remaining).length) {
+        setNoticeMessage("Корзина обновлена. Проверьте итоговую сумму перед оформлением.");
+      }
+    } catch (error) {
+      if (!currentStore()) return;
+      if (error instanceof ApiError && [404, 409].includes(error.status)) {
+        const previous = useCartStore.getState().cart;
+        await useCartStore.getState().fetchCart(true);
+        if (!currentStore()) return;
+        const updated = useCartStore.getState().cart;
+        if (updated !== previous) onCartChange(updated);
+      }
+      setErrorMessage(extractErrorMessage(error, "Не удалось обновить корзину. Попробуйте ещё раз."));
+    } finally {
+      setIsChangingItem(false);
+    }
+  };
+
   const handleRemoveInvalidPromo = async (): Promise<void> => {
-    if (isRemovingPromo) return;
+    if (stockBusy || stockBlocked) return;
     const storeId = selectedStore?.id;
     setIsRemovingPromo(true);
     try {
@@ -617,10 +591,13 @@ export const CheckoutView = ({
   };
 
   useEffect(() => {
+    setStockConflict(null);
     setIsPromoInvalid(false);
     setErrorMessage(null);
     setNoticeMessage(null);
   }, [selectedStore?.id]);
+
+  if (!cart.items.length) return <EmptyCheckout />;
 
   return (
     <main className="bg-bg-primary min-h-[70vh]">
@@ -638,6 +615,12 @@ export const CheckoutView = ({
         </nav>
 
         <h1 className="text-text-primary mb-7 text-4xl font-bold md:text-5xl">Оформление заказа</h1>
+
+        {stockBlocked && (
+          <a href="#checkout-stock" className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-amber-900 underline underline-offset-4 xl:hidden">
+            <AlertCircle aria-hidden size={16} /> Проверьте наличие товаров в заказе
+          </a>
+        )}
 
         {isMaintenance ? (
           <div className="mb-6 flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm font-semibold text-amber-900">
@@ -726,10 +709,11 @@ export const CheckoutView = ({
                   <AddressSelector
                     addresses={addressItems}
                     selectedAddressId={selectedAddressId}
-                    onSelect={setSelectedAddressId}
+                    onSelect={setChosenAddressId}
+                    onManage={() => setAddressMode("list")}
                   />
                   <button type="button" className="mt-3 text-sm font-bold text-emerald-700 hover:underline"
-                    onClick={() => { setAddressError(null); setShowAddressForm(true); }}>
+                    onClick={() => setAddressMode("add")}>
                     + Добавить адрес
                   </button>
                   {isDeliveryUnavailable ? (
@@ -814,13 +798,20 @@ export const CheckoutView = ({
           </div>
 
           <aside className="space-y-5 xl:sticky xl:top-5 xl:self-start">
+            {stockBlocked && (
+              <StockIssues issues={stockIssues} busy={stockBusy} onChange={handleStockChange} />
+            )}
             {deliveryError && (
               <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
                 <p>{deliveryError}</p>
-                <Button type="button" className="mt-3" onClick={() => setDeliveryRetry(value => value + 1)} disabled={isCalculatingDelivery}>Повторить расчёт</Button>
+                <Button type="button" className="relative mt-3" onClick={() => setDeliveryRetry(value => value + 1)}
+                  disabled={isCalculatingDelivery} aria-busy={isCalculatingDelivery}>
+                  <span className={isCalculatingDelivery ? "opacity-0" : undefined}>Повторить расчёт</span>
+                  {isCalculatingDelivery && <Loader2 aria-hidden className="absolute animate-spin" size={18} />}
+                </Button>
               </div>
             )}
-            {loyaltyEnabled && loyaltyBalance !== null && (
+            {!stockBlocked && loyaltyEnabled && loyaltyBalance !== null && (
               <label className="block rounded-2xl border border-slate-200 bg-white p-5 text-sm font-semibold">
                 Списать бонусы · доступно {loyaltyBalance}
                 <input className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-3" name="use_points" type="number" min={0} max={maxPoints} step={1} value={pointsToSpend} onChange={(event) => setRequestedPoints(Math.max(0, Math.floor(Number(event.target.value) || 0)))} />
@@ -830,15 +821,17 @@ export const CheckoutView = ({
             <OrderSummary
               cart={cart}
               currentUser={currentUser}
-              deliveryCalculation={activeCalculation}
+              deliveryCalculation={calculation ?? deliveryCalculation}
               deliveryPrice={deliveryPrice}
               deliveryType={deliveryType}
               isPending={isPending}
-              errorMessage={errorMessage || (invalidPromo ? "Промокод больше не действует. Итог пересчитан без него." : null)}
-              noticeMessage={noticeMessage}
-              onRemoveInvalidPromo={invalidPromo ? () => { void handleRemoveInvalidPromo(); } : undefined}
+              stockIssues={stockIssues}
+              checkingCart={checkingCart || isChangingItem}
+              errorMessage={errorMessage || (invalidPromo && !stockBlocked ? "Промокод больше не действует. Итог пересчитан без него." : null)}
+              noticeMessage={stockBlocked ? null : noticeMessage}
+              onRemoveInvalidPromo={invalidPromo && !stockBlocked ? () => { void handleRemoveInvalidPromo(); } : undefined}
               isPaymentAvailable={isPaymentAvailable}
-              isRepricing={isRepricing || isCalculatingDelivery || (hasSelectedLocation && !hasCurrentQuote) || isRemovingPromo || (slotsEnabled && isLoadingSlots)}
+              isRepricing={isUpdatingTotal}
               order={order}
               payment={payment}
               summary={summary}
@@ -852,12 +845,19 @@ export const CheckoutView = ({
             <CheckoutBenefits
               paymentText={paymentMethodsText(onlinePaymentEnabled, payOnDeliveryEnabled)}
               itemsTotal={itemsTotal}
-              freeFrom={deliveryType === "delivery" && hasCurrentQuote && !isCalculatingDelivery && activeCalculation.available && activeCalculation.free_delivery_from != null ? Number(activeCalculation.free_delivery_from) : null}
+              freeFrom={deliveryType === "delivery" && calculation?.available && calculation.free_delivery_from != null ? Number(calculation.free_delivery_from) : null}
             />
           </aside>
         </form>
-        <AddressModal isOpen={showAddressForm} onClose={() => setShowAddressForm(false)}
-          onSave={addAddress} isSubmitting={savingAddress} errorMessage={addressError} />
+        {addressMode && (
+          <AddressBook mode={addressMode} initialItems={addressItems}
+            selectedId={selectedAddressId} onSelect={setChosenAddressId}
+            onClose={() => setAddressMode(null)}
+            onChange={(items, createdId) => {
+              onAddressesChange(items);
+              setChosenAddressId(previous => createdId ?? resolveSelection(items, previous));
+            }} />
+        )}
         <PhoneVerificationModal
           key={currentUser?.phone || contact.phone}
           returnFocusRef={verificationTriggerRef}
@@ -873,6 +873,25 @@ export const CheckoutView = ({
     </main>
   );
 };
+
+const EmptyCheckout = () => (
+  <main className="bg-bg-primary min-h-[65vh]">
+    <Container className="py-10 md:py-16">
+      <section className="border-border mx-auto max-w-lg rounded-2xl border bg-white p-6 text-center shadow-xs md:p-9">
+        <ShoppingBag aria-hidden className="mx-auto mb-4 size-14 rounded-2xl bg-emerald-50 p-3 text-emerald-700" />
+        <h1 className="text-text-primary text-2xl font-bold">Корзина пуста</h1>
+        <p className="text-text-secondary mt-3 text-sm leading-relaxed">
+          Добавьте товары из каталога для оформления заказа.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3 text-sm font-bold">
+          <Link className="rounded-xl bg-emerald-700 px-5 py-3 text-white hover:bg-emerald-800" href={ROUTES.CATALOG} target="_blank" rel="noopener">
+            Перейти в каталог
+          </Link>
+        </div>
+      </section>
+    </Container>
+  </main>
+);
 
 interface CheckoutSectionProps {
   children: React.ReactNode;
@@ -983,9 +1002,10 @@ interface AddressSelectorProps {
   addresses: AddressResponse[];
   selectedAddressId: number | null;
   onSelect: (addressId: number) => void;
+  onManage: () => void;
 }
 
-const AddressSelector = ({ addresses, onSelect, selectedAddressId }: AddressSelectorProps) => {
+const AddressSelector = ({ addresses, onSelect, onManage, selectedAddressId }: AddressSelectorProps) => {
   const selectedAddress = addresses.find((address) => address.id === selectedAddressId);
 
   return (
@@ -1003,7 +1023,7 @@ const AddressSelector = ({ addresses, onSelect, selectedAddressId }: AddressSele
             {!selectedAddress && <option value="" disabled>Выберите адрес</option>}
             {addresses.map((address) => (
               <option key={address.id} value={address.id}>
-                {address.city}, {formatAddressTitle(address)}
+                {address.title && address.title + " · "}{formatAddress(address)}
               </option>
             ))}
           </select>
@@ -1012,8 +1032,8 @@ const AddressSelector = ({ addresses, onSelect, selectedAddressId }: AddressSele
         <div className="flex min-h-18 items-center gap-4 rounded-lg border border-emerald-600 bg-emerald-50 p-4">
           <Check size={20} className="shrink-0 text-emerald-600" />
           <div className="min-w-0">
-            <p className="font-bold text-slate-800">{formatAddressTitle(addresses[0])}</p>
-            <p className="mt-1 text-sm text-slate-500">{addresses[0].city}</p>
+            {addresses[0].title && <p className="font-bold text-slate-800 [overflow-wrap:anywhere]">{addresses[0].title}</p>}
+            <p className="text-sm font-semibold text-slate-800 [overflow-wrap:anywhere]">{formatAddress(addresses[0])}</p>
           </div>
         </div>
       ) : (
@@ -1021,12 +1041,12 @@ const AddressSelector = ({ addresses, onSelect, selectedAddressId }: AddressSele
           У вас пока нет сохранённых адресов.
         </p>
       )}
-      <Link
-        href={ROUTES.PROFILE_ADDRESSES}
-        className="text-center text-xs font-semibold text-emerald-700 underline transition hover:text-emerald-800"
-      >
-        Управление адресами
-      </Link>
+      {addresses.length > 0 && (
+        <button type="button" onClick={onManage} aria-haspopup="dialog"
+          className="min-h-11 cursor-pointer rounded-xl border border-emerald-200 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
+          Управление адресами
+        </button>
+      )}
     </div>
   );
 };
@@ -1215,15 +1235,9 @@ const DateAndSlotPicker = ({
   );
 };
 
-interface UnavailableItem {
-  product_id?: number;
-  name?: string;
-  reason?: string;
-  requested_quantity?: number | string | null;
-  available_quantity?: number | string | null;
-}
-
 interface OrderSummaryProps {
+  stockIssues: StockIssue[];
+  checkingCart: boolean;
   errorMessage: React.ReactNode;
   noticeMessage: string | null;
   onRemoveInvalidPromo: (() => void) | undefined;
@@ -1247,6 +1261,8 @@ interface OrderSummaryProps {
 }
 
 const OrderSummary = ({
+  stockIssues,
+  checkingCart,
   errorMessage,
   noticeMessage,
   onRemoveInvalidPromo,
@@ -1271,6 +1287,7 @@ const OrderSummary = ({
   const { isMaintenance } = useDynamicStoreInfo();
   const feedbackRef = useRef<HTMLDivElement>(null);
   const hasInvalidPromo = Boolean(onRemoveInvalidPromo);
+  const stockBlocked = stockIssues.length > 0;
   useEffect(() => {
     if (!errorMessage && !noticeMessage) return;
     const frame = window.requestAnimationFrame(() => {
@@ -1294,6 +1311,7 @@ const OrderSummary = ({
 
       <div className="max-h-[280px] space-y-4 overflow-y-auto pr-1">
         {cart.items.map((item) => {
+          const issue = stockIssues.find(row => row.item.id === item.id);
           const { lineDiscount, originalTotal } = getCartItemPriceBreakdown(item);
 
           return (
@@ -1312,7 +1330,7 @@ const OrderSummary = ({
                 </p>
               </div>
               <div className="col-start-2 flex flex-col items-end text-right sm:col-start-auto">
-                {item.is_available ? (
+                {!issue ? (
                   <>
                     {lineDiscount > 0 ? (
                       <>
@@ -1334,7 +1352,7 @@ const OrderSummary = ({
                   </>
                 ) : (
                   <span className="text-xs font-medium text-slate-500">
-                    Нет в наличии · не в сумме
+                    {issue.available === 0 ? "Нет в наличии" : "Проверьте количество"}
                   </span>
                 )}
               </div>
@@ -1343,31 +1361,37 @@ const OrderSummary = ({
         })}
       </div>
 
-      <div className="border-border mt-5 space-y-3 border-y py-4 text-xs sm:text-sm">
-        <SummaryLine
-          label={`Товары (${itemsCount})`}
-          value={toPriceFormat(summary.subtotal || summary.final_price || "0")}
-        />
-        {Number(summary.discount_amount) > 0 ? (
+      {stockBlocked ? (
+        <p className="mt-4 border-t border-slate-200 pt-4 text-sm text-slate-600">
+          Исправьте состав корзины. Мы пересчитаем скидки, доставку и итоговую сумму.
+        </p>
+      ) : (
+        <div className="border-border mt-5 space-y-3 border-y py-4 text-xs sm:text-sm">
           <SummaryLine
-            label="Скидка на товары"
-            value={`-${toPriceFormat(summary.discount_amount)}`}
-            danger
+            label={`Товары (${itemsCount})`}
+            value={toPriceFormat(summary.subtotal || summary.final_price || "0")}
           />
-        ) : null}
-        {summary.promo_code ? (
+          {Number(summary.discount_amount) > 0 ? (
+            <SummaryLine
+              label="Скидка на товары"
+              value={`-${toPriceFormat(summary.discount_amount)}`}
+              danger
+            />
+          ) : null}
+          {summary.promo_code ? (
+            <SummaryLine
+              label={`Промокод (${summary.promo_code})`}
+              value={`-${toPriceFormat(summary.promo_discount_amount)}`}
+              danger
+            />
+          ) : null}
+          {pointsToSpend > 0 && <SummaryLine label="Оплата бонусами" value={`-${toPriceFormat(pointsToSpend)}`} danger />}
           <SummaryLine
-            label={`Промокод (${summary.promo_code})`}
-            value={`-${toPriceFormat(summary.promo_discount_amount)}`}
-            danger
+            label="Доставка"
+            value={!isMinOrderMet ? "—" : deliveryPrice === null ? "Уточняется" : Number(deliveryPrice) === 0 ? "Бесплатно" : toPriceFormat(deliveryPrice)}
           />
-        ) : null}
-        {pointsToSpend > 0 && <SummaryLine label="Оплата бонусами" value={`-${toPriceFormat(pointsToSpend)}`} danger />}
-        <SummaryLine
-          label="Доставка"
-          value={deliveryPrice === null ? "Уточняется" : Number(deliveryPrice) === 0 ? "Бесплатно" : toPriceFormat(deliveryPrice)}
-        />
-      </div>
+        </div>
+      )}
 
       <div className="mt-4 flex items-end justify-between gap-4">
         <span className="text-xl font-bold">Итого</span>
@@ -1376,7 +1400,7 @@ const OrderSummary = ({
         </span>
       </div>
 
-      {itemsTotal < minOrderAmount ? (
+      {!stockBlocked && itemsTotal < minOrderAmount ? (
         <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-950">
           <div className="mb-1 flex items-center gap-1.5 font-bold text-amber-900">
             <AlertCircle size={15} className="shrink-0 text-amber-600" />
@@ -1408,7 +1432,7 @@ const OrderSummary = ({
         >
           <div className="[overflow-wrap:anywhere]">{errorMessage || noticeMessage}</div>
           {onRemoveInvalidPromo ? (
-            <Button type="button" className="mt-3" disabled={isPending || isRepricing} onClick={onRemoveInvalidPromo}>
+            <Button type="button" className="mt-3" disabled={stockBlocked || checkingCart || isPending || isRepricing} onClick={onRemoveInvalidPromo}>
               Удалить недействительный промокод
             </Button>
           ) : null}
@@ -1419,6 +1443,8 @@ const OrderSummary = ({
         className="mt-5 h-14 w-full cursor-pointer text-base font-bold shadow-md shadow-emerald-700/20"
         type="submit"
         disabled={
+          stockBlocked ||
+          checkingCart ||
           isRepricing ||
           isPending ||
           hasInvalidPromo ||
@@ -1431,7 +1457,9 @@ const OrderSummary = ({
           Boolean(order)
         }
       >
-        {isRepricing ? (
+        {stockBlocked ? (
+          "Проверьте товары"
+        ) : isRepricing ? (
           "Рассчитываем итог…"
         ) : isPending ? (
           <span className="flex items-center justify-center gap-2">
@@ -1649,13 +1677,6 @@ const ProductThumb = ({ item, size = 56 }: ProductThumbProps) => {
       )}
     </div>
   );
-};
-
-const formatAddressTitle = (address: AddressResponse): string => {
-  const building = address.building ? `, к. ${address.building}` : "";
-  const apartment = address.apartment ? `, кв. ${address.apartment}` : "";
-
-  return `ул. ${address.street}, д. ${address.house}${building}${apartment}`;
 };
 
 const formatQuantity = (value: number | string): string => {

@@ -6,14 +6,20 @@ const vm = require("node:vm");
 const ts = require("typescript");
 const { createCart } = require("./cart-store-fixture.cjs");
 
-function fixture(quantity = 3, quantityOptions = {}) {
+const stock = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, "../src/entities/cart/lib/stockLimit.ts"), "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { exports: stock });
+
+function fixture(quantity = 3, quantityOptions = {}, stockQuantity) {
+  const notices = [];
   const calls = [];
   const errors = [];
   let reject = false;
   let task;
   const response = next => {
     if (reject) throw new Error("Stock limit");
-    const cart = { items: next ? [{ id: 41, product_id: 7, quantity: String(next) }] : [], items_count: next ? 1 : 0, warnings: [] };
+    const cart = { items: next ? [{ id: 41, product_id: 7, quantity: String(next), stock_quantity: stockQuantity }] : [], items_count: next ? 1 : 0, warnings: [] };
     return { cart };
   };
   const cartApi = {
@@ -23,11 +29,12 @@ function fixture(quantity = 3, quantityOptions = {}) {
   };
   const { state, useCartStore, useStoreBranch, changeStore } = createCart(cartApi);
   state.cart = response(quantity).cart;
-  const component = () => {
+  const component = (detail = false) => {
     const slots = [];
     let cursor = 0;
     const effects = [];
     const react = {
+      useId: () => "stock-limit",
       useState: initial => {
         const index = cursor++;
         if (!(index in slots)) slots[index] = initial;
@@ -44,17 +51,21 @@ function fixture(quantity = 3, quantityOptions = {}) {
     };
     const imports = {
       react, "react/jsx-runtime": require("react/jsx-runtime"),
-      sonner: { toast: { error: message => errors.push(message) } },
+      sonner: { toast: { success() {}, error: message => errors.push(message), info: message => notices.push(message) } },
       "lucide-react": { Heart: "Heart", Minus: "Minus", Plus: "Plus", ShoppingCart: "ShoppingCart" },
       "@/shared/api": { extractErrorMessage: error => error.message },
-      "@/entities/cart": { cartApi, useCartStore },
+      "@/entities/cart": { cartApi, useCartStore, useCartHydrated: useCartStore, StockLimitNotice: "notice", ...stock },
       "@/entities/delivery": { useStoreBranch },
-      "@/entities/favorite": {},
-      "@/shared/config": { cn: (...classes) => classes.filter(Boolean).join(" ") },
+      "@/entities/favorite": { useFavoritesHydrated: () => false, useFavoritesStore: () => () => {} },
+      "@/features/catalog-product-actions": {},
+      "@/shared/lib/format": { toPriceFormat: String },
+      "next/link": { default: "a" },
+      "@/shared/config": { ROUTES: { CART: "/cart" }, cn: (...classes) => classes.filter(Boolean).join(" ") },
       "@/shared/ui": { getStoredAccessToken: () => "test-token", getStoredRefreshToken: () => null },
     };
     const module = { exports: {} };
-    vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, "../src/features/catalog-product-actions/ui/CatalogProductActions.tsx"), "utf8"), {
+    const file = detail ? "product-purchase-actions/ui/ProductPurchaseActions" : "catalog-product-actions/ui/CatalogProductActions";
+    vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, "../src/features/" + file + ".tsx"), "utf8"), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 },
     }).outputText, {
       module, exports: module.exports,
@@ -63,27 +74,33 @@ function fixture(quantity = 3, quantityOptions = {}) {
     });
     const render = () => {
       cursor = 0;
-      const tree = module.exports.CatalogCartButton({ initialInCart: quantity > 0, productId: 7, productName: "Товар", unit: "шт", ...quantityOptions });
+      const props = { initialInCart: quantity > 0, productId: 7, productName: "Товар", unit: "шт", ...quantityOptions };
+      const tree = detail
+        ? module.exports.ProductPurchaseActions({ ...props, isAvailable: true, stockQuantity, price: "139.90" })
+        : module.exports.CatalogCartButton(props);
       while (effects.length) effects.shift()();
       return tree;
     };
     const settled = () => { render(); return render(); };
+    const controls = () => detail ? settled().props.children[1].props.children[1].props.children : null;
+    const stepper = () => detail ? controls()[0] : settled();
     return {
       render: settled,
+      controls,
       quantity: () => {
-        const tree = settled();
-        return tree.type === "button" ? 0 : tree.props.children[1].props.children[0];
+        const tree = stepper();
+        return tree.type === "button" ? 0 : Number(tree.props.children[1].props.children[0].replace(",", "."));
       },
       click: async direction => {
-        const tree = settled();
-        const button = tree.type === "button" ? tree : tree.props.children[direction === "minus" ? 0 : 2];
+        const tree = stepper();
+        const button = direction === "add" ? controls()[1] : tree.type === "button" ? tree : tree.props.children[direction === "minus" ? 0 : 2];
         button.props.onClick();
         await task;
         settled();
       },
     };
   };
-  return { component, state, calls, errors, reject: () => { reject = true; }, switchStore: () => { changeStore(2); state.cart = response(0).cart; } };
+  return { component, state, calls, errors, notices, reject: () => { reject = true; }, switchStore: () => { changeStore(2); state.cart = response(0).cart; } };
 }
 
 test("catalog restores actual persisted quantity and decrements the existing cart line", async () => {
@@ -161,4 +178,68 @@ test("quantity controls wait for the initial cart fetch before allowing mutation
   const tree = f.component().render();
   assert.equal(tree.props.children[0].props.disabled, true);
   assert.equal(tree.props.children[2].props.disabled, true);
+});
+
+test("the last available step explains the limit without sending a mutation and clears on decrease", async () => {
+  const f = fixture(3, { unit: "кг", quantityStep: "0.100", minQuantity: "1.000" }, "3.000");
+  const card = f.component();
+  const plus = () => card.render().props.children[2];
+  assert.equal(plus().props.disabled, true);
+  const notice = card.render().props.children[3];
+  assert.equal(plus().props["aria-describedby"], notice.props.id);
+  assert.equal(notice.props.children, "В корзине весь остаток магазина");
+  await card.click("plus");
+  assert.equal(f.calls.length, 0);
+  assert.deepEqual(f.notices, []);
+  await card.click("minus");
+  assert.equal(card.quantity(), 2.9);
+  assert.equal(plus().props.disabled, false);
+  await card.click("plus");
+  assert.equal(card.quantity(), 3);
+  assert.equal(plus().props.disabled, true);
+});
+
+test("stock messages handle small weighted steps, partial remainders and unavailable stock data", () => {
+  assert.equal(stock.getStockLimit(0.1, 0.2, "0.300", "кг"), null);
+  assert.equal(stock.getStockLimit(3, 0.1, "3.000", "кг").label, "В корзине весь остаток магазина");
+  assert.equal(stock.getStockLimit(3, 0.1, "3.050", "кг").atStock, false);
+  assert.match(stock.getStockLimit(3, 0.1, "3.050", "кг").label, /3,05 кг.*0,1 кг/);
+  assert.equal(stock.getStockLimit(1, 1, "1.000", "шт").label, "В корзине весь остаток магазина");
+  assert.equal(stock.getStockLimit(1, 1, undefined, "шт"), null);
+});
+
+
+test("product page changes the existing cart line by 100 g and stops at store stock", async () => {
+  const f = fixture(2.9, { unit: "кг", quantityStep: "0.100", minQuantity: "1.000" }, "3.000");
+  const detail = f.component(true);
+  const card = f.component();
+  assert.equal(detail.quantity(), 2.9);
+  assert.equal(detail.controls()[1].props.href, "/cart");
+  await detail.click("plus");
+  assert.equal(detail.quantity(), 3);
+  assert.equal(card.quantity(), 3);
+  assert.equal(detail.controls()[0].props.children[2].props.disabled, true);
+  await detail.click("plus");
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls)), [["update", 41, { quantity: 3 }]]);
+  assert.deepEqual(f.notices, []);
+  await detail.click("minus");
+  assert.equal(card.quantity(), 2.9);
+});
+
+test("product page adds the initial minimum once, then edits or removes that line", async () => {
+  const f = fixture(0, { unit: "кг", quantityStep: "0.100", minQuantity: "1.000" }, "3.000");
+  const detail = f.component(true);
+  assert.equal(detail.quantity(), 1);
+  await detail.click("plus");
+  assert.equal(f.calls.length, 0);
+  await detail.click("add");
+  assert.equal(detail.quantity(), 1.1);
+  await detail.click("minus");
+  await detail.click("minus");
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls)), [
+    ["add", { product_id: 7, quantity: 1.1 }],
+    ["update", 41, { quantity: 1 }],
+    ["delete", 41],
+  ]);
+  assert.equal(detail.quantity(), 1);
 });

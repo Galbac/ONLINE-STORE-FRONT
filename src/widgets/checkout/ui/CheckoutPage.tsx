@@ -3,10 +3,7 @@
 import { useStoreBranch } from "@/entities/delivery";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import Link from "next/link";
-import { ShoppingBag } from "lucide-react";
 import { cartApi, summaryFromCart, useCartStore, type CartResponse } from "@/entities/cart";
-import { ROUTES } from "@/shared/config";
 import {
   deliveryApi,
   type DeliveryCalculateResponse,
@@ -14,7 +11,7 @@ import {
   type DeliveryTimeSlotsResponse,
   type PickupPointListResponse,
 } from "@/entities/delivery";
-import { profileApi, type AddressListResponse } from "@/entities/profile";
+import { profileApi, type AddressResponse } from "@/entities/profile";
 import { userApi, type UserMeResponse } from "@/entities/user";
 import { isApiErrorStatus } from "@/shared/api";
 import { ensureAccessToken } from "@/shared/api/client";
@@ -30,7 +27,7 @@ import { Footer } from "@/widgets/footer";
 import { CheckoutView } from "./CheckoutView";
 
 interface CheckoutPageState {
-  addresses: AddressListResponse | null;
+  addresses: AddressResponse[] | null;
   cart: CartResponse | null;
   deliveryCalculation: DeliveryCalculateResponse | null;
   deliveryOptions: DeliveryOptionsResponse | null;
@@ -66,15 +63,15 @@ export const CheckoutPage = () => {
         if (!accessToken || !isActive) return;
         const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
         const [cart, addresses, deliveryOptions, pickupPoints, userMe] = await Promise.all([
-          cartApi.get(accessToken, selectedStoreId),
-          profileApi.getAddresses(accessToken),
+          cartApi.get(accessToken, selectedStoreId, true),
+          profileApi.getAllAddresses(accessToken),
           deliveryApi.getOptions(),
           deliveryApi.getAllPickupPoints(),
           userApi.getMe(accessToken).catch(() => null),
         ]);
 
         const defaultAddress =
-          addresses.items.find((address) => address.is_default) ?? addresses.items[0];
+          addresses.find((address) => address.is_default) ?? addresses[0];
         const defaultPickupPoint =
           pickupPoints.items.find((point) => point.id === selectedStoreId) ?? pickupPoints.items[0];
 
@@ -137,7 +134,7 @@ export const CheckoutPage = () => {
       refreshing = true;
       const store = useCartStore.getState();
       if (state.status === "ready" && !isRepricing && !store.isLoading && !store.pendingAction) {
-        void store.fetchCart().then(() => {
+        void store.fetchCart(true).then(() => {
           if (!isActive) return;
           const cart = useCartStore.getState().cart;
           if (cart !== store.cart) setState((current) => ({ ...current, cart }));
@@ -176,8 +173,6 @@ export const CheckoutPage = () => {
   const content =
     state.status === "loading" ? (
       <PageLoading />
-    ) : state.status === "ready" && cart && !cart.items.some((item) => item.is_available) ? (
-      <EmptyCheckout soldOut={cart.items.length > 0} />
     ) : state.status === "ready" &&
     addresses &&
     cart &&
@@ -188,6 +183,7 @@ export const CheckoutPage = () => {
       <CheckoutView
         isRepricing={isRepricing}
         addresses={addresses}
+        onAddressesChange={items => setState(current => ({ ...current, addresses: items }))}
         cart={cart}
         deliveryCalculation={deliveryCalculation}
         deliveryOptions={deliveryOptions}
@@ -208,32 +204,6 @@ export const CheckoutPage = () => {
     </AuthGuard>
   );
 };
-
-const EmptyCheckout = ({ soldOut }: { soldOut: boolean }) => (
-  <main className="bg-bg-primary min-h-[65vh]">
-    <Container className="py-10 md:py-16">
-      <section className="border-border mx-auto max-w-lg rounded-2xl border bg-white p-6 text-center shadow-xs md:p-9">
-        <ShoppingBag aria-hidden className="mx-auto mb-4 size-14 rounded-2xl bg-emerald-50 p-3 text-emerald-700" />
-        <h1 className="text-text-primary text-2xl font-bold">{soldOut ? "Нет доступных товаров" : "Корзина пуста"}</h1>
-        <p className="text-text-secondary mt-3 text-sm leading-relaxed">
-          {soldOut
-            ? "Товары закончились в выбранном магазине. Они останутся в корзине. Выберите другой магазин или добавьте товары из каталога."
-            : "Добавьте товары из каталога для оформления заказа."}
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3 text-sm font-bold">
-          <Link className="rounded-xl bg-emerald-700 px-5 py-3 text-white hover:bg-emerald-800" href={ROUTES.CATALOG}>
-            Перейти в каталог
-          </Link>
-          {soldOut && (
-            <Link className="rounded-xl border border-emerald-700 px-5 py-3 text-emerald-700" href={ROUTES.CART}>
-              Вернуться в корзину
-            </Link>
-          )}
-        </div>
-      </section>
-    </Container>
-  </main>
-);
 
 const CheckoutErrorView = () => {
   return (

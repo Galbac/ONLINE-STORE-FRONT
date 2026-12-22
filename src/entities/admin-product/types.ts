@@ -4,6 +4,7 @@ export interface AdminProductCategoryResponse {
 }
 
 export interface AdminProductListItemResponse {
+  preview_image_url?: string | null;
   total_views?: number | null;
   id: number;
   name: string;
@@ -161,6 +162,7 @@ export interface AdminProductListParams {
   views_from?: string;
   views_to?: string;
   has_views?: string;
+  has_image?: string;
   category_id?: string;
   in_stock?: string;
   is_active?: string;

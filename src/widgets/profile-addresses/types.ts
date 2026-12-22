@@ -1,5 +1,6 @@
 export interface Address {
   id: string;
+  title?: string | undefined;
   city: string;
   street: string;
   house: string;

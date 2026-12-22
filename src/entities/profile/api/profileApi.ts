@@ -30,6 +30,19 @@ export const profileApi = {
     );
   },
 
+  getAllAddresses: async (accessToken?: string | null): Promise<AddressResponse[]> => {
+    const first = await profileApi.getAddresses(accessToken);
+    const items = [...first.items];
+    let offset = items.length;
+    while (offset < first.total) {
+      const page = await profileApi.getAddresses(accessToken, { limit: 100, offset });
+      if (!page.items.length) break;
+      items.push(...page.items);
+      offset += page.items.length;
+    }
+    return Array.from(new Map(items.map(item => [item.id, item])).values());
+  },
+
   createAddress: async (
     data: AddressCreateRequest,
     accessToken?: string | null,

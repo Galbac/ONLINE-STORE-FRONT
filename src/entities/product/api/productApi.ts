@@ -29,8 +29,13 @@ export const productApi = {
   trackView: (productId: number, visitorId: string): Promise<void> =>
     apiClient.post(API_ENDPOINTS.PRODUCT.VIEWS(productId), { visitor_id: visitorId }),
 
-  getReviewSummary: async (productId: number): Promise<ProductReviewSummaryResponse> => {
-    return apiClient.get<ProductReviewSummaryResponse>(API_ENDPOINTS.REVIEW.BY_PRODUCT(productId));
+  getReviewSummary: async (productId: number, signal?: AbortSignal): Promise<ProductReviewSummaryResponse> => {
+    return apiClient.get<ProductReviewSummaryResponse>(
+      API_ENDPOINTS.REVIEW.BY_PRODUCT(productId),
+      { limit: 1 },
+      undefined,
+      signal ? { signal } : undefined,
+    );
   },
 
   getFacets: async (params?: { category_id?: number | undefined; store_id?: number | undefined }): Promise<ProductFacetsResponse> => {
@@ -40,7 +45,7 @@ export const productApi = {
     });
   },
 
-  getList: async (params: ProductListParams = {}): Promise<ProductListResponse> => {
+  getList: async (params: ProductListParams = {}, signal?: AbortSignal): Promise<ProductListResponse> => {
     return apiClient.get<ProductListResponse>(API_ENDPOINTS.PRODUCT.LIST, {
       page: params.page ?? 1,
       limit: params.limit ?? 24,
@@ -51,9 +56,11 @@ export const productApi = {
       max_price: params.max_price,
       has_discount: params.has_discount,
       product_type: params.product_type,
+      tag: params.tag,
+      article: params.article,
       store_id: params.store_id ?? getCurrentStoreId(),
       sort: params.sort ?? "popular",
-    });
+    }, undefined, signal ? { signal } : undefined);
   },
 
   getPopular: async (storeId?: number): Promise<ProductPopularResponse> => {
@@ -103,12 +110,13 @@ export const productApi = {
   getBySlug: async (
     slug: string,
     params: ProductDetailParams = {},
+    signal?: AbortSignal,
   ): Promise<ProductDetailResponse> => {
     return apiClient.get<ProductDetailResponse>(API_ENDPOINTS.PRODUCT.BY_SLUG(slug), {
       store_id: params.store_id ?? getCurrentStoreId(),
       with_similar: params.with_similar ?? false,
       with_breadcrumbs: params.with_breadcrumbs ?? true,
-    });
+    }, undefined, signal ? { signal } : undefined);
   },
 
   getById: async (

@@ -6,13 +6,20 @@ const vm = require("node:vm");
 const ts = require("typescript");
 
 function fixture(initialCategories) {
+  const searchParams = new URLSearchParams();
+  const setPage = (page, filters = {}) => {
+    searchParams.set("page", String(page));
+    for (const [key, value] of Object.entries(filters)) searchParams.set(key, value);
+  };
   const state = [];
   let cursor = 0;
   const calls = [];
   const tasks = [];
   const noop = () => null;
   const imports = {
-    "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({ page: 1, limit: 10, setPage: noop, changeLimit: noop }) },
+    "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({
+      page: Number(searchParams.get("page")) || 1, limit: 10, searchParams, setPage, changeLimit: noop,
+    }) },
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: false, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/catalog-fields": {},
     "@/shared/lib/useUnsavedChanges": { guardNavigation: proceed => proceed() },
@@ -52,13 +59,40 @@ function fixture(initialCategories) {
     else row(targetId).props.onDrop({ id: targetId, position });
     await Promise.all(tasks);
   }
-  return { calls, tasks, row, rows, drop };
+  const change = (name, value) => render().find(node => node.props.name === name).props.onChange({ target: { value } });
+  return { calls, tasks, row, rows, drop, change, render, searchParams };
 }
 
 const categories = [
   { id: 11, name: "Первая", sort_order: 0, parent_id: null },
   { id: 12, name: "Вторая", sort_order: 1, parent_id: null },
 ];
+
+test("category filters combine across pages and preserve the full tree for sorting", () => {
+  const items = Array.from({ length: 11 }, (_, i) => ({
+    id: i + 1, name: "Рыба", slug: "fish-" + i, sort_order: i, is_active: true,
+    products_count: 2, image_url: "/fish.webp",
+  }));
+  const f = fixture([...items, { id: 12, name: "Мёд", slug: "honey", parent_id: 11,
+    sort_order: 0, is_active: false, products_count: 0, image_url: null }]);
+  f.searchParams.set("page", "2");
+  f.change("has_image", "false");
+  assert.equal(f.searchParams.get("page"), "1");
+  assert.equal(f.rows().length, 1);
+  assert.equal(f.row(12).props.depth, 1);
+  assert.equal(f.row(12).props.draggable, false);
+  f.change("q", " МЕД ");
+  f.change("is_active", "false");
+  f.change("has_products", "false");
+  assert.equal(f.rows().length, 1);
+  f.change("q", "HONEY");
+  assert.equal(f.rows().length, 1);
+  f.change("has_products", "true");
+  assert.equal(f.rows().length, 0);
+  f.render().find(node => node.type === "button" && node.props.children.includes(" Сбросить")).props.onClick();
+  assert.equal(f.rows().length, 10);
+  assert.equal(f.row(1).props.draggable, true);
+});
 
 test("moving a category sends the backend category_id contract and preserves its parent", async () => {
   const { row, calls, tasks } = fixture(categories);

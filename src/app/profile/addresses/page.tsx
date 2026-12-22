@@ -1,7 +1,6 @@
-import { ProfileAddressesPage } from "@/widgets/profile-addresses";
-
-export const dynamic = "force-dynamic";
+import { redirect } from "next/navigation";
+import { ROUTES } from "@/shared/config";
 
 export default function AddressesRoute() {
-  return <ProfileAddressesPage />;
+  redirect(ROUTES.PROFILE + "?addresses=1");
 }

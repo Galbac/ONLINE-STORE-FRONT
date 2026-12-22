@@ -1,4 +1,3 @@
-import { pageSizeOptions, toPageSize } from "@/shared/lib/pagination";
 import type { CSSProperties } from "react";
 import { cookies } from "next/headers";
 import Image from "next/image";
@@ -32,8 +31,6 @@ interface CategoryPageProps {
 }
 
 interface CategorySearchParams {
-  page?: string;
-  limit?: string;
   in_stock?: string;
   has_discount?: string;
   min_price?: string;
@@ -53,8 +50,6 @@ const sortOptions: Array<{ label: string; value: NonNullable<ProductListParams["
 ];
 
 export const CategoryPage = async ({ searchParams, slug }: CategoryPageProps) => {
-  const page = toPositiveNumber(searchParams.page, 1);
-  const pageSize = toPageSize(searchParams.limit);
   const inStock = searchParams.in_stock !== "false";
   const hasDiscount = searchParams.has_discount === "true";
   const minPrice = toOptionalPrice(searchParams.min_price);
@@ -76,8 +71,8 @@ export const CategoryPage = async ({ searchParams, slug }: CategoryPageProps) =>
   const category = await categoryApi.getById(categoryBySlug.id, storeId);
 
   const productParams: ProductListParams = {
-    page,
-    limit: pageSize,
+    page: 1,
+    limit: 24,
     category_id: category.id,
     category_slug: category.slug,
     ...(storeId !== undefined ? { store_id: storeId } : {}),
@@ -137,7 +132,6 @@ export const CategoryPage = async ({ searchParams, slug }: CategoryPageProps) =>
     product_type: productType,
     tag,
     sort: sort === "popular" ? undefined : sort,
-    limit: searchParams.limit,
     view: viewMode === "list" ? "list" : undefined,
   };
 
@@ -181,7 +175,6 @@ export const CategoryPage = async ({ searchParams, slug }: CategoryPageProps) =>
             <section className="min-w-0">
               <CategoryToolbar
                 category={category}
-                pageSize={pageSize}
                 productsTotal={products.total}
                 searchParams={searchParams}
                 sort={sort}
@@ -501,7 +494,6 @@ const SubcategoryCard = ({ subcategory }: SubcategoryCardProps) => {
 
 interface CategoryToolbarProps {
   category: CategoryDetailResponse;
-  pageSize: number;
   productsTotal: number;
   searchParams: CategorySearchParams;
   sort: NonNullable<ProductListParams["sort"]>;
@@ -510,7 +502,6 @@ interface CategoryToolbarProps {
 
 const CategoryToolbar = ({
   category,
-  pageSize,
   productsTotal,
   searchParams,
   sort,
@@ -529,29 +520,11 @@ const CategoryToolbar = ({
             min_price: searchParams.min_price,
             max_price: searchParams.max_price,
             product_type: searchParams.product_type,
-            limit: searchParams.limit,
             view: viewMode === "list" ? viewMode : undefined,
           })}
           label="Сортировать:"
           name="sort"
           options={sortOptions}
-        />
-        <AutoSubmitSelect
-          action={ROUTES.CATEGORY(category.slug)}
-          defaultValue={String(pageSize)}
-          hiddenFields={getCategoryHiddenFields({
-            in_stock: searchParams.in_stock,
-            has_discount: searchParams.has_discount,
-            min_price: searchParams.min_price,
-            max_price: searchParams.max_price,
-            product_type: searchParams.product_type,
-            tag: searchParams.tag,
-            sort: searchParams.sort,
-            view: viewMode === "list" ? viewMode : undefined,
-          })}
-          label="Товаров на странице:"
-          name="limit"
-          options={pageSizeOptions}
         />
         <ViewModeToggle
           gridHref={buildCategoryHref(category.slug, {
@@ -569,14 +542,6 @@ const CategoryToolbar = ({
       </div>
     </div>
   );
-};
-
-const toPositiveNumber = (value: string | undefined, fallback: number): number => {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 1) {
-    return fallback;
-  }
-  return Math.floor(parsed);
 };
 
 const toOptionalPrice = (value: string | undefined): string | undefined => {

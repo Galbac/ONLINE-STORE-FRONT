@@ -21,6 +21,8 @@ export interface ProfileStatsResponse {
 }
 
 export interface ProfileAddressShortResponse {
+  title?: string | null;
+  building?: string | null;
   id: number;
   city: string;
   street: string;

@@ -13,10 +13,10 @@ import type {
 } from "../types";
 
 export const cartApi = {
-  get: async (accessToken?: string | null, storeId?: number): Promise<CartResponse> => {
+  get: async (accessToken?: string | null, storeId?: number, fresh = false): Promise<CartResponse> => {
     return apiClient.get<CartResponse>(
       API_ENDPOINTS.CART.DETAIL,
-      storeId ? { store_id: storeId } : undefined,
+      { store_id: storeId, fresh: fresh || undefined },
       accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
     );
   },

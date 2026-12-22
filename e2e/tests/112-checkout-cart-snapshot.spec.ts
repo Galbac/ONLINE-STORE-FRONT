@@ -31,22 +31,41 @@ for (const state of ['empty', 'sold-out', 'mixed'] as const) {
     });
     await page.goto('/checkout');
     const main = page.locator('main');
-    if (state === 'mixed') {
-      const bill = main.locator('#checkout-step-6');
-      await expect(bill.getByRole('button', { name: 'Создать заказ', exact: true })).toBeEnabled();
-      await expect(bill).toContainText('Нет в наличии');
-      expect(quotes.length).toBeGreaterThan(0);
-      expect(quotes.every(value => value === 1500)).toBe(true);
-      await expect(bill).toContainText(/1\s?699\s?₽/);
-      await expect(bill).not.toContainText(/9\s?000\s?₽/);
-    } else {
-      await expect(main.getByText(state === 'empty' ? 'Корзина пуста' : 'Нет доступных товаров', { exact: true }).first()).toBeVisible();
+    if (state === 'empty') {
+      await expect(main.getByText('Корзина пуста', { exact: true })).toBeVisible();
       await expect(main.getByRole('link', { name: 'Перейти в каталог', exact: true })).toHaveAttribute('href', '/catalog');
-      await page.waitForLoadState('networkidle');
-      await expect(main).not.toContainText(/199\s?₽/);
-      await expect(main.getByRole('button', { name: 'Создать заказ', exact: true })).toHaveCount(0);
-      expect(quotes).toEqual([]);
       expect(slots).toBe(0);
+    } else {
+      const issue = main.locator('#checkout-stock');
+      await expect(issue).toContainText(unavailable.name);
+      await expect(issue).toContainText('Товар закончился');
+      await expect(main.getByRole('button', { name: 'Проверьте товары' })).toBeDisabled();
+      expect(quotes).toEqual([]);
+      expect(orders).toBe(0);
+      if (state === 'sold-out') expect(slots).toBe(0);
+      const name = main.getByRole('textbox', { name: 'Имя', exact: true });
+      await name.fill('Мария');
+      await page.route('**/api/cart/items/8802', route => {
+        expect(route.request().method()).toBe('DELETE');
+        const items = state === 'mixed' ? [available] : [];
+        return route.fulfill({ json: { cart: { ...cart, items, items_count: items.length } } });
+      });
+      await issue.getByRole('button', { name: /Удалить/ }).click();
+      await expect(issue).toHaveCount(0);
+      if (state === 'mixed') {
+        const bill = main.locator('#checkout-step-6');
+        await expect(name).toHaveValue('Мария');
+        await expect(bill.getByRole('button', { name: 'Создать заказ', exact: true })).toBeEnabled();
+        await expect(bill).toContainText(available.name);
+        await expect(bill).not.toContainText(unavailable.name);
+        expect(quotes.length).toBeGreaterThan(0);
+        expect(quotes.every(value => value === 1500)).toBe(true);
+        await expect(bill).toContainText(/1\s?699\s?₽/);
+        await expect(bill).not.toContainText(/9\s?000\s?₽/);
+      } else {
+        await expect(main.getByText('Корзина пуста', { exact: true })).toBeVisible();
+        expect(quotes).toEqual([]);
+      }
     }
     await page.screenshot({ path: testInfo.outputPath('checkout-' + state + '.png'), fullPage: true });
     expect(orders).toBe(0);

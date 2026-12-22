@@ -74,6 +74,7 @@ export interface AdminLowStockParams {
 
 export interface AdminLowStockProductResponse {
   id: number;
+  preview_image_url?: string | null;
   name: string;
   sku?: string | null;
   unit: string;

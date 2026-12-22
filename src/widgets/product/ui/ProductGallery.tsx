@@ -18,11 +18,11 @@ export const ProductGallery = ({ images = [], productName }: ProductGalleryProps
 
   return (
     <div className="min-w-0">
-      <div className="relative flex aspect-square sm:aspect-4/3 w-full items-center justify-center rounded-3xl border border-slate-200/80 bg-white p-2 shadow-sm transition-all overflow-hidden group">
+      <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:aspect-4/3 sm:p-6">
         {currentImage ? (
           <Image
             alt={productName}
-            className="h-full w-full object-cover rounded-2xl transition-transform duration-300 group-hover:scale-105"
+            className="h-full w-full object-contain"
             height={520}
             src={currentImage.url}
             width={650}
@@ -72,7 +72,7 @@ export const ProductGallery = ({ images = [], productName }: ProductGalleryProps
             >
               <Image
                 alt={`${productName} фото ${index + 1}`}
-                className="h-full w-full object-cover rounded-lg"
+                className="h-full w-full object-contain"
                 height={70}
                 src={image.url}
                 width={70}

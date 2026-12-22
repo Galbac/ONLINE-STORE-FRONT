@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Minus, Plus, ShoppingBag, Sparkles, Trash2, Truck, X } from "lucide-react";
-import { cartApi, useCartStore } from "@/entities/cart";
+import { cartApi, getStockLimit, StockLimitNotice, useCartStore } from "@/entities/cart";
 import { productApi, type ProductShortResponse } from "@/entities/product";
 import { apiClient } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
@@ -225,6 +225,7 @@ export const CartDrawer = () => {
             items.map((item) => {
               const quantity = Number(item.quantity);
               const step = Number(item.quantity_step) || 1;
+              const limit = item.is_available ? getStockLimit(quantity, step, item.stock_quantity, item.unit) : null;
               const nextQuantity = Math.round((quantity + step) * 1000) / 1000;
               const productHref = item.slug ? ROUTES.PRODUCT(item.slug) : `/catalog?search=${encodeURIComponent(item.name)}`;
               return (
@@ -292,9 +293,10 @@ export const CartDrawer = () => {
                       <button
                         type="button"
                         aria-label={`Увеличить количество: ${item.name}`}
-                        disabled={isPending || !item.is_available || nextQuantity > Number(item.stock_quantity)}
+                        disabled={isPending || !item.is_available || !!limit}
+                        aria-describedby={limit ? "drawer-stock-" + item.id : undefined}
                         onClick={() => handleUpdateQty(item.id, nextQuantity)}
-                        className="flex size-8 items-center justify-center rounded text-slate-600 disabled:opacity-40 hover:bg-white hover:text-slate-900 transition"
+                        className="flex size-8 items-center justify-center rounded text-slate-600 disabled:opacity-40 enabled:hover:bg-white enabled:hover:text-slate-900 transition disabled:cursor-not-allowed"
                       >
                         <Plus size={12} />
                       </button>
@@ -310,6 +312,7 @@ export const CartDrawer = () => {
                       <Trash2 size={14} />
                     </button>
                   </div>
+                  {limit && <div id={"drawer-stock-" + item.id} className="mt-1.5"><StockLimitNotice text={limit.label} /></div>}
                 </div>
               </div>
               );

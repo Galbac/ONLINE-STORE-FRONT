@@ -210,6 +210,7 @@ const toQueryParams = (params: AdminProductListParams): QueryParams => {
     views_from: params.views_from,
     views_to: params.views_to,
     has_views: params.has_views,
+    has_image: params.has_image,
     category_id: params.category_id,
     in_stock: params.in_stock,
     is_active: params.is_active,

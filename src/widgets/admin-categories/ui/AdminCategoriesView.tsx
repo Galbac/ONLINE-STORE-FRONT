@@ -13,9 +13,12 @@ import {
   Edit,
   FolderTree,
   GripVertical,
+  ImageOff,
   ImagePlus,
   Plus,
+  RotateCcw,
   Save,
+  Search,
   Trash2,
   X,
 } from "lucide-react";
@@ -38,6 +41,12 @@ interface AdminCategoriesViewProps {
 type DropPosition = "before" | "after" | "inside";
 type DropTarget = { id: number | null; position: DropPosition };
 
+const categoryFilters = [
+  { key: "is_active", label: "Активность", yes: "Активные", no: "Неактивные" },
+  { key: "has_products", label: "Товары", yes: "С товарами", no: "Без товаров" },
+  { key: "has_image", label: "Фото", yes: "С фото", no: "Без фото" },
+] as const;
+
 interface FormFieldProps {
   children: React.ReactNode;
   label: string;
@@ -57,16 +66,31 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
   const [formErrorMessage, setFormErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const { page: requestedPage, setPage, limit, changeLimit } = useListPagination();
-  const pages = Math.ceil(categories.length / limit);
+  const { page: requestedPage, setPage, limit, changeLimit, searchParams } = useListPagination();
+  const [query, setQuery] = useState(searchParams.get("q") ?? "");
+  const search = query.trim().toLowerCase().replaceAll("ё", "е");
+  const filters = categoryFilters.map(filter => ({
+    ...filter, value: searchParams.get(filter.key) ?? "",
+  }));
+  const filtering = !!search || filters.some(filter => filter.value);
+  const tree = useMemo(() => categoryRows(categories), [categories]);
+  const rows = tree.filter(({ category }) => {
+    if (search && !`${category.name} ${category.slug}`.toLowerCase().replaceAll("ё", "е").includes(search)) return false;
+    const values = {
+      is_active: category.is_active,
+      has_products: category.products_count > 0,
+      has_image: !!category.image_url?.trim(),
+    };
+    return filters.every(({ key, value }) => !value || String(values[key]) === value);
+  });
+  const pages = Math.ceil(rows.length / limit);
   const page = Math.min(requestedPage, Math.max(1, pages));
-  const rows = useMemo(() => categoryRows(categories), [categories]);
   const formKey = editingCategory
     ? `${editingCategory.id}-${editingCategory.parent_id}-${editingCategory.sort_order}`
     : `new-${newCategoryKey}`;
   const changes = useFormChanges(formKey, !!selectedImage);
   const editingDraft = !!editingCategory && (changes.changed || !!selectedImage);
-  const sortDisabled = isPending || editingDraft;
+  const sortDisabled = isPending || editingDraft || filtering;
 
   const handleEdit = (categoryId: number): void => {
     if (categoryId !== editingCategory?.id) guardNavigation(() => loadCategory(categoryId));
@@ -238,7 +262,9 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
           <div>
             <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Категории</h1>
             <p className="text-text-secondary mt-2">
-              Перетащите строку для сортировки или на «Вложить» для создания подкатегории.
+              {filtering
+                ? "Сбросьте фильтры, чтобы изменить порядок или вложенность категорий."
+                : "Перетащите строку для сортировки или на «Вложить» для создания подкатегории."}
             </p>
           </div>
           <button
@@ -264,8 +290,22 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
         <section className="@container border-border bg-bg-primary shadow-soft min-w-0 self-start rounded-lg border p-3 sm:p-5">
           <div className="mb-4 flex min-h-10 items-center justify-between gap-2">
             <h2 className={cn("text-text-primary text-lg font-bold @lg:text-xl", draggedCategoryId !== null && "@max-lg:sr-only")}>
-              Список категорий <span className="text-text-muted ml-1 text-sm">{categories.length}</span>
+              Список категорий <span className="text-text-muted ml-1 text-sm" aria-live="polite">
+                {filtering ? `${rows.length} из ${categories.length}` : categories.length}
+              </span>
             </h2>
+            {(filtering || query) && (
+              <button
+                type="button"
+                className="text-accent-primary hover:bg-bg-hover inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold"
+                onClick={() => {
+                  setQuery("");
+                  setPage(1, { q: "", is_active: "", has_products: "", has_image: "" });
+                }}
+              >
+                <RotateCcw size={15} /> Сбросить<span className="@max-lg:sr-only">фильтры</span>
+              </button>
+            )}
             {draggedCategoryId !== null && (
               <div
                 className={cn("flex items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm font-bold",
@@ -283,6 +323,40 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
                 <FolderTree size={16} /> На верхний уровень
               </div>
             )}
+          </div>
+          <div className="mb-5 grid gap-3 @sm:grid-cols-2 @3xl:grid-cols-[2fr_1fr_1fr_1fr]">
+            <label className="min-w-0">
+              <span className="mb-2 block text-sm font-bold">Поиск</span>
+              <span className="border-border focus-within:border-accent-primary flex h-11 items-center gap-2 rounded-lg border px-3">
+                <Search size={18} className="text-text-muted shrink-0" />
+                <input
+                  type="search"
+                  name="q"
+                  value={query}
+                  placeholder="Название или адрес страницы"
+                  className="placeholder:text-text-muted min-w-0 flex-1 text-sm outline-none"
+                  onChange={event => {
+                    setQuery(event.target.value);
+                    setPage(1, { q: event.target.value });
+                  }}
+                />
+              </span>
+            </label>
+            {filters.map(({ key, label, yes, no, value }) => (
+              <label key={key} className="min-w-0">
+                <span className="mb-2 block text-sm font-bold">{label}</span>
+                <select
+                  name={key}
+                  value={value}
+                  className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm outline-none"
+                  onChange={event => setPage(1, { [key]: event.target.value })}
+                >
+                  <option value="">Все</option>
+                  <option value="true">{yes}</option>
+                  <option value="false">{no}</option>
+                </select>
+              </label>
+            ))}
           </div>
           {editingDraft && <p className="text-text-secondary mb-3 text-sm">Сохраните изменения категории перед сортировкой.</p>}
           {rows.length ? (
@@ -412,8 +486,10 @@ function CategoryRow({
       <td className="@max-xl:row-span-2 @xl:py-3">
         <div className={cn("flex items-center gap-1 @xl:gap-2 @xl:pl-1", draggable && "cursor-grab active:cursor-grabbing")}>
           <GripVertical size={18} className="text-text-muted shrink-0" />
-          <span className="pointer-events-none size-11 shrink-0 overflow-hidden rounded-lg @xl:size-12 [&_img]:object-contain">
-            <CategoryThumbnail src={category.image_url} size={48}>{null}</CategoryThumbnail>
+          <span className="pointer-events-none grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg @xl:size-12">
+            <CategoryThumbnail src={category.image_url} size={48} fit="contain">
+              <ImageOff className="text-text-muted" size={18} role="img" aria-label="Нет фото" />
+            </CategoryThumbnail>
           </span>
         </div>
       </td>

@@ -25,96 +25,78 @@ export interface QuickViewModalProps {
   initialInCart?: boolean;
 }
 
-export const QuickViewModal = ({
+export const QuickViewModal = ({ isOpen, ...props }: QuickViewModalProps) => {
+  if (!isOpen || typeof document === "undefined") return null;
+  return <QuickViewContent key={props.product.id} {...props} />;
+};
+
+const QuickViewContent = ({
   product,
-  isOpen,
   onClose,
   initialInCart = false,
-}: QuickViewModalProps) => {
-  const [mounted, setMounted] = useState(false);
-  const dialogRef = useModalFocus<HTMLDivElement>(isOpen && mounted, onClose);
+}: Omit<QuickViewModalProps, "isOpen">) => {
+  const dialogRef = useModalFocus<HTMLDivElement>(true, onClose);
   const [selectedImageId, setSelectedImageId] = useState<number | string | null>(null);
   const [productDetail, setProductDetail] = useState<ProductDetailResponse | null>(null);
-  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailRetry, setDetailRetry] = useState(0);
   const [reviewSummary, setReviewSummary] = useState<ProductReviewSummaryResponse | null>(null);
 
   useEffect(() => {
-    setReviewSummary(null);
-    if (!isOpen) return;
-
-    let isSubscribed = true;
-    productApi
-      .getReviewSummary(product.id)
-      .then((summary) => {
-        if (isSubscribed) setReviewSummary(summary);
-      })
-      .catch(() => {});
-
-    return () => {
-      isSubscribed = false;
-    };
-  }, [isOpen, product.id]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    // Let Strict Mode clean up its first mount before starting network requests.
+    queueMicrotask(() => {
+      if (signal.aborted) return;
+      productApi
+        .getBySlug(product.slug, { with_breadcrumbs: false, with_similar: false }, signal)
+        .then((detail) => {
+          if (!signal.aborted) setProductDetail(detail);
+        })
+        .catch((error: unknown) => {
+          if (!signal.aborted) setDetailError(extractErrorMessage(error, "Не удалось загрузить актуальные данные товара."));
+        });
+    });
+    return () => controller.abort();
+  }, [product.slug, detailRetry]);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    const controller = new AbortController();
+    const { signal } = controller;
+    queueMicrotask(() => {
+      if (signal.aborted) return;
+      productApi.getReviewSummary(product.id, signal)
+        .then((summary) => {
+          if (!signal.aborted) setReviewSummary(summary);
+        })
+        .catch(() => {});
+    });
+    return () => controller.abort();
+  }, [product.id]);
 
-  // Fetch full details (description, additional gallery photos) on open
-  useEffect(() => {
-    if (!isOpen) {
-      setSelectedImageId(null);
-      setProductDetail(null);
-      setDetailError(null);
-      return;
-    }
-
-    let isSubscribed = true;
-    setIsLoadingDetail(true);
-    setDetailError(null);
-
-    productApi
-      .getBySlug(product.slug, { with_breadcrumbs: false, with_similar: false })
-      .then((detail) => {
-        if (!isSubscribed) return;
-        setProductDetail(detail);
-      })
-      .catch((error: unknown) => {
-        if (isSubscribed) setDetailError(extractErrorMessage(error, "Не удалось загрузить актуальные данные товара."));
-      })
-      .finally(() => {
-        if (isSubscribed) setIsLoadingDetail(false);
-      });
-
-    return () => {
-      isSubscribed = false;
-    };
-  }, [isOpen, product.slug, detailRetry]);
-
-  if (!isOpen || !mounted) return null;
-
-  const currentProduct = productDetail ? { ...product, ...productDetail } : product;
+  const currentProduct = productDetail ?? product;
+  const isAvailable = productDetail?.is_available ?? product.store_is_available ?? product.is_available;
+  const checking = !productDetail && !detailError;
 
   const allImages = productDetail
     ? productDetail.images
-    : currentProduct.preview_image_url
-      ? [{ id: 0, url: currentProduct.preview_image_url, sort_order: 0 }]
+    : product.preview_image_url
+      ? [{ id: 0, url: product.preview_image_url, sort_order: 0 }]
       : [];
   const selectedImage =
     selectedImageId === null
       ? undefined
       : allImages.find((image) => (image.id || image.url) === selectedImageId);
-  const activeImageUrl = selectedImage?.url ?? allImages.find(image => image.url === currentProduct.preview_image_url)?.url ?? allImages[0]?.url;
-  const initialImageIndex = Math.max(0, allImages.findIndex((image) => image.url === currentProduct.preview_image_url));
+  const activeImageUrl = selectedImage?.url ?? allImages.find(image => image.url === product.preview_image_url)?.url ?? allImages[0]?.url;
+  const initialImageIndex = Math.max(0, allImages.findIndex((image) => image.url === product.preview_image_url));
 
   const categoryName = currentProduct.category?.name ?? "Каталог";
   const categoryLink = currentProduct.category?.slug
     ? ROUTES.CATEGORY(currentProduct.category.slug)
     : ROUTES.CATALOG;
-  const stockQuantity = Number(productDetail?.stock_quantity);
+  const stockQuantity = Number(productDetail?.stock_quantity ?? product.store_stock_quantity);
   const hasLowStock =
-    currentProduct.is_available &&
+    isAvailable &&
     Number.isFinite(stockQuantity) &&
     stockQuantity > 0 &&
     stockQuantity <= 6;
@@ -227,68 +209,47 @@ export const QuickViewModal = ({
               >
                 {categoryName}
               </Link>
-              {reviewSummary ? (
-                <>
-                  {reviewSummary.total > 0 &&
-                  Number.isFinite(reviewSummary.average_rating) &&
-                  reviewSummary.average_rating >= 1 &&
-                  reviewSummary.average_rating <= 5 ? (
-                    <span
-                      aria-label={`Средняя оценка ${reviewSummary.average_rating.toFixed(1)} из 5`}
-                      className="inline-flex items-center gap-1 rounded-lg border border-amber-200/40 bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700"
-                    >
-                      <Star size={13} className="fill-amber-400 text-amber-400" />
-                      {reviewSummary.average_rating.toFixed(1)}
-                    </span>
-                  ) : null}
-                  {reviewSummary.total > 0 ? (
-                    <Link
-                      href={`${ROUTES.PRODUCT(currentProduct.slug)}#reviews`}
-                      onClick={onClose}
-                      className="shrink-0 text-xs font-semibold text-slate-500 underline-offset-2 hover:text-emerald-700 hover:underline"
-                    >
-                      {reviewSummary.total} {getReviewWord(reviewSummary.total)}
-                    </Link>
-                  ) : null}
-                  {reviewSummary.total === 0 ? (
-                    <Link
-                      href={`${ROUTES.PRODUCT(currentProduct.slug)}#reviews`}
-                      onClick={onClose}
-                      className="shrink-0 text-xs font-semibold text-slate-500 underline-offset-2 hover:text-emerald-700 hover:underline"
-                    >
-                      Пока нет отзывов
-                    </Link>
-                  ) : null}
-                </>
+              {reviewSummary && reviewSummary.total > 0 &&
+              Number.isFinite(reviewSummary.average_rating) &&
+              reviewSummary.average_rating >= 1 &&
+              reviewSummary.average_rating <= 5 ? (
+                <span
+                  aria-label={`Средняя оценка ${reviewSummary.average_rating.toFixed(1)} из 5`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-200/40 bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700"
+                >
+                  <Star size={13} className="fill-amber-400 text-amber-400" />
+                  {reviewSummary.average_rating.toFixed(1)}
+                </span>
               ) : null}
+              <Link
+                href={`${ROUTES.PRODUCT(currentProduct.slug)}#reviews`}
+                onClick={onClose}
+                className="shrink-0 text-xs font-semibold text-slate-500 underline-offset-2 hover:text-emerald-700 hover:underline"
+              >
+                {!reviewSummary ? "Отзывы" : reviewSummary.total === 0
+                  ? "Пока нет отзывов"
+                  : `${reviewSummary.total} ${getReviewWord(reviewSummary.total)}`}
+              </Link>
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="mt-2 flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
                 <span
                   className={cn(
                     "size-2 rounded-full",
-                    hasLowStock
+                    hasLowStock || !isAvailable
                       ? "bg-rose-500 ring-4 ring-rose-50"
-                      : currentProduct.is_available
-                        ? "bg-emerald-500 ring-4 ring-emerald-50"
-                        : "bg-rose-500 ring-4 ring-rose-50",
+                      : "bg-emerald-500 ring-4 ring-emerald-50",
                   )}
                 />
-                {currentProduct.stock_display}
+                {isAvailable && stockQuantity > 0
+                  ? "В магазине " + formatStock(stockQuantity) + " " + currentProduct.unit
+                  : currentProduct.stock_display}
               </span>
-              {currentProduct.is_available &&
-              !currentProduct.stock_display?.startsWith("Осталось") &&
-              productDetail?.stock_quantity &&
-              Number(productDetail.stock_quantity) > 0 ? (
-                <span
-                  className={cn(
-                    "text-xs font-semibold",
-                    hasLowStock ? "text-rose-600" : "text-emerald-700",
-                  )}
-                >
-                  Осталось {formatStock(productDetail.stock_quantity)} {currentProduct.unit}
+              {checking && (
+                <span role="status" className="text-xs text-slate-500 transition-opacity delay-300 starting:opacity-0">
+                  Проверяем…
                 </span>
-              ) : null}
+              )}
             </div>
 
             {/* Product Title */}
@@ -308,7 +269,7 @@ export const QuickViewModal = ({
               {currentProduct.product_type === "weight" ? " (На развес)" : " (Штучный)"}
               {currentProduct.quantity_step ? (
                 <span className="ml-1.5 text-slate-400">
-                  • Шаг: {currentProduct.quantity_step} {currentProduct.unit}
+                  • Шаг {formatStock(currentProduct.quantity_step)} {currentProduct.unit}
                 </span>
               ) : null}
             </p>
@@ -353,34 +314,38 @@ export const QuickViewModal = ({
                 <p role="alert" className="text-sm text-rose-700">{detailError}</p>
                 <button type="button" onClick={() => {
                   dialogRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+                  setDetailError(null);
                   setDetailRetry(value => value + 1);
                 }} className="mt-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700">
                   Повторить загрузку
                 </button>
               </div>
-            ) : !productDetail || isLoadingDetail ? (
-              <div aria-busy="true" className="h-[4.5rem] sm:h-12" />
-            ) : !currentProduct.is_available ? (
-              <StockAlertButton productId={currentProduct.id} productName={currentProduct.name} />
             ) : (
-              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                <div className="flex-1">
-                  <CatalogCartButton
-                    initialInCart={initialInCart}
-                    productId={currentProduct.id}
-                    productName={currentProduct.name}
-                    minQuantity={currentProduct.min_quantity}
-                    quantityStep={currentProduct.quantity_step}
-                    showText={true}
-                    className="h-11 w-full justify-center text-sm font-bold shadow-md sm:h-12"
-                  />
-                </div>
-                {currentProduct.min_quantity ? (
-                  <span className="text-xs font-medium text-slate-500">
-                    Мин. заказ: {currentProduct.min_quantity} {currentProduct.unit}
-                  </span>
-                ) : null}
-              </div>
+              <fieldset disabled={checking} aria-busy={checking} className="min-w-0 disabled:[&_button]:cursor-wait">
+                {!isAvailable ? (
+                  <StockAlertButton productId={currentProduct.id} productName={currentProduct.name} />
+                ) : (
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="flex-1">
+                      <CatalogCartButton
+                        initialInCart={initialInCart}
+                        productId={currentProduct.id}
+                        productName={currentProduct.name}
+                        minQuantity={currentProduct.min_quantity}
+                        quantityStep={currentProduct.quantity_step}
+                        unit={currentProduct.unit}
+                        showText={true}
+                        className="h-11 w-full justify-center text-sm font-bold shadow-md sm:h-12"
+                      />
+                    </div>
+                    {currentProduct.min_quantity ? (
+                      <span className="text-xs font-medium text-slate-500">
+                        От {formatStock(currentProduct.min_quantity)} {currentProduct.unit}
+                      </span>
+                    ) : null}
+                  </div>
+                )}
+              </fieldset>
             )}
 
             <Link
@@ -456,9 +421,9 @@ const getReviewWord = (count: number): string => {
   return "отзывов";
 };
 
-const formatStock = (stock: string): string => {
+const formatStock = (stock: string | number): string => {
   const quantity = Number(stock);
   return Number.isFinite(quantity)
     ? new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 }).format(quantity)
-    : stock;
+    : String(stock);
 };

@@ -183,25 +183,16 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
                 />
               </div>
 
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-success flex items-center gap-2 text-sm font-semibold">
-                  <span
-                    className={`${hasLowStock ? "bg-error" : "bg-success"} size-2 rounded-full`}
-                  />
-                  {product.stock_display}
-                </span>
-                {hasStock ? (
-                  <span
-                    className={`${hasLowStock ? "text-error" : "text-success"} text-sm font-semibold`}
-                  >
-                    Осталось {formatQuantity(product.stock_quantity)} {unitLabel(product.unit)}
-                  </span>
-                ) : null}
-              </div>
+              {!product.stores_stock?.some(store => store.store_id === selectedStoreId) && (
+                <p className={hasLowStock || !hasStock ? "mt-6 text-sm font-semibold text-error" : "mt-6 text-sm font-semibold text-success"}>
+                  {hasStock ? "В наличии " + formatQuantity(product.stock_quantity) + " " + unitLabel(product.unit) : product.stock_display}
+                </p>
+              )}
 
               <ProductUnitInfo product={product} />
               <ProductStoresStock
                 storesStock={product.stores_stock}
+                initialStoreId={storeParams.store_id}
                 unit={unitLabel(product.unit)}
               />
 
@@ -227,6 +218,7 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
               <ProductPurchaseActions
                 discountPercent={product.discount_percent}
                 initialFavorite={favoriteProductIds.has(product.id)}
+                initialCartItem={cart.items.find(item => item.product_id === product.id)}
                 isAvailable={product.is_available}
                 minQuantity={product.min_quantity}
                 oldPrice={product.old_price}
@@ -499,7 +491,7 @@ const formatQuantity = (value: string): string => {
     return value;
   }
 
-  return Number.isInteger(parsed) ? String(parsed) : String(parsed);
+  return parsed.toLocaleString("ru-RU", { maximumFractionDigits: 3 });
 };
 
 const unitLabel = (unit?: string | null): string => {

@@ -16,3 +16,5 @@ export type {
   PromoCodeCheckRequest,
   PromoCodeCheckResponse,
 } from "./types";
+export { getStockLimit } from "./lib/stockLimit";
+export { StockLimitNotice } from "./ui/StockLimitNotice";

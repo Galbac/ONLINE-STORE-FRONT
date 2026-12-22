@@ -29,7 +29,7 @@ export interface CartState {
 
   setHasHydrated: (hydrated: boolean) => void;
   setFreeDeliveryThreshold: (threshold: number | null) => void;
-  fetchCart: () => Promise<void>;
+  fetchCart: (fresh?: boolean) => Promise<void>;
   addItem: (params: {
     product_id: number;
     quantity: number | string;
@@ -98,14 +98,14 @@ export const useCartStore = create<CartState>()(
         notifySummary(summary);
       },
 
-      fetchCart: async () => {
+      fetchCart: async (fresh = false) => {
         const storeId = useStoreBranch.getState().selectedStore?.id;
         const request = ++latestRead;
         const previous = get().cart;
         const isCurrent = () => request === latestRead && storeId === useStoreBranch.getState().selectedStore?.id;
         set({ isLoading: true, errorMessage: null });
         try {
-          const cart = await cartApi.get();
+          const cart = await cartApi.get(undefined, storeId, fresh);
           if (isCurrent() && previous === get().cart) get().setCart(cart);
         } catch {
           // A background refresh must preserve the last confirmed cart.

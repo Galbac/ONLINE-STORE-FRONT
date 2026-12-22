@@ -58,7 +58,6 @@ export const ROUTES = {
   FEEDBACK: "/feedback",
   PROFILE: "/profile",
   PROFILE_LOYALTY: "/profile/loyalty",
-  PROFILE_ADDRESSES: "/profile/addresses",
   PROFILE_CHANGE_PASSWORD: "/profile/change-password",
   PROFILE_FAVORITES: "/profile/favorites",
   PROFILE_NOTIFICATIONS: "/profile/notifications",

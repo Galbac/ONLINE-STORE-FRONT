@@ -1,4 +1,3 @@
-import { pageSizeOptions, toPageSize } from "@/shared/lib/pagination";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Package } from "lucide-react";
@@ -8,7 +7,7 @@ import { cartApi, emptyCartResponse } from "@/entities/cart";
 import { categoryApi } from "@/entities/category";
 import { emptyFavoritesResponse, favoriteApi } from "@/entities/favorite";
 import { productApi, type ProductListParams, type ProductListResponse } from "@/entities/product";
-import { fallbackOnUnauthorized, isApiErrorStatus } from "@/shared/api";
+import { fallbackOnUnauthorized } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
 import { AutoSubmitSelect, Container, ViewModeToggle } from "@/shared/ui";
 import type { ProductViewMode } from "@/shared/ui";
@@ -22,8 +21,6 @@ interface CatalogPageProps {
 }
 
 interface CatalogSearchParams {
-  page?: string;
-  limit?: string;
   category_id?: string;
   article?: string;
   in_stock?: string;
@@ -45,8 +42,6 @@ const sortOptions: Array<{ label: string; value: NonNullable<ProductListParams["
 ];
 
 export const CatalogPage = async ({ searchParams }: CatalogPageProps) => {
-  const page = toPositiveNumber(searchParams.page, 1);
-  const pageSize = toPageSize(searchParams.limit);
   const categoryId = toOptionalNumber(searchParams.category_id);
   const hasDiscount = searchParams.has_discount === "true";
   const minPrice = toOptionalPrice(searchParams.min_price);
@@ -62,8 +57,8 @@ export const CatalogPage = async ({ searchParams }: CatalogPageProps) => {
   const storeId = await getSelectedStoreId();
 
   const productParams: ProductListParams = {
-    page,
-    limit: pageSize,
+    page: 1,
+    limit: 24,
     sort,
     in_stock: true,
     ...(storeId !== undefined ? { store_id: storeId } : {}),
@@ -107,8 +102,8 @@ export const CatalogPage = async ({ searchParams }: CatalogPageProps) => {
     await Promise.all([
       categoryApi.getTree(storeId),
       categoryApi.getList(storeId),
-      getCatalogProducts(productParams, page, pageSize),
-      getCatalogProducts(allCategoriesProductParams, 1, 1),
+      getCatalogProducts(productParams),
+      getCatalogProducts(allCategoriesProductParams),
       fallbackOnUnauthorized(accessToken, (token) => cartApi.get(token, storeId), emptyCartResponse),
       fallbackOnUnauthorized(
         accessToken,
@@ -119,7 +114,7 @@ export const CatalogPage = async ({ searchParams }: CatalogPageProps) => {
         category_id: categoryId,
         store_id: storeId,
       }),
-      hasDiscount || tag || productType ? getCatalogProducts(priceBoundsParams, 1, 1) : null,
+      hasDiscount || tag || productType ? getCatalogProducts(priceBoundsParams) : null,
     ]);
 
   const visibleCategories = categories.items.length > 0 ? categories.items : categoryTree.items;
@@ -268,7 +263,6 @@ const CatalogToolbar = ({
             hiddenFields={getCatalogSortHiddenFields({
               category_id: currentParams.category_id,
               has_discount: currentParams.has_discount,
-              limit: currentParams.limit,
               max_price: maxPrice,
               min_price: minPrice,
               view: viewMode === "list" ? viewMode : undefined,
@@ -276,14 +270,6 @@ const CatalogToolbar = ({
             label="Сортировать:"
             name="sort"
             options={sortOptions}
-          />
-          <AutoSubmitSelect
-            action={ROUTES.CATALOG}
-            defaultValue={String(toPageSize(currentParams.limit))}
-            hiddenFields={getCatalogSortHiddenFields({ category_id: currentParams.category_id })}
-            label="Товаров на странице"
-            name="limit"
-            options={pageSizeOptions}
           />
           <ViewModeToggle
             gridHref={buildCatalogHref({ ...currentParams, page: undefined, view: undefined })}
@@ -334,10 +320,8 @@ const toCatalogUrlParams = (searchParams: CatalogSearchParams): CatalogUrlParams
   category_id: searchParams.category_id,
   has_discount: searchParams.has_discount,
   in_stock: undefined, // наличие не передается в URL, так как действует всегда
-  limit: searchParams.limit,
   max_price: searchParams.max_price,
   min_price: searchParams.min_price,
-  page: searchParams.page,
   product_type: searchParams.product_type,
   sort: searchParams.sort,
   tag: searchParams.tag,
@@ -350,12 +334,6 @@ const getCatalogSortHiddenFields = (
   Object.entries(params)
     .filter(([, value]) => Boolean(value))
     .map(([name, value]) => ({ name, value: String(value) }));
-
-const toPositiveNumber = (value: string | undefined, fallback: number): number => {
-  const parsed = Number(value);
-
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
-};
 
 const toOptionalNumber = (value: string | undefined): number | undefined => {
   const parsed = Number(value);
@@ -387,25 +365,11 @@ const toViewMode = (value: string | undefined): ProductViewMode => {
   return value === "list" ? "list" : "grid";
 };
 
-const getCatalogProducts = async (
-  params: ProductListParams,
-  page: number,
-  limit: number,
-): Promise<ProductListResponse> => {
+const getCatalogProducts = async (params: ProductListParams): Promise<ProductListResponse> => {
   try {
     return await productApi.getList(params);
-  } catch (error) {
-    if (isApiErrorStatus(error, 404) && page > 1) {
-      return productApi.getList({ ...params, page: 1 });
-    }
-
-    return {
-      items: [],
-      limit,
-      page,
-      pages: 1,
-      total: 0,
-    };
+  } catch {
+    return { items: [], limit: params.limit ?? 24, page: 1, pages: 1, total: 0 };
   }
 };
 

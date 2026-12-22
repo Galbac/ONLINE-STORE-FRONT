@@ -16,7 +16,6 @@ import {
   EyeOff,
   Headphones,
   KeyRound,
-  MapPin,
   Pencil,
   Percent,
   ReceiptText,
@@ -26,6 +25,7 @@ import {
   UserRound,
   WalletCards,
 } from "lucide-react";
+import { ProfileAddressCard } from "@/widgets/profile-addresses";
 import type { ProfileSummaryResponse } from "@/entities/profile";
 import type { UserMeResponse } from "@/entities/user";
 import { VerifyEmail } from "@/features/customer-access";
@@ -94,6 +94,7 @@ export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) =>
 
         <section className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.9fr)]">
           <ProfileCard
+            profile={profile}
             user={currentUser}
             onUserUpdated={(updated) => setCurrentUser(updated)}
           />
@@ -211,13 +212,14 @@ export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) =>
 };
 
 interface ProfileCardProps {
+  profile: ProfileSummaryResponse;
   user: UserMeResponse;
   onUserUpdated: (user: UserMeResponse) => void;
 }
 
 const profileRowClass = "grid grid-cols-[76px_minmax(0,1fr)] min-[380px]:grid-cols-[96px_minmax(0,1fr)] sm:grid-cols-[116px_minmax(0,1fr)] items-center gap-1 text-[13px] min-[380px]:gap-2 min-[380px]:text-sm";
 
-const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
+const ProfileCard = ({ profile, user, onUserUpdated }: ProfileCardProps) => {
   const email = user.email ?? "";
   const [isEditing, setIsEditing] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
@@ -331,6 +333,8 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
           )}
           <PhoneVerificationModal key={user.phone} isOpen={isVerifying} phone={user.phone}
             onClose={() => setIsVerifying(false)} onSuccess={onUserUpdated} />
+
+          <ProfileAddressCard initialAddress={profile.default_address ?? null} initialCount={profile.stats.addresses_count} />
 
           {/* Маркетинговые рассылки с интерактивным переключателем 38-ФЗ */}
           <div className="pt-3 border-t border-slate-100">
@@ -477,11 +481,6 @@ const StatsCard = ({ stats, lastOrderDate }: StatsCardProps) => {
             icon={<CalendarClock size={28} />}
             label="Последний заказ"
             value={lastOrderDate ? formatDate(lastOrderDate) : "Пока нет"}
-          />
-          <StatRow
-            icon={<MapPin size={28} />}
-            label="Сохранено адресов"
-            value={String(stats.addresses_count)}
           />
         </div>
       )}

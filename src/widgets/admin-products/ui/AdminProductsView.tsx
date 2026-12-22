@@ -2,9 +2,10 @@ import { ViewPeriodFilter } from "./ViewPeriodFilter";
 import { AdminProductViews } from "@/features/admin-product-views";
 import { AdminDeleteRowButton } from "@/features/admin-delete-row";
 import { PaginationFooter } from "@/shared/ui/pagination";
+import { Thumbnail } from "@/shared/ui/thumbnail/Thumbnail";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import Link from "next/link";
-import { Download, Edit, PackagePlus, Search } from "lucide-react";
+import { ChevronRight, Download, Edit, ImageOff, PackagePlus, Search } from "lucide-react";
 import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
 import type { AdminLowStockResponse } from "@/entities/admin-dashboard";
 import type { AdminProductListItemResponse, AdminProductListResponse, ProductViewPeriod } from "@/entities/admin-product";
@@ -17,6 +18,7 @@ export interface AdminProductFilters {
   views_from: string;
   views_to: string;
   has_views: string;
+  has_image: string;
   sort: string;
   category_id: string;
   in_stock: string;
@@ -138,17 +140,29 @@ export const AdminProductsView = ({
           </p>
           <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {lowStock.items.map((product) => (
-              <div className="border-border rounded-lg border p-4" key={product.id}>
-                <p className="truncate font-bold text-text-primary">{product.name}</p>
-                <p className="text-text-muted mt-1 text-sm">{product.sku ? `Арт: ${product.sku}` : formatProductType(product.product_type)}</p>
-                <p className="mt-3 text-sm font-bold text-error">
-                  {formatQuantity(product.stock_quantity)} {product.unit}
-                  <span className="text-text-muted font-normal">
-                    {" "}
-                    / порог {formatQuantity(product.low_stock_threshold)}
-                  </span>
-                </p>
-              </div>
+              <Link
+                key={product.id}
+                href={ROUTES.ADMIN_PRODUCT_EDIT(product.id)}
+                prefetch={false}
+                className="group border-border hover:border-accent-primary focus-visible:outline-accent-primary flex min-w-0 items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-emerald-50/50 focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                <ProductPhoto src={product.preview_image_url} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-text-primary group-hover:text-accent-primary line-clamp-2 font-bold [overflow-wrap:anywhere]">
+                    {product.name}
+                  </p>
+                  <p className="text-text-muted mt-1 truncate text-xs">
+                    {product.sku ? `Арт: ${product.sku}` : formatProductType(product.product_type)}
+                  </p>
+                  <p className="text-error mt-1 text-sm font-bold">
+                    {formatQuantity(product.stock_quantity)} {product.unit}
+                    <span className="text-text-muted font-normal">
+                      {" "} / порог {formatQuantity(product.low_stock_threshold)} {product.unit}
+                    </span>
+                  </p>
+                </div>
+                <ChevronRight className="text-text-muted group-hover:text-accent-primary shrink-0" size={18} aria-hidden />
+              </Link>
             ))}
           </div>
         </section>
@@ -224,12 +238,17 @@ const ProductsFilters = ({
           <option value="error">Ошибка</option>
         </FilterSelect>
       </div>
-      <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
+      <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-5">
         <ViewPeriodFilter period={filters.views_period} from={filters.views_from} to={filters.views_to} />
         <FilterSelect defaultValue={filters.has_views} label="Просмотры" name="has_views">
           <option value="">Все товары</option>
           <option value="true">С просмотрами</option>
           <option value="false">Без просмотров</option>
+        </FilterSelect>
+        <FilterSelect defaultValue={filters.has_image} label="Фото" name="has_image">
+          <option value="">Все товары</option>
+          <option value="true">С фото</option>
+          <option value="false">Без фото</option>
         </FilterSelect>
         <FilterSelect defaultValue={filters.sort} label="Сортировка" name="sort">
           <option value="">Сначала новые</option>
@@ -263,6 +282,14 @@ const FilterSelect = ({ children, defaultValue, label, name }: FilterSelectProps
   );
 };
 
+const ProductPhoto = ({ src }: { src: string | null | undefined }) => (
+  <span className="border-border bg-bg-primary grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg border p-1">
+    <Thumbnail src={src} size={48} fit="contain">
+      <ImageOff className="text-text-muted" size={18} role="img" aria-label="Нет фото" />
+    </Thumbnail>
+  </span>
+);
+
 const ProductRow = ({ product, filters, canDelete, lastOnPage }: {
   filters: AdminProductFilters;
   product: AdminProductListItemResponse;
@@ -274,17 +301,20 @@ const ProductRow = ({ product, filters, canDelete, lastOnPage }: {
   return (
     <tr className="relative hover:bg-slate-50 border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
       <TableCell className="@max-5xl:col-span-2">
-        <div className="min-w-0">
-          <Link
-            prefetch={false}
-            className="after:absolute after:inset-0 hover:text-accent-primary block font-bold transition @max-5xl:py-1 @max-5xl:text-emerald-800 @5xl:max-w-[280px] @5xl:truncate"
-            href={ROUTES.ADMIN_PRODUCT_EDIT(product.id)}
-          >
-            {product.name}
-          </Link>
-          <p className="text-text-muted mt-1 text-xs">
-            Артикул: {product.sku ?? "-"} · Штрихкод: {product.barcode ?? "-"}
-          </p>
+        <div className="flex items-center gap-3">
+          <ProductPhoto src={product.preview_image_url} />
+          <div className="min-w-0">
+            <Link
+              prefetch={false}
+              className="after:absolute after:inset-0 hover:text-accent-primary block font-bold transition @max-5xl:py-1 @max-5xl:text-emerald-800 @5xl:max-w-[280px]"
+              href={ROUTES.ADMIN_PRODUCT_EDIT(product.id)}
+            >
+              {product.name}
+            </Link>
+            <p className="text-text-muted mt-1 text-xs">
+              Артикул: {product.sku ?? "-"} · Штрихкод: {product.barcode ?? "-"}
+            </p>
+          </div>
         </div>
       </TableCell>
       <TableCell label="Категория" className="@max-5xl:col-span-2">{product.category?.name ?? "-"}</TableCell>

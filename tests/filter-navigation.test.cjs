@@ -228,21 +228,62 @@ test("pagination keeps a bounded window, both ends and the selected page", () =>
   assert.deepEqual([...pageNumbers(2, 3)], [1, 2, 3]);
 });
 
-test("catalog paginates through the last page and hides controls on a single page", () => {
-  const renderPage = (page, pages) => {
-    const { Pagination, render } = paginationFixture({
-      initialProducts: { items: [], page, pages }, params: {}, viewMode: "grid",
-      cartProductIds: [], favoriteProductIds: [],
-    });
-    const { CatalogProductFeed } = load("widgets/catalog/ui/CatalogProductFeed.tsx", {
-      react: require("react"), "@/features/catalog-product-actions": {},
-      "@/shared/config": { cn: (...parts) => parts.join(" ") }, "@/shared/ui": { Pagination },
-    });
-    return render(CatalogProductFeed);
-  };
-  assert.match(renderPage(1, 2), /Перейти/);
-  assert.match(renderPage(2, 2), /aria-label="Страница 2" aria-current="page"/);
-  assert.doesNotMatch(renderPage(1, 1), /Перейти/);
+test("catalog automatically appends unique products and stops at the last batch", async () => {
+  const calls = [];
+  const slots = [];
+  const effects = [];
+  let cursor, intersect;
+  const noop = () => null;
+  const { CatalogProductFeed } = load("widgets/catalog/ui/CatalogProductFeed.tsx", {
+    react: {
+      useState(initial) {
+        const index = cursor++;
+        if (!(index in slots)) slots[index] = initial;
+        return [slots[index], value => {
+          slots[index] = typeof value === "function" ? value(slots[index]) : value;
+        }];
+      },
+      useRef: initial => slots[cursor++] ??= { current: initial },
+      useLayoutEffect: noop,
+      useMemo: fn => fn(),
+      useCallback: fn => fn,
+      useEffect: effect => effects.push(effect),
+    },
+    "lucide-react": { LoaderCircle: noop },
+    "@/entities/product": { productApi: { getList: async params => {
+      calls.push({ ...params });
+      return { page: 2, pages: 2, items: [{ id: 2 }, { id: 3 }] };
+    } } },
+    "@/features/catalog-product-actions": { CatalogCartButton: noop, CatalogFavoriteButton: noop },
+    "@/shared/config": { cn: (...parts) => parts.join(" ") },
+    "@/shared/ui": { ProductCard: noop },
+  }, {
+    AbortController,
+    IntersectionObserver: class {
+      constructor(callback) { this.callback = callback; }
+      observe(target) { intersect = () => this.callback([{ target, isIntersecting: true }]); }
+      disconnect() {}
+    },
+  });
+  const params = { store_id: 6, sort: "price_asc", category_id: 7, limit: 2, page: 1 };
+  function render() {
+    cursor = 0;
+    const [grid, sentinel] = CatalogProductFeed({
+      initialProducts: { items: [{ id: 1 }, { id: 2 }], page: 1, pages: 2 }, params,
+      viewMode: "grid", cartProductIds: [], favoriteProductIds: [],
+    }).props.children;
+    if (sentinel) sentinel.props.ref.current = { isConnected: true };
+    effects.splice(0).forEach(effect => effect());
+    return { grid, sentinel };
+  }
+  assert.equal(render().sentinel.props.role, "status");
+  intersect();
+  intersect();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, [{ ...params, page: 2 }]);
+  const { grid, sentinel } = render();
+  assert.deepEqual(Array.from(grid.props.children, node => node.props.product.id), [1, 2, 3]);
+  assert.equal(sentinel, null);
 });
 
 test("guest catalog skips personal requests and only a 401 can substitute empty data", async () => {
@@ -320,4 +361,32 @@ test("client list restores page, limit and filters from the URL after reload", (
   assert.equal(window.location.hash, "#list");
   useListPagination().setPage(1, { status: "" });
   assert.equal(window.location.searchParams.has("status"), false);
+});
+
+test("catalog category links reset pagination and allow scrolling to the top", () => {
+  const links = [];
+  const noop = () => null;
+  const catalogUrl = load("widgets/catalog/lib/catalogUrl.ts", {
+    "@/shared/config": { ROUTES: { CATALOG: "/catalog" } },
+  }, { URLSearchParams });
+  const { CatalogSidebar } = load("components/catalog/CatalogSidebar.tsx", {
+    react: require("react"),
+    "next/link": { default: ({ href, scroll }) => { links.push({ href, scroll }); return null; } },
+    "lucide-react": require("lucide-react"),
+    "@/entities/category": { CategoryThumbnail: noop },
+    "@/widgets/catalog/lib/catalogUrl": catalogUrl,
+    "@/widgets/catalog/ui/DietaryFilter": { DietaryFilter: noop },
+    "@/widgets/catalog/ui/ProductTypeFilter": { ProductTypeFilter: noop },
+    "@/widgets/catalog/ui/CatalogPriceFilter": { CatalogPriceFilter: noop },
+  });
+  require("react-dom/server").renderToStaticMarkup(require("react").createElement(CatalogSidebar, {
+    categories: [{ id: 1, name: "Овощи и фрукты" }],
+    currentParams: { category_id: "3", page: "4", sort: "price_asc" },
+    currentCategoryId: 3, hasDiscount: false, hasDiscountAvailable: false,
+    hasHalalAvailable: false, sliderMax: 1490,
+  }));
+  assert.deepEqual(links.map(link => link.href), [
+    "/catalog?sort=price_asc", "/catalog?category_id=1&sort=price_asc",
+  ]);
+  for (const link of links) assert.notEqual(link.scroll, false);
 });

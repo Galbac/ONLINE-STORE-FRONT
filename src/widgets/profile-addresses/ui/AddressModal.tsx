@@ -22,6 +22,7 @@ interface AddressModalProps {
 }
 
 interface FormState {
+  title: string;
   city: string;
   street: string;
   house: string;
@@ -35,6 +36,7 @@ interface FormState {
 }
 
 interface FormErrors {
+  city?: string | undefined;
   street?: string | undefined;
   house?: string | undefined;
 }
@@ -62,6 +64,7 @@ const AddressForm = ({
   const close = () => guardNavigation(onClose);
   const dialogRef = useModalFocus<HTMLDivElement>(isOpen, close, !isSubmitting);
   const [formData, setFormData] = useState<FormState>({
+    title: initialData?.title ?? "",
     city: initialData?.city || defaultCity,
     street: initialData?.street ?? "",
     house: initialData?.house ?? "",
@@ -85,6 +88,7 @@ const AddressForm = ({
 
   const validate = (): boolean => {
     const newErrors: FormErrors = {};
+    if (!formData.city.trim()) newErrors.city = "Укажите город";
     if (!formData.street.trim()) {
       newErrors.street = "Укажите улицу";
     }
@@ -101,7 +105,8 @@ const AddressForm = ({
 
     return onSave(
       {
-        city: formData.city.trim() || defaultCity,
+        title: formData.title.trim() || undefined,
+        city: formData.city.trim(),
         street: formData.street.trim(),
         house: formData.house.trim(),
         building: formData.building.trim() || undefined,
@@ -124,10 +129,10 @@ const AddressForm = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="address-modal-title"
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/50 backdrop-blur-xs animate-in fade-in duration-200"
     >
       <div
-        className="bg-white rounded-2xl max-w-lg w-full p-6 sm:p-7 shadow-2xl relative border border-slate-200/80 max-h-[calc(100dvh-32px)] overflow-y-auto"
+        className="bg-white rounded-t-3xl sm:rounded-2xl sm:max-w-lg w-full p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-7 shadow-2xl relative border border-slate-200/80 max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain animate-in slide-in-from-bottom-4 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -152,11 +157,19 @@ const AddressForm = ({
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form noValidate onSubmit={handleSubmit} className="mt-5 space-y-4">
           {errorMessage ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{errorMessage}</p> : null}
+          <label className="block text-xs font-semibold text-slate-700">
+            Название адреса <span className="font-normal text-slate-500">(необязательно)</span>
+            <input type="text" name="title" autoComplete="off" maxLength={100} placeholder="Дом, работа или дача"
+              value={formData.title} onChange={event => setFormData({ ...formData, title: event.target.value })}
+              className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base font-normal text-slate-900 outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 sm:text-sm" />
+          </label>
           <AddressInput label="Город" name="city" value={formData.city} placeholder="Введите город"
-            onChange={city => setFormData({ ...formData, city })}
-            onSelect={item => setFormData({ ...formData, city: item.city })} />
+            invalid={!!errors.city}
+            onChange={city => { setFormData({ ...formData, city }); setErrors(prev => ({ ...prev, city: undefined })); }}
+            onSelect={item => { setFormData({ ...formData, city: item.city }); setErrors(prev => ({ ...prev, city: undefined })); }} />
+          {errors.city && <span role="alert" className="block text-xs text-rose-500">{errors.city}</span>}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               <AddressInput label="Улица" name="street" city={formData.city} value={formData.street}
@@ -271,18 +284,19 @@ const AddressForm = ({
             <label className="flex items-center gap-3 cursor-pointer select-none">
               <input
                 type="checkbox"
+                disabled={initialData?.isDefault}
                 checked={formData.isDefault}
                 onChange={(e) => setFormData({ ...formData, isDefault: e.target.checked })}
                 className="size-4.5 rounded-md border-slate-300 text-emerald-600 accent-emerald-600 focus:ring-emerald-500 cursor-pointer"
               />
               <span className="text-xs sm:text-sm font-medium text-slate-800">
-                Сделать основным адресом доставки
+                {initialData?.isDefault ? "Основной адрес доставки" : "Сделать основным адресом доставки"}
               </span>
             </label>
           </div>
 
           {/* Actions */}
-          <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-100">
+          <div className="pt-4 flex flex-wrap-reverse items-center justify-end gap-3 border-t border-slate-100">
             <button
               type="button"
               disabled={isSubmitting}
@@ -293,8 +307,8 @@ const AddressForm = ({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || !!unchanged}
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-xs transition-all active:scale-[0.98] cursor-pointer disabled:opacity-70 disabled:cursor-wait"
+              disabled={isSubmitting || (!!initialData && unchanged)}
+              className="flex-1 sm:flex-none px-3 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-xs transition-all active:scale-[0.98] cursor-pointer disabled:opacity-70 disabled:cursor-wait"
             >
               {isSubmitting
                 ? "Сохранение..."

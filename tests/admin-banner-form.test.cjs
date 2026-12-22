@@ -146,3 +146,26 @@ test("mobile banner artwork and button label are trimmed and saved independently
   assert.equal(f.patches[0].mobile_image_url, "/media/mobile.png");
   assert.equal(f.patches[0].button_text, "К товарам");
 });
+
+test("story-only publication saves Moscow time even on a workstation in another zone", async () => {
+  const f = fixture(true);
+  const change = (name, value) => f.nodes(f.render()).find(n => n.props.name === name)
+    .props.onChange({ target: { checked: value, value } });
+  change("web_enabled", false);
+  change("hero_enabled", false);
+  change("stories_enabled", false);
+  await f.save();
+  assert.equal(f.calls.length, 0);
+  change("stories_enabled", true);
+  change("starts_at", "2026-12-25T01:00");
+  change("ends_at", "2026-12-25T01:00:00");
+  await f.save();
+  assert.equal(f.calls.length, 0);
+  change("ends_at", "2026-12-25T16:30");
+  await f.save();
+  assert.equal(f.patches[0].starts_at, "2026-12-24T22:00:00.000Z");
+  assert.equal(f.patches[0].ends_at, "2026-12-25T13:30:00.000Z");
+  assert.equal(f.patches[0].hero_enabled, false);
+  assert.equal(f.patches[0].web_enabled, false);
+  assert.equal(f.patches[0].stories_enabled, true);
+});

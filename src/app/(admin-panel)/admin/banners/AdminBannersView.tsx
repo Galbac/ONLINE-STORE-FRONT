@@ -13,7 +13,26 @@ import { FilePreview } from "@/shared/ui/catalog-fields";
 import { adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
 import { Button } from "@/shared/ui";
 
-interface BannerItem {
+const placements = [
+  ["web_enabled", "Сайт"],
+  ["hero_enabled", "Приложение · верхний баннер"],
+  ["stories_enabled", "Приложение · истории"],
+] as const;
+const defaults = { web_enabled: true, hero_enabled: true, stories_enabled: true };
+const moscow = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+
+function localTime(value?: string | null) {
+  return value ? moscow.format(new Date(value)).replace(" ", "T") : "";
+}
+
+function timestamp(value: string) {
+  return value ? new Date(value + "+03:00").toISOString() : null;
+}
+
+interface BannerItem extends Partial<typeof defaults> {
   id: number;
   title: string;
   subtitle?: string | null;
@@ -25,6 +44,8 @@ interface BannerItem {
   bg_color: string;
   sort_order: number;
   is_active: boolean;
+  starts_at?: string | null;
+  ends_at?: string | null;
 }
 
 export interface BannerList {
@@ -70,9 +91,14 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   const [error, setError] = useState<string | null>(null);
 
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [channels, setChannels] = useState(defaults);
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
   const changes = useFormChanges(showCreate ? editingId ?? "new" : null, !!selectedImage);
 
   const resetForm = () => {
+    setChannels(defaults);
+    setStart(""); setEnd("");
     setSelectedImage(null);
     setMobileImage(""); setButtonText("");
     setTitle(""); setSubtitle(""); setBadge(""); setLink("/catalog");
@@ -81,6 +107,13 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   };
 
   const handleEdit = (banner: BannerItem) => {
+    setChannels({
+      web_enabled: banner.web_enabled ?? true,
+      hero_enabled: banner.hero_enabled ?? true,
+      stories_enabled: banner.stories_enabled ?? true,
+    });
+    setStart(localTime(banner.starts_at));
+    setEnd(localTime(banner.ends_at));
     setSelectedImage(null);
     setMobileImage(banner.mobile_image_url ?? ""); setButtonText(banner.button_text ?? "");
     setTitle(banner.title); setSubtitle(banner.subtitle ?? ""); setBadge(banner.badge ?? "");
@@ -128,6 +161,14 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
       setError("Введите заголовок баннера.");
       return;
     }
+    if (!Object.values(channels).some(Boolean)) {
+      setError("Выберите хотя бы одно место показа баннера.");
+      return;
+    }
+    if (start && end && new Date(start + "+03:00") >= new Date(end + "+03:00")) {
+      setError("Завершение показа должно быть позже начала.");
+      return;
+    }
 
     return saveInTransition(startTransition, async () => {
       try {
@@ -140,6 +181,9 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
           setSelectedImage(null);
         }
         const payload = {
+            ...channels,
+            starts_at: timestamp(start),
+            ends_at: timestamp(end),
             title: title.trim(),
             subtitle: subtitle.trim() || null,
             button_text: buttonText.trim() || null,
@@ -193,7 +237,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Маркетинговые баннеры</h1>
-          <p className="text-xs text-slate-500">На главной перед категориями показываются первые три активных баннера по порядку.</p>
+          <p className="text-xs text-slate-500">На сайте показываются первые три доступных баннера. В приложении отдельно настраиваются верхний баннер и истории.</p>
         </div>
 
         <Button disabled={isPending} onClick={() => guardNavigation(() => { resetForm(); setShowCreate(!showCreate); })} className="gap-2">
@@ -355,6 +399,29 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               <input name="is_active" type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} /> Активен
             </label>
           </div>
+          <fieldset className="min-w-0 space-y-3 rounded-xl bg-slate-50 p-4">
+            <legend className="text-sm font-bold">Места и время показа</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {placements.map(([key, label]) => (
+                <label key={key} className="flex min-h-9 items-center gap-2 text-sm">
+                  <input type="checkbox" name={key} checked={channels[key]} className="size-4 accent-emerald-700"
+                    onChange={e => setChannels({ ...channels, [key]: e.target.checked })} />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="min-w-0 text-xs font-semibold">Начало по Москве
+                <input type="datetime-local" step="1" name="starts_at" className={filterClass} value={start}
+                  onChange={e => setStart(e.target.value)} />
+              </label>
+              <label className="min-w-0 text-xs font-semibold">Завершение по Москве
+                <input type="datetime-local" step="1" name="ends_at" className={filterClass} value={end}
+                  onChange={e => setEnd(e.target.value)} />
+              </label>
+            </div>
+            <p className="text-xs text-slate-600">Оставьте даты пустыми для показа без ограничения по времени. Снимите отметку «Активен», чтобы приостановить все показы.</p>
+          </fieldset>
           <div className="flex justify-end pt-2">
             <Button type="submit" disabled={isPending || (editingId !== null && !changes.changed && !selectedImage)}>
               {isPending ? "Сохранение..." : editingId === null ? "Создать баннер" : "Сохранить баннер"}
@@ -420,7 +487,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-bold ${b.is_active ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>
                   <span aria-hidden className="size-1.5 rounded-full bg-current" />
-                  {b.is_active ? "Активен" : "Неактивен"}
+                  {b.is_active ? "Включён" : "Выключен"}
                 </span>
                 {b.badge && (
                   <span className="bg-bg-secondary text-text-secondary min-w-0 rounded-md px-2 py-1 text-xs font-semibold [overflow-wrap:anywhere]">
@@ -454,8 +521,19 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                 <h3 className="text-text-primary text-base font-bold">{b.title}</h3>
                 {b.subtitle && <p className="text-text-secondary mt-1 text-sm">{b.subtitle}</p>}
               </div>
-              <BannerImage src={b.image_url} className="size-16 shrink-0 rounded-lg object-contain sm:size-20" />
+              <BannerImage src={b.image_url || b.mobile_image_url} className="size-16 shrink-0 rounded-lg object-contain sm:size-20" />
             </div>
+            <div className="mt-3 flex flex-wrap gap-1">
+              {placements.map(([key, label]) => b[key] !== false && (
+                <span key={key} className="rounded-md bg-slate-100 px-2 py-1 text-xs">{label}</span>
+              ))}
+            </div>
+            {(b.starts_at || b.ends_at) && (
+              <p className="mt-2 text-xs text-slate-600">
+                {b.starts_at && `С ${localTime(b.starts_at).replace("T", " ")} `}
+                {b.ends_at && `до ${localTime(b.ends_at).replace("T", " ")} `}МСК
+              </p>
+            )}
             <div className="border-border text-text-secondary mt-4 flex items-center justify-between gap-3 border-t pt-3 text-xs">
               <span className="truncate">Ссылка: {b.link || "/catalog"}</span>
               <span className="border-border size-4 shrink-0 rounded-full border" style={{ backgroundColor: b.bg_color }} />

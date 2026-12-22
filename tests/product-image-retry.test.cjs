@@ -29,6 +29,8 @@ for (const failedIndex of [0, 1]) {
     const modules = {
       "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/catalog-fields": {},
+    "@/shared/ui/food-fields": { FoodFields: () => null },
+    "@/shared/lib/food-info": require("./helpers/food-info.cjs"),
       react: {
         useState(initial) {
           const i = cursor++;

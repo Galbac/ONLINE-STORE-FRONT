@@ -1,3 +1,4 @@
+import { labelFields, nutrients } from "@/shared/lib/food-info";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import {
@@ -402,7 +403,25 @@ const ProductDescription = ({ product, deliveryOptions, pickupPoint }: ProductDe
       </section>
       <section className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4.5">
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">Пищевая ценность и условия хранения</h3>
-        <p className="mt-2 text-sm text-slate-500">Информация не указана. Проверьте маркировку на упаковке.</p>
+        {product.food_info ? (
+          <dl className="mt-3 space-y-2 break-words text-sm">
+            {product.food_info.gluten_free === true && <div><dt className="font-semibold">Маркировка</dt><dd>Без глютена</dd></div>}
+            {(Object.keys(labelFields) as Array<keyof typeof labelFields>).map(key => product.food_info?.[key] && (
+              <div key={key}><dt className="font-semibold">{labelFields[key]}</dt><dd>{product.food_info[key]}</dd></div>
+            ))}
+            {(Object.keys(nutrients) as Array<keyof typeof nutrients>).map(key => {
+              const value = product.food_info?.[key];
+              return value != null && (
+                <div key={key} className="flex justify-between gap-2">
+                  <dt>{nutrients[key]} на {product.food_info?.basis}</dt>
+                  <dd className="font-semibold">{String(value).replace(".", ",")}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        ) : (
+          <p className="mt-2 text-sm text-slate-500">Информация не указана. Проверьте маркировку на упаковке.</p>
+        )}
       </section>
 
       <section>

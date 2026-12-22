@@ -14,6 +14,8 @@ function formFixture(kind) {
   const imports = {
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/catalog-fields": {},
+    "@/shared/ui/food-fields": { FoodFields: () => null },
+    "@/shared/lib/food-info": require("./helpers/food-info.cjs"),
     "@/shared/ui/action-dialog": { confirmAction: async () => false },
     react: { useState: initial => [initial, noop], useTransition: () => [false, callback => tasks.push(callback())] },
     "react/jsx-runtime": require("react/jsx-runtime"),
@@ -148,4 +150,14 @@ test("returning to the base price shows the current product price and clears the
   assert.equal(updates[0].draft.price, "129.9");
   assert.equal(updates[0].draft.old_price, null);
   assert.deepEqual({ ...updates[0].changes }, { price: null });
+});
+
+test("product forms preserve a zero nutrient, basis and composition", async () => {
+  for (const kind of ["create", "edit"]) {
+    const f = formFixture(kind);
+    await f.submit({ food_ingredients: " Молоко, закваска ", food_basis: "100 мл", food_fat: "0", food_protein: "3,2" });
+    const create = kind === "create";
+    const payload = f.calls.find(item => item.method === (create ? "create" : "update")).args[create ? 0 : 1];
+    assert.deepEqual({ ...payload.food_info }, { ingredients: "Молоко, закваска", basis: "100 мл", fat: "0", protein: "3.2" });
+  }
 });

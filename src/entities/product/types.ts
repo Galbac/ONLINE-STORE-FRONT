@@ -1,3 +1,4 @@
+import type { FoodInfo } from "@/shared/lib/food-info";
 export interface StoreStockResponse {
   price?: string | null;
   old_price?: string | null;
@@ -61,6 +62,8 @@ export interface ProductShortResponse {
 export interface ProductFacetsResponse {
   has_discounts: boolean;
   discount_count: number;
+  brands?: string[];
+  has_gluten_free?: boolean;
   has_halal: boolean;
   halal_count: number;
   min_price: string;
@@ -96,8 +99,11 @@ export interface ProductListParams {
   max_price?: string | number;
   has_discount?: boolean;
   product_type?: "piece" | "weight";
+  brand?: string;
+  gluten_free?: boolean;
   tag?: string;
   article?: string;
+  barcode?: string;
   store_id?: number;
   sort?: "price_asc" | "price_desc" | "newest" | "popular" | "name_asc" | "name_desc";
 }
@@ -120,10 +126,12 @@ export interface ProductSearchParams {
   max_price?: string | number;
   has_discount?: boolean;
   product_type?: "piece" | "weight";
+  brand?: string;
+  gluten_free?: boolean;
   tag?: string;
   article?: string;
   store_id?: number;
-  sort?: "relevance" | "price_asc" | "price_desc" | "newest" | "popular";
+  sort?: "relevance" | "price_asc" | "price_desc" | "newest" | "popular" | "name_asc" | "name_desc";
 }
 
 export interface ProductSearchResponse {
@@ -160,6 +168,7 @@ export interface ProductDetailResponse {
   slug: string;
   article?: string | null;
   description?: string | null;
+  food_info?: FoodInfo | null;
   category?: ProductCategoryShortResponse | null;
   price: string;
   old_price?: string | null;

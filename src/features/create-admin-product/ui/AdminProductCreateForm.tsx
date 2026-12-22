@@ -1,5 +1,8 @@
 "use client";
 
+import { readFoodInfo } from "@/shared/lib/food-info";
+import { FoodFields } from "@/shared/ui/food-fields";
+
 import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
 
 import { FilePreview, UnitSelect, numberProps, fillSlug } from "@/shared/ui/catalog-fields";
@@ -185,6 +188,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
                 placeholder="Описание товара"
               />
             </FormField>
+            <FoodFields />
           </FormSection>
 
           <FormSection title="Цена и остатки">
@@ -370,6 +374,7 @@ const buildCreatePayload = (formData: FormData): AdminProductCreateRequest => {
   }
 
   setOptionalValue(payload, "barcode", getOptionalString(formData, "barcode"));
+  payload.food_info = readFoodInfo(formData);
   setOptionalValue(payload, "description", getOptionalString(formData, "description"));
   setOptionalValue(payload, "old_price", getOptionalString(formData, "old_price"));
   setOptionalValue(payload, "sku", getOptionalString(formData, "sku"));

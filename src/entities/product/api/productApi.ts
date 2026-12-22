@@ -56,8 +56,11 @@ export const productApi = {
       max_price: params.max_price,
       has_discount: params.has_discount,
       product_type: params.product_type,
+      brand: params.brand,
+      gluten_free: params.gluten_free,
       tag: params.tag,
       article: params.article,
+      barcode: params.barcode,
       store_id: params.store_id ?? getCurrentStoreId(),
       sort: params.sort ?? "popular",
     }, undefined, signal ? { signal } : undefined);
@@ -102,7 +105,10 @@ export const productApi = {
       has_discount: params.has_discount,
       product_type: params.product_type,
       store_id: params.store_id ?? getCurrentStoreId(),
+      brand: params.brand,
+      gluten_free: params.gluten_free,
       tag: params.tag,
+      article: params.article,
       sort: params.sort ?? "relevance",
     });
   },

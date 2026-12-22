@@ -1,3 +1,4 @@
+import type { FoodInfo } from "@/shared/lib/food-info";
 export interface AdminProductCategoryResponse {
   id: number;
   name: string;
@@ -40,6 +41,7 @@ export interface AdminProductCreateRequest {
   barcode?: string | null;
   category_id: number;
   description?: string | null;
+  food_info?: FoodInfo | null;
   is_active: boolean;
   is_available: boolean;
   low_stock_threshold: string;

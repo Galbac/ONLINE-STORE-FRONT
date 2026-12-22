@@ -10,7 +10,7 @@ interface PageProps {
     category_id?: string;
     in_stock?: string;
     has_discount?: string;
-    sort?: "relevance" | "price_asc" | "price_desc" | "newest" | "popular";
+    sort?: "relevance" | "price_asc" | "price_desc" | "newest" | "popular" | "name_asc" | "name_desc";
     view?: "grid" | "list";
   }>;
 }

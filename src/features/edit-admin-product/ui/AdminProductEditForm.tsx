@@ -1,5 +1,8 @@
 "use client";
 
+import { readFoodInfo } from "@/shared/lib/food-info";
+import { FoodFields } from "@/shared/ui/food-fields";
+
 import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
 import { FilePreview, UnitSelect, numberProps } from "@/shared/ui/catalog-fields";
 import { confirmAction } from "@/shared/ui/action-dialog";
@@ -293,6 +296,7 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
                 name="description"
               />
             </FormField>
+            <FoodFields info={product.food_info ?? null} />
           </FormSection>
 
           <FormSection title="Цена и остатки">
@@ -529,6 +533,7 @@ const buildUpdatePayload = (formData: FormData): AdminProductUpdateRequest => {
     barcode: getOptionalString(formData, "barcode"),
     category_id: Number.isInteger(categoryId) && categoryId > 0 ? categoryId : null,
     description: getOptionalString(formData, "description"),
+    food_info: readFoodInfo(formData),
     is_active: formData.get("is_active") === "true",
     is_available: formData.get("is_available") === "true",
     low_stock_threshold: getRequiredString(formData, "low_stock_threshold"),

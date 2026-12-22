@@ -63,6 +63,8 @@ interface SearchUrlParams {
 
 const sortOptions: Array<{ label: string; value: NonNullable<ProductSearchParams["sort"]> }> = [
   { label: "По релевантности", value: "relevance" },
+  { label: "От А до Я", value: "name_asc" },
+  { label: "От Я до А", value: "name_desc" },
   { label: "По популярности", value: "popular" },
   { label: "Сначала новинки", value: "newest" },
   { label: "По цене: по возрастанию", value: "price_asc" },

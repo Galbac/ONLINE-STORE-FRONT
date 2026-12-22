@@ -70,6 +70,7 @@ export interface PickupPointListResponse {
 
 export interface DeliveryTimeSlotResponse {
   id: number;
+  booking_closes_at?: string | null;
   start_time: string;
   end_time: string;
   label: string;

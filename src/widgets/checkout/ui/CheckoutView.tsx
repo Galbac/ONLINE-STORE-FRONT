@@ -45,7 +45,7 @@ import { Button, Container } from "@/shared/ui";
 import { PhoneVerificationModal } from "@/widgets/profile/ui/PhoneVerificationModal";
 import { checkoutStockIssues, type StockIssue, type StockReport } from "../stockIssues";
 import { StockIssues } from "./StockIssues";
-import { deliveryQuoteState, type DeliveryQuote } from "../deliveryQuote";
+import { bookingDeadline, canBook, deliveryQuoteState, type DeliveryQuote } from "../deliveryQuote";
 
 interface CheckoutViewProps {
   isRepricing?: boolean;
@@ -245,6 +245,26 @@ export const CheckoutView = ({
     return slotsData.items.find((slot) => slot.id === selectedSlotId) ?? null;
   }, [deliveryType, selectedDate, selectedSlotId, slotsData]);
 
+  useEffect(() => {
+    if (!slotsEnabled || !slotsData.items.length) return;
+    const deadline = Math.min(...slotsData.items.map(bookingDeadline));
+    if (!Number.isFinite(deadline)) return;
+    const expire = () => {
+      const now = Date.now();
+      if (now < deadline) return;
+      setSlotsData(current => ({
+        ...current,
+        items: current.items.filter(slot => bookingDeadline(slot) > now),
+      }));
+    };
+    const timer = window.setTimeout(expire, Math.max(0, deadline - Date.now()) + 1);
+    document.addEventListener("visibilitychange", expire);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", expire);
+    };
+  }, [slotsData, slotsEnabled]);
+
   // Динамическая подгрузка слотов при смене типа доставки, даты или точки получения
   useEffect(() => {
     setSlotsError(false);
@@ -278,9 +298,9 @@ export const CheckoutView = ({
 
         if (isActive && res) {
           setSlotsData(res);
-          const firstAvail = res.items.find((s) => s.available) ?? res.items[0];
+          const firstAvail = res.items.find((s) => canBook(s));
           setSelectedSlotId((prevId) => {
-            const isPrevValid = res.items.some((s) => s.id === prevId && s.available);
+            const isPrevValid = res.items.some((s) => s.id === prevId && canBook(s));
             return isPrevValid ? prevId : (firstAvail?.id ?? null);
           });
         }
@@ -393,7 +413,7 @@ export const CheckoutView = ({
       userApi.updateMarketingConsent(true).catch(() => {});
     }
 
-    const resolvedSlotId = slotsEnabled && selectedSlot?.available ? selectedSlot.id : null;
+    const resolvedSlotId = slotsEnabled && selectedSlot && canBook(selectedSlot) ? selectedSlot.id : null;
 
     if (slotsEnabled && !resolvedSlotId) {
       setErrorMessage("Выберите доступный интервал времени.");
@@ -765,6 +785,9 @@ export const CheckoutView = ({
               title="Дата и время получения"
               error={isSubmitted && timeError}
             >
+              {slotsEnabled && !isLoadingSlots && !slotsError && selectedSlotId !== null && !selectedSlot && (
+                <p role="status" className="mb-2 text-sm text-amber-800">Время записи истекло. Выберите другой интервал.</p>
+              )}
               {slotsEnabled ? <DateAndSlotPicker
                 selectedDate={selectedDate}
                 selectedSlotId={selectedSlotId}

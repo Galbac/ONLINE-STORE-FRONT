@@ -12,6 +12,7 @@ export interface AdminDeliverySettingsResponse {
   pickup_enabled: boolean;
   pickup_title: string;
   time_slots_enabled: boolean;
+  slot_lead_minutes?: number;
   updated_at?: string | null;
 }
 

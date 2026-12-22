@@ -42,6 +42,7 @@ export const AdminDeliverySettingsView = ({
         pickup_comment: getNullableFormValue(formData, "pickup_comment"),
         pickup_enabled: formData.get("pickup_enabled") === "true",
         time_slots_enabled: formData.get("time_slots_enabled") === "true",
+        slot_lead_minutes: Number(getRequiredFormValue(formData, "slot_lead_minutes")),
       })
       .then((response) => {
         setSettings(response);
@@ -96,6 +97,12 @@ export const AdminDeliverySettingsView = ({
             label="Временные слоты"
             name="time_slots_enabled"
           />
+          <div>
+            <Input defaultValue={String(settings.slot_lead_minutes ?? 45)}
+              label="За сколько минут закрывать запись"
+              name="slot_lead_minutes" type="number" min="0" max="1440" step="1" required />
+            <p className="mt-1 text-xs text-slate-500">От 0 до 1 440 минут до начала интервала доставки или самовывоза. При нуле запись открыта до начала интервала.</p>
+          </div>
           <Input
             defaultValue={settings.min_order_amount}
             label="Минимальная сумма заказа"
@@ -217,6 +224,7 @@ const SelectBoolean = ({
 const Input = ({
   defaultValue,
   label,
+  max,
   maxLength,
   min,
   name,
@@ -226,6 +234,7 @@ const Input = ({
 }: {
   defaultValue?: string | undefined;
   label: string;
+  max?: string;
   maxLength?: number;
   min?: string | undefined;
   name: string;
@@ -238,6 +247,7 @@ const Input = ({
     <input
       className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
       defaultValue={defaultValue}
+      max={max}
       maxLength={maxLength}
       min={min}
       name={name}

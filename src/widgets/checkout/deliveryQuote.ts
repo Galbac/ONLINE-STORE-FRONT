@@ -1,4 +1,12 @@
-import type { DeliveryCalculateResponse, DeliveryOptionsResponse } from "@/entities/delivery";
+import type { DeliveryCalculateResponse, DeliveryOptionsResponse, DeliveryTimeSlotResponse } from "@/entities/delivery";
+
+export function bookingDeadline(slot: DeliveryTimeSlotResponse) {
+  return slot.booking_closes_at ? Date.parse(slot.booking_closes_at) : Infinity;
+}
+
+export function canBook(slot: DeliveryTimeSlotResponse, now = Date.now()) {
+  return slot.available && bookingDeadline(slot) > now;
+}
 
 export type DeliveryQuote = { key: string; attempt: number } & (
   | { calculation: DeliveryCalculateResponse; error?: never }

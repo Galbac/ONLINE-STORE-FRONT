@@ -14,6 +14,15 @@ vm.runInNewContext(
   { exports: quoteModule },
 );
 
+test("booking closes at the server deadline even if checkout stayed open", () => {
+  const slot = { available: true, booking_closes_at: "2026-12-23T08:15:00+03:00" };
+  const limit = Date.parse("2026-12-23T05:15:00Z");
+  assert.equal(quoteModule.canBook(slot, limit - 1), true);
+  assert.equal(quoteModule.canBook(slot, limit), false);
+  assert.equal(quoteModule.canBook({ ...slot, available: false }, limit - 1), false);
+  assert.equal(quoteModule.canBook({ available: true }, limit), true);
+});
+
 const base = {
   key: "delivery",
   attempt: 0,

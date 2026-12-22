@@ -47,6 +47,12 @@ export const AdminPromoCodeFormView = ({
     setIsPending(true);
     setError(null);
 
+    const codeLength = Array.from(String(payload.code ?? "").toUpperCase()).length;
+    if (codeLength < 2 || codeLength > 50) {
+      setError("Код должен содержать от 2 до 50 символов.");
+      setIsPending(false);
+      return;
+    }
     if (typeof payload.starts_at === "string" && typeof payload.ends_at === "string") {
       if (new Date(payload.starts_at).getTime() >= new Date(payload.ends_at).getTime()) {
         setError("Дата начала должна быть строго раньше даты окончания.");
@@ -108,7 +114,7 @@ export const AdminPromoCodeFormView = ({
           <div className="space-y-6">
             <Card title="Условия промокода">
               <div className="grid gap-4 md:grid-cols-2">
-                <Input defaultValue={promoCode?.code} label="Код" name="code" required />
+                <Input defaultValue={promoCode?.code} label="Код (2–50 символов)" name="code" required />
                 <Input defaultValue={promoCode?.name ?? undefined} label="Название" name="name" required={!isEditMode} />
                 <label className="block">
                   <span className="mb-2 block text-sm font-bold">Тип скидки</span>
@@ -333,6 +339,8 @@ const Input = ({
         className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
         defaultValue={defaultValue}
         min={min}
+        minLength={name === "code" ? 2 : undefined}
+        maxLength={name === "code" ? 50 : undefined}
         name={name}
         required={required}
         step={step}

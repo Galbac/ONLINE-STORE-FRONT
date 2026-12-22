@@ -5,10 +5,12 @@ export interface AdminDeliverySettingsResponse {
   default_city?: string | null;
   delivery_comment?: string | null;
   delivery_enabled: boolean;
+  delivery_title: string;
   free_delivery_from?: string | null;
   min_order_amount: string;
   pickup_comment?: string | null;
   pickup_enabled: boolean;
+  pickup_title: string;
   time_slots_enabled: boolean;
   updated_at?: string | null;
 }

@@ -24,6 +24,7 @@ import {
   getStoredAccessToken,
 } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
+import { checkoutMethods } from "../deliveryQuote";
 import { CheckoutView } from "./CheckoutView";
 
 interface CheckoutPageState {
@@ -62,7 +63,7 @@ export const CheckoutPage = () => {
         const accessToken = await ensureAccessToken();
         if (!accessToken || !isActive) return;
         const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
-        const [cart, addresses, deliveryOptions, pickupPoints, userMe] = await Promise.all([
+        const [cart, addresses, options, pickupPoints, userMe] = await Promise.all([
           cartApi.get(accessToken, selectedStoreId, true),
           profileApi.getAllAddresses(accessToken),
           deliveryApi.getOptions(),
@@ -70,6 +71,7 @@ export const CheckoutPage = () => {
           userApi.getMe(accessToken).catch(() => null),
         ]);
 
+        const deliveryOptions = checkoutMethods(options, pickupPoints.items.length > 0);
         const defaultAddress =
           addresses.find((address) => address.is_default) ?? addresses[0];
         const defaultPickupPoint =
@@ -79,7 +81,7 @@ export const CheckoutPage = () => {
 
         const initialMethod = deliveryOptions.delivery.enabled ? "delivery" : "pickup";
         const slotsEnabled = deliveryOptions[initialMethod].has_time_slots ?? deliveryOptions.delivery.has_time_slots ?? true;
-        const timeSlots: DeliveryTimeSlotsResponse = slotsEnabled && cart.items.some((item) => item.is_available) ? await deliveryApi.getTimeSlots({
+        const timeSlots: DeliveryTimeSlotsResponse = deliveryOptions.available && slotsEnabled && cart.items.some((item) => item.is_available) ? await deliveryApi.getTimeSlots({
           date: today,
           delivery_type: initialMethod,
           address_id: initialMethod === "delivery" ? defaultAddress?.id ?? null : null,
@@ -173,6 +175,8 @@ export const CheckoutPage = () => {
   const content =
     state.status === "loading" ? (
       <PageLoading />
+    ) : state.status === "ready" && deliveryOptions && !deliveryOptions.delivery.enabled && !deliveryOptions.pickup.enabled ? (
+      <CheckoutErrorView unavailable />
     ) : state.status === "ready" &&
     addresses &&
     cart &&
@@ -205,14 +209,18 @@ export const CheckoutPage = () => {
   );
 };
 
-const CheckoutErrorView = () => {
+const CheckoutErrorView = ({ unavailable = false }) => {
   return (
     <main className="bg-bg-primary min-h-[70vh]">
       <Container className="py-10 md:py-14">
         <section className="border-border max-w-2xl rounded-2xl border bg-white p-6 shadow-xs md:p-9">
-          <h1 className="text-text-primary text-2xl font-bold">Не удалось открыть оформление заказа</h1>
+          <h1 className="text-text-primary text-2xl font-bold">
+            {unavailable ? "Сейчас нет доступных способов получения" : "Не удалось открыть оформление заказа"}
+          </h1>
           <p className="text-text-secondary mt-3 text-sm leading-relaxed">
-            Возникла ошибка при получении корзины или доступных способов доставки. Попробуйте обновить страницу.
+            {unavailable
+              ? "Товары остались в корзине. Попробуйте оформить заказ позже."
+              : "Возникла ошибка при получении корзины или доступных способов доставки. Попробуйте обновить страницу."}
           </p>
           <button
             type="button"

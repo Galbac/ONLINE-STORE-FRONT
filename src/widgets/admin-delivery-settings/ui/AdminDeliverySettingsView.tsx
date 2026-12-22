@@ -33,10 +33,12 @@ export const AdminDeliverySettingsView = ({
       .updateSettings({
         base_delivery_price: getRequiredFormValue(formData, "base_delivery_price"),
         default_city: getNullableFormValue(formData, "default_city"),
+        delivery_title: getRequiredFormValue(formData, "delivery_title"),
         delivery_comment: getNullableFormValue(formData, "delivery_comment"),
         delivery_enabled: formData.get("delivery_enabled") === "true",
         free_delivery_from: getNullableFormValue(formData, "free_delivery_from"),
         min_order_amount: getRequiredFormValue(formData, "min_order_amount"),
+        pickup_title: getRequiredFormValue(formData, "pickup_title"),
         pickup_comment: getNullableFormValue(formData, "pickup_comment"),
         pickup_enabled: formData.get("pickup_enabled") === "true",
         time_slots_enabled: formData.get("time_slots_enabled") === "true",
@@ -124,6 +126,20 @@ export const AdminDeliverySettingsView = ({
             onChange={setCity} onSelect={item => { setCity(item.city); changes.bindings.onChange(); }} />
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <Input
+            defaultValue={settings.delivery_title}
+            label="Название доставки"
+            name="delivery_title"
+            maxLength={255}
+            required
+          />
+          <Input
+            defaultValue={settings.pickup_title}
+            label="Название самовывоза"
+            name="pickup_title"
+            maxLength={255}
+            required
+          />
           <Textarea
             defaultValue={settings.delivery_comment ?? undefined}
             label="Комментарий доставки"
@@ -201,6 +217,7 @@ const SelectBoolean = ({
 const Input = ({
   defaultValue,
   label,
+  maxLength,
   min,
   name,
   required = false,
@@ -209,6 +226,7 @@ const Input = ({
 }: {
   defaultValue?: string | undefined;
   label: string;
+  maxLength?: number;
   min?: string | undefined;
   name: string;
   required?: boolean;
@@ -220,6 +238,7 @@ const Input = ({
     <input
       className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
       defaultValue={defaultValue}
+      maxLength={maxLength}
       min={min}
       name={name}
       required={required}
@@ -243,6 +262,7 @@ const Textarea = ({
     <textarea
       className="border-border focus:border-accent-primary bg-bg-primary min-h-28 w-full resize-y rounded-lg border px-3 py-3 text-sm transition outline-none"
       defaultValue={defaultValue}
+      maxLength={1000}
       name={name}
     />
   </label>

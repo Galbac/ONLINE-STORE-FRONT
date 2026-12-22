@@ -75,3 +75,17 @@ test("no quote is sent during cart repricing or without a location", () => {
     assert.equal(view.pending, false);
   }
 });
+
+test("Отключённые способы получения и отсутствие активных точек", () => {
+  const options = { delivery: { enabled: false }, pickup: { enabled: true } };
+  const methods = quoteModule.checkoutMethods;
+  assert.equal(methods(options, false).available, false);
+  assert.equal(methods(options, true).available, true);
+  options.pickup.has_pickup_points = false;
+  assert.equal(methods(options, true).available, false);
+  options.delivery.enabled = true;
+  const result = methods(options, true);
+  assert.equal(result.available, true);
+  assert.equal(result.pickup.enabled, false);
+  assert.equal(options.pickup.enabled, true);
+});

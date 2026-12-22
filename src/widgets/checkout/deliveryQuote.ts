@@ -1,4 +1,4 @@
-import type { DeliveryCalculateResponse } from "@/entities/delivery";
+import type { DeliveryCalculateResponse, DeliveryOptionsResponse } from "@/entities/delivery";
 
 export type DeliveryQuote = { key: string; attempt: number } & (
   | { calculation: DeliveryCalculateResponse; error?: never }
@@ -36,5 +36,14 @@ export function deliveryQuoteState({
     error: current?.error,
     outsideZone: calculation?.available === false,
     minOrderAmount: Number(calculation?.min_order_amount ?? minimum),
+  };
+}
+
+export function checkoutMethods(options: DeliveryOptionsResponse, hasPickupPoints: boolean) {
+  const pickup = options.pickup.enabled && options.pickup.has_pickup_points !== false && hasPickupPoints;
+  return {
+    ...options,
+    pickup: { ...options.pickup, enabled: pickup },
+    available: options.delivery.enabled || pickup,
   };
 }

@@ -193,6 +193,7 @@ export const API_ENDPOINTS = {
   },
   FEEDBACK: {
     SUBMIT: "/api/feedback",
+    PROFILE: "/api/profile/feedback",
     ADMIN_LIST: "/api/admin/feedback",
     UPDATE_STATUS: (feedbackId: number): string => `/api/admin/feedback/${feedbackId}/status`,
   },

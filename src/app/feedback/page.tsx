@@ -22,7 +22,7 @@ import {
   UploadCloud,
   X,
 } from "lucide-react";
-import { apiClient, API_ENDPOINTS, extractErrorMessage } from "@/shared/api";
+import { apiClient, API_ENDPOINTS, ensureAccessToken, extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { Button, Container } from "@/shared/ui";
@@ -244,7 +244,7 @@ export default function FeedbackPage() {
           return {filename: file.name, mime_type: file.type, content_base64: content};
         }));
         const res = await apiClient.post<FeedbackCreatePayload, FeedbackResponsePayload>(
-          API_ENDPOINTS.FEEDBACK.SUBMIT,
+          (await ensureAccessToken()) ? API_ENDPOINTS.FEEDBACK.PROFILE : API_ENDPOINTS.FEEDBACK.SUBMIT,
           {
             name: name.trim(),
             email: email.trim() || null,

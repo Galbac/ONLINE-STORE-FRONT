@@ -7,7 +7,22 @@ export interface DayScheduleItem {
   close_time: string | null;
 }
 
+export type HomeSection = "shortcuts" | "account" | "stories" | "collections" | "discounts" | "popular" | "catalog";
+
+export interface MobileHomeSettings {
+  show_banner: boolean;
+  story_seconds: number;
+  sections: HomeSection[];
+  collection_ids: number[];
+  collections_title: string;
+  discounts_title: string;
+  popular_title: string;
+  shelf_limit: number;
+}
+
 export interface AdminSettingsResponse {
+  mobile_home?: MobileHomeSettings;
+  promo_codes_enabled?: boolean;
   address?: string | null;
   currency: string;
   default_city?: string | null;
@@ -41,6 +56,6 @@ export interface AdminSettingsResponse {
   current_status_text?: string | null;
 }
 
-export type AdminSettingsPayloadValue = CustomerAuthSettings | boolean | number | string | DayScheduleItem[] | RegistrationMethod[] | null;
+export type AdminSettingsPayloadValue = Partial<MobileHomeSettings> | CustomerAuthSettings | boolean | number | string | DayScheduleItem[] | RegistrationMethod[] | null;
 
 export type AdminSettingsPayload = Record<string, AdminSettingsPayloadValue>;

@@ -1,0 +1,154 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { adminCategoryApi, type AdminCategoryListItemResponse } from "@/entities/admin-category";
+import type { HomeSection, MobileHomeSettings } from "@/entities/admin-settings";
+import { getStoredAdminAccessToken } from "@/shared/api";
+
+const titles: Record<HomeSection, string> = {
+  shortcuts: "Быстрые действия",
+  account: "Бонусы, избранное и заказы",
+  stories: "Истории",
+  collections: "Подборки категорий",
+  discounts: "Товары со скидкой",
+  popular: "Популярные товары",
+  catalog: "Каталог",
+};
+const control = "mt-1 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:border-emerald-600";
+const icon = "grid size-10 shrink-0 place-items-center rounded-lg hover:bg-slate-100 disabled:opacity-30";
+
+export function homeChanges(before?: MobileHomeSettings, next?: MobileHomeSettings): Partial<MobileHomeSettings> {
+  if (!before || !next) return {};
+  return Object.fromEntries(Object.entries(next).filter(([key, value]) =>
+    JSON.stringify(before[key as keyof MobileHomeSettings]) !== JSON.stringify(value),
+  ));
+}
+
+export function move<T>(items: T[], index: number, by: number): T[] {
+  const target = index + by;
+  const source = items[index];
+  const destination = items[target];
+  if (source === undefined || destination === undefined) return items;
+  const copy = items.slice();
+  copy[index] = destination;
+  copy[target] = source;
+  return copy;
+}
+
+function Arrows({ index, length, title, change }: {
+  index: number; length: number; title: string; change: (delta: number) => void;
+}) {
+  return (
+    <div className="flex">
+      <button type="button" className={icon} aria-label={`Выше — ${title}`} disabled={index === 0} onClick={() => change(-1)}>
+        <ArrowUp size={17} />
+      </button>
+      <button type="button" className={icon} aria-label={`Ниже — ${title}`} disabled={index === length - 1} onClick={() => change(1)}>
+        <ArrowDown size={17} />
+      </button>
+    </div>
+  );
+}
+
+export function MobileHomeEditor({ value, onChange, disabled }: {
+  value: MobileHomeSettings; onChange: (home: MobileHomeSettings) => void; disabled: boolean;
+}) {
+  const [categories, setCategories] = useState<AdminCategoryListItemResponse[]>();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const { sections, collection_ids: ids } = value;
+  const update = (patch: Partial<MobileHomeSettings>) => onChange({ ...value, ...patch });
+  const load = async () => {
+    if (categories || loading) return;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const rows = await adminCategoryApi.getAll(getStoredAdminAccessToken());
+      setCategories(rows.filter(row => row.is_active && !row.is_deleted));
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <fieldset className="mt-6 min-w-0 rounded-xl border border-slate-200 p-4" disabled={disabled}>
+      <legend className="px-1 text-sm font-bold">Мобильное приложение</legend>
+      <p className="text-sm text-slate-600">После сохранения обновите главную страницу приложения. Изображения и ссылки меняются в разделе «Баннеры».</p>
+      <label className="my-4 flex items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" className="size-4 accent-emerald-700" checked={value.show_banner}
+          onChange={e => update({ show_banner: e.target.checked })} />
+        Большой баннер вверху
+      </label>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="min-w-0">
+          <h3 className="mb-2 text-sm font-bold">Порядок разделов</h3>
+          {[...sections, ...(Object.keys(titles) as HomeSection[]).filter(key => !sections.includes(key))].map((key, index) => {
+            const enabled = sections.includes(key);
+            return (
+              <div key={key} className="flex min-h-11 items-center gap-2 border-b border-slate-100">
+                <label className="flex min-w-0 flex-1 items-center gap-2 py-2 text-sm">
+                  <input type="checkbox" className="size-4 shrink-0 accent-emerald-700" checked={enabled}
+                    disabled={enabled && sections.length === 1}
+                    onChange={() => update({ sections: enabled ? sections.filter(s => s !== key) : [...sections, key] })} />
+                  {titles[key]}
+                </label>
+                {enabled && <Arrows title={titles[key]} index={index} length={sections.length}
+                  change={by => update({ sections: move(sections, index, by) })} />}
+              </div>
+            );
+          })}
+          <p className="mt-2 text-xs text-slate-500">Оставьте хотя бы один раздел. Пустые полки автоматически скрываются.</p>
+        </div>
+        <div className="min-w-0 space-y-3">
+          {(["collections", "discounts", "popular"] as const).map(key => {
+            const field = `${key}_title` as const;
+            return (
+              <label key={field} className="block text-sm font-medium">
+                {titles[key]}
+                <input className={control} required maxLength={40} pattern=".*\S.*" value={value[field]}
+                  onChange={e => update({ [field]: e.target.value })} />
+              </label>
+            );
+          })}
+          <label className="block text-sm font-medium">
+            Длительность истории в секундах
+            <input className={control} required type="number" min={3} max={60} value={value.story_seconds || ""}
+              onChange={e => update({ story_seconds: Number(e.target.value) })} />
+          </label>
+          <label className="block text-sm font-medium">
+            Товаров на полке
+            <input className={control} required type="number" min={1} max={24} value={value.shelf_limit || ""}
+              onChange={e => update({ shelf_limit: Number(e.target.value) })} />
+          </label>
+        </div>
+      </div>
+      <details className="mt-4 border-t border-slate-200 pt-4" onToggle={e => { if (e.currentTarget.open) void load(); }}>
+        <summary className="cursor-pointer text-sm font-bold">Категории в подборках · {ids.length || "Автоматически"}</summary>
+        <p className="my-2 text-xs text-slate-600">Выберите до 24 категорий. Если список пуст, приложение возьмёт первые доступные категории в порядке каталога.</p>
+        {failed && <button type="button" className="py-2 text-sm text-red-700" onClick={load}>Не удалось загрузить категории. Повторить</button>}
+        {loading && <p role="status">Загрузка категорий…</p>}
+        {categories && (
+          <select aria-label="Добавить категорию в подборки" className={control} value="" disabled={ids.length >= 24}
+            onChange={e => { if (e.target.value) update({ collection_ids: [...ids, Number(e.target.value)] }); }}>
+            <option value="">Добавить категорию</option>
+            {categories.filter(row => !ids.includes(row.id)).map(row => <option key={row.id} value={row.id}>{row.name} · № {row.id}</option>)}
+          </select>
+        )}
+        {ids.map((id, index) => {
+          const title = categories?.find(row => row.id === id)?.name ?? (categories ? `Недоступна · № ${id}` : `Категория № ${id}`);
+          return (
+            <div key={id} className="flex items-center border-b border-slate-100 py-1 text-sm">
+              <span className="min-w-0 flex-1 break-words">{title}</span>
+              <Arrows title={title} index={index} length={ids.length} change={by => update({ collection_ids: move(ids, index, by) })} />
+              <button type="button" aria-label={`Убрать — ${title}`} className={icon}
+                onClick={() => update({ collection_ids: ids.filter(n => n !== id) })}><X size={17} /></button>
+            </div>
+          );
+        })}
+      </details>
+    </fieldset>
+  );
+}

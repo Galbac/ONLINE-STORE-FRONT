@@ -16,6 +16,7 @@ import { CustomerAuthOptions, readCustomerAuth } from "./CustomerAuthOptions";
 import { localizeErrorMessage } from "@/shared/lib/format";
 import { notifySettingsUpdated } from "@/entities/settings";
 import { AddressInput } from "@/features/address-search";
+import { MobileHomeEditor, homeChanges } from "./MobileHomeEditor";
 import { WeeklyScheduleEditor } from "./WeeklyScheduleEditor";
 import { PhoneInput } from "@/shared/ui/phone-input";
 import { normalizePhoneNumber } from "@/shared/lib/format/phone";
@@ -31,7 +32,10 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
   useEffect(() => setSiteOrigin(window.location.origin), []);
   const [schedule, setSchedule] = useState<DayScheduleItem[] | null>(initialSettings.schedule ?? null);
   const scheduleChanged = JSON.stringify(schedule) !== JSON.stringify(settings.schedule ?? null);
-  const changes = useFormChanges(settings, scheduleChanged);
+  const [home, setHome] = useState(initialSettings.mobile_home);
+  const homePatch = homeChanges(settings.mobile_home, home);
+  const homeChanged = Object.keys(homePatch).length > 0;
+  const changes = useFormChanges(settings, scheduleChanged || homeChanged);
   const [workingHours, setWorkingHours] = useState<string>(initialSettings.working_hours ?? "");
   const [paymentProvider, setPaymentProvider] = useState<string>(initialSettings.payment_provider || "yookassa");
   const [robokassaIsTest, setRobokassaIsTest] = useState<boolean>(Boolean(initialSettings.robokassa_is_test));
@@ -57,6 +61,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
     }
     const payload = getSettingsPayload(formData, settings, schedule);
 
+    if (homeChanged) payload.mobile_home = homePatch;
     if (Object.keys(payload).length === 0) {
       setIsPending(false);
       setMessage("Нет изменений для сохранения.");
@@ -67,6 +72,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
       .update(payload)
       .then((response) => {
         setSettings(response);
+        setHome(response.mobile_home);
         setCity(response.default_city ?? "");
         setPaymentRevision((current) => current + 1);
         if (response.schedule) setSchedule(response.schedule);
@@ -190,6 +196,9 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
             label="Оплата при получении"
             name="pay_on_delivery_enabled"
           />
+          {settings.promo_codes_enabled !== undefined && (
+            <SelectBoolean defaultValue={settings.promo_codes_enabled} label="Приём промокодов" name="promo_codes_enabled" />
+          )}
           <SelectBoolean
             defaultValue={settings.maintenance_mode}
             label="Режим техобслуживания (сайт на паузе)"
@@ -347,6 +356,8 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           )}
         </div>
 
+        {home && <MobileHomeEditor value={home} onChange={setHome} disabled={isPending} />}
+
         {message || error ? (
           <div className="mt-5">
             <Alert tone={error ? "error" : "success"}>{error || message}</Alert>
@@ -354,7 +365,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         ) : null}
         <button
           className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-          disabled={isPending || (!changes.changed && !scheduleChanged)}
+          disabled={isPending || (!changes.changed && !scheduleChanged && !homeChanged)}
           type="submit"
         >
           <Save size={16} />
@@ -551,6 +562,9 @@ const getSettingsPayload = (
     yookassa_shop_id: getNullableFormValue(formData, "yookassa_shop_id"),
   };
   const payload: AdminSettingsPayload = {};
+  if (formData.has("promo_codes_enabled") && currentSettings.promo_codes_enabled !== undefined) {
+    addChangedField(payload, "promo_codes_enabled", getBooleanFormValue(formData, "promo_codes_enabled"), currentSettings.promo_codes_enabled);
+  }
   if (currentSettings.customer_auth) {
     const auth = readCustomerAuth(formData, currentSettings.customer_auth);
     if (auth) payload.customer_auth = auth;

@@ -24,6 +24,11 @@ test("legal documents use fixed names and routes", () => {
   ]);
 });
 
+const mobileHome = moduleFor("src/widgets/admin-settings/ui/MobileHomeEditor.tsx", {
+  react: {}, "react/jsx-runtime": require("react/jsx-runtime"), "lucide-react": {},
+  "@/entities/admin-category": {}, "@/shared/api": {},
+});
+
 const { getSettingsPayload } = moduleFor("src/widgets/admin-settings/ui/AdminSettingsView.tsx", {
   "@/features/address-search": {},
   "@/shared/lib/useFormChanges": {}, "@/shared/ui/phone-input": {},
@@ -33,7 +38,7 @@ const { getSettingsPayload } = moduleFor("src/widgets/admin-settings/ui/AdminSet
     "@/shared/config": moduleFor("src/shared/config/registration.ts", {}),
     "lucide-react": {}, "react/jsx-runtime": require("react/jsx-runtime"),
   }),
-  "./WeeklyScheduleEditor": {}, "@/shared/config": { ROUTES: routes, ...moduleFor("src/shared/config/registration.ts", {}) },
+  "./MobileHomeEditor": mobileHome, "./WeeklyScheduleEditor": {}, "@/shared/config": { ROUTES: routes, ...moduleFor("src/shared/config/registration.ts", {}) },
   "@/shared/lib/format/phone": { normalizePhoneNumber: phone => phone ? "+" + phone.replace(/\D/g, "") : "" },
 }, "\nexport { getSettingsPayload };\n");
 
@@ -86,4 +91,22 @@ test("app access settings change independently of website settings and ignore di
   assert.deepEqual(auth.website.registration, ["sms"]);
   assert.deepEqual(auth.app.registration, ["sms", "call"]);
   assert.deepEqual(auth.website.login.sort(), options.login.slice().sort());
+});
+
+test("mobile home preserves unchanged settings and selection order", () => {
+  const before = { sections: ["catalog", "account"], collection_ids: [31, 40, 27], story_seconds: 12, show_banner: true };
+  const reordered = mobileHome.move(before.collection_ids, 2, -1);
+  assert.deepEqual(before.collection_ids, [31, 40, 27]);
+  assert.deepEqual(reordered, [31, 27, 40]);
+  assert.deepEqual(plain(mobileHome.homeChanges(before, { ...before, collection_ids: reordered })), { collection_ids: [31, 27, 40] });
+  assert.deepEqual(plain(mobileHome.homeChanges(before, structuredClone(before))), {});
+  assert.deepEqual(plain(mobileHome.homeChanges(before, { ...before, show_banner: false, collection_ids: [] })), { show_banner: false, collection_ids: [] });
+});
+
+test("promo switch preserves the stored flag when omitted", () => {
+  const form = new FormData();
+  const current = { promo_codes_enabled: true };
+  assert.equal("promo_codes_enabled" in getSettingsPayload(form, current, null), false);
+  form.set("promo_codes_enabled", "false");
+  assert.equal(getSettingsPayload(form, current, null).promo_codes_enabled, false);
 });

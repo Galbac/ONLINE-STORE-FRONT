@@ -402,6 +402,7 @@ export const CheckoutView = ({
 
     const request: OrderCreateRequest = {
       expected_cart_total: String(summary.final_price),
+      expected_delivery_price: String(deliveryPrice),
       delivery_type: deliveryType,
       payment_method: paymentMethod,
       customer_name: contact.name,
@@ -496,6 +497,9 @@ export const CheckoutView = ({
         if (err instanceof ApiError && err.status === 403 && err.data?.code === "PHONE_VERIFICATION_REQUIRED") {
           setIsVerifyModalOpen(true);
           setErrorMessage("Необходимо подтвердить номер телефона перед созданием заказа.");
+        } else if (err instanceof ApiError && err.status === 409 && err.data?.code === "DELIVERY_PRICE_CHANGED") {
+          setDeliveryRetry(value => value + 1);
+          setErrorMessage("Стоимость получения изменилась. Проверьте новый итог и подтвердите заказ ещё раз.");
         } else if (err instanceof ApiError && err.status === 409 && err.data?.code === "LOYALTY_BALANCE_CHANGED") {
           const available = Number(err.data.available_points);
           const balance = Number.isSafeInteger(available) && available >= 0 ? available : 0;

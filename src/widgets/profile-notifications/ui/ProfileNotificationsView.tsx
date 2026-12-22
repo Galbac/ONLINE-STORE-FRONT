@@ -602,12 +602,12 @@ const NotificationItem = ({
           {notification.read_at && isMounted && (
             <span>• Прочитано {formatDateTime(notification.read_at)}</span>
           )}
-          {notification.type.includes("order") && (
+          {(notification.order_id != null || notification.type.includes("order")) && (
             <Link
-              href={ROUTES.PROFILE_ORDERS}
+              href={notification.order_id != null ? ROUTES.PROFILE_ORDER(notification.order_id) : ROUTES.PROFILE_ORDERS}
               className="inline-flex items-center gap-1 font-bold text-emerald-600 hover:text-emerald-700 min-h-[32px]"
             >
-              <span>К заказам</span>
+              <span>{notification.order_id != null ? "К заказу" : "К заказам"}</span>
               <ChevronRight size={14} />
             </Link>
           )}

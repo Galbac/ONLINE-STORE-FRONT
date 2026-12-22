@@ -7,6 +7,7 @@ export interface NotificationListParams {
 
 export interface NotificationResponse {
   id: number;
+  order_id?: number | null;
   type: string;
   title: string;
   message: string;

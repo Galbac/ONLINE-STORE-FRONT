@@ -17,6 +17,8 @@ interface BannerItem {
   id: number;
   title: string;
   subtitle?: string | null;
+  mobile_image_url?: string | null;
+  button_text?: string | null;
   badge?: string | null;
   link?: string | null;
   image_url?: string | null;
@@ -56,6 +58,8 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
+  const [mobileImage, setMobileImage] = useState("");
+  const [buttonText, setButtonText] = useState("");
   const [badge, setBadge] = useState("");
   const [link, setLink] = useState("/catalog");
   const [bgColor, setBgColor] = useState("#059669");
@@ -70,6 +74,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
 
   const resetForm = () => {
     setSelectedImage(null);
+    setMobileImage(""); setButtonText("");
     setTitle(""); setSubtitle(""); setBadge(""); setLink("/catalog");
     setBgColor("#059669"); setSortOrder(0); setImageUrl("");
     setIsActive(true); setEditingId(null); setError(null);
@@ -77,6 +82,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
 
   const handleEdit = (banner: BannerItem) => {
     setSelectedImage(null);
+    setMobileImage(banner.mobile_image_url ?? ""); setButtonText(banner.button_text ?? "");
     setTitle(banner.title); setSubtitle(banner.subtitle ?? ""); setBadge(banner.badge ?? "");
     setLink(banner.link ?? ""); setBgColor(banner.bg_color); setSortOrder(banner.sort_order);
     setImageUrl(banner.image_url ?? ""); setIsActive(banner.is_active);
@@ -136,6 +142,8 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
         const payload = {
             title: title.trim(),
             subtitle: subtitle.trim() || null,
+            button_text: buttonText.trim() || null,
+            mobile_image_url: mobileImage.trim() || null,
             badge: badge.trim() || null,
             link: link.trim() || null,
             bg_color: bgColor,
@@ -213,6 +221,18 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               />
             </div>
             <div>
+              <label htmlFor="banner-mobile" className="block text-xs font-semibold text-slate-700 mb-1">Обложка в приложении (ссылка, формат 1∶1)</label>
+              <input id="banner-mobile" maxLength={500} placeholder="По умолчанию основное изображение"
+                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
+                value={mobileImage} onChange={(e) => setMobileImage(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="banner-button" className="block text-xs font-semibold text-slate-700 mb-1">Текст кнопки</label>
+              <input id="banner-button" maxLength={32} placeholder="К товарам"
+                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
+                value={buttonText} onChange={(e) => setButtonText(e.target.value)} />
+            </div>
+            <div>
               <label htmlFor="banner-subtitle" className="block text-xs font-semibold text-slate-700 mb-1">Подзаголовок</label>
               <input
                 id="banner-subtitle"
@@ -247,6 +267,9 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                 value={link}
                 onChange={(e) => setLink(e.target.value)}
               />
+              <p className="mt-1 text-xs text-slate-500">
+                Для покупки из истории укажите путь к товару вида /product/moloko. Для подборки вставьте ссылку на раздел каталога.
+              </p>
             </div>
             <div>
               <label htmlFor="banner-bg-color" className="block text-xs font-semibold text-slate-700 mb-1">Цвет подложки</label>

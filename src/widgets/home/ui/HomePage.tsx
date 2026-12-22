@@ -416,6 +416,7 @@ interface BannerItem {
   id: number;
   title: string;
   subtitle?: string | null;
+  button_text?: string | null;
   badge?: string | null;
   link?: string | null;
   bg_color?: string;
@@ -448,7 +449,7 @@ const PromoBanners = ({ banners }: { banners: BannerItem[] }) => {
             <h3 className="mt-3 text-xl leading-tight font-extrabold">{b.title}</h3>
             {b.subtitle && <p className="mt-1 text-sm">{b.subtitle}</p>}
             <span className="mt-auto inline-flex items-center gap-1.5 pt-4 text-xs font-bold transition-transform group-hover:translate-x-1">
-              Смотреть акцию <ArrowRight size={14} />
+              {b.button_text || "Смотреть акцию"} <ArrowRight size={14} />
             </span>
           </div>
           <BannerImage

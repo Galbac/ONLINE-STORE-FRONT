@@ -7,8 +7,9 @@ const ts = require("typescript");
 
 function fixture(confirmed, search = "", imageUrl = "") {
   const banner = { id: 45, title: "Баннер", bg_color: "#059669", sort_order: 0, is_active: true };
-  const state = [{ items: [banner], total: 1, page: 1, limit: 10, pages: 1 }, false, new URLSearchParams(search).get("q") ?? "", true, banner.title, "", "", "/catalog", banner.bg_color, 0, imageUrl, true, 45, null];
+  const state = [{ items: [banner], total: 1, page: 1, limit: 10, pages: 1 }, false, new URLSearchParams(search).get("q") ?? "", true, banner.title, "", "", "", "", "/catalog", banner.bg_color, 0, imageUrl, true, 45, null];
   const calls = [];
+  const patches = [];
   const tasks = [];
   let cursor = 0;
   const noop = () => null;
@@ -27,7 +28,7 @@ function fixture(confirmed, search = "", imageUrl = "") {
     } } },
     "@/shared/ui": { Button: noop },
     "@/shared/ui/pagination": { Pagination: noop, useListRequest: noop, useListPagination: () => ({ page: 1, limit: 10, searchParams: new URLSearchParams(search), setPage: (page, filters) => calls.push([page, { ...filters }]), changeLimit: noop }) },
-    "@/shared/api": { getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error", adminApiClient: { patch: async (url, data) => calls.push([url, data.bg_color, data.image_url]), delete: async url => calls.push(url), get: async () => ({ items: [], pages: 0 }) } },
+    "@/shared/api": { getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error", adminApiClient: { patch: async (url, data) => { patches.push(data); calls.push([url, data.bg_color, data.image_url]); }, delete: async url => calls.push(url), get: async () => ({ items: [], pages: 0 }) } },
   };
   const module = { exports: {} };
   const source = fs.readFileSync(path.join(__dirname, "../src/app/(admin-panel)/admin/banners/AdminBannersView.tsx"), "utf8");
@@ -42,7 +43,7 @@ function fixture(confirmed, search = "", imageUrl = "") {
     if (!value?.props) return [];
     return [value, ...nodes(value.props.children)];
   }
-  return { calls, render, nodes,
+  return { calls, patches, render, nodes,
     save: async () => {
       nodes(render()).find(e => e.type === "form").props.onSubmit({ preventDefault() {} });
       await Promise.all(tasks);
@@ -134,3 +135,14 @@ for (const replacing of [false, true]) {
     assert.deepEqual(f.calls, [["/api/admin/banners/45", "#059669", null]]);
   });
 }
+
+test("mobile banner artwork and button label are trimmed and saved independently", async () => {
+  const f = fixture(true, "", "/media/main.png");
+  for (const [id, value] of [["banner-mobile", " /media/mobile.png "], ["banner-button", " К товарам "]]) {
+    f.nodes(f.render()).find(n => n.props.id === id).props.onChange({ target: { value } });
+  }
+  await f.save();
+  assert.equal(f.patches[0].image_url, "/media/main.png");
+  assert.equal(f.patches[0].mobile_image_url, "/media/mobile.png");
+  assert.equal(f.patches[0].button_text, "К товарам");
+});

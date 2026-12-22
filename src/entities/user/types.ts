@@ -1,6 +1,12 @@
 import type { UserRole } from "@/entities/auth";
 
 export interface UserMeResponse {
+  has_password?: boolean;
+  is_email_verified?: boolean;
+  surname?: string | null;
+  patronymic?: string | null;
+  birth_date?: string | null;
+  city?: string | null;
   id: number;
   name: string;
   phone: string;

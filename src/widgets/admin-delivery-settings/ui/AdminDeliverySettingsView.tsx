@@ -1,8 +1,10 @@
 "use client";
 
+import { AddressInput } from "@/features/address-search";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Save } from "lucide-react";
 import { adminDeliveryApi, type AdminDeliverySettingsResponse } from "@/entities/admin-delivery";
 import { ROUTES } from "@/shared/config";
@@ -16,8 +18,8 @@ export const AdminDeliverySettingsView = ({
   settings: initialSettings,
 }: AdminDeliverySettingsViewProps) => {
   const [settings, setSettings] = useState(initialSettings);
+  const [city, setCity] = useState(initialSettings.default_city ?? "");
   const changes = useFormChanges(settings);
-  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
 
@@ -25,7 +27,6 @@ export const AdminDeliverySettingsView = ({
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     setIsPending(true);
-    setMessage(null);
     setError(null);
 
     return adminDeliveryApi
@@ -42,7 +43,6 @@ export const AdminDeliverySettingsView = ({
       })
       .then((response) => {
         setSettings(response);
-        setMessage("Настройки доставки сохранены.");
         return true;
       })
       .catch((err: unknown) => {
@@ -63,8 +63,7 @@ export const AdminDeliverySettingsView = ({
         </p>
       </section>
 
-      {message ? <Alert tone="success">{message}</Alert> : null}
-      {error ? <Alert tone="error">{error}</Alert> : null}
+      {error ? <div role="alert" className="border-border bg-bg-primary text-error rounded-lg border p-4 text-sm font-bold">{error}</div> : null}
 
       <section className="grid gap-4 md:grid-cols-3">
         <SummaryCard
@@ -121,11 +120,8 @@ export const AdminDeliverySettingsView = ({
             step="0.01"
             type="number"
           />
-          <Input
-            defaultValue={settings.default_city ?? undefined}
-            label="Город по умолчанию"
-            name="default_city"
-          />
+          <AddressInput admin label="Город по умолчанию" name="default_city" required={false} value={city}
+            onChange={setCity} onSelect={item => { setCity(item.city); changes.bindings.onChange(); }} />
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <Textarea
@@ -154,22 +150,31 @@ export const AdminDeliverySettingsView = ({
 
 export const DeliveryTabs = () => {
   return (
-    <nav className="flex flex-wrap gap-2">
+    <nav aria-label="Разделы доставки" className="flex flex-wrap gap-2">
       <TabLink href={ROUTES.ADMIN_DELIVERY_SETTINGS}>Настройки</TabLink>
       <TabLink href={ROUTES.ADMIN_DELIVERY_ZONES}>Зоны</TabLink>
       <TabLink href={ROUTES.ADMIN_DELIVERY_PICKUP_POINTS}>Самовывоз</TabLink>
+      <TabLink href={ROUTES.ADMIN_ADDRESS_SEARCH}>Поиск адресов</TabLink>
     </nav>
   );
 };
 
-const TabLink = ({ children, href }: { children: ReactNode; href: string }) => (
-  <Link
-    className="border-border hover:bg-bg-hover rounded-lg border px-4 py-2 text-sm font-bold transition"
-    href={href}
-  >
-    {children}
-  </Link>
-);
+const TabLink = ({ children, href }: { children: ReactNode; href: string }) => {
+  const active = usePathname() === href;
+  return (
+    <Link
+      aria-current={active ? "page" : undefined}
+      className={`rounded-lg border px-4 py-2 text-sm font-bold transition-colors ${
+        active
+          ? "border-accent-primary bg-accent-primary text-accent-contrast"
+          : "border-border bg-bg-primary hover:bg-bg-hover"
+      }`}
+      href={href}
+    >
+      {children}
+    </Link>
+  );
+};
 
 const SelectBoolean = ({
   defaultValue,
@@ -248,19 +253,6 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => (
     <p className="text-text-secondary text-sm">{label}</p>
     <p className="text-text-primary mt-2 text-2xl font-bold">{value}</p>
   </article>
-);
-
-const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => (
-  <div
-    role={tone === "error" ? "alert" : "status"}
-    className={
-      tone === "success"
-        ? "border-border bg-bg-primary text-success rounded-lg border p-4 text-sm font-bold"
-        : "border-border bg-bg-primary text-error rounded-lg border p-4 text-sm font-bold"
-    }
-  >
-    {children}
-  </div>
 );
 
 const getRequiredFormValue = (formData: FormData, key: string): string => {

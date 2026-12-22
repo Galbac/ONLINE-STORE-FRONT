@@ -33,7 +33,7 @@ export const HeaderFavoritesLink = () => {
       }
 
       try {
-        await useFavoritesStore.getState().fetchFavorites();
+        await useFavoritesStore.getState().fetchFavorites({ background: true });
         const count = useFavoritesStore.getState().items.length;
         if (isMounted) {
           setItemsCount(count);

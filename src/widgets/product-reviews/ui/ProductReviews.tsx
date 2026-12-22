@@ -199,7 +199,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
   );
 
   if (isLoadingReviews) {
-    return <section role="status" aria-busy="true" className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">Загрузка отзывов…</section>;
+    return <section role="status" aria-busy="true" className="sr-only">Загрузка отзывов…</section>;
   }
 
   if (reviewsLoadError) {

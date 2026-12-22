@@ -74,7 +74,6 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
         name: response.name,
         phone: response.phone,
       }));
-      setMessage("Данные пользователя сохранены.");
     });
   };
 

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { LayoutGrid, MapPin, Phone } from "lucide-react";
 import { HeaderSearch } from "./HeaderSearch";
 import { ROUTES } from "@/shared/config";
-import { useDynamicStoreInfo } from "@/entities/settings";
+import { useDynamicStoreInfo, useStoreHours } from "@/entities/settings";
 import { Container, Logo, PwaInstallButton } from "@/shared/ui";
 import { HeaderCartLink } from "@/widgets/header/ui/HeaderCartLink";
 import { HeaderFavoritesLink } from "@/widgets/header/ui/HeaderFavoritesLink";
@@ -19,9 +19,11 @@ interface HeaderProps {
 }
 
 export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
-  const { city, phone, phoneHref, settings, isOpenNow, isMaintenance, statusText } = useDynamicStoreInfo();
+  const { city: defaultCity, phone, phoneHref } = useDynamicStoreInfo();
+  const { isOpenNow: isOperating, workingHours, statusText } = useStoreHours();
   const branchOptions = useStoreBranchOptions();
-  const isOperating = Boolean(settings && isOpenNow && !isMaintenance);
+  const city = branchOptions.selectedStore?.city || defaultCity;
+  const showSummary = workingHours && statusText !== workingHours && statusText !== "Круглосуточно";
   const headerRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const header = headerRef.current;
@@ -39,7 +41,7 @@ export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
       <div className="hidden sm:block border-b border-slate-100 bg-slate-50/70 text-xs text-slate-500 py-1.5">
         <Container className="flex items-center justify-between gap-4">
           {/* Город и выбор филиала */}
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-4">
             {city && <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
               <MapPin size={13} className="text-emerald-600 shrink-0" />
               <span>{city}</span>
@@ -54,10 +56,10 @@ export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
                   {isOperating ? <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" /> : null}
                   <span className={`relative inline-flex h-2 w-2 rounded-full ${isOperating ? "bg-emerald-600" : "bg-slate-400"}`} />
                 </span>
-                <span className="min-w-0 font-bold">{statusText || "Режим работы уточняется"}</span>
-                {settings?.working_hours ? <>
+                <span className="min-w-0 truncate font-bold" title={statusText || workingHours}>{statusText || workingHours || "Режим работы уточняется"}</span>
+                {showSummary ? <>
                   <span aria-hidden="true" className="select-none text-slate-300">•</span>
-                  <span className="min-w-0 font-medium">{settings.working_hours}</span>
+                  <span className="min-w-0 truncate font-medium" title={workingHours}>{workingHours}</span>
                 </> : null}
               </div>
             </div>

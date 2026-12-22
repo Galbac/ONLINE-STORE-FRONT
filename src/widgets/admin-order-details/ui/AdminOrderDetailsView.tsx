@@ -137,7 +137,6 @@ export const AdminOrderDetailsView = ({
         comment: getNullableFormValue(formData, "comment"),
         internal_comment: getNullableFormValue(formData, "internal_comment"),
       }));
-      setMessage("Комментарии сохранены.");
     });
   };
 

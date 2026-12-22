@@ -1,3 +1,4 @@
+import type { DayScheduleItem } from "@/entities/admin-settings";
 export interface DeliveryOptionItemResponse {
   enabled: boolean;
   title: string;
@@ -48,6 +49,7 @@ export interface PickupPointResponse {
   city: string;
   address: string;
   working_hours?: string | null;
+  schedule?: DayScheduleItem[] | null;
   phone?: string | null;
   is_active: boolean;
   is_warehouse?: boolean;

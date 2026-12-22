@@ -223,6 +223,7 @@ class ApiClient {
     url: string,
     data?: TRequest,
     headers?: HeadersInit,
+    signal?: AbortSignal,
   ): Promise<TResponse> {
     const config: RequestInit = {
       method: "POST",
@@ -232,7 +233,7 @@ class ApiClient {
         ...getBrowserAuthHeaders(),
         ...headers,
       },
-      signal: AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS)]) : AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS),
     };
 
     if (data !== undefined) {
@@ -385,11 +386,12 @@ class ApiClient {
   private isAuthOrGuestRequest(input: RequestInfo | URL): boolean {
     const url = String(input);
     return (
-      /\/api\/session\/(?:login|register|refresh|logout)$/.test(url) ||
+      /\/api\/session\/(?:login|register|access-confirm|access-complete|refresh|logout)$/.test(url) ||
       url.endsWith(API_ENDPOINTS.AUTH.REFRESH) ||
       url.endsWith(API_ENDPOINTS.AUTH.LOGIN) ||
       url.endsWith(API_ENDPOINTS.AUTH.REGISTER) ||
       url.endsWith(API_ENDPOINTS.AUTH.LOGOUT) ||
+      url.includes("/auth/access-") ||
       url.includes("/auth/register") ||
       url.includes("/auth/forgot-password") ||
       url.includes("/auth/reset-password")
@@ -466,6 +468,8 @@ class ApiClient {
     if (
       typeof window !== "undefined" &&
       [
+        API_ENDPOINTS.AUTH.ACCESS_CONFIRM,
+        API_ENDPOINTS.AUTH.ACCESS_COMPLETE,
         API_ENDPOINTS.AUTH.LOGIN,
         API_ENDPOINTS.AUTH.REGISTER,
         API_ENDPOINTS.AUTH.LOGOUT,

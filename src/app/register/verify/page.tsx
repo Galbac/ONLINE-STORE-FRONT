@@ -1,7 +1,6 @@
-import { RegisterVerifyPage } from "@/widgets/register-verify";
-
-export const dynamic = "force-dynamic";
+import { redirect } from "next/navigation";
+import { ROUTES } from "@/shared/config";
 
 export default function Page() {
-  return <RegisterVerifyPage />;
+  redirect(ROUTES.REGISTER);
 }

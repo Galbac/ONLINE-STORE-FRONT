@@ -26,17 +26,17 @@ function fixture(confirmed, search = "", imageUrl = "") {
       return { url: "/media/banner/upload.webp" };
     } } },
     "@/shared/ui": { Button: noop },
-    "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({ page: 1, limit: 10, searchParams: new URLSearchParams(search), setPage: (page, filters) => calls.push([page, { ...filters }]), changeLimit: noop }) },
+    "@/shared/ui/pagination": { Pagination: noop, useListRequest: noop, useListPagination: () => ({ page: 1, limit: 10, searchParams: new URLSearchParams(search), setPage: (page, filters) => calls.push([page, { ...filters }]), changeLimit: noop }) },
     "@/shared/api": { getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error", adminApiClient: { patch: async (url, data) => calls.push([url, data.bg_color, data.image_url]), delete: async url => calls.push(url), get: async () => ({ items: [], pages: 0 }) } },
   };
   const module = { exports: {} };
-  const source = fs.readFileSync(path.join(__dirname, "../src/app/(admin-panel)/admin/banners/page.tsx"), "utf8");
+  const source = fs.readFileSync(path.join(__dirname, "../src/app/(admin-panel)/admin/banners/AdminBannersView.tsx"), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText, {
     module, exports: module.exports,
     require: name => { assert.ok(name in imports, name); return imports[name]; },
     window: { confirm: () => confirmed },
   });
-  const render = () => { cursor = 0; return module.exports.default(); };
+  const render = () => { cursor = 0; return module.exports.default({ initialData: null }); };
   function nodes(value) {
     if (Array.isArray(value)) return value.flatMap(nodes);
     if (!value?.props) return [];

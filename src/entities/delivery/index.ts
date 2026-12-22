@@ -14,3 +14,5 @@ export type {
   PickupPointListResponse,
   PickupPointResponse,
 } from "./types";
+
+export const PICKUP_POINTS_UPDATED_KEY = "grocery_pickup_points_updated";

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -19,7 +20,7 @@ import {
 import { getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
 import { useIsHydrated } from "@/shared/lib/hooks";
 import { confirmAction } from "@/shared/ui/action-dialog";
-import { Pagination, useListPagination } from "@/shared/ui/pagination";
+import { Pagination, useListPagination, useListRequest } from "@/shared/ui/pagination";
 
 const entityTypeOptions: Array<{ label: string; value: AdminUploadEntityType }> = [
   { label: "Товар", value: "product" },
@@ -29,7 +30,7 @@ const entityTypeOptions: Array<{ label: string; value: AdminUploadEntityType }> 
   { label: "Другое", value: "other" },
 ];
 
-export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
+export const AdminUploadsView = ({ canDelete, initialData }: { canDelete: boolean; initialData: AdminUploadListResponse | null }) => {
   const isHydrated = useIsHydrated();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [currentFile, setCurrentFile] = useState<
@@ -50,47 +51,38 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
   )?.value;
   const entityType = purpose ?? filter ?? "other";
   const [query, setQuery] = useState(searchParams.get("q")?.slice(0, 255) ?? "");
-  const [result, setResult] = useState<AdminUploadListResponse | null>(null);
+  const [result, setResult] = useState<AdminUploadListResponse | null>(initialData);
   const [listError, setListError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialData);
   const [revision, setRevision] = useState(0);
   const refresh = () => setRevision((n) => n + 1);
   const usage =
     result?.items.find((file) => file.id === currentFile?.id)?.used_by ?? currentFile?.used_by;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
+  const loadFiles = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
     setListError(null);
-    const timer = window.setTimeout(
-      async () => {
-        try {
-          const data = await adminUploadApi.getList(
-            { page, limit, entity_type: filter, q: query.trim() || undefined },
-            getStoredAdminAccessToken(),
-            signal,
-          );
-          if (signal.aborted) return;
-          if (page > Math.max(1, data.pages)) {
-            setPage(Math.max(1, data.pages));
-            return;
-          }
-          setResult(data);
-        } catch (error) {
-          if (!signal.aborted)
-            setListError(getAdminErrorMessage(error, "Не удалось загрузить медиатеку."));
-        } finally {
-          if (!signal.aborted) setLoading(false);
-        }
-      },
-      query ? 250 : 0,
-    );
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [page, limit, filter, query, revision, setPage]);
+    try {
+      const data = await adminUploadApi.getList(
+        { page, limit, entity_type: filter, q: query.trim() || undefined },
+        getStoredAdminAccessToken(),
+        signal,
+      );
+      if (signal.aborted) return;
+      if (page > Math.max(1, data.pages)) {
+        setPage(Math.max(1, data.pages));
+        return;
+      }
+      setResult(data);
+    } catch (error) {
+      if (!signal.aborted)
+        setListError(getAdminErrorMessage(error, "Не удалось загрузить медиатеку."));
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
+  }, [page, limit, filter, query, setPage]);
+
+  useListRequest(loadFiles, !!initialData, query ? 250 : 0, revision);
 
   function clearSelection() {
     setCurrentFile(null);
@@ -435,7 +427,7 @@ export const AdminUploadsView = ({ canDelete }: { canDelete: boolean }) => {
             </button>
           </Alert>
         ) : loading && !result ? (
-          <p role="status" className="text-text-secondary py-8 text-center text-sm">
+          <p role="status" className="sr-only">
             Загружаем изображения…
           </p>
         ) : result?.items.length ? (

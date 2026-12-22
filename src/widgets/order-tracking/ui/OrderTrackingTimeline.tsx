@@ -90,21 +90,7 @@ export const OrderTrackingTimeline = ({ orderId, initialTracking = null, onUpdat
     </div>
   ) : null;
 
-  if (!tracking) {
-    if (errorMessage) return errorMessage;
-    return (
-      <div aria-label="Загрузка статуса заказа" role="status" className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm animate-pulse">
-        <div className="h-6 w-48 rounded bg-slate-200" />
-        <div className="mt-6 flex gap-4">
-          <div className="h-12 w-12 rounded-xl bg-slate-200" />
-          <div className="space-y-2 flex-1">
-            <div className="h-4 w-1/3 rounded bg-slate-200" />
-            <div className="h-3 w-2/3 rounded bg-slate-200" />
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (!tracking) return errorMessage;
 
   const isCancelled = tracking.current_status === "cancelled";
 

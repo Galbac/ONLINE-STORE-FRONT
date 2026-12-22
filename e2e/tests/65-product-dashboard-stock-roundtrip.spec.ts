@@ -64,9 +64,9 @@ test('product creation, store stock, activation and deletion refresh dashboard i
         await page.goto(`/admin/products/${id}`);
         const stores = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Цены и остатки по магазинам', exact: true }) });
         const store = stores.locator('form').first();
-        await store.locator('[name=stock_quantity]').fill(quantity);
+        await store.locator('[name=stock_quantity]').first().fill(quantity);
         const saved = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.startsWith(`/api/admin/products/${id}/stores/`));
-        await store.getByRole('button', { name: 'Сохранить магазин', exact: true }).click();
+        await store.getByRole('button', { name: 'Сохранить цены и остатки', exact: true }).click();
         expect((await saved).status()).toBe(200);
         await check(`stock-${quantity}`, 1, quantity === '0' ? 1 : 0, quantity === '0');
       }

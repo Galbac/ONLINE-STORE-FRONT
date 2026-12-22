@@ -79,22 +79,39 @@ test("product creation and editing use the same local SEO title and description"
   }
 });
 
+test("product forms reject a lower or equal old price and allow a real discount", async () => {
+  for (const kind of ["create", "edit"]) {
+    const f = formFixture(kind);
+    for (const old_price of ["9.90", "89.90"]) {
+      await f.submit({ price: "89.90", old_price });
+      assert.equal(f.calls.length, 0);
+    }
+    await f.submit({ price: "89.90", old_price: "109.90" });
+    assert.equal(f.calls[0].method, kind === "create" ? "create" : "update");
+  }
+});
+
 test("invalid creation data never sends a product mutation", async () => {
   const f = formFixture("create");
   await f.submit({ name: "  " });
   assert.equal(f.calls.length, 0);
 });
 
-test("editing store prices or stock sends only changed values, including explicit resets", () => {
+function storeModel() {
   const source = fs.readFileSync(path.join(__dirname, "../src/features/edit-admin-product/model/buildStoreUpdate.ts"), "utf8");
   const result = {};
   vm.runInNewContext(ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText, { exports: result });
+  return result;
+}
+
+test("editing store prices or stock sends only changed values, including explicit resets", () => {
+  const result = storeModel();
   const store = { stock_quantity: "7.000", price: "90.00", old_price: "120.00", uses_base_price: false };
   const build = (extra, base = false, original = store) => {
     const fields = { stock_quantity: "7", price: "90", old_price: "120", ...extra };
-    return { ...result.buildStoreUpdate({ get: key => fields[key] }, original, base) };
+    return { ...result.buildStoreUpdate({ ...fields, uses_base_price: base }, original) };
   };
   assert.deepEqual(build({}), {});
   assert.deepEqual(build({ price: "95.65" }), { price: "95.65" });
@@ -103,4 +120,32 @@ test("editing store prices or stock sends only changed values, including explici
   assert.deepEqual(build({}, true), { price: null });
   assert.deepEqual(build({ stock_quantity: "2.5" }, true, { ...store, uses_base_price: true }), { stock_quantity: "2.5" });
   assert.deepEqual(build({}, false, { ...store, uses_base_price: true }), { price: "90", old_price: "120" });
+});
+
+test("one save separates changes by store and skips already saved rows on retry", () => {
+  const { buildStoreRows } = storeModel();
+  const product = { price: "129.90", old_price: null };
+  const stores = [6, 3, 5].map(store_id => ({
+    store_id, uses_base_price: true, stock_quantity: "0.000", ...product,
+  }));
+  const edits = { 6: { stock_quantity: "19" }, 3: { stock_quantity: "9", uses_base_price: false, price: "141.55" } };
+  const { rows, updates } = buildStoreRows(stores, edits, product);
+  assert.equal(updates.length, 2);
+  assert.equal(updates[0].draft.store_id, 6);
+  assert.deepEqual({ ...updates[0].changes }, { stock_quantity: "19" });
+  assert.equal(updates[1].draft.store_id, 3);
+  assert.deepEqual({ ...updates[1].changes }, { stock_quantity: "9", price: "141.55" });
+  stores[0] = rows[0].draft;
+  const retry = buildStoreRows(stores, edits, product);
+  assert.equal(retry.updates.length, 1);
+  assert.equal(retry.updates[0].draft.store_id, 3);
+});
+
+test("returning to the base price shows the current product price and clears the store discount", () => {
+  const { buildStoreRows } = storeModel();
+  const saved = { store_id: 3, uses_base_price: false, stock_quantity: "9", price: "100", old_price: "120" };
+  const { updates } = buildStoreRows([saved], { 3: { uses_base_price: true, price: "105" } }, { price: "129.90" });
+  assert.equal(updates[0].draft.price, "129.9");
+  assert.equal(updates[0].draft.old_price, null);
+  assert.deepEqual({ ...updates[0].changes }, { price: null });
 });

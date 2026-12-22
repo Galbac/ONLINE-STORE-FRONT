@@ -25,9 +25,14 @@ test("legal documents use fixed names and routes", () => {
 });
 
 const { getSettingsPayload } = moduleFor("src/widgets/admin-settings/ui/AdminSettingsView.tsx", {
+  "@/features/address-search": {},
   "@/shared/lib/useFormChanges": {}, "@/shared/ui/phone-input": {},
   react: {}, "react/jsx-runtime": require("react/jsx-runtime"), "lucide-react": {},
   "@/entities/admin-settings": {}, "@/shared/api": {}, "@/shared/lib/format": {}, "@/entities/settings": {},
+  "./CustomerAuthOptions": moduleFor("src/widgets/admin-settings/ui/CustomerAuthOptions.tsx", {
+    "@/shared/config": moduleFor("src/shared/config/registration.ts", {}),
+    "lucide-react": {}, "react/jsx-runtime": require("react/jsx-runtime"),
+  }),
   "./WeeklyScheduleEditor": {}, "@/shared/config": { ROUTES: routes, ...moduleFor("src/shared/config/registration.ts", {}) },
   "@/shared/lib/format/phone": { normalizePhoneNumber: phone => phone ? "+" + phone.replace(/\D/g, "") : "" },
 }, "\nexport { getSettingsPayload };\n");
@@ -39,6 +44,13 @@ test("admin save never submits document URLs even with legacy settings", () => {
   data.set("personal_data_consent_url", " ");
   const payload = getSettingsPayload(data, { privacy_policy_url: "/privacy", user_agreement_url: "/offer", personal_data_consent_url: "/consent" }, null);
   for (const key of data.keys()) assert.equal(key in payload, false);
+});
+
+test("settings submit the selected city only if it changed", () => {
+  const data = new FormData();
+  data.set("default_city", "Махачкала");
+  assert.equal(getSettingsPayload(data, { default_city: "Кизляр" }, null).default_city, "Махачкала");
+  assert.equal("default_city" in getSettingsPayload(data, { default_city: "Махачкала" }, null), false);
 });
 
 test("saving unrelated settings does not rewrite an unchanged formatted phone", () => {
@@ -59,11 +71,19 @@ test("checkout and footer only advertise currently enabled payment methods", () 
   }
 });
 
-test("registration settings save only selected methods and ignore their display order", () => {
+test("app access settings change independently of website settings and ignore display order", () => {
   const data = new FormData();
-  const field = "registration_verification_methods";
-  data.append(field, "sms");
-  data.append(field, "call");
-  assert.deepEqual(plain(getSettingsPayload(data, { [field]: ["email"] }, null)[field]), ["sms", "call"]);
-  assert.equal(field in getSettingsPayload(data, { [field]: ["call", "sms"] }, null), false);
+  const options = { registration: ["sms"], login: ["sms", "phone_password"], recovery: ["sms"], required_fields: ["name"] };
+  for (const channel of ["website", "app"]) {
+    for (const [group, values] of Object.entries(options)) {
+      for (const value of values) data.append(channel + "." + group, value);
+    }
+  }
+  const settings = { customer_auth: { website: options, app: options } };
+  assert.equal("customer_auth" in getSettingsPayload(data, settings, null), false);
+  data.append("app.registration", "call");
+  const auth = plain(getSettingsPayload(data, settings, null).customer_auth);
+  assert.deepEqual(auth.website.registration, ["sms"]);
+  assert.deepEqual(auth.app.registration, ["sms", "call"]);
+  assert.deepEqual(auth.website.login.sort(), options.login.slice().sort());
 });

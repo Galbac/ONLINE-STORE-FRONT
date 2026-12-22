@@ -2,10 +2,10 @@
 
 import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
 
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, Loader2, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/shared/config/cn";
 
 export interface AdminAutoFiltersFormProps {
@@ -17,8 +17,6 @@ export interface AdminAutoFiltersFormProps {
   debounceMs?: number;
   mobileFilters?: { page: string; q: string };
 }
-
-let pendingFocus: { url: string; name: string; start: number | null; end: number | null } | null = null;
 
 export const AdminAutoFiltersForm = ({
   action,
@@ -39,6 +37,15 @@ export const AdminAutoFiltersForm = ({
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
   const queryKey = useSearchParams().toString();
+  const submittedQuery = useRef<string | null>(queryKey);
+  const [formVersion, setFormVersion] = useState(0);
+
+  const cancelDebounce = () => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  };
 
   // Функция автоматического сбора и применения параметров
   const applyFilters = () => {
@@ -64,21 +71,18 @@ export const AdminAutoFiltersForm = ({
     const query = params.toString();
     const newUrl = query ? `${action}?${query}` : action;
 
-    if (newUrl === window.location.pathname + window.location.search) return;
-    const active = document.activeElement;
-    pendingFocus = active instanceof HTMLInputElement && active.form === formRef.current
-      ? { url: newUrl, name: active.name, start: active.selectionStart, end: active.selectionEnd }
-      : null;
-    guardNavigation(() => startTransition(() => router.push(newUrl, { scroll: false })));
+    if (query === submittedQuery.current) return;
+    if (submittedQuery.current === null && newUrl === window.location.pathname + window.location.search) return;
+    guardNavigation(() => {
+      submittedQuery.current = query;
+      startTransition(() => router.push(newUrl, { scroll: false }));
+    });
   };
 
   // Мгновенная отправка по нажатию Enter
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
+    cancelDebounce();
     applyFilters();
   };
 
@@ -89,10 +93,7 @@ export const AdminAutoFiltersForm = ({
     const type = (target as unknown as HTMLInputElement).type?.toLowerCase();
 
     if (tagName === "select" || type === "date" || type === "checkbox" || type === "radio") {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
+      cancelDebounce();
       applyFilters();
     }
   };
@@ -104,25 +105,24 @@ export const AdminAutoFiltersForm = ({
     const type = target.type?.toLowerCase();
 
     if (tagName === "input" && (type === "search" || type === "text" || !type)) {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
+      cancelDebounce();
       debounceTimerRef.current = setTimeout(() => {
+        debounceTimerRef.current = null;
         applyFilters();
       }, debounceMs);
     }
   };
 
-  useEffect(() => {
-    const focus = pendingFocus;
-    pendingFocus = null;
-    if (focus?.url === window.location.pathname + window.location.search && document.activeElement === document.body) {
-      const input = formRef.current?.elements.namedItem(focus.name);
-      if (input instanceof HTMLInputElement) {
-        input.focus({ preventScroll: true });
-        if (focus.start !== null && focus.end !== null) input.setSelectionRange(focus.start, focus.end);
-      }
+  useLayoutEffect(() => {
+    // Собственный ответ может прийти уже после следующего ввода. Сбрасываем поля только при внешней навигации.
+    if (submittedQuery.current !== queryKey) {
+      cancelDebounce();
+      setFormVersion(version => version + 1);
     }
+    submittedQuery.current = null;
+  }, [queryKey]);
+
+  useEffect(() => {
     const handlePageShow = () => {
       formRef.current?.reset();
     };
@@ -131,15 +131,13 @@ export const AdminAutoFiltersForm = ({
     if (navigation?.type === "back_forward") handlePageShow();
     return () => {
       window.removeEventListener("pageshow", handlePageShow);
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
+      cancelDebounce();
     };
-  }, [queryKey]);
+  }, []);
 
   return (
     <form
-      key={queryKey}
+      key={formVersion}
       ref={formRef}
       action={action}
       aria-busy={isPending}
@@ -147,9 +145,8 @@ export const AdminAutoFiltersForm = ({
       onChange={handleChange}
       onInput={handleInput}
       className={cn(
-        "border-border bg-bg-primary rounded-xl border p-4 shadow-soft relative transition-opacity",
+        "border-border bg-bg-primary rounded-xl border p-4 shadow-soft relative",
         mobileFilters && "max-md:p-3",
-        isPending && "opacity-85",
         className,
       )}
       method="get"
@@ -177,26 +174,15 @@ export const AdminAutoFiltersForm = ({
 
       <div id={fieldsId} className={cn(mobileFilters && (expanded ? "max-md:pt-3" : "max-md:hidden"))}>
         {children}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="flex items-center gap-2 text-xs text-text-muted">
-            {isPending ? (
-              <span className="inline-flex items-center gap-1.5 font-medium text-emerald-600">
-                <Loader2 className="animate-spin" size={13} />
-                Обновление списка...
-              </span>
-            ) : null}
-          </div>
-
+        <div className="mt-3 flex justify-end pt-1">
           {showReset && resetHref && (
             <Link
               scroll={false}
               className="border-border hover:bg-bg-hover inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition text-slate-600 hover:text-slate-900 md:min-h-8"
               href={resetHref}
               onClick={() => {
-                if (debounceTimerRef.current) {
-                  clearTimeout(debounceTimerRef.current);
-                  debounceTimerRef.current = null;
-                }
+                cancelDebounce();
+                formRef.current?.reset();
               }}
             >
               <RotateCcw size={12} />

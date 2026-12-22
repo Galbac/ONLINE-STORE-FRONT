@@ -9,9 +9,9 @@ import {
   type CartResponse,
 } from "@/entities/cart";
 import { isApiErrorStatus } from "@/shared/api";
-import { AuthGuard, clearStoredAuth, Container, getLoginRedirectHref } from "@/shared/ui";
+import { AuthGuard, PageLoading, clearStoredAuth, Container, getLoginRedirectHref } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
-import { CartSkeleton, CartView } from "./CartView";
+import { CartView } from "./CartView";
 
 interface CartPageState {
   cart: CartResponse;
@@ -64,11 +64,11 @@ export const CartPage = () => {
 
   return (
     <>
-      <AuthGuard fallback={<CartSkeleton />}>
+      <AuthGuard fallback={<PageLoading />}>
         {state.status === "ready" ? (
           <CartView initialCart={state.cart} />
         ) : state.status === "loading" ? (
-          <CartSkeleton />
+          <PageLoading />
         ) : (
           <CartError onRetry={() => setAttempt((value) => value + 1)} />
         )}

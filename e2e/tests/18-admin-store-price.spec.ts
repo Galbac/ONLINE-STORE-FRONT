@@ -22,7 +22,7 @@ test('store prices and stock match the saved API response when returning to the 
     await page.locator('[type=submit]:visible').click();
     await page.waitForURL('**/admin/products/' + product.id);
     const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Цены и остатки по магазинам', exact: true }) });
-    const form = section.locator('form').filter({ has: page.getByRole('heading', { name: store.name, exact: true }) });
+    const form = section.locator('fieldset').filter({ has: page.getByRole('heading', { name: store.name, exact: true }) });
     await expect(form).toBeVisible();
     await form.getByRole('checkbox').uncheck();
     await form.locator('[name=stock_quantity]').fill('3.125');
@@ -30,7 +30,7 @@ test('store prices and stock match the saved API response when returning to the 
     await form.locator('[name=old_price]').fill('299.99');
     const save = async () => {
       const response = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api/admin/products/${product.id}/stores/${store.id}`);
-      await form.getByRole('button', { name: 'Сохранить магазин', exact: true }).click();
+      await section.getByRole('button', { name: 'Сохранить цены и остатки', exact: true }).click();
       const saved = await response;
       expect(saved.status()).toBe(200);
       return saved.json();

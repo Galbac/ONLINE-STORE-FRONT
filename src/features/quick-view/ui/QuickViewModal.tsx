@@ -8,6 +8,7 @@ import Link from "next/link";
 import { ArrowRight, Eye, ShoppingBag, Star, X } from "lucide-react";
 import {
   productApi,
+  ProductViewTracker,
   type ProductDetailResponse,
   type ProductShortResponse,
   type ProductReviewSummaryResponse,
@@ -124,13 +125,14 @@ export const QuickViewModal = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby={`quick-view-title-${currentProduct.id}`}
-      className="animate-in fade-in fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm duration-200 sm:p-6"
+      className="animate-in fade-in fixed inset-0 z-[9999] flex w-screen items-center justify-center bg-black/60 p-3 backdrop-blur-sm duration-200 sm:p-6"
       onClick={onClose}
     >
       <div
-        className="animate-in zoom-in-95 relative flex max-h-[calc(100dvh-24px)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl duration-200 md:flex-row"
+        className="relative flex h-[40rem] max-h-full w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl sm:h-[33rem] sm:flex-row"
         onClick={(e) => e.stopPropagation()}
       >
+        <ProductViewTracker productId={product.id} />
         {/* Close button */}
         <button
           type="button"
@@ -142,7 +144,7 @@ export const QuickViewModal = ({
         </button>
 
         {/* Left column: Image & Gallery */}
-        <div className="relative flex shrink-0 flex-col items-center justify-center border-b border-slate-100 bg-gradient-to-b from-slate-50 via-slate-50/80 to-slate-100/60 p-3 sm:p-8 md:w-1/2 md:border-r md:border-b-0">
+        <div className="relative flex h-[min(11rem,32dvh)] shrink-0 flex-col items-center justify-center border-b border-slate-100 bg-gradient-to-b from-slate-50 via-slate-50/80 to-slate-100/60 p-3 sm:h-auto sm:w-1/2 sm:border-r sm:border-b-0 sm:p-6 md:p-8">
           {/* Discount badge */}
           {currentProduct.discount_percent ? (
             <span className="absolute top-4 left-4 z-20 rounded-xl bg-gradient-to-r from-rose-500 to-pink-700 px-3 py-1 text-xs font-black text-white shadow-sm shadow-rose-500/20">
@@ -151,7 +153,7 @@ export const QuickViewModal = ({
           ) : null}
 
           {/* Main Image */}
-          <div className="relative flex size-36 items-center justify-center sm:size-64 md:size-72">
+          <div className="relative flex size-36 min-h-0 max-w-full items-center justify-center sm:size-64 md:size-72">
             {activeImageUrl ? (
               <Image
                 src={activeImageUrl}
@@ -159,7 +161,7 @@ export const QuickViewModal = ({
                 width={320}
                 height={320}
                 priority
-                className="max-h-full max-w-full object-contain drop-shadow-sm transition-transform duration-300 hover:scale-105"
+                className="size-full object-contain drop-shadow-sm transition-transform duration-300 hover:scale-105"
               />
             ) : (
               <div className="flex flex-col items-center justify-center text-slate-300">
@@ -171,7 +173,7 @@ export const QuickViewModal = ({
 
           {/* Thumbnails row if multiple images exist */}
           {allImages.length > 1 ? (
-            <div className="mt-4 flex max-w-full items-center gap-2 overflow-x-auto px-1 py-1">
+            <div className="mt-2 flex max-w-full shrink-0 items-center gap-2 overflow-x-auto px-1 py-1 sm:mt-4">
               {allImages.map((img, index) => {
                 const imageKey = img.id || img.url;
                 const isSelected =
@@ -204,20 +206,24 @@ export const QuickViewModal = ({
           ) : null}
 
           {/* Product Type chip */}
-          <div className="absolute bottom-4 left-4 z-20 rounded-lg border border-slate-200/80 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs backdrop-blur-sm">
+          <div className={cn(
+            "absolute bottom-4 left-4 z-20 rounded-lg border border-slate-200/80 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs backdrop-blur-sm",
+            allImages.length > 1 && "hidden sm:block",
+          )}>
             {currentProduct.product_type === "weight" ? "Весовой товар" : "Штучный товар"}
           </div>
         </div>
 
         {/* Right column: Info & Actions */}
-        <div className="flex min-h-0 max-h-[75dvh] flex-col justify-between overflow-y-auto overscroll-contain p-5 sm:p-7 md:max-h-[85vh] md:w-1/2">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-between overflow-y-auto overscroll-contain p-5 md:p-7">
           <div>
             {/* Badges row */}
-            <div className="flex flex-wrap items-center gap-2 pr-8">
+            <div className="flex items-center gap-2 sm:pr-11 md:pr-9">
               <Link
                 href={categoryLink}
                 onClick={onClose}
-                className="inline-flex items-center rounded-lg border border-emerald-200/50 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100"
+                title={categoryName}
+                className="truncate rounded-lg border border-emerald-200/50 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100"
               >
                 {categoryName}
               </Link>
@@ -239,7 +245,7 @@ export const QuickViewModal = ({
                     <Link
                       href={`${ROUTES.PRODUCT(currentProduct.slug)}#reviews`}
                       onClick={onClose}
-                      className="text-xs font-semibold text-slate-500 underline-offset-2 hover:text-emerald-700 hover:underline"
+                      className="shrink-0 text-xs font-semibold text-slate-500 underline-offset-2 hover:text-emerald-700 hover:underline"
                     >
                       {reviewSummary.total} {getReviewWord(reviewSummary.total)}
                     </Link>
@@ -248,13 +254,15 @@ export const QuickViewModal = ({
                     <Link
                       href={`${ROUTES.PRODUCT(currentProduct.slug)}#reviews`}
                       onClick={onClose}
-                      className="text-xs font-semibold text-slate-500 underline-offset-2 hover:text-emerald-700 hover:underline"
+                      className="shrink-0 text-xs font-semibold text-slate-500 underline-offset-2 hover:text-emerald-700 hover:underline"
                     >
                       Пока нет отзывов
                     </Link>
                   ) : null}
                 </>
               ) : null}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
                 <span
                   className={cn(
@@ -269,6 +277,7 @@ export const QuickViewModal = ({
                 {currentProduct.stock_display}
               </span>
               {currentProduct.is_available &&
+              !currentProduct.stock_display?.startsWith("Осталось") &&
               productDetail?.stock_quantity &&
               Number(productDetail.stock_quantity) > 0 ? (
                 <span
@@ -325,12 +334,7 @@ export const QuickViewModal = ({
             </div>
 
             {/* Description or details */}
-            {isLoadingDetail ? (
-              <div className="mt-4 animate-pulse space-y-2">
-                <div className="h-3 w-3/4 rounded bg-slate-100" />
-                <div className="h-3 w-1/2 rounded bg-slate-100" />
-              </div>
-            ) : productDetail?.description ? (
+            {productDetail?.description ? (
               <div className="mt-4">
                 <p className="mb-1 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
                   Описание
@@ -343,7 +347,7 @@ export const QuickViewModal = ({
           </div>
 
           {/* Bottom Actions */}
-          <div className="mt-5 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:mt-6 sm:pt-5">
+          <div className="mt-5 flex shrink-0 flex-col gap-3 border-t border-slate-100 pt-4 sm:mt-6 sm:pt-5">
             {detailError ? (
               <div>
                 <p role="alert" className="text-sm text-rose-700">{detailError}</p>
@@ -355,7 +359,7 @@ export const QuickViewModal = ({
                 </button>
               </div>
             ) : !productDetail || isLoadingDetail ? (
-              <p role="status" className="text-sm text-slate-600">Проверяем цену и наличие…</p>
+              <div aria-busy="true" className="h-[4.5rem] sm:h-12" />
             ) : !currentProduct.is_available ? (
               <StockAlertButton productId={currentProduct.id} productName={currentProduct.name} />
             ) : (

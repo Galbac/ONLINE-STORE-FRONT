@@ -1,3 +1,5 @@
+import { ViewPeriodFilter } from "./ViewPeriodFilter";
+import { AdminProductViews } from "@/features/admin-product-views";
 import { AdminDeleteRowButton } from "@/features/admin-delete-row";
 import { PaginationFooter } from "@/shared/ui/pagination";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
@@ -5,12 +7,17 @@ import Link from "next/link";
 import { Download, Edit, PackagePlus, Search } from "lucide-react";
 import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
 import type { AdminLowStockResponse } from "@/entities/admin-dashboard";
-import type { AdminProductListItemResponse, AdminProductListResponse } from "@/entities/admin-product";
+import type { AdminProductListItemResponse, AdminProductListResponse, ProductViewPeriod } from "@/entities/admin-product";
 import { ROUTES } from "@/shared/config";
 import { formatProductType } from "@/shared/lib/format";
 import { toPriceFormat, formatSyncStatus } from "@/shared/lib/format";
 
 export interface AdminProductFilters {
+  views_period: ProductViewPeriod | "";
+  views_from: string;
+  views_to: string;
+  has_views: string;
+  sort: string;
   category_id: string;
   in_stock: string;
   is_active: string;
@@ -103,12 +110,13 @@ export const AdminProductsView = ({
                   <TableHeader>Активность</TableHeader>
                   <TableHeader>Наличие</TableHeader>
                   <TableHeader>Синхронизация 1С</TableHeader>
+                  <TableHeader>Всего просмотров</TableHeader>
                   <TableHeader><span className="sr-only">Действия</span></TableHeader>
                 </tr>
               </thead>
               <tbody className="@max-5xl:block">
                 {products.items.map((product) => (
-                  <ProductRow key={product.id} product={product} canDelete={canDelete}
+                  <ProductRow key={product.id} product={product} filters={filters} canDelete={canDelete}
                     lastOnPage={products.items.length === 1 && products.page > 1} />
                 ))}
               </tbody>
@@ -216,6 +224,19 @@ const ProductsFilters = ({
           <option value="error">Ошибка</option>
         </FilterSelect>
       </div>
+      <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
+        <ViewPeriodFilter period={filters.views_period} from={filters.views_from} to={filters.views_to} />
+        <FilterSelect defaultValue={filters.has_views} label="Просмотры" name="has_views">
+          <option value="">Все товары</option>
+          <option value="true">С просмотрами</option>
+          <option value="false">Без просмотров</option>
+        </FilterSelect>
+        <FilterSelect defaultValue={filters.sort} label="Сортировка" name="sort">
+          <option value="">Сначала новые</option>
+          <option value="views_desc">Сначала больше просмотров</option>
+          <option value="views_asc">Сначала меньше просмотров</option>
+        </FilterSelect>
+      </div>
     </AdminAutoFiltersForm>
   );
 };
@@ -242,7 +263,8 @@ const FilterSelect = ({ children, defaultValue, label, name }: FilterSelectProps
   );
 };
 
-const ProductRow = ({ product, canDelete, lastOnPage }: {
+const ProductRow = ({ product, filters, canDelete, lastOnPage }: {
+  filters: AdminProductFilters;
   product: AdminProductListItemResponse;
   canDelete: boolean;
   lastOnPage: boolean;
@@ -280,6 +302,19 @@ const ProductRow = ({ product, canDelete, lastOnPage }: {
         <StatusPill active={product.is_available} falseLabel="Недоступен" trueLabel="Доступен" />
       </TableCell>
       <TableCell label="Синхронизация 1С">{formatSyncStatus(product.sync_status)}</TableCell>
+      <TableCell label="Всего просмотров">
+        {product.total_views == null ? "—" : (
+          <AdminProductViews
+            product={product}
+            totalViews={product.total_views}
+            initialQuery={{
+              period: filters.views_period || "all",
+              ...(filters.views_from && { date_from: filters.views_from }),
+              ...(filters.views_to && { date_to: filters.views_to }),
+            }}
+          />
+        )}
+      </TableCell>
       <TableCell className="@max-5xl:self-end @max-5xl:text-right @xl:col-end-5">
         <div className="relative z-10 inline-flex items-center gap-2">
           <Link

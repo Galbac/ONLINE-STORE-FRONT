@@ -20,6 +20,7 @@ import { isApiErrorStatus } from "@/shared/api";
 import { ensureAccessToken } from "@/shared/api/client";
 import {
   AuthGuard,
+  PageLoading,
   clearStoredAuth,
   Container,
   getLoginRedirectHref,
@@ -173,7 +174,9 @@ export const CheckoutPage = () => {
   } = state;
 
   const content =
-    state.status === "ready" && cart && !cart.items.some((item) => item.is_available) ? (
+    state.status === "loading" ? (
+      <PageLoading />
+    ) : state.status === "ready" && cart && !cart.items.some((item) => item.is_available) ? (
       <EmptyCheckout soldOut={cart.items.length > 0} />
     ) : state.status === "ready" &&
     addresses &&
@@ -194,16 +197,14 @@ export const CheckoutPage = () => {
         currentUser={user}
         onCartChange={(nextCart) => setState((current) => ({ ...current, cart: nextCart }))}
       />
-    ) : state.status === "loading" ? (
-      <CheckoutSkeleton />
     ) : (
       <CheckoutErrorView />
     );
 
   return (
-    <AuthGuard>
+    <AuthGuard fallback={<PageLoading />}>
       {content}
-      <Footer />
+      {state.status !== "loading" && <Footer />}
     </AuthGuard>
   );
 };
@@ -233,43 +234,6 @@ const EmptyCheckout = ({ soldOut }: { soldOut: boolean }) => (
     </Container>
   </main>
 );
-
-const CheckoutSkeleton = () => {
-  return (
-    <main className="bg-bg-primary min-h-[75vh] py-8">
-      <Container className="max-w-7xl">
-        <div className="mb-6 h-4 w-48 animate-pulse rounded-md bg-slate-200" />
-        <div className="mb-8 h-8 w-64 animate-pulse rounded-lg bg-slate-200" />
-
-        <div className="grid gap-8 xl:grid-cols-[1fr_380px]">
-          <div className="space-y-6">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs animate-pulse">
-                <div className="mb-4 flex items-center gap-3">
-                  <div className="size-8 rounded-full bg-slate-200" />
-                  <div className="h-5 w-48 rounded bg-slate-200" />
-                </div>
-                <div className="space-y-3 pt-2">
-                  <div className="h-11 w-full rounded-xl bg-slate-100" />
-                  <div className="h-11 w-3/4 rounded-xl bg-slate-100" />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs animate-pulse h-96">
-            <div className="mb-4 h-6 w-32 rounded bg-slate-200" />
-            <div className="space-y-4 pt-4">
-              <div className="h-16 w-full rounded-xl bg-slate-100" />
-              <div className="h-16 w-full rounded-xl bg-slate-100" />
-              <div className="h-12 w-full rounded-xl bg-emerald-100" />
-            </div>
-          </div>
-        </div>
-      </Container>
-    </main>
-  );
-};
 
 const CheckoutErrorView = () => {
   return (

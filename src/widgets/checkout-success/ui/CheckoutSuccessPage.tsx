@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowRight } from "lucide-react";
 import { orderApi, type OrderDetailResponse, type OrderStatusResponse } from "@/entities/order";
 import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { isApiErrorStatus } from "@/shared/api";
@@ -10,6 +10,7 @@ import { ensureAccessToken, redirectToLogin } from "@/shared/api/client";
 import { ROUTES } from "@/shared/config";
 import {
   AuthGuard,
+  PageLoading,
   Button,
   clearStoredAuth,
   Container,
@@ -109,19 +110,7 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
   }, [orderId, paymentId]);
 
   const renderContent = () => {
-    if (state.viewStatus === "loading") {
-      return (
-        <main className="min-h-[70vh] py-16 flex items-center justify-center bg-slate-50/50">
-          <Container className="max-w-md text-center">
-            <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-              <Loader2 size={28} className="animate-spin" />
-            </div>
-            <h2 className="text-xl font-bold text-slate-900">Загрузка информации о заказе...</h2>
-            <p className="mt-1.5 text-xs text-slate-500">Пожалуйста, подождите несколько секунд</p>
-          </Container>
-        </main>
-      );
-    }
+    if (state.viewStatus === "loading") return <PageLoading />;
 
     if (state.viewStatus === "not_found") {
       return (
@@ -192,7 +181,7 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
   };
 
   return (
-    <AuthGuard>
+    <AuthGuard fallback={<PageLoading />}>
       {renderContent()}
       {state.viewStatus !== "loading" ? <Footer /> : null}
     </AuthGuard>

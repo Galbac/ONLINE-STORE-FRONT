@@ -6,22 +6,31 @@ import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
 import { useRouter } from "next/navigation";
 import { useFormChanges, type SaveResult } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Edit2, Save, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Edit2, Plus, Save, Trash2, X } from "lucide-react";
 import {
   adminDeliveryApi,
   type AdminPickupPointListResponse,
   type AdminPickupPointResponse,
 } from "@/entities/admin-delivery";
+import { PICKUP_POINTS_UPDATED_KEY } from "@/entities/delivery";
+import { safeLocalStorage } from "@/shared/lib/safe-storage";
+import { WeeklyScheduleEditor } from "@/widgets/admin-settings";
+import { DEFAULT_DAYS, pointSchedule, useDynamicStoreInfo } from "@/entities/settings";
+import type { DayScheduleItem } from "@/entities/admin-settings";
 import { ROUTES } from "@/shared/config";
 import { AdminTableCell as TableCell } from "@/shared/ui";
 import { getAdminErrorMessage } from "@/shared/api";
+import { AddressInput, addressLine } from "@/features/address-search";
 import { PhoneInput } from "@/shared/ui/phone-input";
 import { formatPhoneMask, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { DeliveryTabs } from "@/widgets/admin-delivery-settings";
-import { DeliveryCreatePanel, Filters, type AdminDeliveryFilters } from "@/widgets/admin-delivery-zones";
+import { Filters, type AdminDeliveryFilters } from "@/widgets/admin-delivery-zones";
+
+type PointPayload = ReturnType<typeof getPickupPointPayload> & { latitude: string | null; longitude: string | null };
 
 interface AdminPickupPointsViewProps {
+  canCreate: boolean;
   canUpdate: boolean;
   canDelete: boolean;
   filters: AdminDeliveryFilters;
@@ -29,6 +38,7 @@ interface AdminPickupPointsViewProps {
 }
 
 export const AdminPickupPointsView = ({
+  canCreate,
   canUpdate,
   canDelete,
   filters,
@@ -38,13 +48,21 @@ export const AdminPickupPointsView = ({
   const [updated, setUpdated] = useState<{ initial: AdminPickupPointListResponse; data: AdminPickupPointListResponse } | null>(null);
   const listing = updated?.initial === initialPickupPoints ? updated.data : initialPickupPoints;
   const pickupPoints = listing.items;
-  const [editingPointId, setEditingPointId] = useState<number | null>(null);
+  const [editor, setEditor] = useState<number | "create" | null>(null);
+  const creating = editor === "create";
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<number | "create" | null>(null);
-  const [createFormKey, setCreateFormKey] = useState(0);
+  const changeEditor = (next: typeof editor) => {
+    guardNavigation(() => {
+      setMessage(null);
+      setError(null);
+      setEditor(next);
+    });
+  };
 
   const refreshList = async (): Promise<void> => {
+    safeLocalStorage.setItem(PICKUP_POINTS_UPDATED_KEY, String(Date.now()));
     try {
       const response = await adminDeliveryApi.getPickupPoints({
         ...(filters.city ? { city: filters.city } : {}),
@@ -54,7 +72,7 @@ export const AdminPickupPointsView = ({
         limit: String(listing.limit),
         include_deleted: "false",
       });
-      if (response.page > Math.max(1, response.pages)) {
+      if (response.page > Math.max(1, response.pages) && (!filters.city || response.cities.includes(filters.city))) {
         const url = new URL(window.location.href);
         url.searchParams.set("page", String(Math.max(1, response.pages)));
         router.replace(url.pathname + url.search, { scroll: false });
@@ -62,24 +80,20 @@ export const AdminPickupPointsView = ({
       }
       setUpdated({ initial: initialPickupPoints, data: response });
     } catch (reason: unknown) {
-      setError(`Изменения сохранены, но список не обновлён: ${getAdminErrorMessage(reason, "Обновите страницу.")}`);
+      setError(`Не удалось обновить список после сохранения: ${getAdminErrorMessage(reason, "Обновите страницу.")}`);
     }
   };
 
-  const handleCreate = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const formData = new FormData(form);
+  const handleCreate = (payload: PointPayload) => {
     setPendingId("create");
     setMessage(null);
     setError(null);
 
     return adminDeliveryApi
-      .createPickupPoint(getPickupPointPayload(formData))
+      .createPickupPoint(payload)
       .then(async () => {
-        form.reset();
-        setCreateFormKey(value => value + 1);
         await refreshList();
+        setEditor(null);
         setMessage("Точка самовывоза создана.");
         return true;
       })
@@ -87,19 +101,16 @@ export const AdminPickupPointsView = ({
       .finally(() => setPendingId(null));
   };
 
-  const handleUpdate = (event: FormEvent<HTMLFormElement>, pointId: number) => {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+  const handleUpdate = (payload: PointPayload, pointId: number) => {
     setPendingId(pointId);
     setMessage(null);
     setError(null);
 
     return adminDeliveryApi
-      .updatePickupPoint(pointId, getPickupPointPayload(formData))
+      .updatePickupPoint(pointId, payload)
       .then(async () => {
         await refreshList();
-        setEditingPointId(null);
-        setMessage("Точка самовывоза сохранена.");
+        setEditor(null);
         return true;
       })
       .catch((err: unknown) => setError(getAdminErrorMessage(err, "Не удалось сохранить точку самовывоза.")))
@@ -125,26 +136,44 @@ export const AdminPickupPointsView = ({
   return (
     <div className="space-y-3 md:space-y-6">
       <DeliveryTabs />
-      <section>
-        <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Точки самовывоза</h1>
-        <p className="text-text-secondary mt-2 hidden md:block">
-          Адреса, график работы, контакты, координаты и активность пунктов.
-        </p>
+      <section className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Точки самовывоза</h1>
+          <p className="text-text-secondary mt-2 hidden md:block">
+            Адреса, график работы, контакты и активность пунктов.
+          </p>
+        </div>
+        {canCreate && (
+          <button
+            type="button"
+            aria-expanded={creating}
+            aria-controls={creating ? "pickup-create-form" : undefined}
+            disabled={pendingId !== null}
+            onClick={() => changeEditor(creating ? null : "create")}
+            className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
+          >
+            {creating ? <X size={16} /> : <Plus size={16} />}
+            {creating ? "Скрыть форму" : "Добавить точку"}
+          </button>
+        )}
       </section>
 
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <Filters filters={filters} route={ROUTES.ADMIN_DELIVERY_PICKUP_POINTS} />
+      <Filters cities={listing.cities} filters={filters} route={ROUTES.ADMIN_DELIVERY_PICKUP_POINTS} />
 
-      <DeliveryCreatePanel title="Создание точки">
-        <PickupPointForm
-          key={createFormKey}
-          disabled={pendingId === "create"}
-          onSubmit={handleCreate}
-          submitText="Создать"
-        />
-      </DeliveryCreatePanel>
+      {canCreate && creating && (
+        <section id="pickup-create-form" className="border-border bg-bg-primary shadow-soft rounded-lg border p-3 md:p-5">
+          <h2 className="text-text-primary font-bold md:text-lg">Создание точки</h2>
+          <PickupPointForm
+            disabled={pendingId === "create"}
+            onCancel={() => changeEditor(null)}
+            onSubmit={handleCreate}
+            submitText="Создать"
+          />
+        </section>
+      )}
 
       <section className="border-border bg-bg-primary shadow-soft overflow-hidden rounded-lg border">
         <div className="border-border flex flex-wrap items-center justify-between gap-3 border-b p-4">
@@ -162,7 +191,7 @@ export const AdminPickupPointsView = ({
                   <TableHeader>Название и адрес</TableHeader>
                   <TableHeader>Режим</TableHeader>
                   <TableHeader>Телефон</TableHeader>
-                  <TableHeader>Координаты</TableHeader>
+                  <TableHeader>Сортировка</TableHeader>
                   <TableHeader>Активность</TableHeader>
                   <TableHeader>Действия</TableHeader>
                 </tr>
@@ -172,13 +201,13 @@ export const AdminPickupPointsView = ({
                   <PickupPointRow
                     canUpdate={canUpdate}
                     canDelete={canDelete}
-                    editing={editingPointId === point.id}
+                    editing={editor === point.id}
                     key={point.id}
-                    onCancel={() => guardNavigation(() => setEditingPointId(null))}
+                    onCancel={() => changeEditor(null)}
                     onDelete={() => handleDelete(point.id)}
-                    onEdit={() => guardNavigation(() => setEditingPointId(point.id))}
-                    onUpdate={(event) => handleUpdate(event, point.id)}
-                    pending={pendingId === point.id}
+                    onEdit={() => changeEditor(point.id)}
+                    onUpdate={(payload) => handleUpdate(payload, point.id)}
+                    pending={pendingId !== null}
                     point={point}
                   />
                 ))}
@@ -211,7 +240,7 @@ const PickupPointRow = ({
   onCancel: () => void;
   onDelete: () => void;
   onEdit: () => void;
-  onUpdate: (event: FormEvent<HTMLFormElement>) => SaveResult;
+  onUpdate: (payload: PointPayload) => SaveResult;
   pending: boolean;
   point: AdminPickupPointResponse;
 }) => {
@@ -228,18 +257,11 @@ const PickupPointRow = ({
         <td className="p-4 @max-5xl:block" colSpan={7} ref={editorRef}>
           <PickupPointForm
             disabled={pending}
+            onCancel={onCancel}
             onSubmit={onUpdate}
             point={point}
             submitText="Сохранить"
           />
-          <button
-            className="text-text-secondary hover:text-accent-primary mt-3 inline-flex items-center gap-2 text-sm font-bold"
-            onClick={onCancel}
-            type="button"
-          >
-            <X size={16} />
-            Отмена
-          </button>
         </td>
       </tr>
     );
@@ -252,11 +274,9 @@ const PickupPointRow = ({
         <p className="font-bold">{point.name}</p>
         <p className="text-text-muted mt-1 text-xs">{point.address}</p>
       </TableCell>
-      <TableCell label="Режим">{point.working_hours ?? "-"}</TableCell>
+      <TableCell label="Режим" className="max-w-64 whitespace-normal">{point.working_hours || "Общий график"}</TableCell>
       <TableCell label="Телефон">{point.phone ? formatPhoneMask(point.phone) : "-"}</TableCell>
-      <TableCell label="Координаты">
-        {point.latitude && point.longitude ? `${point.latitude}, ${point.longitude}` : "-"}
-      </TableCell>
+      <TableCell label="Сортировка" className="tabular-nums">{point.sort_order}</TableCell>
       <TableCell label="Активность">
         <StatusPill active={point.is_active} />
       </TableCell>
@@ -283,30 +303,71 @@ const PickupPointRow = ({
 
 const PickupPointForm = ({
   disabled,
+  onCancel,
   onSubmit,
   point,
   submitText,
 }: {
   disabled: boolean;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => SaveResult;
+  onCancel?: () => void;
+  onSubmit: (payload: PointPayload) => SaveResult;
   point?: AdminPickupPointResponse;
   submitText: string;
 }) => {
-  const changes = useFormChanges(point?.id);
+  const { schedule: generalSchedule } = useDynamicStoreInfo();
+  const original = pointSchedule(point);
+  const legacy = !original && point?.working_hours;
+  const initialMode = original ? "custom" : legacy ? "text" : "general";
+  const [mode, setMode] = useState(initialMode);
+  const [draft, setDraft] = useState<DayScheduleItem[] | null>(original);
+  const schedule = mode === "custom" ? draft ?? generalSchedule ?? DEFAULT_DAYS : null;
+  const hoursChanged = mode !== initialMode || JSON.stringify(schedule) !== JSON.stringify(original);
+  const [location, setLocation] = useState({
+    city: point?.city ?? "", address: point?.address ?? "",
+    latitude: point?.latitude ?? null, longitude: point?.longitude ?? null,
+  });
+  const coordinatesChanged = location.latitude !== (point?.latitude ?? null)
+    || location.longitude !== (point?.longitude ?? null);
+  const changes = useFormChanges(point?.id, hoursChanged || coordinatesChanged);
+  const editLocation = (patch: { city?: string; address?: string }) => {
+    const next = { ...location, ...patch };
+    const originalAddress = next.city === point?.city && next.address === point.address;
+    setLocation({ ...next, latitude: originalAddress ? point.latitude ?? null : null,
+      longitude: originalAddress ? point.longitude ?? null : null });
+  };
   return (
-  <form {...changes.bindings} className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${point ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={changes.submit(onSubmit)}>
-    <Input defaultValue={point?.city} label="Город" name="city" required />
+  <form {...changes.bindings} className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${point ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={changes.submit(event =>
+    onSubmit({ ...getPickupPointPayload(new FormData(event.currentTarget), schedule),
+      latitude: location.latitude, longitude: location.longitude })
+  )}>
+    <AddressInput admin value={location.city} label="Город" name="city" onChange={city => editLocation({ city })}
+      onSelect={item => { editLocation({ city: item.city }); changes.bindings.onChange(); }} />
     <Input defaultValue={point?.name} label="Название" name="name" required />
-    <Input defaultValue={point?.address} label="Адрес" name="address" required />
+    <AddressInput admin value={location.address} label="Адрес" name="address" city={location.city}
+      onChange={address => editLocation({ address })}
+      onSelect={item => {
+        setLocation({ city: item.city, address: addressLine(item),
+          latitude: item.latitude?.toFixed(6) ?? null, longitude: item.longitude?.toFixed(6) ?? null });
+        changes.bindings.onChange();
+      }} />
     <Input defaultValue={point?.external_1c_id ?? undefined} label="Код склада 1С" name="external_1c_id" />
-    <Input
-      defaultValue={point?.working_hours ?? undefined}
-      label="Режим работы"
-      name="working_hours"
-    />
+    <label className="min-w-0">
+      <span className="mb-2 block text-sm font-bold">График работы</span>
+      <select
+        className="border-border bg-bg-primary focus:border-accent-primary h-11 w-full rounded-lg border px-3 text-sm outline-none"
+        value={mode}
+        onChange={event => {
+          const next = event.target.value;
+          if (next === "custom" && !draft) setDraft(generalSchedule?.length === 7 ? generalSchedule : DEFAULT_DAYS);
+          setMode(next);
+        }}
+      >
+        <option value="general">Общий график магазина</option>
+        <option value="custom">Свой график точки</option>
+        {legacy && <option value="text">Ранее указанный режим</option>}
+      </select>
+    </label>
     <Input defaultValue={point?.phone ?? undefined} label="Телефон" name="phone" />
-    <Input defaultValue={point?.latitude ?? undefined} label="Широта" name="latitude" />
-    <Input defaultValue={point?.longitude ?? undefined} label="Долгота" name="longitude" />
     <Input
       defaultValue={point ? String(point.sort_order) : "0"}
       label="Сортировка"
@@ -316,6 +377,14 @@ const PickupPointForm = ({
       type="number"
     />
     <SelectBoolean defaultValue={point?.is_active ?? true} label="Активность" name="is_active" />
+    {schedule && (
+      <div className="col-span-full min-w-0">
+        <WeeklyScheduleEditor title="График работы точки" schedule={schedule} onChange={setDraft} />
+      </div>
+    )}
+    {mode === "text" && legacy && (
+      <Input defaultValue={legacy} label="Режим работы" name="working_hours" />
+    )}
     <label className="md:col-span-2 xl:col-span-4">
       <span className="mb-2 block text-sm font-bold">Описание</span>
       <input
@@ -326,12 +395,23 @@ const PickupPointForm = ({
     </label>
     <button
       className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-      disabled={disabled || (!!point && !changes.changed)}
+      disabled={disabled || (!!point && !changes.changed && !hoursChanged && !coordinatesChanged)}
       type="submit"
     >
       <Save size={16} />
       {submitText}
     </button>
+    {onCancel && (
+      <button
+        className="bg-error text-white hover:opacity-90 inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
+        disabled={disabled}
+        onClick={onCancel}
+        type="button"
+      >
+        <X size={16} />
+        Отмена
+      </button>
+    )}
   </form>
 );
 };
@@ -365,6 +445,7 @@ const Input = ({
         <input
           className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
           name={name}
+          autoComplete={name === "city" ? "off" : undefined}
           required={required}
           min={min}
           step={step}
@@ -463,14 +544,13 @@ const getNumberFormValue = (formData: FormData, key: string): number => {
   const value = Number(getRequiredFormValue(formData, key));
   return Number.isInteger(value) && value >= 0 ? value : 0;
 };
-const getPickupPointPayload = (formData: FormData) => ({
+const getPickupPointPayload = (formData: FormData, schedule: DayScheduleItem[] | null) => ({
+  schedule,
   external_1c_id: getNullableFormValue(formData, "external_1c_id"),
   address: getRequiredFormValue(formData, "address"),
   city: getRequiredFormValue(formData, "city"),
   description: getNullableFormValue(formData, "description"),
   is_active: formData.get("is_active") === "true",
-  latitude: getNullableFormValue(formData, "latitude"),
-  longitude: getNullableFormValue(formData, "longitude"),
   name: getRequiredFormValue(formData, "name"),
   phone: formData.get("phone") ? normalizePhoneNumber(getRequiredFormValue(formData, "phone")) || null : null,
   sort_order: getNumberFormValue(formData, "sort_order"),

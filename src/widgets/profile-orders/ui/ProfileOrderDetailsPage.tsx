@@ -8,6 +8,7 @@ import { isApiErrorStatus } from "@/shared/api";
 import { ensureAccessToken, redirectToLogin } from "@/shared/api/client";
 import {
   AuthGuard,
+  PageLoading,
   clearStoredAuth,
   Container,
 } from "@/shared/ui";
@@ -103,37 +104,27 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
         initialStatus={state.status}
         initialTracking={state.tracking}
       />
+    ) : state.viewStatus === "loading" ? (
+      <PageLoading />
     ) : (
-      <ProfileOrderDetailsStateView
-        status={state.viewStatus === "ready" ? "error" : state.viewStatus}
-      />
+      <ProfileOrderDetailsError />
     );
 
   return (
-    <AuthGuard>
+    <AuthGuard fallback={<PageLoading />}>
       {content}
       {state.viewStatus !== "loading" ? <Footer showAdvantages={false} /> : null}
     </AuthGuard>
   );
 };
 
-interface ProfileOrderDetailsStateViewProps {
-  status: "loading" | "error";
-}
-
-const ProfileOrderDetailsStateView = ({ status }: ProfileOrderDetailsStateViewProps) => {
+const ProfileOrderDetailsError = () => {
   return (
     <main className="bg-bg-primary min-h-[70vh]">
       <Container className="py-10 md:py-14">
         <section className="border-border max-w-2xl rounded-lg border bg-white p-6 shadow-[0_14px_40px_rgb(20_28_18/0.06)] md:p-9">
-          <h1 className="text-text-primary text-3xl font-bold">
-            {status === "loading" ? "Загружаем заказ" : "Не удалось загрузить заказ"}
-          </h1>
-          <p className="text-text-secondary mt-4 leading-7">
-            {status === "loading"
-              ? "Получаем детали заказа и статус оплаты."
-              : "Попробуйте обновить страницу или войти заново."}
-          </p>
+          <h1 className="text-text-primary text-3xl font-bold">Не удалось загрузить заказ</h1>
+          <p className="text-text-secondary mt-4 leading-7">Попробуйте обновить страницу или войти заново.</p>
         </section>
       </Container>
     </main>

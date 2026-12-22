@@ -33,7 +33,7 @@ function handler(changeStatus = 200) {
 
 test("all session handlers reject malformed request data locally with a readable error", async () => {
   const { calls, post } = handler();
-  for (const action of ["login", "register", "refresh", "logout", "change-password"]) {
+  for (const action of ["login", "register", "access-confirm", "access-complete", "refresh", "logout", "change-password"]) {
     for (const input of ["", "{", "null", "[]", "false", '{"remember":"false"}']) {
       const response = await post(action, input);
       assert.equal(response.status, 400);
@@ -42,6 +42,16 @@ test("all session handlers reject malformed request data locally with a readable
     assert.equal((await post(action, "{}", { origin: "null" })).status, 403);
   }
   assert.equal(calls.length, 0);
+});
+
+test("verified OTP and profile completion store refresh tokens only in HttpOnly cookies", async () => {
+  for (const action of ["access-confirm", "access-complete"]) {
+    const { post } = handler();
+    const response = await post(action, "{}");
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).refresh_token, "");
+    assert.equal(response.cookies.get("grocery_refresh_token").httpOnly, true);
+  }
 });
 
 for (const remember of [true, false]) {

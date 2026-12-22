@@ -49,7 +49,8 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
     await expect(form.getByText('second.png', { exact: true })).toBeVisible();
     await page.unroute(uploadRoute);
     await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
-    await expect(form.getByText('Товар обновлен.', { exact: true })).toBeVisible();
+    await expect(form.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+    await expect(page.getByText('Товар обновлен.', { exact: true })).toHaveCount(0);
     const saved = await getProduct();
     expect(saved.images).toHaveLength(2);
     files.push(...saved.images.map((image: { file_id: number }) => image.file_id));

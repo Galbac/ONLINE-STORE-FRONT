@@ -8,6 +8,10 @@ export const API_BASE_URL =
 
 export const API_ENDPOINTS = {
   AUTH: {
+    ACCESS_START: "/api/auth/access-start",
+    ACCESS_CONFIRM: "/api/auth/access-confirm",
+    ACCESS_COMPLETE: "/api/auth/access-complete",
+    VERIFY_EMAIL: "/api/auth/verify-email",
     CHANGE_PASSWORD: "/api/auth/change-password",
     FORGOT_PASSWORD: "/api/auth/forgot-password",
     LOGIN: "/api/auth/login",
@@ -25,6 +29,7 @@ export const API_ENDPOINTS = {
     ME: "/api/admin/auth/me",
   },
   ADMIN: {
+    PRODUCT_VIEWS: (productId: number) => `/api/admin/products/${productId}/views`,
     PRODUCT_STORES: (productId: number): string => `/api/admin/products/${productId}/stores`,
     PRODUCT_STORE: (productId: number, storeId: number): string => `/api/admin/products/${productId}/stores/${storeId}`,
     CATEGORIES: "/api/admin/categories",
@@ -37,6 +42,7 @@ export const API_ENDPOINTS = {
     DELIVERY_PICKUP_POINT_BY_ID: (pointId: number): string =>
       `/api/admin/delivery/pickup-points/${pointId}`,
     DELIVERY_PICKUP_POINTS: "/api/admin/delivery/pickup-points",
+    ADDRESS_SEARCH: "/api/admin/delivery/address-search",
     DELIVERY_SETTINGS: "/api/admin/delivery/settings",
     DELIVERY_ZONE_BY_ID: (zoneId: number): string => `/api/admin/delivery/zones/${zoneId}`,
     DELIVERY_ZONES: "/api/admin/delivery/zones",
@@ -98,6 +104,7 @@ export const API_ENDPOINTS = {
     BY_ID: (categoryId: number): string => `/api/categories/${categoryId}`,
   },
   PRODUCT: {
+    VIEWS: (productId: number) => `/api/products/${productId}/views`,
     POPULAR: "/api/products/popular",
     DISCOUNTED: "/api/products/discounted",
     NEW: "/api/products/new",
@@ -118,6 +125,7 @@ export const API_ENDPOINTS = {
     PRODUCTS: "/api/discounts/products",
   },
   DELIVERY: {
+    ADDRESS_SUGGEST: "/api/delivery/addresses/suggest",
     OPTIONS: "/api/delivery/options",
     CALCULATE: "/api/delivery/calculate",
     PICKUP_POINTS: "/api/delivery/pickup-points",
@@ -150,6 +158,7 @@ export const API_ENDPOINTS = {
   },
   PROFILE: {
     SUMMARY: "/api/profile",
+    ADDRESS_SUGGEST: "/api/profile/addresses/suggest",
     ADDRESSES: "/api/profile/addresses",
     ADDRESS_BY_ID: (addressId: number): string => `/api/profile/addresses/${addressId}`,
     ORDERS: "/api/profile/orders",

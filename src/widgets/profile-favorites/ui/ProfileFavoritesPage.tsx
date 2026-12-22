@@ -1,14 +1,14 @@
 import { Suspense } from "react";
 import { emptyFavoritesResponse } from "@/entities/favorite";
-import { AuthGuard } from "@/shared/ui";
+import { AuthGuard, PageLoading } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
-import { FavoritesSkeleton, ProfileFavoritesView } from "./ProfileFavoritesView";
+import { ProfileFavoritesView } from "./ProfileFavoritesView";
 
 export const ProfileFavoritesPage = () => {
   return (
     <>
-      <AuthGuard fallback={<FavoritesSkeleton />}>
-        <Suspense fallback={<FavoritesSkeleton />}>
+      <AuthGuard fallback={<PageLoading />}>
+        <Suspense fallback={<PageLoading />}>
           <ProfileFavoritesView initialFavorites={emptyFavoritesResponse} />
         </Suspense>
       </AuthGuard>

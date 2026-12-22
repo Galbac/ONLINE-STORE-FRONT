@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import type { ProfileSummaryResponse } from "@/entities/profile";
 import type { UserMeResponse } from "@/entities/user";
+import { VerifyEmail } from "@/features/customer-access";
 import { userApi } from "@/entities/user";
 import { LEGAL_DOCUMENTS, ROUTES } from "@/shared/config";
 import { extractErrorMessage } from "@/shared/api";
@@ -220,7 +221,6 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
   const email = user.email ?? "";
   const [isEditing, setIsEditing] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
-  const [saved, setSaved] = useState(false);
   const unreadNotificationCount = useUnreadNotifications();
   const [showPhone, setShowPhone] = useState(false);
   const [showEmail, setShowEmail] = useState(false);
@@ -228,12 +228,6 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
   const [isUpdatingMarketing, setIsUpdatingMarketing] = useState(false);
   const [marketingError, setMarketingError] = useState<string | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-
-  useEffect(() => {
-    if (!saved) return;
-    const timer = window.setTimeout(() => setSaved(false), 3_000);
-    return () => window.clearTimeout(timer);
-  }, [saved]);
 
   const handleToggleMarketing = async (checked: boolean) => {
     setIsUpdatingMarketing(true);
@@ -263,7 +257,7 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
                 <UserRound size={24} />
               </span>
             </span>
-            <span className="text-text-primary text-base font-bold [overflow-wrap:anywhere] md:text-sm">{user.name}</span>
+            <span className="text-text-primary text-base font-bold [overflow-wrap:anywhere] md:text-sm">{[user.name, user.patronymic, user.surname].filter(Boolean).join(" ")}</span>
           </div>
 
           <div className={profileRowClass}>
@@ -313,7 +307,7 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <button type="button" disabled={isUpdatingMarketing}
-              onClick={() => { setSaved(false); setIsEditing(true); }}
+              onClick={() => setIsEditing(true)}
               className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-800 hover:bg-slate-50">
               <Pencil size={16} /> Изменить данные
             </button>
@@ -324,14 +318,15 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
               </button>
             )}
           </div>
-          {saved && <p role="status" className="text-sm font-semibold text-emerald-800">Данные сохранены</p>}
+          {email && !user.is_email_verified && (
+            <VerifyEmail key={email} onVerified={() => onUserUpdated({ ...user, is_email_verified: true })} />
+          )}
           {isEditing && (
             <ProfileEditModal user={user} onClose={() => setIsEditing(false)} onSaved={(updated) => {
               onUserUpdated(updated);
               setShowEmail(false);
               setShowPhone(false);
               setIsEditing(false);
-              setSaved(true);
             }} />
           )}
           <PhoneVerificationModal key={user.phone} isOpen={isVerifying} phone={user.phone}
@@ -402,7 +397,7 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
             </span>
             <div>
               <p className="text-sm font-bold text-slate-900">Безопасность аккаунта</p>
-              <p className="text-xs text-slate-500">Изменение текущего пароля</p>
+              <p className="text-xs text-slate-500">{user.has_password === false ? "Для входа в этот профиль на сайте и в приложении" : "Изменение текущего пароля"}</p>
             </div>
           </div>
           <Link
@@ -410,7 +405,7 @@ const ProfileCard = ({ user, onUserUpdated }: ProfileCardProps) => {
             href={ROUTES.PROFILE_CHANGE_PASSWORD}
             prefetch={false}
           >
-            Сменить пароль
+            {user.has_password === false ? "Задать пароль" : "Сменить пароль"}
           </Link>
         </div>
       </div>

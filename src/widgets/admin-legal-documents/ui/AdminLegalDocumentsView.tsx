@@ -32,7 +32,6 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
   initialActiveDoc = null,
 }) => {
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [documents, setDocuments] = useState<AdminLegalDocumentListItem[]>(initialDocuments);
   const [selectedSlug, setSelectedSlug] = useState<string>(
@@ -42,36 +41,39 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
   const [isLoadingDoc, setIsLoadingDoc] = useState<boolean>(!initialActiveDoc);
 
   // Form states for the currently selected document
-  const [description, setDescription] = useState<string>("");
-  const [contentHtml, setContentHtml] = useState<string>("");
-  const [isActive, setIsActive] = useState<boolean>(true);
+  const [description, setDescription] = useState(initialActiveDoc?.description ?? "");
+  const [contentHtml, setContentHtml] = useState(initialActiveDoc?.content_html ?? "");
+  const [isActive, setIsActive] = useState(initialActiveDoc?.is_active ?? true);
   const [isPending, startTransition] = useTransition();
   const hasChanges = !!currentDoc && (description !== (currentDoc.description ?? "")
     || contentHtml !== currentDoc.content_html || isActive !== currentDoc.is_active);
 
-  // Sync form when currentDoc changes
-  useEffect(() => {
-    if (currentDoc) {
-      setDescription(currentDoc.description || "");
-      setContentHtml(currentDoc.content_html || "");
-      setIsActive(currentDoc.is_active);
-    }
-  }, [currentDoc]);
+  const showDocument = (doc: LegalDocument) => {
+    setCurrentDoc(doc);
+    setDescription(doc.description ?? "");
+    setContentHtml(doc.content_html ?? "");
+    setIsActive(doc.is_active);
+  };
 
   useEffect(() => {
+    if (currentDoc?.slug === selectedSlug) return;
     let active = true;
     setIsLoadingDoc(true);
-    setCurrentDoc(null);
     setError(null);
-    setMessage(null);
     legalDocumentApi.getAdminBySlug(selectedSlug)
-      .then((doc) => { if (active) setCurrentDoc(doc); })
-      .catch((cause: unknown) => {
-        if (active) setError(getAdminErrorMessage(cause, "Не удалось загрузить документ."));
+      .then((doc) => {
+        if (!active) return;
+        showDocument(doc);
+        setIsLoadingDoc(false);
       })
-      .finally(() => { if (active) setIsLoadingDoc(false); });
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setIsLoadingDoc(false);
+        setError(getAdminErrorMessage(cause, "Не удалось загрузить документ."));
+        if (currentDoc) setSelectedSlug(currentDoc.slug);
+      });
     return () => { active = false; };
-  }, [selectedSlug, loadAttempt]);
+  }, [selectedSlug, loadAttempt, currentDoc]);
 
   // Mark changes
   const handleContentChange = (val: string) => {
@@ -89,7 +91,6 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
   const handleSave = useCallback(async () => {
     if (isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug) return false;
     setError(null);
-    setMessage(null);
     return saveInTransition(startTransition, async () => {
       try {
         const updated = await legalDocumentApi.updateAdmin(selectedSlug, {
@@ -98,8 +99,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
           is_active: isActive,
         });
 
-        setCurrentDoc(updated);
-        setMessage("Документ сохранён.");
+        showDocument(updated);
 
         // Update list state
         setDocuments((prev) =>
@@ -183,13 +183,13 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
             <button
               key={doc.slug}
               type="button"
-              disabled={isPending}
+              disabled={isPending || isLoadingDoc}
               aria-pressed={isSelected}
               onClick={async () => {
                 if (doc.slug !== selectedSlug) {
                   if (!await confirmNavigation()) return;
                   setSelectedSlug(doc.slug);
-                  setCurrentDoc(null);
+                  setIsLoadingDoc(true);
                 }
               }}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
@@ -219,17 +219,9 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
         <p>{error}</p>
         {!currentDoc ? <button type="button" className="font-bold underline" disabled={isLoadingDoc} onClick={() => setLoadAttempt(value => value + 1)}>Повторить загрузку</button> : null}
       </div> : null}
-      {message ? <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{message}</p> : null}
       {/* Editor & Metadata Form */}
-      {isLoadingDoc ? (
-        <div className="border-border bg-bg-primary shadow-soft flex min-h-96 items-center justify-center rounded-xl border p-8">
-          <div className="flex flex-col items-center gap-3 text-text-secondary">
-            <div className="size-8 animate-spin rounded-full border-2 border-accent-primary border-t-transparent" />
-            <span className="text-sm">Загрузка документа...</span>
-          </div>
-        </div>
-      ) : currentDoc ? (
-        <div className="space-y-4">
+      {currentDoc ? (
+        <div className="space-y-4" aria-busy={isLoadingDoc} inert={isLoadingDoc}>
           <div className="border-border bg-bg-primary shadow-soft rounded-xl border p-4 sm:p-5 space-y-4">
             <div>
               <label className="block text-xs font-bold text-text-primary mb-1.5">

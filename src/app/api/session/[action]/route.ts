@@ -6,7 +6,7 @@ const backendUrl = (
   "http://localhost:8000"
 ).replace(/\/$/, "");
 const cookieName = "grocery_refresh_token";
-const actions = new Set(["login", "register", "refresh", "logout", "change-password"]);
+const actions = new Set(["login", "register", "access-confirm", "access-complete", "refresh", "logout", "change-password"]);
 
 export async function POST(request: NextRequest, context: { params: Promise<{ action: string }> }) {
   const { action } = await context.params;

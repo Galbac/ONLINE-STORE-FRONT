@@ -4,6 +4,7 @@ export const ROUTES = {
   ADMIN_DASHBOARD: "/admin/dashboard",
   ADMIN_DELIVERY: "/admin/delivery",
   ADMIN_DELIVERY_PICKUP_POINTS: "/admin/delivery/pickup-points",
+  ADMIN_ADDRESS_SEARCH: "/admin/delivery/address-search",
   ADMIN_DELIVERY_SETTINGS: "/admin/delivery/settings",
   ADMIN_DELIVERY_ZONES: "/admin/delivery/zones",
   ADMIN_DISCOUNT_CREATE: "/admin/discounts/create",

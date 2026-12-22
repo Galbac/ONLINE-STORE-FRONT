@@ -48,7 +48,8 @@ for (const width of [390, 768, 1440]) {
       await page.getByRole('button', { name: 'Сохранить', exact: false }).click();
       expect((await saved).status()).toBe(200);
       expect(patches).toHaveLength(1);
-      await expect(page.getByText('Общие настройки сохранены.', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+      await expect(page.getByText('Общие настройки сохранены.', { exact: true })).toHaveCount(0);
       await page.reload();
       await page.waitForLoadState('networkidle');
       for (const day of original.schedule as { day_name: string }[]) {

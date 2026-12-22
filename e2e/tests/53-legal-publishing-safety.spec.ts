@@ -30,7 +30,8 @@ test('all legal documents publish saved content safely, reload and respect visib
     expect(response.status()).toBe(200);
     const doc: Snapshot = await response.json();
     expect(doc.content_html).not.toMatch(/onload=|onerror=|javascript:/i);
-    await expect(page.getByRole('status').filter({ hasText: 'Документ сохранён.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Сохранить документ', exact: true }).first()).toBeDisabled();
+    await expect(page.getByText('Документ сохранён.', { exact: true })).toHaveCount(0);
     return doc;
   };
   try {

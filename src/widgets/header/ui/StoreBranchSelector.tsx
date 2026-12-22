@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useMemo, useTransition, useId } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronDown, Clock, MapPin, Phone, Search, Store, X } from "lucide-react";
-import { deliveryApi, useStoreBranch, type PickupPointResponse } from "@/entities/delivery";
+import { useDynamicStoreInfo } from "@/entities/settings";
+import { PICKUP_POINTS_UPDATED_KEY, deliveryApi, useStoreBranch, type PickupPointResponse } from "@/entities/delivery";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 import { isLoginRedirectPending } from "@/shared/api/client";
@@ -92,11 +93,16 @@ export const useStoreBranchOptions = () => {
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) setLoadAttempt((attempt) => attempt + 1);
     };
+    const refreshPoints = (event: StorageEvent) => {
+      if (event.key === PICKUP_POINTS_UPDATED_KEY) setLoadAttempt(attempt => attempt + 1);
+    };
+    window.addEventListener("storage", refreshPoints);
     window.addEventListener("pagehide", abort);
     window.addEventListener("pageshow", restore);
     void loadStores();
     return () => {
       abort();
+      window.removeEventListener("storage", refreshPoints);
       window.removeEventListener("pagehide", abort);
       window.removeEventListener("pageshow", restore);
       if (afterLoad) window.removeEventListener("load", afterLoad);
@@ -120,6 +126,7 @@ export const useStoreBranchOptions = () => {
 export const StoreBranchSelector = ({
   stores, selectedStore, selectStore, isLoading, isPending, loadError, retry, mobile = false,
 }: ReturnType<typeof useStoreBranchOptions> & { mobile?: boolean }) => {
+  const { workingHours } = useDynamicStoreInfo();
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
@@ -159,7 +166,7 @@ export const StoreBranchSelector = ({
 
   const filteredStores = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return stores;
+    if (!q || stores.length <= 2) return stores;
     return stores.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
@@ -173,9 +180,11 @@ export const StoreBranchSelector = ({
     selectStore(store);
   };
 
-  const displayText = selectedStore
-    ? selectedStore.name || selectedStore.address
-    : "Выбрать магазин";
+  const canOpen = loadError || stores.length > 0;
+  const singleStore = stores.length === 1;
+  const displayStore = singleStore ? stores[0] : selectedStore;
+  const displayText = displayStore?.name || displayStore?.address || "Выбрать магазин";
+  const actionLabel = singleStore ? "Информация о магазине" : "Выбрать филиал магазина";
 
   return (
     <div className="relative inline-block h-8 w-[148px] shrink-0 text-left sm:w-[232px]" ref={containerRef}>
@@ -184,24 +193,26 @@ export const StoreBranchSelector = ({
         ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="group inline-flex h-8 w-full items-center gap-1 px-2 py-1 rounded-full bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition-all cursor-pointer border border-slate-200/90 shadow-2xs sm:gap-1.5 sm:px-3"
-        aria-label={`Выбрать филиал магазина — ${displayText}`}
-        disabled={isPending || isLoading || (!loadError && stores.length <= 1)}
+        className="group inline-flex h-8 w-full items-center gap-1 px-2 py-1 rounded-full bg-white enabled:hover:bg-slate-100 text-xs font-semibold text-slate-700 enabled:hover:text-emerald-700 transition-colors enabled:cursor-pointer disabled:cursor-default border border-slate-200/90 shadow-2xs sm:gap-1.5 sm:px-3"
+        aria-label={canOpen ? `${actionLabel} — ${displayText}` : displayText}
+        disabled={isPending || isLoading || !canOpen}
         aria-busy={isPending || isLoading}
-        aria-expanded={isOpen}
+        aria-expanded={canOpen ? isOpen : undefined}
         aria-controls={isOpen ? dialogId : undefined}
-        aria-haspopup="dialog"
+        aria-haspopup={canOpen ? "dialog" : undefined}
       >
-        <span className="flex size-5 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 group-hover:scale-105 transition-transform">
+        <span className="flex size-5 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 group-enabled:group-hover:scale-105 transition-transform">
           <Store size={12} />
         </span>
         <span className="min-w-0 flex-1 truncate text-left">{displayText}</span>
-        <ChevronDown
-          size={13}
-          className={`text-slate-400 group-hover:text-emerald-600 transition-transform duration-200 ${
-            isOpen ? "rotate-180" : ""
-          }`}
-        />
+        {stores.length > 1 && (
+          <ChevronDown
+            size={13}
+            className={`text-slate-400 group-hover:text-emerald-600 transition-transform duration-200 ${
+              isOpen ? "rotate-180" : ""
+            }`}
+          />
+        )}
       </button>
 
       {/* Выпадающий список филиалов (эстетичный поповер) */}
@@ -222,9 +233,9 @@ export const StoreBranchSelector = ({
                 </span>
                 <div>
                   <h4 id={`${dialogId}-heading`} className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
-                    Филиалы магазина
+                    {singleStore ? "Информация о магазине" : "Филиалы магазина"}
                   </h4>
-                  <p className="text-[11px] text-slate-400">Ассортимент и цены выбранного магазина</p>
+                  {!singleStore && <p className="text-[11px] text-slate-400">Ассортимент и цены выбранного магазина</p>}
                 </div>
               </div>
               <button
@@ -270,12 +281,12 @@ export const StoreBranchSelector = ({
                   </button>
                 </div>
               ) : isLoading && stores.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-400">Загрузка списка адресов...</div>
+                <div aria-busy="true" className="min-h-16" />
               ) : filteredStores.length === 0 ? (
                 <div className="py-6 text-center text-xs text-slate-400">Адреса не найдены</div>
               ) : (
                 filteredStores.map((store) => {
-                  const isCurrent = selectedStore?.id === store.id;
+                  const isCurrent = displayStore?.id === store.id;
                   return (
                     <button
                       type="button"
@@ -304,10 +315,10 @@ export const StoreBranchSelector = ({
                             <MapPin size={12} className="text-emerald-600 mt-0.5 shrink-0" />
                             <span className="leading-tight">{store.city}, {store.address}</span>
                           </div>
-                          {store.working_hours && (
+                          {(store.working_hours || workingHours) && (
                             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
                               <Clock size={11} className="shrink-0" />
-                              <span>{store.working_hours}</span>
+                              <span>{store.working_hours || workingHours}</span>
                             </div>
                           )}
                           {store.phone && (

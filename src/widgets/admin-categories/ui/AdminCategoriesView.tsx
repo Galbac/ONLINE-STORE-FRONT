@@ -128,7 +128,7 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
         setCategories((currentCategories) => upsertListCategory(currentCategories, savedCategory));
         setEditingCategory(savedCategory);
         setSelectedImage(null);
-        setSuccessMessage(editingCategory ? "Категория обновлена." : "Категория создана.");
+        if (!editingCategory) setSuccessMessage("Категория создана.");
         setErrorMessage(null);
         setFormErrorMessage(null);
         return true;
@@ -225,7 +225,6 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
         }
         const index = categoryRows(updated).findIndex(row => row.category.id === id);
         if (index >= 0 && Math.floor(index / limit) + 1 !== page) setPage(Math.floor(index / limit) + 1);
-        setSuccessMessage("Порядок категорий обновлён.");
       } catch (err: unknown) {
         setErrorMessage(getAdminErrorMessage(err, "Не удалось сохранить порядок категорий."));
       }

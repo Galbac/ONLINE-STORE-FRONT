@@ -1,6 +1,6 @@
 export { authApi } from "./api/authApi";
 export type {
-  AuthResponse,
+  AccessChallenge, AccessComplete, AccessResult, AuthResponse,
   CurrentUserResponse,
   ForgotPasswordRequest,
   MessageResponse,

@@ -7,6 +7,7 @@ import type {
   AdminDeliveryZoneListResponse,
   AdminDeliveryZoneResponse,
   AdminPickupPointListResponse,
+  AdminPickupPointPayload,
   AdminPickupPointResponse,
 } from "../types";
 
@@ -14,10 +15,10 @@ type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
 export const adminDeliveryApi = {
   createPickupPoint: async (
-    data: AdminDeliveryPayload,
+    data: AdminPickupPointPayload,
     accessToken?: string | null,
   ): Promise<AdminPickupPointResponse> => {
-    return adminApiClient.post<AdminDeliveryPayload, AdminPickupPointResponse>(
+    return adminApiClient.post<AdminPickupPointPayload, AdminPickupPointResponse>(
       API_ENDPOINTS.ADMIN.DELIVERY_PICKUP_POINTS,
       data,
       getAuthHeaders(accessToken),
@@ -87,10 +88,10 @@ export const adminDeliveryApi = {
 
   updatePickupPoint: async (
     pointId: number,
-    data: AdminDeliveryPayload,
+    data: AdminPickupPointPayload,
     accessToken?: string | null,
   ): Promise<AdminPickupPointResponse> => {
-    return adminApiClient.patch<AdminDeliveryPayload, AdminPickupPointResponse>(
+    return adminApiClient.patch<AdminPickupPointPayload, AdminPickupPointResponse>(
       API_ENDPOINTS.ADMIN.DELIVERY_PICKUP_POINT_BY_ID(pointId),
       data,
       getAuthHeaders(accessToken),

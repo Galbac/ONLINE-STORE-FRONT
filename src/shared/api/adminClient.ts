@@ -196,6 +196,7 @@ class AdminApiClient {
     url: string,
     data?: TRequest,
     headers?: HeadersInit,
+    signal?: AbortSignal,
   ): Promise<TResponse> {
     const config: RequestInit = {
       method: "POST",
@@ -205,7 +206,7 @@ class AdminApiClient {
         ...getBrowserAdminAuthHeaders(),
         ...headers,
       },
-      signal: AbortSignal.timeout(DEFAULT_ADMIN_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(DEFAULT_ADMIN_TIMEOUT_MS)]) : AbortSignal.timeout(DEFAULT_ADMIN_TIMEOUT_MS),
     };
 
     if (data !== undefined) {

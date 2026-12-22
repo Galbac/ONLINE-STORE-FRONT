@@ -16,6 +16,7 @@ import { Container, getStoredAccessToken } from "@/shared/ui";
 import { ProfileSidebar } from "@/widgets/profile-sidebar";
 import type { Address } from "../types";
 import { AddressCard } from "./AddressCard";
+import { addressPayload } from "../addressPayload";
 import { AddressModal } from "./AddressModal";
 
 interface ProfileAddressesViewProps {
@@ -24,7 +25,7 @@ interface ProfileAddressesViewProps {
 
 const mapResponseToAddress = (item: AddressResponse): Address => ({
   id: String(item.id),
-  city: item.city || "г. Кизляр",
+  city: item.city,
   street: item.street,
   house: item.house,
   building: item.building ?? undefined,
@@ -116,18 +117,7 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
     try {
       const token = getStoredAccessToken();
       if (!token) throw new Error("Войдите в аккаунт, чтобы сохранить адрес.");
-      const payload = {
-        city: formData.city,
-        street: formData.street,
-        house: formData.house,
-        building: formData.building ?? null,
-        apartment: formData.apartment ?? null,
-        entrance: formData.entrance ?? null,
-        floor: formData.floor ?? null,
-        intercom: formData.intercom ?? null,
-        comment: formData.comment ?? null,
-        is_default: formData.isDefault,
-      };
+      const payload = addressPayload(formData);
       if (addressId) await profileApi.updateAddress(Number(addressId), payload, token);
       else await profileApi.createAddress(payload, token);
       await reloadAddresses(token);
@@ -220,12 +210,8 @@ export const ProfileAddressesView = ({ initialAddresses }: ProfileAddressesViewP
               <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{errorMessage}</p>
             ) : null}
 
-            {/* Content states: Skeleton / Saved Addresses / Empty State */}
             {!isMounted || isLoading ? (
-              <div className="space-y-4">
-                <div className="h-32 rounded-2xl bg-slate-100 animate-pulse border border-slate-200/60" />
-                <div className="h-32 rounded-2xl bg-slate-100 animate-pulse border border-slate-200/60" />
-              </div>
+              <div aria-busy="true" className="min-h-64" />
             ) : addresses.length > 0 ? (
               <div className="space-y-4">
                 {addresses.map((address) => (

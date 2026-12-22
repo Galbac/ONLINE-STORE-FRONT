@@ -1,12 +1,20 @@
 "use client";
 
-import { useFormChanges } from "@/shared/lib/useFormChanges";
-import { useEffect, useState } from "react";
-import { adminProductApi, type AdminProductStoreResponse } from "@/entities/admin-product";
+import { useUnsavedChanges } from "@/shared/lib/useUnsavedChanges";
+import { Save } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { adminProductApi, type AdminProductDetailResponse, type AdminProductStoreResponse } from "@/entities/admin-product";
 import { getAdminErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
-import { buildStoreUpdate } from "../model/buildStoreUpdate";
+import { buildStoreRows, type StoreDraft } from "../model/buildStoreUpdate";
 
-export const AdminProductStores = ({ canUpdate, productId, onSaved }: { canUpdate: boolean; productId: number; onSaved?: () => Promise<void> }) => {
+interface StoresProps {
+  canUpdate: boolean;
+  product: AdminProductDetailResponse;
+  onSaved: () => Promise<void>;
+}
+
+export const AdminProductStores = ({ canUpdate, product, onSaved }: StoresProps) => {
+  const productId = product.id;
   const [stores, setStores] = useState<AdminProductStoreResponse[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -24,87 +32,146 @@ export const AdminProductStores = ({ canUpdate, productId, onSaved }: { canUpdat
   return (
     <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
       <h2 className="text-lg font-bold">Цены и остатки по магазинам</h2>
-      <p className="text-text-secondary mt-2 text-sm">Укажите доступный остаток и цену каждого магазина. Общая цена используется, пока отдельная цена не задана.</p>
+      <p className="text-text-secondary mt-2 text-sm">Остатки указываются отдельно для каждого магазина. Чтобы задать свою цену, снимите галочку «Использовать общую цену».</p>
       {error ? (
         <div className="mt-4 text-sm" role="alert">
           <p className="text-error">{error}</p>
           <button type="button" className="mt-2 underline" onClick={() => setAttempt((value) => value + 1)}>Повторить</button>
         </div>
       ) : stores === null ? (
-        <div className="bg-bg-secondary mt-4 h-32 animate-pulse rounded-lg" aria-label="Загрузка магазинов" />
+        <div aria-busy="true" className="mt-4 min-h-32" />
       ) : stores.length === 0 ? (
         <p className="text-text-secondary mt-4 text-sm">Добавьте действующий магазин в настройках доставки.</p>
       ) : (
-        <div className="mt-5 space-y-4">
-          {stores.map((store) => <StoreForm canUpdate={canUpdate} key={store.store_id} productId={productId} store={store} onSaved={onSaved} />)}
-        </div>
+        <StoresForm stores={stores} canUpdate={canUpdate} product={product} onSaved={onSaved} />
       )}
     </section>
   );
 };
 
-const StoreForm = ({ canUpdate, productId, store, onSaved }: { canUpdate: boolean; productId: number; store: AdminProductStoreResponse; onSaved: (() => Promise<void>) | undefined }) => {
-  const [savedStore, setSavedStore] = useState(store);
-  const changes = useFormChanges(savedStore);
-  const [useBasePrice, setUseBasePrice] = useState(store.uses_base_price);
-  const [isSaving, setIsSaving] = useState(false);
+const StoresForm = ({ stores, canUpdate, product, onSaved }: StoresProps & { stores: AdminProductStoreResponse[] }) => {
+  const form = useRef<HTMLFormElement>(null);
+  const [saved, setSaved] = useState(stores);
+  const [drafts, setDrafts] = useState<Record<number, StoreDraft>>({});
+  const [errors, setErrors] = useState<Record<number, string>>({});
   const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const inputClass = "border-border mt-1 h-11 w-full rounded-lg border bg-transparent px-3 text-sm disabled:opacity-50";
+  const [isSaving, setIsSaving] = useState(false);
 
-  const save = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const changes = buildStoreUpdate(new FormData(event.currentTarget), savedStore, useBasePrice);
-    setError(null);
-    if (!Object.keys(changes).length) {
-      setMessage("Нет изменений");
-      return true;
+  const { rows, updates } = buildStoreRows(saved, drafts, product);
+
+  const edit = (id: number, patch: StoreDraft) => {
+    setDrafts(previous => ({ ...previous, [id]: { ...previous[id], ...patch } }));
+    setErrors(previous => ({ ...previous, [id]: "" }));
+    setMessage(null);
+  };
+
+  const save = async () => {
+    if (!canUpdate || isSaving || !form.current?.reportValidity()) return false;
+    if (!updates.length) return true;
+    const priceErrors: Record<number, string> = {};
+    for (const { draft, changes } of updates) {
+      if (draft.uses_base_price || !("price" in changes || "old_price" in changes)) continue;
+      if (draft.old_price && Number(draft.old_price) <= Number(draft.price)) {
+        priceErrors[draft.store_id] = "Цена до скидки должна быть выше текущей. Если скидки нет, оставьте поле пустым.";
+      }
+    }
+    if (Object.keys(priceErrors).length) {
+      setErrors(priceErrors);
+      return false;
     }
     setIsSaving(true);
     setMessage(null);
+    setErrors({});
+    const results = new Map<number, AdminProductStoreResponse>();
+    const failures: Record<number, string> = {};
     try {
-      const response = await adminProductApi.updateStore(productId, store.store_id, changes, getStoredAdminAccessToken());
-      setSavedStore(response);
-      setUseBasePrice(response.uses_base_price);
-      setMessage("Сохранено");
-      try {
-        await onSaved?.();
-      } catch {
-        setError("Изменения сохранены. Обновите страницу, чтобы увидеть общий остаток.");
+      const token = getStoredAdminAccessToken();
+      for (const { draft, changes } of updates) {
+        try {
+          const result = await adminProductApi.updateStore(product.id, draft.store_id, changes, token);
+          results.set(draft.store_id, result);
+        } catch (reason: unknown) {
+          failures[draft.store_id] = getAdminErrorMessage(reason, "Не удалось сохранить изменения.");
+        }
       }
-      return true;
-    } catch (reason: unknown) {
-      setError(getAdminErrorMessage(reason, "Не удалось сохранить"));
+      setErrors(failures);
+      const success = results.size === updates.length;
+      if (results.size) {
+        setSaved(saved.map(store => results.get(store.store_id) ?? store));
+        setDrafts(Object.fromEntries(Object.entries(drafts).filter(([id]) => !results.has(Number(id)))));
+        if (!success) setMessage(`Сохранено магазинов: ${results.size} из ${updates.length}.`);
+        try {
+          await onSaved();
+        } catch {
+          setMessage("Обновите страницу, чтобы увидеть общий остаток.");
+        }
+      }
+      return success;
     } finally {
       setIsSaving(false);
     }
   };
 
+  useUnsavedChanges(updates.length > 0, save);
+
   return (
-    <form {...changes.bindings} className="border-border rounded-lg border p-4" onSubmit={changes.submit(save)}>
+    <form ref={form} className="mt-5 space-y-4" onSubmit={event => { event.preventDefault(); void save(); }}>
+      {rows.map(({ draft }) => (
+        <StoreFields
+          key={draft.store_id}
+          store={draft}
+          disabled={isSaving || !canUpdate}
+          error={errors[draft.store_id]}
+          onChange={patch => edit(draft.store_id, patch)}
+        />
+      ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={!canUpdate || isSaving || !updates.length}
+          className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60 sm:w-auto"
+        >
+          <Save size={18} />
+          {isSaving ? "Сохраняем…" : "Сохранить цены и остатки"}
+        </button>
+        {message && <p role="status" className="text-text-secondary text-sm">{message}</p>}
+      </div>
+    </form>
+  );
+};
+
+const StoreFields = ({ store, disabled, error, onChange }: {
+  store: AdminProductStoreResponse;
+  disabled: boolean;
+  error: string | undefined;
+  onChange: (patch: StoreDraft) => void;
+}) => {
+  const inputClass = "border-border mt-1 h-11 w-full rounded-lg border bg-transparent px-3 text-sm disabled:opacity-50";
+
+  return (
+    <fieldset disabled={disabled} className="border-border min-w-0 rounded-lg border p-4">
       <h3 className="font-semibold">{store.store_name}</h3>
       <p className="text-text-secondary mt-1 text-sm">{store.address}</p>
-      <fieldset disabled={isSaving || !canUpdate} className="mt-4">
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={useBasePrice} onChange={(event) => setUseBasePrice(event.target.checked)} />
-          Использовать общую цену
+      <label className="mt-4 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={store.uses_base_price} onChange={event => onChange({ uses_base_price: event.target.checked })} />
+        Использовать общую цену
+      </label>
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <label className="text-sm">Доступный остаток
+          <input className={inputClass} type="number" name="stock_quantity" min="0" step="0.001" required
+            value={store.stock_quantity} onChange={event => onChange({ stock_quantity: event.target.value })} />
         </label>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <label className="text-sm">Доступный остаток
-            <input key={savedStore.stock_quantity} className={inputClass} type="number" name="stock_quantity" min="0" step="0.001" required defaultValue={Number(savedStore.stock_quantity)} />
-          </label>
-          <label className="text-sm">Цена, ₽
-            <input key={savedStore.price} className={inputClass} type="number" name="price" min="0" step="0.01" required={!useBasePrice} disabled={useBasePrice} defaultValue={Number(savedStore.price)} />
-          </label>
-          <label className="text-sm">Цена до скидки, ₽
-            <input key={savedStore.old_price ?? "base"} className={inputClass} type="number" name="old_price" min="0" step="0.01" disabled={useBasePrice} defaultValue={savedStore.old_price !== null ? Number(savedStore.old_price) : ""} />
-          </label>
-        </div>
-        <p className="text-text-muted mt-2 text-xs">В резерве: {Number(savedStore.reserved_quantity)}</p>
-        <button disabled={!changes.changed && useBasePrice === savedStore.uses_base_price} type="submit" className="bg-accent-primary text-accent-contrast mt-4 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50">{isSaving ? "Сохраняем…" : "Сохранить магазин"}</button>
-      </fieldset>
-      {message && <p role="status" className="mt-2 text-sm text-emerald-600">{message}</p>}
+        <label className="text-sm">Цена, ₽
+          <input className={inputClass} type="number" name="price" min="0" step="0.01" required={!store.uses_base_price}
+            disabled={store.uses_base_price} value={store.price} onChange={event => onChange({ price: event.target.value })} />
+        </label>
+        <label className="text-sm">Цена до скидки, ₽
+          <input className={inputClass} type="number" name="old_price" min="0" step="0.01" disabled={store.uses_base_price}
+            value={store.old_price ?? ""} onChange={event => onChange({ old_price: event.target.value || null })} />
+        </label>
+      </div>
+      <p className="text-text-muted mt-2 text-xs">В резерве: {Number(store.reserved_quantity)}</p>
       {error && <p role="alert" className="text-error mt-2 text-sm">{error}</p>}
-    </form>
+    </fieldset>
   );
 };

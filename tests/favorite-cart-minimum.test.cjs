@@ -117,3 +117,31 @@ test("clearing favorites retains failed rows and reports the partial failure", a
   assert.equal(f.store.getState().isClearing, false);
   assert.match(f.store.getState().errorMessage, /Не удалось удалить/);
 });
+
+test("refreshing empty favorites in the background keeps recommendations mounted", async () => {
+  const f = fixture([]);
+  const pending = f.store.getState().fetchFavorites({ background: true });
+  assert.equal(f.store.getState().isLoading, false);
+  await pending;
+  assert.equal(f.counts.at(-1), 0);
+  f.failFetch();
+  await f.store.getState().fetchFavorites({ background: true });
+  assert.equal(f.store.getState().errorMessage, null);
+});
+
+test("background refresh syncs favorites from another tab without replacing the initial load", async () => {
+  const f = fixture([{ id: 7 }]);
+  f.store.setState({ items: [] });
+  const initial = f.store.getState().fetchFavorites();
+  assert.equal(f.store.getState().isLoading, true);
+  await f.store.getState().fetchFavorites({ background: true });
+  await initial;
+  assert.deepEqual(f.fetchedPages, [1]);
+  assert.equal(f.store.getState().isLoading, false);
+  assert.equal(f.store.getState().items[0].id, 7);
+
+  f.store.setState({ items: [] });
+  await f.store.getState().fetchFavorites({ background: true });
+  assert.equal(f.store.getState().items[0].id, 7);
+  assert.equal(f.counts.at(-1), 1);
+});

@@ -17,7 +17,7 @@ function fixture(search = "") {
   const calls = [];
   const react = {
     useState(initial) { const i = cursor++; if (!(i in slots)) slots[i] = initial; return [slots[i], next => { slots[i] = next; }]; },
-    useEffect(effect) { if (!slots[cursor]) { slots[cursor] = true; effect(); } cursor++; }, useMemo: callback => callback(),
+    useEffect(effect) { if (!slots[cursor]) { slots[cursor] = true; effect(); } cursor++; }, useMemo: callback => callback(), useCallback: callback => callback,
     useTransition() { cursor++; return [false, callback => tasks.push(callback())]; },
   };
   const api = {
@@ -26,7 +26,7 @@ function fixture(search = "") {
   };
   const noop = () => null;
   const imports = {
-    "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({ page: 1, limit: 10, setPage: (page, filters) => calls.push([page, { ...filters }]), changeLimit: noop, searchParams: new URLSearchParams(search) }) },
+    "@/shared/ui/pagination": { Pagination: noop, useListRequest: load => react.useEffect(() => tasks.push(load(new AbortController().signal))), useListPagination: () => ({ page: 1, limit: 10, setPage: (page, filters) => calls.push([page, { ...filters }]), changeLimit: noop, searchParams: new URLSearchParams(search) }) },
     "@/shared/ui/action-dialog": { confirmAction: async () => true },
     react, "react/jsx-runtime": require("react/jsx-runtime"), "next/image": { default: noop },
     "lucide-react": new Proxy({}, { get: () => noop }),
@@ -43,7 +43,7 @@ function fixture(search = "") {
     if (Array.isArray(node)) return node.flatMap(flat);
     return typeof node === "object" ? [node, ...flat(node.props?.children)] : [String(node)];
   }
-  function render() { cursor = 0; return flat(module.exports.AdminUploadsView({ canDelete: true })); }
+  function render() { cursor = 0; return flat(module.exports.AdminUploadsView({ canDelete: true, initialData: null })); }
   return {
     render, calls,
     load: async () => { render(); await Promise.all(tasks); },

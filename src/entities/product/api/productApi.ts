@@ -26,6 +26,9 @@ const getCurrentStoreId = (): number | undefined => {
 };
 
 export const productApi = {
+  trackView: (productId: number, visitorId: string): Promise<void> =>
+    apiClient.post(API_ENDPOINTS.PRODUCT.VIEWS(productId), { visitor_id: visitorId }),
+
   getReviewSummary: async (productId: number): Promise<ProductReviewSummaryResponse> => {
     return apiClient.get<ProductReviewSummaryResponse>(API_ENDPOINTS.REVIEW.BY_PRODUCT(productId));
   },

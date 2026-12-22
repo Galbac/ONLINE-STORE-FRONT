@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Clock, X, CheckCircle2, AlertCircle, MapPin, Phone } from "lucide-react";
 import { useStoreBranch } from "@/entities/delivery";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
-import { useDynamicStoreInfo } from "@/entities/settings";
+import { useDynamicStoreInfo, useStoreHours } from "@/entities/settings";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 
 export const StoreScheduleBadge = () => {
@@ -13,28 +13,15 @@ export const StoreScheduleBadge = () => {
   const dialogRef = useModalFocus<HTMLDivElement>(isOpenModal, () => setIsOpenModal(false));
   const storeInfo = useDynamicStoreInfo();
   const selectedStore = useStoreBranch((state) => state.selectedStore);
-  const branchHours = selectedStore?.working_hours?.trim();
-  const useBranchSchedule = Boolean(branchHours);
-  const workingHours = branchHours || storeInfo.settings?.working_hours?.trim() || "График работы не указан";
+  const { workingHours, schedule, today, statusText, isOpenNow } = useStoreHours();
   const address = selectedStore
     ? [selectedStore.city, selectedStore.address].filter(Boolean).join(", ")
     : storeInfo.address;
   const rawPhone = selectedStore?.phone;
   const phone = selectedStore ? (rawPhone ? formatPhoneMask(rawPhone) : null) : storeInfo.phone;
   const phoneHref = rawPhone ? `tel:${rawPhone.replace(/[^\d+]/g, "")}` : storeInfo.phoneHref;
-  const isRoundTheClock = /круглосуточно|24\s*\/\s*7|^24\s*часа$/i.test(workingHours);
-  const isOpenNow = !storeInfo.isMaintenance && (useBranchSchedule ? isRoundTheClock : Boolean(storeInfo.settings && storeInfo.isOpenNow));
 
-  const dayName = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Moscow", weekday: "short" }).format(new Date());
-  const todayWeekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(dayName) + 1;
-
-  const schedule = storeInfo.schedule || [];
-  const todayItem = schedule.find((d) => d.day === todayWeekday);
-  const statusText = useBranchSchedule
-    ? workingHours
-    : storeInfo.statusText || (storeInfo.settings ? isOpenNow ? "Открыто сегодня" : "Сейчас закрыто" : "График работы не указан");
-
-  if (!branchHours && !storeInfo.workingHours && !storeInfo.statusText) return null;
+  if (!workingHours && !statusText && !schedule.length) return null;
   return (
     <>
       <div className="mt-4 flex flex-col gap-1.5">
@@ -44,7 +31,7 @@ export const StoreScheduleBadge = () => {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex size-2.5 rounded-full bg-emerald-500" />
             </span>
-          ) : useBranchSchedule ? (
+          ) : isOpenNow === null ? (
             <Clock size={14} className="shrink-0 text-slate-600" />
           ) : (
             <span className={`inline-block size-2.5 rounded-full ${selectedStore ? "bg-slate-400" : "bg-amber-500"}`} />
@@ -56,11 +43,7 @@ export const StoreScheduleBadge = () => {
                 isOpenNow ? "text-emerald-700" : selectedStore ? "text-slate-700" : "text-amber-800"
               }`}
             >
-              {useBranchSchedule
-                ? `Самовывоз · ${workingHours}`
-                : isOpenNow && todayItem?.close_time && !todayItem.is_day_off
-                  ? `Открыто · до ${todayItem.close_time}`
-                  : statusText}
+              {statusText || workingHours}
             </span>
 
             <button
@@ -120,32 +103,25 @@ export const StoreScheduleBadge = () => {
             >
               {isOpenNow ? (
                 <CheckCircle2 size={20} className="text-emerald-600 shrink-0" />
-              ) : useBranchSchedule ? (
+              ) : isOpenNow === null ? (
                 <Clock size={20} className="shrink-0 text-slate-600" />
               ) : (
                 <AlertCircle size={20} className="text-amber-600 shrink-0" />
               )}
               <div className="min-w-0 text-xs [overflow-wrap:anywhere]">
                 <span className="font-bold block">
-                  {useBranchSchedule ? workingHours : storeInfo.settings ? isOpenNow ? "Магазин сейчас открыт" : "Магазин сейчас закрыт" : workingHours}
+                  {isOpenNow === null ? workingHours : isOpenNow ? "Магазин сейчас открыт" : "Магазин сейчас закрыт"}
                 </span>
-                <span className="text-slate-600 text-[11px]">
-                  {useBranchSchedule ? "Часы самовывоза в выбранном магазине" : statusText}
-                  {!useBranchSchedule && todayItem && ` · Сегодня: ${todayItem.is_day_off ? "Выходной" : `${todayItem.open_time} – ${todayItem.close_time}`}`}
-                </span>
+                {isOpenNow !== null && <span className="text-slate-600 text-[11px]">
+                  {statusText || workingHours}
+                </span>}
               </div>
             </div>
 
             {/* Weekly list */}
-            {useBranchSchedule && schedule.length > 0 && (
-              <div className="mt-4 text-xs text-slate-700">
-                <p className="font-bold">Общий график магазина</p>
-                <p className="mt-1">{storeInfo.statusText}</p>
-              </div>
-            )}
             {schedule.length > 0 && <div className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/40 overflow-hidden">
               {schedule.map((dayItem) => {
-                const isToday = dayItem.day === todayWeekday;
+                const isToday = dayItem.day === today?.day;
                 return (
                   <div
                     key={dayItem.day}

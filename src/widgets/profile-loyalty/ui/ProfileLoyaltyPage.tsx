@@ -163,7 +163,7 @@ export const ProfileLoyaltyPage = () => {
       <h1 className="text-2xl font-bold">Бонусная программа</h1>
       {errorMessage ? <><p role="alert" className="mt-4 text-error">{errorMessage}</p>
         <Button className="mt-4" onClick={() => setRetry(value => value + 1)}>Повторить загрузку</Button></>
-        : <p role="status" className="mt-4">Загружаем бонусный счёт…</p>}
+        : <p role="status" className="sr-only">Загружаем бонусный счёт…</p>}
     </Container></main>;
   }
 

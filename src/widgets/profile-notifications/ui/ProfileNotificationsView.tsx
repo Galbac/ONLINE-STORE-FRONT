@@ -438,23 +438,8 @@ export const ProfileNotificationsView = () => {
           aria-labelledby={`tab-${activeFilter}`}
           className="space-y-4"
         >
-          {/* Скелетоны загрузки */}
           {isLoading ? (
-            <div className="space-y-3" aria-busy="true" aria-label="Загрузка уведомлений">
-              {[1, 2, 3].map((index) => (
-                <div
-                  key={index}
-                  className="rounded-2xl border border-border bg-white p-5 animate-pulse flex items-start gap-4 shadow-sm"
-                >
-                  <div className="size-12 rounded-2xl bg-slate-200 shrink-0" />
-                  <div className="space-y-2.5 flex-1">
-                    <div className="h-4 bg-slate-200 rounded w-1/3" />
-                    <div className="h-3.5 bg-slate-200 rounded w-4/5" />
-                    <div className="h-3 bg-slate-200 rounded w-1/4 mt-2" />
-                  </div>
-                </div>
-              ))}
-            </div>
+            <div aria-busy="true" className="min-h-72" />
           ) : notifications.length > 0 ? (
             /* Список уведомлений */
             <ul className="space-y-3" role="list">
@@ -538,7 +523,7 @@ export const ProfileNotificationsView = () => {
                   Управление уведомлениями
                 </h3>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  {permission === "loading" ? "Проверяем настройки…" : permission === "unsupported" ? "Этот браузер не поддерживает уведомления. На iPhone добавьте сайт на экран «Домой» и откройте его оттуда." : permission === "denied" ? "Уведомления заблокированы. Нажмите значок рядом с адресом сайта, разрешите уведомления и вернитесь сюда." : isSubscribed ? "Включены на этом устройстве. Сообщения о заказе появятся в уведомлениях устройства, даже когда сайт закрыт." : "Отключены на этом устройстве. Включите, чтобы узнавать о заказе и доставке без открытого сайта."}
+                  {permission === "loading" ? null : permission === "unsupported" ? "Этот браузер не поддерживает уведомления. На iPhone добавьте сайт на экран «Домой» и откройте его оттуда." : permission === "denied" ? "Уведомления заблокированы. Нажмите значок рядом с адресом сайта, разрешите уведомления и вернитесь сюда." : isSubscribed ? "Включены на этом устройстве. Сообщения о заказе появятся в уведомлениях устройства, даже когда сайт закрыт." : "Отключены на этом устройстве. Включите, чтобы узнавать о заказе и доставке без открытого сайта."}
                 </p>
                 {permission !== "unsupported" && permission !== "loading" && permission !== "denied" && (
                   <div className="mt-3 flex flex-wrap gap-2">

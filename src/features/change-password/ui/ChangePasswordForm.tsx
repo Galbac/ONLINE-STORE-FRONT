@@ -25,7 +25,7 @@ const initialValues: ChangePasswordFormValues = {
   newPasswordConfirm: "",
 };
 
-export const ChangePasswordForm = () => {
+export const ChangePasswordForm = ({ first = false } = {}) => {
   const changes = useFormChanges(null);
   const [values, setValues] = useState<ChangePasswordFormValues>(initialValues);
   const [visibleFields, setVisibleFields] = useState<Record<PasswordFieldName, boolean>>({
@@ -54,7 +54,7 @@ export const ChangePasswordForm = () => {
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const validationMessage = validateForm(values);
+    const validationMessage = validateForm(values, first);
 
     if (validationMessage) {
       setErrorMessage(validationMessage);
@@ -70,7 +70,7 @@ export const ChangePasswordForm = () => {
 
         await authApi.changePassword(
           {
-            current_password: values.currentPassword,
+            ...(!first && { current_password: values.currentPassword }),
             new_password: values.newPassword,
             new_password_confirm: values.newPasswordConfirm,
           },
@@ -95,14 +95,14 @@ export const ChangePasswordForm = () => {
         className="border-border bg-bg-primary space-y-8 rounded-lg border p-6 shadow-[0_14px_42px_rgb(28_43_22/0.08)] md:p-12"
         onSubmit={changes.submit(handleSubmit)}
       >
-        <PasswordField
+        {!first && <PasswordField
           label="Старый пароль"
           name="current_password"
           value={values.currentPassword}
           isVisible={visibleFields.currentPassword}
           onChange={(value) => handleChange("currentPassword", value)}
           onToggleVisibility={() => handleToggleVisibility("currentPassword")}
-        />
+        />}
 
         <PasswordField
           hint="Минимум 8 символов, хотя бы одна цифра, заглавная и строчная буквы."
@@ -123,14 +123,14 @@ export const ChangePasswordForm = () => {
           onToggleVisibility={() => handleToggleVisibility("newPasswordConfirm")}
         />
 
-        <div className="flex items-center justify-end">
+        {!first && <div className="flex items-center justify-end">
           <Link
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline transition"
             href={ROUTES.FORGOT_PASSWORD}
           >
             Забыли старый пароль? Восстановление пароля
           </Link>
-        </div>
+        </div>}
 
         {errorMessage ? (
           <p role="alert" className="text-error rounded-lg bg-red-50 px-4 py-3 text-sm">{errorMessage}</p>
@@ -144,7 +144,7 @@ export const ChangePasswordForm = () => {
           type="submit"
           disabled={isPending}
         >
-          {isPending ? "Изменяем..." : "Изменить пароль"}
+          {isPending ? "Сохраняем…" : first ? "Задать пароль" : "Изменить пароль"}
         </button>
       </form>
 
@@ -220,8 +220,8 @@ const PasswordField = ({
   );
 };
 
-const validateForm = (values: ChangePasswordFormValues): string | null => {
-  if (!values.currentPassword) {
+const validateForm = (values: ChangePasswordFormValues, first: boolean): string | null => {
+  if (!first && !values.currentPassword) {
     return "Введите старый пароль.";
   }
 

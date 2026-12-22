@@ -4,6 +4,7 @@ export interface AdminProductCategoryResponse {
 }
 
 export interface AdminProductListItemResponse {
+  total_views?: number | null;
   id: number;
   name: string;
   slug: string;
@@ -156,6 +157,10 @@ export interface AdminProductImageCreateRequest {
 }
 
 export interface AdminProductListParams {
+  views_period?: ProductViewPeriod;
+  views_from?: string;
+  views_to?: string;
+  has_views?: string;
   category_id?: string;
   in_stock?: string;
   is_active?: string;
@@ -185,4 +190,13 @@ export interface AdminProductStoreUpdateRequest {
   stock_quantity?: string;
   price?: string | null;
   old_price?: string | null;
+}
+
+export type ProductViewPeriod = "all" | "today" | "yesterday" | "week" | "month" | "3m" | "6m" | "12m" | "custom";
+
+export interface ProductViewStats {
+  date_from: string | null;
+  date_to: string;
+  total_views: number;
+  unique_visitors: number;
 }

@@ -6,7 +6,7 @@ import { profileApi, type ProfileSummaryResponse } from "@/entities/profile";
 import { userApi, type UserMeResponse } from "@/entities/user";
 import { isApiErrorStatus } from "@/shared/api";
 import { ensureAccessToken } from "@/shared/api/client";
-import { AuthGuard, clearStoredAuth, Container, getLoginRedirectHref } from "@/shared/ui";
+import { AuthGuard, clearStoredAuth, Container, getLoginRedirectHref, PageLoading } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
 import { ProfileView } from "./ProfileView";
 
@@ -79,45 +79,30 @@ export const ProfilePage = () => {
   const content =
     state.status === "ready" && state.profile && state.user ? (
       <ProfileView profile={state.profile} user={state.user} />
+    ) : state.status === "loading" || state.status === "unauthorized" ? (
+      <PageLoading />
     ) : (
-      <ProfileStateView status={state.status === "ready" ? "error" : state.status} onRetry={() => setAttempt(value => value + 1)} />
+      <ProfileError onRetry={() => setAttempt(value => value + 1)} />
     );
 
   return (
     <>
-      <AuthGuard fallback={<ProfileStateView status="loading" />}>{content}</AuthGuard>
+      <AuthGuard fallback={<PageLoading />}>{content}</AuthGuard>
       <Footer showAdvantages={false} />
     </>
   );
 };
 
-interface ProfileStateViewProps {
-  onRetry?: () => void;
-  status: Exclude<ProfilePageState["status"], "ready">;
-}
-
-const ProfileStateView = ({ status, onRetry }: ProfileStateViewProps) => {
-  if (status === "unauthorized") {
-    return null;
-  }
-
+const ProfileError = ({ onRetry }: { onRetry: () => void }) => {
   return (
     <main className="bg-bg-primary min-h-[70vh]">
       <Container className="py-10 md:py-14">
         <section className="border-border max-w-2xl rounded-lg border bg-white p-6 shadow-[0_14px_40px_rgb(20_28_18/0.06)] md:p-9">
-          <h1 className="text-text-primary text-3xl font-bold">
-            {status === "loading" ? "Загружаем профиль" : "Не удалось загрузить профиль"}
-          </h1>
-          <p className="text-text-secondary mt-4 leading-7">
-            {status === "loading"
-              ? "Проверяем авторизацию и получаем данные личного кабинета."
-              : "Проверьте соединение и попробуйте ещё раз."}
-          </p>
-          {status === "error" && onRetry && (
-            <button type="button" onClick={onRetry} className="bg-accent-primary text-accent-contrast mt-5 min-h-11 rounded-xl px-4 py-2 text-sm font-bold">
-              Повторить загрузку профиля
-            </button>
-          )}
+          <h1 className="text-text-primary text-3xl font-bold">Не удалось загрузить профиль</h1>
+          <p className="text-text-secondary mt-4 leading-7">Проверьте соединение и попробуйте ещё раз.</p>
+          <button type="button" onClick={onRetry} className="bg-accent-primary text-accent-contrast mt-5 min-h-11 rounded-xl px-4 py-2 text-sm font-bold">
+            Повторить загрузку профиля
+          </button>
         </section>
       </Container>
     </main>

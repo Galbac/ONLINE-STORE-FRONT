@@ -1,6 +1,8 @@
 import { adminApiClient, API_ENDPOINTS } from "@/shared/api";
 
 import type {
+  ProductViewPeriod,
+  ProductViewStats,
   AdminProductStoreResponse,
   AdminProductStoreUpdateRequest,
   AdminProductCreateRequest,
@@ -25,6 +27,13 @@ import type {
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
 export const adminProductApi = {
+  getViews: (
+    productId: number,
+    params: { period: ProductViewPeriod; date_from?: string; date_to?: string },
+    signal: AbortSignal,
+  ): Promise<ProductViewStats> =>
+    adminApiClient.get(API_ENDPOINTS.ADMIN.PRODUCT_VIEWS(productId), params, undefined, signal),
+
   getAll: async (accessToken?: string | null): Promise<AdminProductListResponse["items"]> => {
     const items: AdminProductListResponse["items"] = [];
     let page = 1;
@@ -197,6 +206,10 @@ export const adminProductApi = {
 
 const toQueryParams = (params: AdminProductListParams): QueryParams => {
   return {
+    views_period: params.views_period,
+    views_from: params.views_from,
+    views_to: params.views_to,
+    has_views: params.has_views,
     category_id: params.category_id,
     in_stock: params.in_stock,
     is_active: params.is_active,

@@ -26,6 +26,7 @@ import { apiClient, API_ENDPOINTS, extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { Button, Container } from "@/shared/ui";
+import { useStoreBranch } from "@/entities/delivery";
 import { useDynamicStoreInfo } from "@/entities/settings";
 import { Footer } from "@/widgets/footer";
 
@@ -81,7 +82,10 @@ interface FeedbackResponsePayload {
 }
 
 export default function FeedbackPage() {
-  const { phone: storePhone, phoneHref: storePhoneHref, email: storeEmail, city: storeCity, workingHours: storeWorkingHours } = useDynamicStoreInfo();
+  const { phone: storePhone, phoneHref: storePhoneHref, email: storeEmail, city, workingHours } = useDynamicStoreInfo();
+  const point = useStoreBranch(state => state.selectedStore);
+  const storeCity = point?.city || city;
+  const storeWorkingHours = point?.working_hours || workingHours;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");

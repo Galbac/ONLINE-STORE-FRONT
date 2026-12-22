@@ -2,7 +2,7 @@
 import { CatalogFavoriteButton } from "@/features/catalog-product-actions";
 import { toast } from "sonner";
 
-import { FormEvent, useEffect, useState, useTransition } from "react";
+import { FormEvent, useEffect, useLayoutEffect, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -32,7 +32,7 @@ import { useStoreSettings } from "@/entities/settings";
 import { cn, ROUTES } from "@/shared/config";
 import { toPriceFormat } from "@/shared/lib/format";
 import { useIsHydrated } from "@/shared/lib/hooks";
-import { Container } from "@/shared/ui";
+import { Container, PageLoading } from "@/shared/ui";
 
 interface CartViewProps {
   initialCart?: CartResponse;
@@ -68,7 +68,7 @@ export const CartView = ({ initialCart }: CartViewProps) => {
   const [isPending] = useTransition();
 
   // Populate from initial props or fetch latest cart
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (initialCart) {
       setCart(initialCart);
     } else {
@@ -98,7 +98,7 @@ export const CartView = ({ initialCart }: CartViewProps) => {
   const appliedPromo = summary.promo_code ?? cart.promo_code?.code ?? null;
 
   if (!isHydrated) {
-    return <CartSkeleton />;
+    return <PageLoading />;
   }
 
   const handleApplyPromo = async (e: FormEvent) => {
@@ -761,31 +761,6 @@ const BenefitsPanel = () => {
         </div>
       </div>
     </div>
-  );
-};
-
-export const CartSkeleton = () => {
-  return (
-    <main className="min-h-[75vh] bg-slate-50/50 py-6 md:py-10">
-      <Container>
-        <div className="mb-6 h-4 w-40 animate-pulse rounded-md bg-slate-200" />
-        <div className="mb-8 flex items-center justify-between">
-          <div className="h-10 w-48 animate-pulse rounded-xl bg-slate-200" />
-        </div>
-        <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_390px]">
-          <div className="space-y-4">
-            <div className="h-20 w-full animate-pulse rounded-2xl bg-slate-200" />
-            {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-32 w-full animate-pulse rounded-2xl border border-slate-200 bg-white p-4"
-              />
-            ))}
-          </div>
-          <div className="h-80 w-full animate-pulse rounded-3xl border border-slate-200 bg-white p-6" />
-        </div>
-      </Container>
-    </main>
   );
 };
 

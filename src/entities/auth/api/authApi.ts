@@ -1,6 +1,6 @@
 import { apiClient, API_ENDPOINTS } from "@/shared/api";
 import type {
-  AuthResponse,
+  AccessStart, AccessChallenge, AccessComplete, AccessResult, AuthResponse,
   ChangePasswordRequest,
   CurrentUserResponse,
   ForgotPasswordRequest,
@@ -17,6 +17,15 @@ import type {
 } from "../types";
 
 export const authApi = {
+  startAccess: (data: AccessStart) =>
+    apiClient.post<AccessStart, AccessChallenge>(API_ENDPOINTS.AUTH.ACCESS_START, data),
+  confirmAccess: (data: { challenge_id: string; code?: string }) =>
+    apiClient.post<typeof data, AccessResult>(API_ENDPOINTS.AUTH.ACCESS_CONFIRM, data),
+  completeAccess: (data: AccessComplete) =>
+    apiClient.post<AccessComplete, AuthResponse | MessageResponse>(API_ENDPOINTS.AUTH.ACCESS_COMPLETE, data),
+  verifyEmail: (token: string) =>
+    apiClient.post<object, AccessChallenge>(API_ENDPOINTS.AUTH.VERIFY_EMAIL, {}, { Authorization: "Bearer " + token }),
+
   login: async (data: UserLoginRequest & { remember?: boolean }): Promise<AuthResponse> => {
     return apiClient.post<UserLoginRequest, AuthResponse>(API_ENDPOINTS.AUTH.LOGIN, data);
   },

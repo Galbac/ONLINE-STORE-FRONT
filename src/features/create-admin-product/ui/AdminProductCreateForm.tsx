@@ -192,8 +192,8 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
               <FormField label="Цена" required>
                 <TextInput inputMode="decimal" name="price" placeholder="0.00" />
               </FormField>
-              <FormField label="Старая цена">
-                <TextInput inputMode="decimal" name="old_price" placeholder="0.00" />
+              <FormField label="Цена до скидки">
+                <TextInput inputMode="decimal" name="old_price" placeholder="Без скидки" />
               </FormField>
               <FormField label="Шаг количества" required>
                 <TextInput
@@ -202,7 +202,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
                   name="quantity_step"
                 />
               </FormField>
-              <FormField label="Минимальное количество" required>
+              <FormField label="Минимальное количество товара для заказа" required>
                 <TextInput
                   defaultValue={defaultDecimal.minQuantity}
                   inputMode="decimal"
@@ -229,8 +229,8 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
           {!created && (
             <FormSection title="Статусы">
               <div className="space-y-4">
-                <CheckboxField defaultChecked label="Активность" name="is_active" />
-                <CheckboxField defaultChecked label="Доступность" name="is_available" />
+                <CheckboxField defaultChecked label="Показывать на сайте" name="is_active" />
+                <CheckboxField defaultChecked label="Продажа разрешена" name="is_available" />
               </div>
             </FormSection>
           )}
@@ -396,6 +396,10 @@ const validatePayload = (payload: AdminProductCreateRequest): string | null => {
 
   if (!isPositiveNumber(payload.price)) {
     return "Введите корректную цену.";
+  }
+
+  if (payload.old_price && Number(payload.old_price) <= Number(payload.price)) {
+    return "Цена до скидки должна быть выше текущей. Если скидки нет, оставьте поле пустым.";
   }
 
   if (!payload.unit) {

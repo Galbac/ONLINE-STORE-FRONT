@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 
 const dialogs: HTMLElement[] = [];
 let scrollLocks = 0;
 let previousOverflow = "";
+let previousPaddingRight = "";
 
 export const useModalFocus = <T extends HTMLElement>(
   isOpen: boolean,
@@ -17,15 +18,21 @@ export const useModalFocus = <T extends HTMLElement>(
   const actions = useRef({ onClose, canClose });
   actions.current = { onClose, canClose };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!isOpen || !dialog) return;
     const previousFocus = returnFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     if (lockScroll) {
       // Lock the viewport without making body the scroll container for sticky headers.
       if (scrollLocks === 0) {
-        previousOverflow = document.documentElement.style.overflow;
-        document.documentElement.style.overflow = "hidden";
+        const root = document.documentElement;
+        previousOverflow = root.style.overflow;
+        previousPaddingRight = root.style.paddingRight;
+        const scrollbarWidth = window.innerWidth - root.clientWidth;
+        if (scrollbarWidth > 0) {
+          root.style.paddingRight = `${parseFloat(getComputedStyle(root).paddingRight) + scrollbarWidth}px`;
+        }
+        root.style.overflow = "hidden";
       }
       scrollLocks += 1;
     }
@@ -40,6 +47,8 @@ export const useModalFocus = <T extends HTMLElement>(
     focusFirst();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (dialogs.at(-1) !== dialog || document.querySelector("dialog[open]")) return;
+      if (event.key === "Escape" && event.target instanceof HTMLElement &&
+        event.target.matches('[role="combobox"][aria-expanded="true"]')) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -66,7 +75,10 @@ export const useModalFocus = <T extends HTMLElement>(
       if (index !== -1) dialogs.splice(index, 1);
       if (lockScroll) {
         scrollLocks -= 1;
-        if (scrollLocks === 0) document.documentElement.style.overflow = previousOverflow;
+        if (scrollLocks === 0) {
+          document.documentElement.style.overflow = previousOverflow;
+          document.documentElement.style.paddingRight = previousPaddingRight;
+        }
       }
       const top = dialogs.at(-1);
       if (previousFocus?.isConnected && previousFocus.getClientRects().length && (!top || top.contains(previousFocus))) {

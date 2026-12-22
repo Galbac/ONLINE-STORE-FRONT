@@ -1,5 +1,6 @@
 "use client";
 
+import { AddressInput } from "@/features/address-search";
 import { PaginationFooter } from "@/shared/ui/pagination";
 import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
 
@@ -59,7 +60,7 @@ export const AdminDeliveryZonesView = ({
         limit: String(listing.limit),
         include_deleted: "false",
       });
-      if (response.page > Math.max(1, response.pages)) {
+      if (response.page > Math.max(1, response.pages) && (!filters.city || response.cities.includes(filters.city))) {
         const url = new URL(window.location.href);
         url.searchParams.set("page", String(Math.max(1, response.pages)));
         router.replace(url.pathname + url.search, { scroll: false });
@@ -67,7 +68,7 @@ export const AdminDeliveryZonesView = ({
       }
       setUpdated({ initial: initialZones, data: response });
     } catch (reason: unknown) {
-      setError(`Изменения сохранены, но список не обновлён: ${getAdminErrorMessage(reason, "Обновите страницу.")}`);
+      setError(`Не удалось обновить список после сохранения: ${getAdminErrorMessage(reason, "Обновите страницу.")}`);
     }
   };
 
@@ -103,7 +104,6 @@ export const AdminDeliveryZonesView = ({
       .then(async () => {
         await refreshList();
         setEditingZoneId(null);
-        setMessage("Зона доставки сохранена.");
         return true;
       })
       .catch((err: unknown) => setError(getAdminErrorMessage(err, "Не удалось сохранить зону.")))
@@ -139,7 +139,7 @@ export const AdminDeliveryZonesView = ({
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <Filters filters={filters} route={ROUTES.ADMIN_DELIVERY_ZONES} />
+      <Filters cities={listing.cities} filters={filters} route={ROUTES.ADMIN_DELIVERY_ZONES} />
 
       <DeliveryCreatePanel title="Создание зоны">
         <ZoneForm disabled={pendingId === "create"} onSubmit={handleCreate} submitText="Создать" />
@@ -225,14 +225,7 @@ const ZoneRow = ({
     return (
       <tr className="border-border border-t @max-5xl:block">
         <td colSpan={7} className="p-4 @max-5xl:block" ref={editorRef}>
-          <ZoneForm disabled={pending} onSubmit={onUpdate} submitText="Сохранить" zone={zone} />
-          <button
-            className="text-text-secondary hover:text-accent-primary mt-3 inline-flex items-center gap-2 text-sm font-bold"
-            onClick={onCancel}
-            type="button"
-          >
-            <X size={16} /> Отмена
-          </button>
+          <ZoneForm disabled={pending} onCancel={onCancel} onSubmit={onUpdate} submitText="Сохранить" zone={zone} />
         </td>
       </tr>
     );
@@ -274,19 +267,23 @@ const ZoneRow = ({
 
 const ZoneForm = ({
   disabled,
+  onCancel,
   onSubmit,
   submitText,
   zone,
 }: {
   disabled: boolean;
+  onCancel?: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => SaveResult;
   submitText: string;
   zone?: AdminDeliveryZoneResponse;
 }) => {
-  const changes = useFormChanges(zone?.id);
+  const [city, setCity] = useState(zone?.city ?? "");
+  const changes = useFormChanges(zone?.id, city !== (zone?.city ?? ""));
   return (
-  <form {...changes.bindings} className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${zone ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={changes.submit(onSubmit)}>
-    <Input defaultValue={zone?.city} label="Город" name="city" required />
+  <form {...changes.bindings} onReset={() => setCity(zone?.city ?? "")} className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${zone ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={changes.submit(onSubmit)}>
+    <AddressInput admin value={city} label="Город" name="city" onChange={setCity}
+      onSelect={item => { setCity(item.city); changes.bindings.onChange(); }} />
     <Input defaultValue={zone?.name} label="Название зоны" name="name" required />
     <Input
       defaultValue={zone?.delivery_price ?? undefined}
@@ -341,6 +338,17 @@ const ZoneForm = ({
     >
       <Save size={16} /> {submitText}
     </button>
+    {onCancel && (
+      <button
+        className="bg-error text-white hover:opacity-90 inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
+        disabled={disabled}
+        onClick={onCancel}
+        type="button"
+      >
+        <X size={16} />
+        Отмена
+      </button>
+    )}
   </form>
 );
 };
@@ -370,15 +378,45 @@ export const DeliveryCreatePanel = ({ title, children }: { title: string; childr
   );
 };
 
-export const Filters = ({ filters, route }: { filters: AdminDeliveryFilters; route: string }) => (
-  <AdminAutoFiltersForm mobileFilters={filters} action={route} resetHref={route}>
-    <div className="grid gap-3 md:grid-cols-4">
-      <Input defaultValue={filters.q} label="Поиск" name="q" />
-      <Input defaultValue={filters.city} label="Город" name="city" />
-      <SelectString defaultValue={filters.is_active} label="Активность" name="is_active" />
-    </div>
-  </AdminAutoFiltersForm>
-);
+export const Filters = ({ cities, filters, route }: {
+  cities: string[];
+  filters: AdminDeliveryFilters;
+  route: string;
+}) => {
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!filters.city || cities.includes(filters.city)) return;
+    const url = new URL(window.location.href);
+    const city = cities.find(value => value.toLowerCase() === filters.city.trim().toLowerCase());
+    if (city) url.searchParams.set("city", city);
+    else {
+      url.searchParams.delete("city");
+      url.searchParams.delete("page");
+    }
+    router.replace(url.pathname + url.search, { scroll: false });
+  }, [filters.city, cities, router]);
+
+  return (
+    <AdminAutoFiltersForm mobileFilters={filters} action={route} resetHref={route}>
+      <div className="grid gap-3 md:grid-cols-4">
+        <Input defaultValue={filters.q} label="Поиск" name="q" />
+        <label className="block">
+          <span className="mb-2 block text-sm font-bold">Город</span>
+          <select
+            className="border-border bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm"
+            defaultValue={filters.city}
+            name="city"
+          >
+            <option value="">Все города</option>
+            {cities.map(city => <option key={city} value={city}>{city}</option>)}
+          </select>
+        </label>
+        <SelectString defaultValue={filters.is_active} label="Активность" name="is_active" />
+      </div>
+    </AdminAutoFiltersForm>
+  );
+};
 
 const Input = ({
   defaultValue,
@@ -401,6 +439,7 @@ const Input = ({
     <span className="mb-2 block text-sm font-bold">{label}</span>
     <input
       className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
+      autoComplete={name === "city" ? "off" : undefined}
       defaultValue={defaultValue}
       min={min}
       name={name}

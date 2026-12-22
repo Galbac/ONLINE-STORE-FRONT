@@ -1,23 +1,15 @@
 "use client";
 
+import { DEFAULT_DAYS } from "@/entities/settings";
 import { Clock, Copy } from "lucide-react";
 import type { DayScheduleItem } from "@/entities/admin-settings";
 
 interface WeeklyScheduleEditorProps {
+  title?: string;
   schedule?: DayScheduleItem[] | null | undefined;
   workingHoursSummary?: string | null | undefined;
   onChange: (schedule: DayScheduleItem[], summaryText: string) => void;
 }
-
-const DEFAULT_DAYS: DayScheduleItem[] = [
-  { day: 1, day_name: "Понедельник", is_day_off: false, open_time: "08:00", close_time: "22:00" },
-  { day: 2, day_name: "Вторник", is_day_off: false, open_time: "08:00", close_time: "22:00" },
-  { day: 3, day_name: "Среда", is_day_off: false, open_time: "08:00", close_time: "22:00" },
-  { day: 4, day_name: "Четверг", is_day_off: false, open_time: "08:00", close_time: "22:00" },
-  { day: 5, day_name: "Пятница", is_day_off: false, open_time: "08:00", close_time: "22:00" },
-  { day: 6, day_name: "Суббота", is_day_off: false, open_time: "08:00", close_time: "22:00" },
-  { day: 7, day_name: "Воскресенье", is_day_off: false, open_time: "08:00", close_time: "22:00" },
-];
 
 const SHORT_NAMES: Record<number, string> = {
   1: "Пн",
@@ -65,6 +57,7 @@ export const formatClosingTime = (value: string): string => {
 };
 
 export const WeeklyScheduleEditor = ({
+  title = "График работы магазина по дням недели",
   schedule: value,
   workingHoursSummary,
   onChange,
@@ -123,7 +116,7 @@ export const WeeklyScheduleEditor = ({
         <div>
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Clock size={16} className="text-emerald-600" />
-            График работы магазина по дням недели
+            {title}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Настройте часы работы или укажите выходные дни для каждого дня недели

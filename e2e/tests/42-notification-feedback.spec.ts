@@ -54,13 +54,16 @@ test('saving notification settings reports failure and retry next to the save bu
   await page.goto('/admin/notifications/settings');
   const form = page.locator('main:visible form').filter({ has: page.locator('[name=email_sender_name]') });
   const submit = form.getByRole('button', { name: 'Сохранить', exact: true });
+  await form.locator('[name=email_sender_name]').fill('Проверка уведомлений');
   await submit.click();
   await expect(form.getByRole('alert')).toHaveText('Контрольная ошибка сохранения');
   await expect(form.getByRole('alert')).toBeInViewport({ ratio: 1 });
   reject = false;
+  const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/api/admin/notifications/settings');
   await submit.click();
-  await expect(form.getByRole('status')).toHaveText('Настройки уведомлений сохранены.');
-  await expect(form.getByRole('status')).toBeInViewport({ ratio: 1 });
+  expect((await saved).status()).toBe(200);
+  await expect(submit).toBeDisabled();
+  await expect(page.getByText('Настройки уведомлений сохранены.', { exact: true })).toHaveCount(0);
   await expect(form.getByRole('alert')).toHaveCount(0);
 });
 

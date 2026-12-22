@@ -1,3 +1,7 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { userApi } from "@/entities/user";
 import Link from "next/link";
 import { BadgeCheck, Headphones, Percent, Truck } from "lucide-react";
 import { ChangePasswordForm } from "@/features/change-password";
@@ -29,6 +33,10 @@ const serviceBenefits = [
 ] as const;
 
 export const ChangePasswordPage = () => {
+  const [first, setFirst] = useState<boolean>();
+  useEffect(() => {
+    void userApi.getMe().then(user => setFirst(user.has_password === false)).catch(() => setFirst(false));
+  }, []);
   return (
     <AuthGuard>
       <main className="bg-bg-primary min-h-[70vh]">
@@ -42,17 +50,17 @@ export const ChangePasswordPage = () => {
               Профиль
             </Link>
             <span>/</span>
-            <span>Смена пароля</span>
+            <span>{first ? "Создание пароля" : "Смена пароля"}</span>
           </nav>
 
           <section>
-            <h1 className="text-text-primary text-4xl font-bold md:text-5xl">Смена пароля</h1>
+            <h1 className="text-text-primary text-4xl font-bold md:text-5xl">{first ? "Создание пароля" : "Смена пароля"}</h1>
             <p className="text-text-secondary mt-4 text-base">
-              Обновите пароль для защиты вашего аккаунта.
+              {first ? "С этим паролем вы сможете войти в тот же аккаунт." : "Обновите пароль для защиты вашего аккаунта."}
             </p>
 
             <div className="mt-12 md:mt-16">
-              <ChangePasswordForm />
+              {first === undefined ? "Загрузка…" : <ChangePasswordForm first={first} />}
             </div>
           </section>
 

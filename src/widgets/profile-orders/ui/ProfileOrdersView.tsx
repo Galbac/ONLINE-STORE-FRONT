@@ -2,9 +2,9 @@
 
 import { toPageSize } from "@/shared/lib/pagination";
 import { Pagination } from "@/shared/ui/pagination";
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   Banknote,
   ChevronRight,
@@ -28,6 +28,7 @@ import { useStoreBranch } from "@/entities/delivery";
 import { toPriceFormat, formatPaymentStatus, formatPaymentMethod, formatDeliveryType, ORDER_STATUS_LABELS } from "@/shared/lib/format";
 import {
   Container,
+  PageLoading,
   getStoredAccessToken,
   getStoredRefreshToken,
   storeAuthTokens,
@@ -59,13 +60,13 @@ const filterOptions: FilterOption[] = [
 
 export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => {
   const [orders, setOrders] = useState<OrderShortResponse[]>(initialOrders.items);
-  const [isLoading, setIsLoading] = useState<boolean>(initialOrders.items.length === 0);
-  const router = useRouter();
+  const [isInitialLoading, setIsInitialLoading] = useState<boolean>(initialOrders.items.length === 0);
   const searchParams = useSearchParams();
-  const queryString = searchParams.toString();
   const activeFilter = filterOptions.find(option => option.value === searchParams.get("status"))?.value ?? "all";
   const rawSearch = searchParams.get("q") ?? "";
   const [searchNumber, setSearchNumber] = useState(rawSearch);
+  const submittedSearch = useRef<string | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const requestedPeriod = searchParams.get("period") ?? "all";
   const datePeriod = ["month", "3months", "year"].includes(requestedPeriod) ? requestedPeriod : "all";
   const limit = toPageSize(searchParams.get("limit"));
@@ -76,21 +77,31 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
   const [reloadKey, setReloadKey] = useState(0);
   const pages = Math.ceil(total / limit);
   const updateQuery = useCallback((changes: Record<string, string | null>, replace = false): void => {
-    const params = new URLSearchParams(queryString);
+    const url = new URL(window.location.href);
+    const params = url.searchParams;
     for (const [key, value] of Object.entries(changes)) {
       if (value) params.set(key, value);
       else params.delete(key);
     }
-    const url = `/profile/orders${params.size ? `?${params}` : ""}`;
-    if (replace) router.replace(url, { scroll: false });
-    else router.push(url, { scroll: false });
-  }, [queryString, router]);
+    if (url.href === window.location.href) return;
+    if (replace) window.history.replaceState(null, "", url);
+    else window.history.pushState(null, "", url);
+  }, []);
   const setActiveFilter = (filter: OrderFilter): void => updateQuery({ status: filter === "all" ? null : filter, page: null });
   const setDatePeriod = (period: string): void => updateQuery({ period: period === "all" ? null : period, page: null });
-  useEffect(() => setSearchNumber(rawSearch), [rawSearch]);
   useEffect(() => {
-    if (searchNumber === rawSearch) return;
-    const timer = window.setTimeout(() => updateQuery({ q: searchNumber.trim() || null, page: null }), 300);
+    // Собственная запись в историю не должна перезаписывать более свежий ввод.
+    if (submittedSearch.current !== rawSearch) setSearchNumber(rawSearch);
+    submittedSearch.current = null;
+  }, [rawSearch]);
+
+  useEffect(() => {
+    const query = searchNumber.trim();
+    if (query === rawSearch) return;
+    const timer = window.setTimeout(() => {
+      submittedSearch.current = query;
+      updateQuery({ q: query || null, page: null });
+    }, 300);
     return () => window.clearTimeout(timer);
   }, [searchNumber, rawSearch, updateQuery]);
   const requestParams = useMemo<ProfileOrderListParams>(() => {
@@ -113,7 +124,6 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
     let isMounted = true;
 
     const loadOrders = async (): Promise<void> => {
-      setIsLoading(true);
       setErrorMessage(null);
       let accessToken = getStoredAccessToken();
 
@@ -138,7 +148,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
 
       if (!accessToken) {
         if (isMounted) {
-          setIsLoading(false);
+          setIsInitialLoading(false);
         }
         return;
       }
@@ -151,7 +161,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
           setTotal(response.total);
           setStatusCounts(response.status_counts ?? null);
           if (response.total > 0 && (page - 1) * limit >= response.total) updateQuery({ page: String(Math.ceil(response.total / limit)) }, true);
-          setIsLoading(false);
+          setIsInitialLoading(false);
         }
       } catch (err: unknown) {
         if (!isMounted) {
@@ -177,7 +187,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
                   setOrders(retryResponse.items);
                   setTotal(retryResponse.total);
                   setStatusCounts(retryResponse.status_counts ?? null);
-                  setIsLoading(false);
+                  setIsInitialLoading(false);
                   return;
                 }
               }
@@ -190,7 +200,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
         if (isMounted) {
           setOrders([]);
           setErrorMessage(extractErrorMessage(err, "Не удалось загрузить заказы."));
-          setIsLoading(false);
+          setIsInitialLoading(false);
         }
       }
     };
@@ -281,7 +291,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
 
   const handleResetFilters = (): void => {
     setSearchNumber("");
-    router.push("/profile/orders", { scroll: false });
+    window.history.pushState(null, "", ROUTES.PROFILE_ORDERS);
   };
 
   return (
@@ -324,7 +334,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
                       ? "bg-amber-600 text-white shadow-sm shadow-amber-600/20"
                       : "bg-emerald-700 text-white shadow-sm shadow-emerald-700/20"
                     : isPendingPaymentTab && count > 0
-                      ? "border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                        ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200 ring-inset hover:bg-amber-100"
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900",
                 )}
                 key={option.value}
@@ -335,7 +345,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
                 <span>{option.label}</span>
                 <span
                   className={cn(
-                    "rounded-full px-2 py-0.5 text-[10px] font-black",
+                    "min-w-7 rounded-full px-2 py-0.5 text-center text-[10px] font-black tabular-nums",
                     isActive
                       ? "bg-white/20 text-white"
                       : isPendingPaymentTab && count > 0
@@ -359,6 +369,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
             />
             <input
               type="text"
+              ref={searchInput}
               aria-label="Поиск по номеру заказа"
               placeholder="Поиск по номеру заказа (#123)..."
               value={searchNumber}
@@ -368,7 +379,10 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
             {searchNumber ? (
               <button
                 type="button"
-                onClick={() => setSearchNumber("")}
+                onClick={() => {
+                  setSearchNumber("");
+                  searchInput.current?.focus({ preventScroll: true });
+                }}
                 className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer p-0.5 text-slate-400 hover:text-slate-600"
                 title="Очистить поиск"
               >
@@ -403,10 +417,10 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
           <StatusPanel tone="success" text={statusMessage} />
         ) : null}
 
-        {/* 3. Список заказов, скелетоны загрузки или разделенные Empty States */}
+        {/* Список заказов */}
         <section className="space-y-5">
-          {isLoading ? (
-            <OrdersLoadingSkeleton />
+          {isInitialLoading ? (
+            <PageLoading className="min-h-80" />
           ) : visibleOrders.length > 0 ? (
             visibleOrders.map((order) => (
               <OrderCard
@@ -422,16 +436,23 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
           ) : (
             <EmptyOrdersFiltered onReset={handleResetFilters} />
           )}
-          {!isLoading && !errorMessage && total > 0 && (
+          {!isInitialLoading && !errorMessage && total > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
               <p role="status" className="text-sm text-slate-600">Всего {total}</p>
-              <Pagination label="Страницы заказов" page={page} pages={pages} limit={limit} onPageChange={(next) => updateQuery({ page: next === 1 ? null : String(next) })} />
+              <Pagination
+                label="Страницы заказов"
+                page={page}
+                pages={pages}
+                limit={limit}
+                onPageChange={(next) => updateQuery({ page: next === 1 ? null : String(next) })}
+                onLimitChange={(size) => updateQuery({ limit: String(size), page: null })}
+              />
             </div>
           )}
         </section>
 
         {/* 4. Компактный сервисный inline-блок поддержки */}
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4.5 shadow-2xs">
+        <div hidden={isInitialLoading} className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4.5 shadow-2xs">
           <div className="flex items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
               <Headphones size={18} />
@@ -462,35 +483,6 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
         ) : null}
       </Container>
     </main>
-  );
-};
-
-const OrdersLoadingSkeleton = () => {
-  return (
-    <div className="animate-pulse space-y-5">
-      {[1, 2, 3].map((i) => (
-        <div
-          key={i}
-          className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs md:p-6"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
-            <div className="space-y-2">
-              <div className="h-5 w-32 rounded-lg bg-slate-200" />
-              <div className="h-3 w-40 rounded-md bg-slate-100" />
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="h-7 w-28 rounded-xl bg-slate-200" />
-              <div className="h-7 w-24 rounded-lg bg-slate-200" />
-            </div>
-          </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            <div className="h-12 rounded-xl bg-slate-100" />
-            <div className="h-12 rounded-xl bg-slate-100" />
-            <div className="h-12 rounded-xl bg-slate-100" />
-          </div>
-        </div>
-      ))}
-    </div>
   );
 };
 

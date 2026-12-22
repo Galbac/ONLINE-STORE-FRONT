@@ -29,7 +29,15 @@ export default async function Page({ searchParams }: AdminPickupPointsPageProps)
       adminAuthApi.getMe(accessToken),
     ]);
     const can = (permission: string) => currentUser.role === "admin" || currentUser.permissions.includes(permission);
-    return <AdminPickupPointsView canUpdate={can("admin:delivery:update")} canDelete={can("admin:delivery:delete")} filters={filters} pickupPoints={pickupPoints} />;
+    return (
+      <AdminPickupPointsView
+        canCreate={can("admin:delivery:create")}
+        canUpdate={can("admin:delivery:update")}
+        canDelete={can("admin:delivery:delete")}
+        filters={filters}
+        pickupPoints={pickupPoints}
+      />
+    );
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">

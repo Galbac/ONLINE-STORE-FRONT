@@ -1,0 +1,449 @@
+"use client";
+
+import { Pagination, useListPagination, useListRequest } from "@/shared/ui/pagination";
+import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
+
+import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
+import { confirmAction } from "@/shared/ui/action-dialog";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { Edit, ImagePlus, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { adminUploadApi } from "@/entities/admin-upload";
+import { BannerImage } from "@/entities/banner";
+import { FilePreview } from "@/shared/ui/catalog-fields";
+import { adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
+import { Button } from "@/shared/ui";
+
+interface BannerItem {
+  id: number;
+  title: string;
+  subtitle?: string | null;
+  badge?: string | null;
+  link?: string | null;
+  image_url?: string | null;
+  bg_color: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface BannerList {
+  items: BannerItem[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+
+const filterClass = "border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm font-normal outline-none";
+
+function booleanFilter(value: string | null) {
+  return value === "true" || value === "false" ? value : "";
+}
+
+export default function AdminBannersView({ initialData }: { initialData: BannerList | null }) {
+  const { page, setPage, limit, changeLimit, searchParams } = useListPagination();
+  const [result, setResult] = useState<BannerList | null>(initialData);
+  const [isLoading, setIsLoading] = useState(!initialData);
+  const [query, setQuery] = useState(searchParams.get("q")?.slice(0, 255) ?? "");
+  const activity = booleanFilter(searchParams.get("is_active"));
+  const hasImage = booleanFilter(searchParams.get("has_image"));
+  const filtered = !!(query || activity || hasImage);
+
+  function changeFilters(filters: { q?: string; is_active?: string; has_image?: string }) {
+    if (filters.q !== undefined) setQuery(filters.q);
+    setPage(1, filters);
+  }
+
+  const [showCreate, setShowCreate] = useState(false);
+  const [title, setTitle] = useState("");
+  const [subtitle, setSubtitle] = useState("");
+  const [badge, setBadge] = useState("");
+  const [link, setLink] = useState("/catalog");
+  const [bgColor, setBgColor] = useState("#059669");
+  const [sortOrder, setSortOrder] = useState(0);
+  const [imageUrl, setImageUrl] = useState("");
+  const [isActive, setIsActive] = useState(true);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const changes = useFormChanges(showCreate ? editingId ?? "new" : null, !!selectedImage);
+
+  const resetForm = () => {
+    setSelectedImage(null);
+    setTitle(""); setSubtitle(""); setBadge(""); setLink("/catalog");
+    setBgColor("#059669"); setSortOrder(0); setImageUrl("");
+    setIsActive(true); setEditingId(null); setError(null);
+  };
+
+  const handleEdit = (banner: BannerItem) => {
+    setSelectedImage(null);
+    setTitle(banner.title); setSubtitle(banner.subtitle ?? ""); setBadge(banner.badge ?? "");
+    setLink(banner.link ?? ""); setBgColor(banner.bg_color); setSortOrder(banner.sort_order);
+    setImageUrl(banner.image_url ?? ""); setIsActive(banner.is_active);
+    setEditingId(banner.id); setShowCreate(true); setError(null);
+  };
+
+  useEffect(() => {
+    if (showCreate && editingId !== null) {
+      document.getElementById("banner-editor")?.scrollIntoView({ block: "nearest" });
+    }
+  }, [showCreate, editingId]);
+
+  const [isPending, startTransition] = useTransition();
+
+  const loadBanners = useCallback(async (signal?: AbortSignal) => {
+    const token = getStoredAdminAccessToken();
+    if (!token) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await adminApiClient.get<BannerList>("/api/admin/banners", {
+        page, limit, q: query.trim() || undefined,
+        is_active: activity || undefined, has_image: hasImage || undefined,
+      }, { Authorization: `Bearer ${token}` }, signal);
+      if (signal?.aborted) return;
+      if (page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
+      else setResult(data);
+    } catch (error: unknown) {
+      if (signal?.aborted) return;
+      setError(getAdminErrorMessage(error, "Не удалось загрузить баннеры"));
+    } finally {
+      if (!signal?.aborted) setIsLoading(false);
+    }
+  }, [page, limit, query, activity, hasImage, setPage]);
+
+  useListRequest(loadBanners, !!initialData, query ? 250 : 0);
+
+  const handleCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = getStoredAdminAccessToken();
+    if (!token) return;
+    if (!title.trim()) {
+      setError("Введите заголовок баннера.");
+      return;
+    }
+
+    return saveInTransition(startTransition, async () => {
+      try {
+        setError(null);
+        let image = imageUrl.trim();
+        if (selectedImage) {
+          const uploaded = await adminUploadApi.uploadImage({ file: selectedImage, entity_type: "banner" }, token);
+          image = uploaded.url;
+          setImageUrl(image);
+          setSelectedImage(null);
+        }
+        const payload = {
+            title: title.trim(),
+            subtitle: subtitle.trim() || null,
+            badge: badge.trim() || null,
+            link: link.trim() || null,
+            bg_color: bgColor,
+            sort_order: Number(sortOrder) || 0,
+            is_active: isActive,
+            image_url: image || null,
+          };
+        if (editingId !== null) {
+          await adminApiClient.patch(`/api/admin/banners/${editingId}`, payload, { Authorization: `Bearer ${token}` });
+        } else {
+          await adminApiClient.post("/api/admin/banners", payload, { Authorization: `Bearer ${token}` });
+        }
+        resetForm();
+        setShowCreate(false);
+        await loadBanners();
+        return true;
+      } catch (error: unknown) {
+        setError(getAdminErrorMessage(error, "Не удалось сохранить баннер"));
+        requestAnimationFrame(changes.bindings.onChange);
+      }
+    });
+  };
+
+  const handleDelete = async (bannerId: number) => {
+    if (!await confirmAction("Удалить баннер?")) return;
+    const token = getStoredAdminAccessToken();
+    if (!token) return;
+
+    startTransition(async () => {
+      try {
+        await adminApiClient.delete(`/api/admin/banners/${bannerId}`, {
+          Authorization: `Bearer ${token}`,
+        });
+        if (editingId === bannerId) {
+          resetForm();
+          setShowCreate(false);
+        }
+        await loadBanners();
+      } catch (error: unknown) {
+        setError(getAdminErrorMessage(error, "Не удалось удалить баннер"));
+      }
+    });
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Маркетинговые баннеры</h1>
+          <p className="text-xs text-slate-500">На главной перед категориями показываются первые три активных баннера по порядку.</p>
+        </div>
+
+        <Button disabled={isPending} onClick={() => guardNavigation(() => { resetForm(); setShowCreate(!showCreate); })} className="gap-2">
+          {showCreate ? <X size={16} /> : <Plus size={16} />}
+          {showCreate ? "Отмена" : "Добавить баннер"}
+        </Button>
+      </div>
+
+      {error ? <div role="alert" className="space-y-3 text-error"><p>{error}</p><Button disabled={isLoading || isPending} variant="secondary" onClick={() => void loadBanners()}>Повторить загрузку</Button></div> : null}
+      {showCreate && (
+        <form id="banner-editor" {...changes.bindings} onSubmit={changes.submit(handleCreate)} className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xs space-y-4 animate-in fade-in-0 duration-150">
+          <h2 className="text-sm font-bold text-slate-900">{editingId === null ? "Новый баннер" : "Редактирование баннера"}</h2>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="banner-title" className="block text-xs font-semibold text-slate-700 mb-1">Заголовок *</label>
+              <input
+                id="banner-title"
+                maxLength={255}
+                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
+                placeholder="Свежие яблоки со скидкой 20%"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="banner-subtitle" className="block text-xs font-semibold text-slate-700 mb-1">Подзаголовок</label>
+              <input
+                id="banner-subtitle"
+                maxLength={255}
+                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
+                placeholder="Только до конца недели"
+                value={subtitle}
+                onChange={(e) => setSubtitle(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label htmlFor="banner-badge" className="block text-xs font-semibold text-slate-700 mb-1">Текст бейджа</label>
+              <input
+                id="banner-badge"
+                maxLength={100}
+                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
+                placeholder="Хит сезона"
+                value={badge}
+                onChange={(e) => setBadge(e.target.value)}
+              />
+            </div>
+            <div>
+              <label htmlFor="banner-link" className="block text-xs font-semibold text-slate-700 mb-1">Ссылка</label>
+              <input
+                id="banner-link"
+                maxLength={500}
+                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
+                placeholder="/catalog"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+              />
+            </div>
+            <div>
+              <label htmlFor="banner-bg-color" className="block text-xs font-semibold text-slate-700 mb-1">Цвет подложки</label>
+              <div className="border-border focus-within:border-accent-primary relative flex h-10 items-center gap-2 rounded-xl border px-3 text-sm">
+                <span className="border-border size-6 rounded-md border" style={{ backgroundColor: bgColor }} />
+                <span className="font-mono uppercase">{bgColor}</span>
+                <input
+                  id="banner-bg-color"
+                  type="color"
+                  className="absolute inset-0 size-full cursor-pointer opacity-0"
+                  value={/^#[0-9a-f]{6}$/i.test(bgColor) ? bgColor : "#059669"}
+                  onChange={(event) => setBgColor(event.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="min-w-0 space-y-2">
+              <span className="block text-xs font-semibold">Изображение баннера</span>
+              {selectedImage ? (
+                <FilePreview file={selectedImage} />
+              ) : (
+                <BannerImage src={imageUrl} className="bg-bg-secondary h-32 w-full rounded-lg object-contain" />
+              )}
+              {(selectedImage || imageUrl.trim()) && (
+                <button
+                  type="button"
+                  disabled={isPending}
+                  title="Убрать фото из баннера и оставить файл в медиатеке"
+                  className="text-error inline-flex items-center gap-2 text-sm font-semibold hover:underline disabled:opacity-50"
+                  onClick={() => {
+                    setSelectedImage(null);
+                    setImageUrl("");
+                    changes.bindings.onChange();
+                  }}
+                >
+                  <Trash2 size={16} />
+                  Удалить изображение
+                </button>
+              )}
+              <label className="border-border hover:bg-bg-hover focus-within:border-accent-primary flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-2 text-sm font-bold">
+                <ImagePlus className="text-accent-primary shrink-0" size={18} />
+                {selectedImage || imageUrl.trim() ? "Заменить изображение" : "Загрузить изображение"}
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={isPending}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) setSelectedImage(file);
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+              <p className="text-text-secondary text-xs">Фото необязательно. При сохранении файл попадёт в медиатеку.</p>
+              {selectedImage ? (
+                imageUrl.trim() && <button type="button" className="text-text-secondary text-xs font-semibold" disabled={isPending} onClick={() => {
+                  setSelectedImage(null);
+                  changes.bindings.onChange();
+                }}>
+                  Отменить выбор файла
+                </button>
+              ) : (
+                <label className="block text-xs font-semibold">
+                  Или вставьте ссылку на изображение
+                  <input
+                    className="border-border mt-1 w-full rounded-xl border p-2.5 font-normal"
+                    name="image_url"
+                    placeholder="/media/banner/…"
+                    value={imageUrl}
+                    maxLength={500}
+                    onChange={(event) => setImageUrl(event.target.value)}
+                  />
+                </label>
+              )}
+            </div>
+            <label className="text-xs font-semibold">Порядок
+              <input className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" name="sort_order" type="number" min={0} max={2147483647} value={sortOrder} onChange={(e) => setSortOrder(Number(e.target.value))} />
+            </label>
+            <label className="flex items-center gap-2 self-start text-xs font-semibold sm:mt-7">
+              <input name="is_active" type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} /> Активен
+            </label>
+          </div>
+          <div className="flex justify-end pt-2">
+            <Button type="submit" disabled={isPending || (editingId !== null && !changes.changed && !selectedImage)}>
+              {isPending ? "Сохранение..." : editingId === null ? "Создать баннер" : "Сохранить баннер"}
+            </Button>
+          </div>
+        </form>
+      )}
+
+      <section aria-label="Фильтры баннеров" className="border-border bg-bg-primary space-y-4 rounded-2xl border p-4 sm:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
+          <label className="min-w-0 space-y-2 text-sm font-bold sm:col-span-2 lg:col-span-1">
+            <span className="block">Поиск</span>
+            <span className="relative block">
+              <Search size={16} aria-hidden className="text-text-muted absolute top-1/2 left-3 -translate-y-1/2" />
+              <input type="search" maxLength={255} className={filterClass + " pl-9"}
+                placeholder="Заголовок, подзаголовок, бейдж или ссылка"
+                value={query} disabled={isPending}
+                onChange={(event) => changeFilters({ q: event.target.value })} />
+            </span>
+          </label>
+          <label className="space-y-2 text-sm font-bold">
+            <span className="block">Активность</span>
+            <select name="is_active" className={filterClass} disabled={isPending} value={activity}
+              onChange={(event) => changeFilters({ is_active: event.target.value })}>
+              <option value="">Все баннеры</option>
+              <option value="true">Активные</option>
+              <option value="false">Неактивные</option>
+            </select>
+          </label>
+          <label className="space-y-2 text-sm font-bold">
+            <span className="block">Изображение</span>
+            <select name="has_image" className={filterClass} disabled={isPending} value={hasImage}
+              onChange={(event) => changeFilters({ has_image: event.target.value })}>
+              <option value="">Все</option>
+              <option value="true">С изображением</option>
+              <option value="false">Без изображения</option>
+            </select>
+          </label>
+        </div>
+        <div className="border-border flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+          <span role="status" className="text-text-secondary text-sm tabular-nums">
+            {result ? `Найдено: ${result.total}` : ""}
+          </span>
+          <button type="button" className="text-accent-primary inline-flex items-center gap-2 text-sm font-bold hover:underline disabled:no-underline disabled:opacity-50"
+            disabled={!filtered || isPending} onClick={() => changeFilters({ q: "", is_active: "", has_image: "" })}>
+            <RotateCcw size={14} /> Сбросить фильтры
+          </button>
+        </div>
+      </section>
+
+      {result?.total === 0 && (
+        <p className="border-border bg-bg-primary text-text-secondary rounded-xl border p-8 text-center text-sm">
+          {filtered ? "По выбранным фильтрам баннеров нет" : "Баннеров пока нет"}
+        </p>
+      )}
+      <div aria-busy={isLoading} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {result?.items.map((b) => (
+          <article
+            key={b.id}
+            className="border-border bg-bg-primary hover:border-accent-primary relative flex min-w-0 flex-col justify-between rounded-2xl border p-4 shadow-xs transition-colors sm:p-5"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-bold ${b.is_active ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>
+                  <span aria-hidden className="size-1.5 rounded-full bg-current" />
+                  {b.is_active ? "Активен" : "Неактивен"}
+                </span>
+                {b.badge && (
+                  <span className="bg-bg-secondary text-text-secondary min-w-0 rounded-md px-2 py-1 text-xs font-semibold [overflow-wrap:anywhere]">
+                    {b.badge}
+                  </span>
+                )}
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <button
+                  type="button"
+                  aria-label={`Редактировать ${b.title}`}
+                  disabled={isPending}
+                  onClick={() => guardNavigation(() => handleEdit(b))}
+                  className="border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition after:absolute after:inset-0 after:cursor-pointer after:rounded-2xl disabled:opacity-50"
+                >
+                  <Edit size={17} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Удалить ${b.title}`}
+                  disabled={isPending}
+                  onClick={() => handleDelete(b.id)}
+                  className="border-border text-error relative z-10 inline-flex size-9 items-center justify-center rounded-lg border transition hover:bg-red-50 disabled:opacity-50"
+                >
+                  <Trash2 size={17} />
+                </button>
+              </div>
+            </div>
+            <div className="mt-3 flex flex-1 items-center gap-3">
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <h3 className="text-text-primary text-base font-bold">{b.title}</h3>
+                {b.subtitle && <p className="text-text-secondary mt-1 text-sm">{b.subtitle}</p>}
+              </div>
+              <BannerImage src={b.image_url} className="size-16 shrink-0 rounded-lg object-contain sm:size-20" />
+            </div>
+            <div className="border-border text-text-secondary mt-4 flex items-center justify-between gap-3 border-t pt-3 text-xs">
+              <span className="truncate">Ссылка: {b.link || "/catalog"}</span>
+              <span className="border-border size-4 shrink-0 rounded-full border" style={{ backgroundColor: b.bg_color }} />
+            </div>
+          </article>
+        ))}
+      </div>
+      {result && (
+        <Pagination label="Страницы баннеров" page={result.page} pages={result.pages} limit={result.limit}
+          onLimitChange={changeLimit} onPageChange={setPage} disabled={isLoading || isPending} keepPosition />
+      )}
+    </div>
+  );
+}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { LEGAL_DOCUMENTS, ROUTES, STORE_INFO } from "@/shared/config";
+import { useStoreBranch } from "@/entities/delivery";
 import { paymentMethodsText, useDynamicStoreInfo } from "@/entities/settings";
 import { Container } from "@/shared/ui";
 import { StoreScheduleBadge } from "@/widgets/footer/ui/StoreScheduleBadge";
@@ -18,7 +19,8 @@ export interface FooterProps {
 }
 
 export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) => {
-  const { name, phone, phoneHref, email, city, legalName, inn, ogrn, settings } = useDynamicStoreInfo();
+  const { name, phone, phoneHref, email, city: defaultCity, legalName, inn, ogrn, settings } = useDynamicStoreInfo();
+  const city = useStoreBranch(state => state.selectedStore?.city) || defaultCity;
   const helpAndDocLinks: FooterLink[] = [
     { href: ROUTES.FEEDBACK, label: "Служба поддержки" },
     ...Object.values(LEGAL_DOCUMENTS).map(({ href, title }) => ({ href, label: title })),

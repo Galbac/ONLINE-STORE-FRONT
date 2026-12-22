@@ -5,6 +5,7 @@ import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { createPortal } from "react-dom";
 import { Info, X } from "lucide-react";
 import { deliveryApi, type DeliveryCalculateResponse, type DeliveryOptionsResponse } from "@/entities/delivery";
+import { AddressInput, type Suggestion } from "@/features/address-search";
 import { extractErrorMessage } from "@/shared/api";
 import { toPriceFormat } from "@/shared/lib/format";
 
@@ -23,6 +24,17 @@ export const KizlyarDeliveryZonesModal = ({ options, initialCity }: DeliveryDeta
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
   const dialogRef = useModalFocus<HTMLDivElement>(isOpen, () => setIsOpen(false));
+
+  const updateAddress = (nextCity: string, nextStreet = "", nextHouse = "") => {
+    setCity(nextCity);
+    setStreet(nextStreet);
+    setHouse(nextHouse);
+    setResult(null);
+    setError(null);
+  };
+  const selectAddress = (item: Suggestion) => {
+    updateAddress(item.city, item.street, item.building ? `${item.house}к${item.building}` : item.house);
+  };
 
   const calculate = async (event: FormEvent) => {
     event.preventDefault();
@@ -47,7 +59,12 @@ export const KizlyarDeliveryZonesModal = ({ options, initialCity }: DeliveryDeta
 
   return (
     <>
-      <button type="button" onClick={() => { setCity(initialCity); setResult(null); setError(null); setIsOpen(true); }}
+      <button type="button" onClick={() => {
+        if (city !== initialCity) updateAddress(initialCity);
+        setResult(null);
+        setError(null);
+        setIsOpen(true);
+      }}
         className="mt-1 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-emerald-700 underline">
         <Info size={13} /> Рассчитать доставку по адресу
       </button>
@@ -66,12 +83,15 @@ export const KizlyarDeliveryZonesModal = ({ options, initialCity }: DeliveryDeta
             {options?.delivery.enabled === false ? <p className="mt-4 text-sm text-slate-600">Курьерская доставка сейчас недоступна.</p> : (
               <form onSubmit={calculate} className="mt-4 space-y-3">
                 <fieldset disabled={isPending} className="space-y-3">
-                  <label className="block text-xs font-semibold text-slate-700">Город<input required value={city} onChange={(event) => setCity(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>
-                  <div className="grid grid-cols-[minmax(0,1fr)_90px] gap-3">
-                    <label className="block text-xs font-semibold text-slate-700">Улица<input required value={street} onChange={(event) => setStreet(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>
-                    <label className="block text-xs font-semibold text-slate-700">Дом<input required value={house} onChange={(event) => setHouse(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>
+                  <AddressInput delivery label="Город" name="city" value={city}
+                    onChange={value => updateAddress(value)} onSelect={selectAddress} />
+                  <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_100px]">
+                    <AddressInput delivery label="Улица" name="street" city={city} value={street}
+                      onChange={value => updateAddress(city, value)} onSelect={selectAddress} />
+                    <AddressInput delivery label="Дом" name="house" city={city} street={street} value={house}
+                      onChange={value => updateAddress(city, street, value)} onSelect={selectAddress} />
                   </div>
-                  <label className="block text-xs font-semibold text-slate-700">Сумма заказа, ₽<input type="number" min="0" step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>
+                  <label className="block text-xs font-semibold text-slate-700">Сумма заказа, ₽<input type="number" min="0" step="0.01" required value={amount} onChange={(event) => { setAmount(event.target.value); setResult(null); setError(null); }} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>
                   <button type="submit" className="h-11 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white disabled:opacity-50">{isPending ? "Рассчитываем…" : "Рассчитать"}</button>
                 </fieldset>
               </form>

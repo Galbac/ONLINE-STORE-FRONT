@@ -349,25 +349,6 @@ export const ProductCard = ({
   );
 };
 
-export const ProductCardSkeleton = () => {
-  return (
-    <div className="flex h-full flex-col rounded-2xl border border-gray-100 bg-white p-3 shadow-sm animate-pulse">
-      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-slate-200/70" />
-      <div className="mt-2.5 h-10 space-y-1.5">
-        <div className="h-4 w-full rounded bg-slate-200/70" />
-        <div className="h-4 w-3/4 rounded bg-slate-200/70" />
-      </div>
-      <div className="mt-2.5 flex items-baseline gap-2">
-        <div className="h-6 w-20 rounded bg-slate-200/70" />
-        <div className="h-4 w-12 rounded bg-slate-200/70" />
-      </div>
-      <div className="mt-3 pt-1">
-        <div className="h-10 w-full rounded-xl bg-slate-200/70" />
-      </div>
-    </div>
-  );
-};
-
 interface CategoryFallbackMeta {
   icon: typeof ShoppingBag;
   bgClass: string;

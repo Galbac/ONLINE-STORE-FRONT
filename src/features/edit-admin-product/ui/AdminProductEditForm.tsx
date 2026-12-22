@@ -19,6 +19,7 @@ import { formatSyncStatus } from "@/shared/lib/format";
 import { useIsHydrated } from "@/shared/lib/hooks";
 
 interface AdminProductEditFormProps {
+  viewsButton: React.ReactNode;
   canUpdate: boolean;
   canDelete: boolean;
   canDeleteUpload: boolean;
@@ -33,7 +34,7 @@ interface FormFieldProps {
   required?: boolean;
 }
 
-export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, categories, onSaved, product }: AdminProductEditFormProps) => {
+export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDeleteUpload, categories, onSaved, product }: AdminProductEditFormProps) => {
   const isHydrated = useIsHydrated();
   const [images, setImages] = useState<AdminProductImageResponse[]>(sortImages(product.images ?? []));
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -94,7 +95,6 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
           setSelectedFiles(current => current.filter(selected => selected !== file));
         }
 
-        setSuccessMessage("Товар обновлен.");
         return true;
       } catch (error: unknown) {
         setErrorMessage(getAdminErrorMessage(error, "Не удалось сохранить товар. Проверьте поля и попробуйте снова."));
@@ -190,7 +190,6 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
 
   return (
     <form {...changes.bindings} className="space-y-6" onSubmit={changes.submit(handleSubmit)}>
-      <fieldset className="min-w-0 space-y-6" disabled={!canUpdate || !isHydrated || isPending}>
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -208,10 +207,11 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
             >
               К списку
             </Link>
+            {viewsButton}
             {canDelete ? <button
               className="border-border text-error hover:bg-red-50 inline-flex h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-65"
               type="button"
-              disabled={isPending}
+              disabled={!canUpdate || !isHydrated || isPending}
               onClick={handleDeleteProduct}
             >
               <Trash2 size={18} />
@@ -223,7 +223,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
                 isPending && "opacity-75",
               )}
               type="submit"
-              disabled={(!changes.changed && !selectedFiles.length) || isPending}
+              disabled={!canUpdate || !isHydrated || (!changes.changed && !selectedFiles.length) || isPending}
             >
               <Save size={18} />
               {isPending ? "Сохраняем..." : "Сохранить"}
@@ -241,6 +241,7 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
         ) : null}
       </section>
 
+      <fieldset className="min-w-0 space-y-6" disabled={!canUpdate || !isHydrated || isPending}>
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-6">
           <FormSection title="Основное">
@@ -299,18 +300,17 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
               <FormField label="Цена" required>
                 <TextInput defaultValue={product.price} inputMode="decimal" name="price" />
               </FormField>
-              <FormField label="Старая цена">
-                <TextInput defaultValue={product.old_price ?? ""} inputMode="decimal" name="old_price" />
+              <FormField label="Цена до скидки">
+                <TextInput defaultValue={product.old_price ?? ""} inputMode="decimal" name="old_price" placeholder="Без скидки" />
               </FormField>
               <FormField label="Шаг количества" required>
                 <TextInput defaultValue={product.quantity_step} inputMode="decimal" name="quantity_step" />
               </FormField>
-              <FormField label="Минимальное количество" required>
+              <FormField label="Минимальное количество товара для заказа" required>
                 <TextInput defaultValue={product.min_quantity} inputMode="decimal" name="min_quantity" />
               </FormField>
               <FormField label="Общий остаток товара">
-                <input className="border-border h-11 w-full rounded-lg border bg-bg-secondary px-3 text-sm" value={product.stock_quantity} readOnly aria-describedby="product-stock-help" />
-                <span id="product-stock-help" className="text-text-secondary mt-1 block text-xs">Покупатель видит остаток выбранного магазина. Укажите количество по магазинам ниже, чтобы пересчитать общий остаток.</span>
+                <input className="border-border h-11 w-full rounded-lg border bg-bg-secondary px-3 text-sm" value={product.stock_quantity} readOnly />
               </FormField>
               <FormField label="Порог низкого остатка для предупреждения" required>
                 <TextInput
@@ -328,10 +328,10 @@ export const AdminProductEditForm = ({ canUpdate, canDelete, canDeleteUpload, ca
         <div className="space-y-6">
           <FormSection title="Статусы">
             <div className="space-y-4">
-              <CheckboxField defaultChecked={product.is_active} label="Активность" name="is_active" />
+              <CheckboxField defaultChecked={product.is_active} label="Показывать на сайте" name="is_active" />
               <CheckboxField
                 defaultChecked={product.is_available}
-                label="Доступность"
+                label="Продажа разрешена"
                 name="is_available"
               />
             </div>
@@ -562,6 +562,10 @@ const validatePayload = (payload: AdminProductUpdateRequest): string | null => {
 
   if (!payload.price || !isPositiveNumber(payload.price)) {
     return "Введите корректную цену.";
+  }
+
+  if (payload.old_price && Number(payload.old_price) <= Number(payload.price)) {
+    return "Цена до скидки должна быть выше текущей. Если скидки нет, оставьте поле пустым.";
   }
 
   if (!payload.unit) {

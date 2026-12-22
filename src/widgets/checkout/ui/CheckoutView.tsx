@@ -29,7 +29,8 @@ import {
 } from "@/entities/delivery";
 import { orderApi, type OrderCreateRequest, type OrderCreateResponse } from "@/entities/order";
 import { paymentApi, type PaymentCreateResponse } from "@/entities/payment";
-import type { AddressListResponse, AddressResponse } from "@/entities/profile";
+import { AddressModal, addressPayload, type Address } from "@/widgets/profile-addresses";
+import { profileApi, type AddressListResponse, type AddressResponse } from "@/entities/profile";
 import { paymentMethodsText, useDynamicStoreInfo } from "@/entities/settings";
 import { userApi, type UserMeResponse } from "@/entities/user";
 import { ApiError, apiClient, extractErrorMessage } from "@/shared/api";
@@ -82,6 +83,13 @@ export const CheckoutView = ({
   const payOnDeliveryEnabled = settings?.pay_on_delivery_enabled ?? true;
   const loyaltyEnabled = settings?.loyalty_program_enabled ?? false;
   const isPaymentAvailable = onlinePaymentEnabled || payOnDeliveryEnabled;
+  const [addedAddresses, setAddedAddresses] = useState<AddressResponse[]>([]);
+  const [showAddressForm, setShowAddressForm] = useState(false);
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [addressError, setAddressError] = useState<string | null>(null);
+  const addressItems = useMemo(() => [
+    ...addedAddresses, ...addresses.items.filter(item => !addedAddresses.some(added => added.id === item.id)),
+  ], [addedAddresses, addresses.items]);
   const defaultAddress =
     addresses.items.find((address) => address.is_default) ?? addresses.items[0];
   const { selectedStore } = useStoreBranch();
@@ -165,8 +173,26 @@ export const CheckoutView = ({
   const orderRequestRef = useRef<{ key: string; payload: string } | null>(null);
 
   const selectedAddress = useMemo(() => {
-    return addresses.items.find((address) => address.id === selectedAddressId) ?? defaultAddress;
-  }, [addresses.items, defaultAddress, selectedAddressId]);
+    return addressItems.find((address) => address.id === selectedAddressId) ?? defaultAddress;
+  }, [addressItems, defaultAddress, selectedAddressId]);
+
+  const addAddress = async (data: Omit<Address, "id">) => {
+    if (savingAddress) return false;
+    setSavingAddress(true);
+    setAddressError(null);
+    try {
+      const created = await profileApi.createAddress(addressPayload(data));
+      setAddedAddresses(previous => [created, ...previous]);
+      setSelectedAddressId(created.id);
+      setShowAddressForm(false);
+      return true;
+    } catch (error) {
+      setAddressError(extractErrorMessage(error, "Не удалось сохранить адрес."));
+      return false;
+    } finally {
+      setSavingAddress(false);
+    }
+  };
 
 
   useEffect(() => {
@@ -698,10 +724,14 @@ export const CheckoutView = ({
               {deliveryType === "delivery" ? (
                 <>
                   <AddressSelector
-                    addresses={addresses.items}
+                    addresses={addressItems}
                     selectedAddressId={selectedAddressId}
                     onSelect={setSelectedAddressId}
                   />
+                  <button type="button" className="mt-3 text-sm font-bold text-emerald-700 hover:underline"
+                    onClick={() => { setAddressError(null); setShowAddressForm(true); }}>
+                    + Добавить адрес
+                  </button>
                   {isDeliveryUnavailable ? (
                     <div className="mt-4 rounded-xl border border-rose-200/80 bg-rose-50 p-3.5 text-xs font-medium text-rose-800">
                       <div className="mb-0.5 flex items-center gap-1.5 font-bold text-rose-900">
@@ -826,6 +856,8 @@ export const CheckoutView = ({
             />
           </aside>
         </form>
+        <AddressModal isOpen={showAddressForm} onClose={() => setShowAddressForm(false)}
+          onSave={addAddress} isSubmitting={savingAddress} errorMessage={addressError} />
         <PhoneVerificationModal
           key={currentUser?.phone || contact.phone}
           returnFocusRef={verificationTriggerRef}
@@ -986,7 +1018,7 @@ const AddressSelector = ({ addresses, onSelect, selectedAddressId }: AddressSele
         </div>
       ) : (
         <p className="text-sm text-slate-500">
-          Добавьте адрес доставки в разделе «Управление адресами».
+          У вас пока нет сохранённых адресов.
         </p>
       )}
       <Link
@@ -1141,14 +1173,7 @@ const DateAndSlotPicker = ({
         <div className="min-w-0 border-t border-slate-200 pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
           <p className="mb-3 text-xs font-bold text-slate-800">Доступное время</p>
           {isLoading ? (
-            <div className="grid grid-cols-2 gap-2">
-              {[1, 2, 3, 4].map((index) => (
-                <div
-                  className="h-10 animate-pulse rounded-lg bg-slate-200/70"
-                  key={index}
-                />
-              ))}
-            </div>
+            <div aria-busy="true" className="min-h-22" />
           ) : hasError ? (
             <div role="alert" className="text-sm text-rose-800">
               <p>Не удалось загрузить интервалы на выбранную дату.</p>

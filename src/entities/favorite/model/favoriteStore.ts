@@ -22,7 +22,7 @@ export interface FavoriteState {
   _hasHydrated: boolean;
 
   setHasHydrated: (hydrated: boolean) => void;
-  fetchFavorites: () => Promise<void>;
+  fetchFavorites: (options?: { background?: boolean }) => Promise<void>;
   addFavorite: (product: FavoriteProductResponse) => Promise<boolean>;
   removeFavorite: (productId: number, productName?: string) => Promise<boolean>;
   toggleFavorite: (product: FavoriteProductResponse) => Promise<boolean>;
@@ -60,12 +60,14 @@ export const useFavoritesStore = create<FavoriteState>()(
         return get().items.some((it) => it.id === productId);
       },
 
-      fetchFavorites: async () => {
+      fetchFavorites: async ({ background = false } = {}) => {
+        const state = get();
+        if (background && (state.isLoading || state.isClearing || state.pendingProductId !== null)) return;
         const storeId = useStoreBranch.getState().selectedStore?.id;
         const request = ++latestRead;
-        const previous = get().items;
+        const previous = state.items;
         const isCurrent = () => request === latestRead && storeId === useStoreBranch.getState().selectedStore?.id;
-        set({ isLoading: true, errorMessage: null });
+        if (!background) set({ isLoading: true, errorMessage: null });
         try {
           const items = new Map<number, FavoriteProductResponse>();
           let page = 1;
@@ -79,10 +81,10 @@ export const useFavoritesStore = create<FavoriteState>()(
             if (response.items.length === 0) break;
           } while (page <= pages);
           const nextItems = [...items.values()];
-          set({ items: nextItems, isLoading: false });
+          set({ items: nextItems, isLoading: false, errorMessage: null });
           notifyFavoritesChanged({ itemsCount: nextItems.length });
         } catch (error) {
-          if (isCurrent() && previous === get().items) {
+          if (!background && isCurrent() && previous === get().items) {
             set({ errorMessage: extractErrorMessage(error, "Не удалось загрузить избранное. Попробуйте снова.") });
           }
         } finally {

@@ -1,3 +1,4 @@
+export { ProductViewTracker } from "./ui/ProductViewTracker";
 export { productApi } from "./api/productApi";
 export type {
   ProductBreadcrumbResponse,

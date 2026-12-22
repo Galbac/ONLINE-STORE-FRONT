@@ -3,7 +3,7 @@
 import { Pagination, useListPagination } from "@/shared/ui/pagination";
 import { useStoreBranch } from "@/entities/delivery";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -27,7 +27,7 @@ import type { ProductShortResponse } from "@/entities/product";
 import { cn, ROUTES } from "@/shared/config";
 import { toPriceFormat } from "@/shared/lib/format";
 import { useIsHydrated } from "@/shared/lib/hooks";
-import { Container } from "@/shared/ui";
+import { Container, PageLoading } from "@/shared/ui";
 
 interface ProfileFavoritesViewProps {
   initialFavorites: FavoritesResponse;
@@ -59,8 +59,7 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
     }
   }, [initialFavorites, items.length, setItems]);
 
-  // Sync favorites with API on mount
-  useEffect(() => {
+  useLayoutEffect(() => {
     void fetchFavorites();
   }, [fetchFavorites, selectedStoreId]);
 
@@ -69,7 +68,7 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
   const page = Math.min(requestedPage, Math.max(1, pages));
 
   if (!isHydrated || (isLoading && items.length === 0)) {
-    return <FavoritesSkeleton />;
+    return <PageLoading />;
   }
 
   const hasItems = items.length > 0;
@@ -488,36 +487,6 @@ const RecommendedSection = ({
         })}
       </div>
     </section>
-  );
-};
-
-export const FavoritesSkeleton = () => {
-  return (
-    <main className="min-h-[75vh] bg-slate-50/50 py-6 md:py-10">
-      <Container>
-        <div className="mb-6 h-4 w-48 animate-pulse rounded-md bg-slate-200" />
-        <div className="mb-8 flex items-center justify-between">
-          <div className="h-10 w-64 animate-pulse rounded-xl bg-slate-200" />
-          <div className="h-11 w-44 animate-pulse rounded-xl bg-slate-200" />
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-            >
-              <div className="mb-3 h-40 animate-pulse rounded-xl bg-slate-100" />
-              <div className="mb-2 h-4 w-24 animate-pulse rounded-md bg-slate-100" />
-              <div className="mb-4 h-5 w-full animate-pulse rounded-md bg-slate-100" />
-              <div className="mt-auto flex items-center justify-between pt-3 border-t border-slate-100">
-                <div className="h-6 w-20 animate-pulse rounded-md bg-slate-100" />
-                <div className="h-11 w-28 animate-pulse rounded-xl bg-slate-200" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </Container>
-    </main>
   );
 };
 

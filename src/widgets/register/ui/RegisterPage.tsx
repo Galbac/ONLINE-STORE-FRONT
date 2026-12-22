@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { RegisterForm } from "@/features/register-user";
+import { CustomerAccess } from "@/features/customer-access";
 import { ROUTES } from "@/shared/config";
 import { Container } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
@@ -14,7 +14,7 @@ export const RegisterPage = ({ isMobile }: RegisterPageProps) => {
     return (
       <main data-no-mobile-nav className="auth-viewport bg-white px-4 py-6 sm:px-6">
         <div className="mx-auto w-full max-w-md pt-8">
-          <RegisterForm />
+          <CustomerAccess mode="registration" />
         </div>
       </main>
     );
@@ -33,7 +33,7 @@ export const RegisterPage = ({ isMobile }: RegisterPageProps) => {
           </nav>
 
           <div className="grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
-            <RegisterForm />
+            <CustomerAccess mode="registration" />
 
             <aside className="rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50/70 via-teal-50/40 to-slate-50/30 p-8 shadow-xs space-y-6">
               <div className="flex items-center gap-3">

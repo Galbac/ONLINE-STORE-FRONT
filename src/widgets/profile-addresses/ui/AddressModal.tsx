@@ -1,10 +1,13 @@
 "use client";
 
+import { useStoreBranch } from "@/entities/delivery";
+import { useDynamicStoreInfo } from "@/entities/settings";
+import { AddressInput, type Suggestion } from "@/features/address-search";
 import { guardNavigation, useUnsavedChanges } from "@/shared/lib/useUnsavedChanges";
 
 import { createPortal } from "react-dom";
 
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { MapPin, X } from "lucide-react";
 import type { Address } from "../types";
@@ -36,69 +39,49 @@ interface FormErrors {
   house?: string | undefined;
 }
 
-const DEFAULT_CITY = "г. Кизляр";
 
-export const AddressModal = ({
+
+export function AddressModal(props: AddressModalProps) {
+  const { city } = useDynamicStoreInfo();
+  const branch = useStoreBranch(state => state.selectedStore);
+  if (!props.isOpen || typeof document === "undefined") return null;
+  return <AddressForm key={props.initialData?.id ?? "new"} {...props} city={branch?.city || city || ""} />;
+}
+
+const AddressForm = ({
+  city,
   isOpen,
   initialData,
   onClose,
   onSave,
   isSubmitting = false,
   errorMessage = null,
-}: AddressModalProps) => {
+}: AddressModalProps & { city: string }) => {
+  const [defaultCity] = useState(city);
   const formId = useId();
   const close = () => guardNavigation(onClose);
   const dialogRef = useModalFocus<HTMLDivElement>(isOpen, close, !isSubmitting);
   const [formData, setFormData] = useState<FormState>({
-    city: DEFAULT_CITY,
-    street: "",
-    house: "",
-    building: "",
-    apartment: "",
-    entrance: "",
-    floor: "",
-    intercom: "",
-    comment: "",
-    isDefault: false,
+    city: initialData?.city || defaultCity,
+    street: initialData?.street ?? "",
+    house: initialData?.house ?? "",
+    building: initialData?.building ?? "",
+    apartment: initialData?.apartment ?? "",
+    entrance: initialData?.entrance ?? "",
+    floor: initialData?.floor ?? "",
+    intercom: initialData?.intercom ?? "",
+    comment: initialData?.comment ?? "",
+    isDefault: initialData?.isDefault ?? false,
   });
 
   const unchanged = (Object.keys(formData) as (keyof FormState)[]).every(key =>
-    formData[key] === (initialData?.[key] ?? (key === "isDefault" ? false : key === "city" ? DEFAULT_CITY : "")));
+    formData[key] === (initialData?.[key] ?? (key === "isDefault" ? false : key === "city" ? defaultCity : "")));
   const [errors, setErrors] = useState<FormErrors>({});
 
-  useEffect(() => {
-    if (isOpen) {
-      if (initialData) {
-        setFormData({
-          city: initialData.city || DEFAULT_CITY,
-          street: initialData.street || "",
-          house: initialData.house || "",
-          building: initialData.building || "",
-          apartment: initialData.apartment || "",
-          entrance: initialData.entrance || "",
-          floor: initialData.floor || "",
-          intercom: initialData.intercom || "",
-          comment: initialData.comment || "",
-          isDefault: initialData.isDefault ?? false,
-        });
-      } else {
-        setFormData({
-          city: DEFAULT_CITY,
-          street: "",
-          house: "",
-          building: "",
-          apartment: "",
-          entrance: "",
-          floor: "",
-          intercom: "",
-          comment: "",
-          isDefault: false,
-        });
-      }
-      setErrors({});
-    }
-  }, [isOpen, initialData]);
-
+  const selectAddress = ({ city, street, house, building }: Suggestion) => {
+    setFormData(prev => ({ ...prev, city, street, house, building }));
+    setErrors({});
+  };
 
   const validate = (): boolean => {
     const newErrors: FormErrors = {};
@@ -118,7 +101,7 @@ export const AddressModal = ({
 
     return onSave(
       {
-        city: formData.city.trim() || DEFAULT_CITY,
+        city: formData.city.trim() || defaultCity,
         street: formData.street.trim(),
         house: formData.house.trim(),
         building: formData.building.trim() || undefined,
@@ -135,7 +118,6 @@ export const AddressModal = ({
 
   useUnsavedChanges(isOpen && !unchanged, handleSubmit);
 
-  if (!isOpen || typeof document === "undefined") return null;
   return createPortal(
     <div
       ref={dialogRef}
@@ -172,80 +154,26 @@ export const AddressModal = ({
         {/* Form */}
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           {errorMessage ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{errorMessage}</p> : null}
-          {/* City */}
-          <div>
-            <label htmlFor={`${formId}-city`} className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Город
-            </label>
-            <input
-              type="text"
-              id={`${formId}-city`}
-              value={formData.city}
-              onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-              className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-slate-50/70 focus:bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all outline-hidden"
-              placeholder="г. Кизляр"
-            />
-          </div>
-
-          {/* Street & House */}
+          <AddressInput label="Город" name="city" value={formData.city} placeholder="Введите город"
+            onChange={city => setFormData({ ...formData, city })}
+            onSelect={item => setFormData({ ...formData, city: item.city })} />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
-              <label htmlFor={`${formId}-street`} className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Улица <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                id={`${formId}-street`}
-                aria-required="true"
-                aria-invalid={Boolean(errors.street)}
-                aria-describedby={errors.street ? `${formId}-street-error` : undefined}
-              value={formData.street}
-                onChange={(e) => {
-                  setFormData({ ...formData, street: e.target.value });
-                  if (errors.street) {
-                    const next = { ...errors };
-                    delete next.street;
-                    setErrors(next);
-                  }
-                }}
-                className={`w-full h-11 px-3.5 rounded-xl border text-sm text-slate-900 transition-all outline-hidden ${
-                  errors.street
-                    ? "border-rose-400 bg-rose-50/30 focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
-                    : "border-slate-200 bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
-                }`}
-                placeholder="ул. Ленина"
-              />
-              {errors.street && (
-                <span id={`${formId}-street-error`} role="alert" className="mt-1 block text-xs text-rose-500">{errors.street}</span>
-              )}
+              <AddressInput label="Улица" name="street" city={formData.city} value={formData.street}
+                placeholder="Улица или улица и дом" invalid={!!errors.street} onSelect={selectAddress}
+                onChange={street => {
+                  setFormData({ ...formData, street });
+                  setErrors(prev => ({ ...prev, street: undefined }));
+                }} />
+              {errors.street && <span role="alert" className="mt-1 block text-xs text-rose-500">{errors.street}</span>}
             </div>
-
             <div>
-              <label htmlFor={`${formId}-house`} className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Дом <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                id={`${formId}-house`}
-                aria-required="true"
-                aria-invalid={Boolean(errors.house)}
-                aria-describedby={errors.house ? `${formId}-house-error` : undefined}
-              value={formData.house}
-                onChange={(e) => {
-                  setFormData({ ...formData, house: e.target.value });
-                  if (errors.house) {
-                    const next = { ...errors };
-                    delete next.house;
-                    setErrors(next);
-                  }
-                }}
-                className={`w-full h-11 px-3.5 rounded-xl border text-sm text-slate-900 transition-all outline-hidden ${
-                  errors.house
-                    ? "border-rose-400 bg-rose-50/30 focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
-                    : "border-slate-200 bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
-                }`}
-                placeholder="12"
-              />
+              <AddressInput label="Дом" name="house" city={formData.city} street={formData.street}
+                value={formData.house} placeholder="12" invalid={!!errors.house} onSelect={selectAddress}
+                onChange={house => {
+                  setFormData({ ...formData, house });
+                  setErrors(prev => ({ ...prev, house: undefined }));
+                }} />
               {errors.house && (
                 <span id={`${formId}-house-error`} role="alert" className="mt-1 block text-xs text-rose-500">{errors.house}</span>
               )}

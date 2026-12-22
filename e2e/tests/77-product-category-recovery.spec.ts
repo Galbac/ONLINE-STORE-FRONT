@@ -66,7 +66,8 @@ for (const operation of ['create', 'update'] as const) {
             productId = Number(new URL(page.url()).pathname.split('/').pop());
           } else {
             expect((await saved.json()).id).toBe(productId);
-            await expect(form.getByRole('status')).toContainText('Товар обновлен.');
+            await expect(form.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+            await expect(page.getByText('Товар обновлен.', { exact: true })).toHaveCount(0);
           }
           await page.waitForLoadState('networkidle');
           await page.reload();await expect(form.locator('[name=category_id]')).toHaveValue(String(target.id));await expect(form.locator('[name=name]')).toHaveValue(name);await page.waitForLoadState('networkidle');

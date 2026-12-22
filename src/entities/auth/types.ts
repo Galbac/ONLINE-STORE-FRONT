@@ -1,4 +1,4 @@
-import type { RegistrationMethod } from "@/shared/config";
+import type { AuthChannel, RegistrationMethod } from "@/shared/config";
 export interface SendRegisterOtpRequest {
   verification_method: RegistrationMethod;
   email: string;
@@ -29,7 +29,38 @@ export interface UserRegisterRequest {
   marketing_consent?: boolean;
 }
 
+export interface AccessStart {
+  channel: AuthChannel;
+  purpose: "access" | "recovery";
+  method: RegistrationMethod;
+  login: string;
+}
+export interface AccessChallenge {
+  challenge_id: string;
+  call_phone: string | null;
+  expires_in: number;
+}
+export type AccessResult = AuthResponse | {
+  step: "pending" | "bind" | "register" | "recovery" | "verified";
+  ticket?: string | null;
+};
+export interface AccessComplete {
+  ticket: string;
+  current_password?: string | undefined;
+  password?: string | undefined;
+  name?: string | undefined;
+  surname?: string | undefined;
+  patronymic?: string | undefined;
+  birth_date?: string | undefined;
+  pickup_point_id?: number | undefined;
+  email?: string | undefined;
+  phone?: string | undefined;
+  agreed_to_privacy?: boolean;
+  marketing_consent?: boolean;
+}
+
 export interface UserLoginRequest {
+  channel?: AuthChannel;
   login: string;
   password: string;
 }
@@ -43,7 +74,7 @@ export interface LogoutRequest {
 }
 
 export interface ChangePasswordRequest {
-  current_password: string;
+  current_password?: string;
   new_password: string;
   new_password_confirm: string;
 }

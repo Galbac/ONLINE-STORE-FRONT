@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminCategoryApi } from "@/entities/admin-category";
 import { adminDashboardApi } from "@/entities/admin-dashboard";
-import { adminProductApi } from "@/entities/admin-product";
+import { adminProductApi, productViewPeriods } from "@/entities/admin-product";
 import { adminAuthApi } from "@/entities/admin-auth";
 import type { AdminProductListParams } from "@/entities/admin-product";
 import { ROUTES } from "@/shared/config";
@@ -70,7 +70,23 @@ export default async function Page({ searchParams }: AdminProductsPageProps) {
 const getFilters = (
   searchParams: Record<string, string | string[] | undefined>,
 ): AdminProductFilters => {
+  const period = productViewPeriods.find(([key]) => key === getSearchParam(searchParams.views_period))?.[0];
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
+  const viewDate = (value: string) => {
+    if (period !== "custom" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today) return "";
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value) ? value : "";
+  };
+  const from = viewDate(getSearchParam(searchParams.views_from)) || (period === "custom" ? today : "");
+  const to = viewDate(getSearchParam(searchParams.views_to));
+  const hasViews = getSearchParam(searchParams.has_views);
+  const sort = getSearchParam(searchParams.sort);
   return {
+    views_period: period && period !== "all" ? period : "",
+    views_from: from,
+    views_to: to >= from ? to : "",
+    has_views: hasViews === "true" || hasViews === "false" ? hasViews : "",
+    sort: sort === "views_desc" || sort === "views_asc" ? sort : "",
     category_id: getSearchParam(searchParams.category_id),
     in_stock: getSearchParam(searchParams.in_stock),
     is_active: getSearchParam(searchParams.is_active),
@@ -84,9 +100,15 @@ const getFilters = (
 
 const getProductListParams = (filters: AdminProductFilters): AdminProductListParams => {
   const params: AdminProductListParams = {
+    views_period: filters.views_period || "all",
     limit: filters.limit,
     page: filters.page,
   };
+
+  if (filters.views_from) params.views_from = filters.views_from;
+  if (filters.views_to) params.views_to = filters.views_to;
+  if (filters.has_views) params.has_views = filters.has_views;
+  if (filters.sort) params.sort = filters.sort;
 
   if (filters.category_id) {
     params.category_id = filters.category_id;

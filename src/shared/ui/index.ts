@@ -10,6 +10,7 @@ export {
 export { AutoSubmitSelect } from "./auto-submit-select";
 export { Button } from "./button";
 export { Container } from "./container";
+export { PageLoading } from "./page-loading";
 export { CookieBanner } from "./cookie-banner";
 export { Logo } from "./logo";
 export { ProductCard } from "./product-card";

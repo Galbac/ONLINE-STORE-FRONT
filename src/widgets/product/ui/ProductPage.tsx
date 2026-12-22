@@ -13,6 +13,7 @@ import { cartApi, emptyCartResponse } from "@/entities/cart";
 import { emptyFavoritesResponse, favoriteApi } from "@/entities/favorite";
 import {
   productApi,
+  ProductViewTracker,
   type ProductBreadcrumbResponse,
   type ProductDetailResponse,
 } from "@/entities/product";
@@ -155,6 +156,7 @@ export const ProductPage = async ({ slug }: ProductPageProps) => {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
       />
       <main className="pb-20 md:pb-8">
+        <ProductViewTracker productId={product.id} />
         <Container className="py-6">
           <div className="mb-4 flex items-center justify-between gap-4">
             <BackButton

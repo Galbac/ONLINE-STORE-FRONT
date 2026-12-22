@@ -112,9 +112,6 @@ export const AdminDashboardView = ({
     const fetchFilteredData = async () => {
       setIsLoading(true);
       setLoadError(null);
-      setAnalytics(null);
-      setSalesTimeline([]);
-      setRecentOrders([]);
       try {
         const token = getStoredAdminAccessToken();
 
@@ -379,7 +376,7 @@ export const AdminDashboardView = ({
           Суммы позиций не учитывают скидки на весь заказ, списанные бонусы и доставку.
         </p>
       </div>
-      {!analytics ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">{isLoading ? "Загрузка аналитики…" : "Аналитика за выбранный период недоступна."}</p> : null}
+      {!analytics && !isLoading ? <p role="status" className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Аналитика за выбранный период недоступна.</p> : null}
 
       {/* Clean Navigation Tabs without raw numbering */}
       <div className="grid grid-cols-[0.8fr_1.1fr_1.1fr] border-b border-slate-200 sm:flex sm:gap-2">
@@ -1141,9 +1138,8 @@ function RecentOrdersWidget({
         </Link>
       </div>
 
-      {loading ? (
-        <p role="status" className="py-4 text-sm text-slate-600">Загрузка заказов…</p>
-      ) : orders === null ? (
+      {loading && <p role="status" className="sr-only">Загрузка заказов…</p>}
+      {orders === null ? (
         <p className="py-4 text-sm text-rose-700">Не удалось загрузить заказы за выбранный период.</p>
       ) : orders.length > 0 ? (
         <div className="divide-y divide-slate-100">

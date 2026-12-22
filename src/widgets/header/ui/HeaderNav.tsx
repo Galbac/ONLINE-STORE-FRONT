@@ -79,11 +79,12 @@ export const HeaderNav = () => {
           <Link
             prefetch={item.href === ROUTES.CHECKOUT || item.href === ROUTES.PROFILE_ORDERS ? false : null}
             className={cn(
-              "inline-flex items-center gap-1 py-1 transition-colors relative",
+              "relative inline-flex items-center gap-1 py-1 transition-colors",
               isActive
-                ? "text-emerald-700 font-bold border-b-2 border-emerald-600 -mb-[2px]"
-                : "text-slate-600 hover:text-emerald-700 font-semibold"
+                ? "text-emerald-700 after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:bg-emerald-600"
+                : "text-slate-600 hover:text-emerald-700"
             )}
+            aria-current={isActive ? "page" : undefined}
             href={item.href}
             key={item.label}
           >

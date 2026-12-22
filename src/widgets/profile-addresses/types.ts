@@ -1,6 +1,6 @@
 export interface Address {
   id: string;
-  city: string; // по умолчанию "г. Кизляр"
+  city: string;
   street: string;
   house: string;
   building?: string | undefined;

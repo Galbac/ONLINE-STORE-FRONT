@@ -1,9 +1,10 @@
-import type { RegistrationMethod } from "@/shared/config";
+import type { CustomerAuthSettings, RegistrationMethod } from "@/shared/config";
 import type { DayScheduleItem } from "@/entities/admin-settings";
 
 export interface PublicStoreSettingsResponse {
   shop_name: string;
   phone_verification_method?: "sms" | "call";
+  customer_auth?: CustomerAuthSettings;
   registration_verification_methods?: RegistrationMethod[];
   legal_name?: string | null;
   inn?: string | null;

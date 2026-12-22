@@ -11,9 +11,11 @@ import {
   type DayScheduleItem,
 } from "@/entities/admin-settings";
 import { AdminApiError, API_ENDPOINTS } from "@/shared/api";
-import { registrationLabels, registrationMethods, ROUTES } from "@/shared/config";
+import { ROUTES } from "@/shared/config";
+import { CustomerAuthOptions, readCustomerAuth } from "./CustomerAuthOptions";
 import { localizeErrorMessage } from "@/shared/lib/format";
 import { notifySettingsUpdated } from "@/entities/settings";
+import { AddressInput } from "@/features/address-search";
 import { WeeklyScheduleEditor } from "./WeeklyScheduleEditor";
 import { PhoneInput } from "@/shared/ui/phone-input";
 import { normalizePhoneNumber } from "@/shared/lib/format/phone";
@@ -24,6 +26,7 @@ interface AdminSettingsViewProps {
 
 export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsViewProps) => {
   const [settings, setSettings] = useState(initialSettings);
+  const [city, setCity] = useState(initialSettings.default_city ?? "");
   const [siteOrigin, setSiteOrigin] = useState("");
   useEffect(() => setSiteOrigin(window.location.origin), []);
   const [schedule, setSchedule] = useState<DayScheduleItem[] | null>(initialSettings.schedule ?? null);
@@ -45,9 +48,11 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
     setMessage(null);
     setError(null);
 
-    if (!formData.has("registration_verification_methods")) {
+    if (settings.customer_auth && ["website", "app"].some(channel =>
+      ["registration", "login", "recovery"].some(group => !formData.has(channel + "." + group)),
+    )) {
       setIsPending(false);
-      setError("Выберите хотя бы один способ подтверждения регистрации.");
+      setError("Для каждого канала выберите способы регистрации, входа и восстановления пароля.");
       return;
     }
     const payload = getSettingsPayload(formData, settings, schedule);
@@ -62,10 +67,10 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
       .update(payload)
       .then((response) => {
         setSettings(response);
+        setCity(response.default_city ?? "");
         setPaymentRevision((current) => current + 1);
         if (response.schedule) setSchedule(response.schedule);
         if (response.working_hours) setWorkingHours(response.working_hours);
-        setMessage("Общие настройки сохранены.");
         notifySettingsUpdated();
         return true;
       })
@@ -110,26 +115,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           <Input name="legal_name" label="ИП или организация" defaultValue={settings.legal_name ?? ""} />
           <Input name="inn" label="ИНН" inputMode="numeric" pattern="[0-9]{10}([0-9]{2})?" maxLength={12} defaultValue={settings.inn ?? ""} />
           <Input name="ogrn" label="ОГРН или ОГРНИП" inputMode="numeric" pattern="[0-9]{13}([0-9]{2})?" maxLength={15} defaultValue={settings.ogrn ?? ""} />
-          <fieldset className="rounded-xl border border-slate-200 p-4 md:col-span-2 xl:col-span-3">
-            <legend className="px-1 text-sm font-bold">Подтверждение регистрации</legend>
-            <p className="mb-3 text-xs text-slate-500">
-              Выберите один или несколько способов. Если их несколько, покупатель выберет удобный при регистрации.
-            </p>
-            <div className="flex flex-wrap gap-x-6 gap-y-3">
-              {registrationMethods.map((method) => (
-                <label key={method} className="flex items-center gap-2 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    name="registration_verification_methods"
-                    value={method}
-                    defaultChecked={(settings.registration_verification_methods ?? ["email"]).includes(method)}
-                    className="size-4 accent-emerald-700"
-                  />
-                  {method === "call" ? "Звонок покупателя на номер SMS.ru" : registrationLabels[method]}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          {settings.customer_auth && <CustomerAuthOptions value={settings.customer_auth} />}
           <fieldset className="rounded-xl border border-slate-200 p-4 md:col-span-2 xl:col-span-3">
             <legend className="px-1 text-sm font-bold">Подтверждение телефона в профиле и при оформлении заказа</legend>
             <p className="mb-3 text-xs text-slate-500">
@@ -157,10 +143,14 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
             name="email"
             type="email"
           />
-          <Input
-            defaultValue={settings.default_city ?? undefined}
+          <AddressInput
+            admin
+            required={false}
+            value={city}
             label="Город по умолчанию"
             name="default_city"
+            onChange={setCity}
+            onSelect={item => { setCity(item.city); changes.bindings.onChange(); }}
           />
           <Input
             defaultValue={settings.currency}
@@ -561,10 +551,9 @@ const getSettingsPayload = (
     yookassa_shop_id: getNullableFormValue(formData, "yookassa_shop_id"),
   };
   const payload: AdminSettingsPayload = {};
-  const selected = formData.getAll("registration_verification_methods");
-  const current = currentSettings.registration_verification_methods ?? ["email"];
-  if (selected.length && registrationMethods.some((method) => selected.includes(method) !== current.includes(method))) {
-    payload.registration_verification_methods = registrationMethods.filter((method) => selected.includes(method));
+  if (currentSettings.customer_auth) {
+    const auth = readCustomerAuth(formData, currentSettings.customer_auth);
+    if (auth) payload.customer_auth = auth;
   }
 
   for (const key of ["legal_name", "inn", "ogrn", "phone_verification_method"] as const) {

@@ -1,4 +1,4 @@
-import type { RegistrationMethod } from "@/shared/config";
+import type { CustomerAuthSettings, RegistrationMethod } from "@/shared/config";
 export interface DayScheduleItem {
   day: number;
   day_name: string;
@@ -20,6 +20,7 @@ export interface AdminSettingsResponse {
   phone?: string | null;
   pickup_enabled: boolean;
   shop_name: string;
+  customer_auth?: CustomerAuthSettings;
   registration_verification_methods?: RegistrationMethod[];
   legal_name?: string | null;
   inn?: string | null;
@@ -40,6 +41,6 @@ export interface AdminSettingsResponse {
   current_status_text?: string | null;
 }
 
-export type AdminSettingsPayloadValue = boolean | number | string | DayScheduleItem[] | RegistrationMethod[] | null;
+export type AdminSettingsPayloadValue = CustomerAuthSettings | boolean | number | string | DayScheduleItem[] | RegistrationMethod[] | null;
 
 export type AdminSettingsPayload = Record<string, AdminSettingsPayloadValue>;

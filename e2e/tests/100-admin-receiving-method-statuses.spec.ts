@@ -74,7 +74,8 @@ test('admin status choices match pickup and delivery workflows', async ({ page, 
         const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/admin/orders/${order.id}`);
         await comments.getByRole('button', { name: 'Сохранить', exact: true }).click();
         expect((await saved).status()).toBe(200);
-        await expect(page.getByRole('status').filter({ hasText: 'Комментарии сохранены.' })).toBeVisible();
+        await expect(comments.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+        await expect(page.getByText('Комментарии сохранены.', { exact: true })).toHaveCount(0);
         await expect(select.locator('option[value=delivering]')).toHaveCount(deliveryType === 'pickup' ? 0 : 1);
         await expect(select.locator('option[value=ready_for_pickup]')).toHaveCount(deliveryType === 'pickup' ? 1 : 0);
         if (deliveryType === 'pickup') {

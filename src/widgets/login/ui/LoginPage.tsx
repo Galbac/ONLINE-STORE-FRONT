@@ -6,16 +6,10 @@ import {
   ShoppingBasket,
   Sparkles,
 } from "lucide-react";
-import { LoginForm } from "@/features/login-user";
+import { CustomerAccess } from "@/features/customer-access";
 import { ROUTES } from "@/shared/config";
 import { Container } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
-import { MobileAuthOptions } from "./MobileAuthOptions";
-
-interface LoginPageProps {
-  isMobile: boolean;
-  showLoginForm: boolean;
-}
 
 const accountBenefits = [
   {
@@ -40,14 +34,10 @@ const accountBenefits = [
   },
 ] as const;
 
-export const LoginPage = ({ isMobile, showLoginForm }: LoginPageProps) => {
-  if (isMobile && !showLoginForm) {
-    return <MobileAuthOptions />;
-  }
-
+export const LoginPage = () => {
   return (
     <>
-      <main data-no-mobile-nav className="auth-panel auth-viewport lg:min-h-[75vh] lg:bg-gradient-to-b lg:from-slate-50 lg:to-white lg:py-10">
+      <main data-no-mobile-nav className="auth-viewport bg-white lg:min-h-[75vh] lg:bg-gradient-to-b lg:from-slate-50 lg:to-white lg:py-10">
         <Container className="max-w-5xl">
           <nav className="text-slate-400 mb-8 hidden lg:flex items-center gap-2 text-xs font-semibold">
             <Link className="hover:text-emerald-700 transition" href={ROUTES.HOME}>
@@ -58,7 +48,7 @@ export const LoginPage = ({ isMobile, showLoginForm }: LoginPageProps) => {
           </nav>
 
           <div className="grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
-            <LoginForm />
+            <CustomerAccess mode="login" />
 
             <aside className="hidden lg:block rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50/70 via-teal-50/40 to-slate-50/30 p-8 shadow-xs space-y-6">
               <div className="flex items-center gap-3">

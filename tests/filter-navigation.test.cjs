@@ -39,56 +39,160 @@ test("a new server filter, sort order or page preserves the result boundary", ()
   }
 });
 
-test("admin search keeps false filters, resets pagination and restores the text cursor", () => {
+test("admin search keeps newer input and its debounce when a previous response arrives", () => {
   const pushes = [];
   const effects = [];
+  const refs = [];
+  const state = [];
+  let hook;
+  let timer;
   const action = "/admin/products";
   const window = { location: { pathname: action, search: "?page=4" }, addEventListener() {} };
-  const document = { body: {} };
-  class HTMLInputElement {
-    name = "q";
-    selectionStart = 2;
-    selectionEnd = 3;
-    focus() { document.activeElement = this; }
-    setSelectionRange(start, end) { this.range = [start, end]; }
-  }
-  const form = { elements: { namedItem: () => restored } };
-  const original = Object.assign(new HTMLInputElement(), { form });
-  const restored = new HTMLInputElement();
-  document.activeElement = original;
+  const form = { page: "4", q: "  сок  ", in_stock: "false", category_id: "" };
   const { AdminAutoFiltersForm } = load("shared/ui/admin-filters/AdminAutoFiltersForm.tsx", {
     "@/shared/lib/useUnsavedChanges": { guardNavigation: proceed => proceed() },
     react: {
-      useEffect: effect => effects.push(effect),
+      useEffect: () => {},
+      useLayoutEffect: effect => effects.push(effect),
       useId: () => "filters",
-      useState: initial => [initial, () => {}],
-      useRef: () => ({ current: null }),
+      useState: initial => {
+        const index = hook++;
+        state[index] ??= initial;
+        return [state[index], update => { state[index] = update(state[index]); }];
+      },
+      useRef: initial => refs[hook++] ??= { current: initial },
       useTransition: () => [false, fn => fn()],
     },
     "next/navigation": { useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ push: url => pushes.push(url) }) },
     "next/link": { default: () => null }, "lucide-react": {}, "@/shared/config/cn": { cn: () => "" },
   }, {
-    window, document, HTMLInputElement, URLSearchParams, performance: { getEntriesByType: () => [] },
-    FormData: class extends URLSearchParams {
-      constructor() { super({ page: "4", q: "  сок  ", in_stock: "false", category_id: "" }); }
-    },
+    window, URLSearchParams, FormData: URLSearchParams,
+    setTimeout: callback => timer = callback,
+    clearTimeout: () => { timer = null; },
   });
   function render() {
+    hook = 0;
     const tree = AdminAutoFiltersForm({ action, children: "Фильтры" });
     tree.props.ref.current = form;
     effects.splice(0).forEach(effect => effect());
     return tree;
   }
-  render().props.onSubmit({ preventDefault() {} });
-  assert.equal(pushes.length, 1);
+  const initial = render();
+  initial.props.onSubmit({ preventDefault() {} });
   const url = new URL(pushes[0], "http://localhost:3000");
   assert.deepEqual(Object.fromEntries(url.searchParams), { page: "1", q: "сок", in_stock: "false" });
+
+  form.q = "";
+  initial.props.onInput({ target: { tagName: "INPUT", type: "search" } });
   window.location.search = url.search;
-  document.activeElement = document.body;
+  assert.equal(render().key, initial.key);
+  timer();
+  assert.equal(pushes[1], "/admin/products?page=1&in_stock=false");
+  window.location.search = "?page=1&in_stock=false";
   render().props.onSubmit({ preventDefault() {} });
-  assert.equal(document.activeElement, restored);
-  assert.deepEqual(restored.range, [2, 3]);
-  assert.equal(pushes.length, 1);
+  assert.equal(pushes.length, 2);
+
+  window.location.search = "?page=4";
+  render();
+  assert.notEqual(render().key, initial.key);
+});
+
+test("order search keeps edits across delayed navigation and restores history", () => {
+  let search = "?status=new&page=3";
+  let cursor, timer, destination;
+  const slots = [];
+  const effects = [];
+  const window = {
+    location: new URL("https://example.test/profile/orders" + search),
+    history: {
+      pushState(_, __, url) {
+        window.location = new URL(url, window.location);
+        destination = window.location.search;
+      },
+    },
+    setTimeout: fn => timer = fn,
+    clearTimeout: () => { timer = null; },
+  };
+  const react = {
+    useState(initial) {
+      const index = cursor++;
+      if (!(index in slots)) slots[index] = initial;
+      return [slots[index], value => { slots[index] = value; }];
+    },
+    useRef: initial => slots[cursor++] ??= { current: initial },
+    useMemo: fn => fn(),
+    useCallback: fn => slots[cursor++] ??= fn,
+    useTransition: () => [false, fn => fn()],
+    useEffect(fn, deps) {
+      const index = cursor++;
+      const prev = slots[index];
+      if (!prev || deps.some((value, i) => value !== prev.deps[i])) {
+        effects.push(() => {
+          prev?.cleanup?.();
+          slots[index] = { deps, cleanup: fn() };
+        });
+      }
+    },
+  };
+  const { ProfileOrdersView } = load("widgets/profile-orders/ui/ProfileOrdersView.tsx", {
+    react, "next/navigation": { useSearchParams: () => new URLSearchParams(search) },
+    "@/shared/lib/pagination": { toPageSize: () => 10 }, "@/shared/ui/pagination": {},
+    "@/shared/ui": { getStoredAccessToken: () => null, getStoredRefreshToken: () => null },
+    "@/shared/config": { ROUTES: {}, cn: () => "" }, "@/shared/api": {}, "@/shared/ui/select": {},
+    "@/entities/auth": {}, "@/entities/order": {}, "@/entities/cart": {}, "@/entities/delivery": {},
+    "@/shared/lib/format": {}, "next/link": {}, "lucide-react": {}, "./CancelOrderModal": {},
+  }, {
+    URL, URLSearchParams, window,
+  });
+  function render() {
+    cursor = 0;
+    const tree = ProfileOrdersView({ initialOrders: { items: [] } });
+    effects.splice(0).forEach(fn => fn());
+    const controls = {};
+    function visit(node) {
+      if (Array.isArray(node)) return node.forEach(visit);
+      if (!node?.props) return;
+      if (node.props["aria-label"] === "Поиск по номеру заказа") controls.input = node.props;
+      if (node.props.title === "Очистить поиск") controls.clear = node.props;
+      visit(node.props.children);
+    }
+    visit(tree);
+    return controls;
+  }
+
+  for (const clearByButton of [false, true]) {
+    render().input.onChange({ target: { value: "123" } });
+    const controls = render();
+    timer();
+    assert.equal(destination, "?status=new&q=123");
+    if (clearByButton) controls.clear.onClick();
+    else controls.input.onChange({ target: { value: "" } });
+    assert.equal(render().input.value, "");
+    search = destination;
+    render();
+    assert.equal(render().input.value, "");
+    timer();
+    assert.equal(destination, "?status=new");
+    search = destination;
+    render();
+  }
+
+  for (const value of ["123", "12", "1", ""]) {
+    render().input.onChange({ target: { value } });
+    render();
+    timer();
+    search = destination;
+    render();
+    assert.equal(render().input.value, value);
+    assert.equal(window.location.searchParams.get("q"), value || null);
+  }
+
+  for (search of ["?status=new&q=1", "?status=new"]) {
+    window.location.search = search;
+    render();
+    assert.equal(render().input.value, new URLSearchParams(search).get("q") ?? "");
+    assert.equal(timer, null);
+  }
 });
 
 function paginationFixture(props) {

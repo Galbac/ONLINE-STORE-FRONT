@@ -1,3 +1,4 @@
+import type { DayScheduleItem } from "@/entities/admin-settings";
 export interface AdminDeliverySettingsResponse {
   base_delivery_price: string;
   currency: string;
@@ -28,6 +29,7 @@ export interface AdminDeliveryZoneResponse {
 }
 
 export interface AdminDeliveryZoneListResponse {
+  cities: string[];
   items: AdminDeliveryZoneResponse[];
   limit: number;
   page: number;
@@ -51,9 +53,11 @@ export interface AdminPickupPointResponse {
   sort_order: number;
   updated_at: string;
   working_hours?: string | null;
+  schedule?: DayScheduleItem[] | null;
 }
 
 export interface AdminPickupPointListResponse {
+  cities: string[];
   items: AdminPickupPointResponse[];
   limit: number;
   page: number;
@@ -73,6 +77,7 @@ export interface AdminDeliveryListParams {
 export type AdminDeliveryPayloadValue = boolean | number | string | null;
 
 export type AdminDeliveryPayload = Record<string, AdminDeliveryPayloadValue>;
+export type AdminPickupPointPayload = Record<string, AdminDeliveryPayloadValue | DayScheduleItem[]>;
 
 export interface AdminDeliveryMessageResponse {
   message: string;

@@ -1,5 +1,5 @@
 import type { AddressListResponse } from "@/entities/profile";
-import { AuthGuard } from "@/shared/ui";
+import { AuthGuard, PageLoading } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
 import { ProfileAddressesView } from "./ProfileAddressesView";
 
@@ -12,7 +12,7 @@ const emptyAddresses: AddressListResponse = {
 
 export const ProfileAddressesPage = () => {
   return (
-    <AuthGuard>
+    <AuthGuard fallback={<PageLoading />}>
       <ProfileAddressesView initialAddresses={emptyAddresses} />
       <Footer showAdvantages={false} />
     </AuthGuard>

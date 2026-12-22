@@ -1,5 +1,8 @@
+export { productViewPeriods } from "./viewPeriods";
 export { adminProductApi } from "./api/adminProductApi";
 export type {
+  ProductViewPeriod,
+  ProductViewStats,
   AdminProductStoreResponse,
   AdminProductStoreUpdateRequest,
   AdminProductCategoryResponse,

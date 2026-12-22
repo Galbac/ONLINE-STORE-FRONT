@@ -63,7 +63,8 @@ test('general settings changes preserve credentials of both payment providers an
   expect(savedResponse.status()).toBe(200);
   for (const key of secrets) expect(savedResponse.request().postDataJSON()).not.toHaveProperty(key);
   assertCredentials(await savedResponse.json());
-  await expect(page.getByText('Общие настройки сохранены.', { exact: true })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+  await expect(page.getByText('Общие настройки сохранены.', { exact: true })).toHaveCount(0);
   for (const key of legalFields) expect(savedResponse.request().postDataJSON()).not.toHaveProperty(key);
   expect(savedResponse.request().postDataJSON()).not.toHaveProperty('robokassa_is_test');
   const current = await (await page.request.get('/api/admin/settings', { headers })).json();

@@ -82,7 +82,6 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
       });
 
       setStaff(response);
-      setMessage("Данные сотрудника сохранены.");
     });
   };
 

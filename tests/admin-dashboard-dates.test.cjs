@@ -23,6 +23,7 @@ test("recent orders distinguish a loading list, failed list, verified empty list
     orders, loading, newOrdersCount: 0, periodLabel: "Сегодня",
   }));
   assert.match(render([], true), /Загрузка заказов/);
+  assert.match(render([{ id: 8, order_number: "A-8", final_price: "99.90" }], true), /#A-8/);
   assert.match(render(null), /Не удалось загрузить заказы/);
   assert.doesNotMatch(render(null), /Нет доступных заказов/);
   assert.match(render([]), /Нет доступных заказов/);

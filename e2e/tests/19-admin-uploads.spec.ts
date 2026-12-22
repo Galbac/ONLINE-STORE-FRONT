@@ -114,7 +114,7 @@ test('content manager can upload and inspect images but cannot delete them', asy
     const removeImages = page.locator('main button[aria-label="Удалить"]');
     for (const button of await removeImages.all()) await expect(button).toBeDisabled();
     await expect(page.locator('main button[aria-label="Удалить"]:enabled')).toHaveCount(0);
-    await expect(page.locator('main').getByRole('button', { name: 'Сохранить магазин', exact: true }).first()).toBeDisabled();
+    await expect(page.locator('main').getByRole('button', { name: 'Сохранить цены и остатки', exact: true })).toBeDisabled();
     await page.goto('/admin/products/create');
     await expect(page.getByRole('heading', { name: 'Недостаточно прав', exact: true })).toBeVisible();
   } finally {

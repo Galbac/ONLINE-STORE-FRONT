@@ -38,9 +38,11 @@ test('customer edits report errors and retries beside the form without losing ke
     await expect(card.getByRole('alert')).toBeInViewport({ ratio: 1 });
     await expect(submit).toBeFocused();
     reject = false;
+    const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/api/admin/users/3');
     await page.keyboard.press('Enter');
-    await expect(card.getByRole('status')).toHaveText('Данные пользователя сохранены.');
-    await expect(card.getByRole('status')).toBeInViewport({ ratio: 1 });
+    expect((await saved).status()).toBe(200);
+    await expect(submit).toBeDisabled();
+    await expect(page.getByText('Данные пользователя сохранены.', { exact: true })).toHaveCount(0);
     await expect(card.getByRole('alert')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   }

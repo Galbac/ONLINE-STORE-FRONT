@@ -47,11 +47,11 @@ for (const resource of ['products', 'promo-codes', 'staff']) {
       await expect(form.locator('[name=name]')).toHaveValue(name);
       if (resource === 'products') {
         const store = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Цены и остатки по магазинам' }) }).locator('form').first();
-        const stock = store.locator('[name=stock_quantity]');
+        const stock = store.locator('[name=stock_quantity]').first();
         await expect(stock).toHaveValue('0');
         await stock.fill('17');
         const saved = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.startsWith(`/api/admin/products/${id}/stores/`));
-        await store.getByRole('button', { name: 'Сохранить магазин' }).click();
+        await store.getByRole('button', { name: 'Сохранить цены и остатки' }).click();
         expect((await saved).status()).toBe(200);
         await page.reload();
         await expect(stock).toHaveValue('17');

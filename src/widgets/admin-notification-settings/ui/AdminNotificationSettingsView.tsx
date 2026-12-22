@@ -2,7 +2,7 @@
 
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Mail, MessageCircle, Save, Send, Volume2 } from "lucide-react";
+import { Mail, Save, Volume2 } from "lucide-react";
 import {
   adminNotificationApi,
   type AdminNotificationSettingsResponse,
@@ -27,24 +27,16 @@ export const AdminNotificationSettingsView = ({
   const [soundError, setSoundError] = useState<string | null>(null);
   const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(previewTimer.current), []);
-  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [emailMessage, setEmailMessage] = useState<string | null>(null);
-  const [emailError, setEmailError] = useState<string | null>(null);
-  const [telegramMessage, setTelegramMessage] = useState<string | null>(null);
-  const [telegramError, setTelegramError] = useState<string | null>(null);
-  const pendingRequests = useRef({ settings: false, email: false, telegram: false });
+  const savePending = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isSendingEmail, setIsSendingEmail] = useState(false);
-  const [isSendingTelegram, setIsSendingTelegram] = useState(false);
 
   const handleSettingsSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pendingRequests.current.settings) return;
-    pendingRequests.current.settings = true;
+    if (savePending.current) return;
+    savePending.current = true;
     const formData = new FormData(event.currentTarget);
     setIsSaving(true);
-    setMessage(null);
     setError(null);
 
     return adminNotificationApi
@@ -78,68 +70,14 @@ export const AdminNotificationSettingsView = ({
             },
           }),
         );
-        setMessage("Настройки уведомлений сохранены.");
         return true;
       })
       .catch((err: unknown) => {
         setError(getAdminErrorMessage(err, "Не удалось сохранить настройки. Проверьте данные или войдите заново."));
       })
       .finally(() => {
-        pendingRequests.current.settings = false;
+        savePending.current = false;
         setIsSaving(false);
-      });
-  };
-
-  const handleTestEmailSubmit = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    if (pendingRequests.current.email) return;
-    pendingRequests.current.email = true;
-    const formData = new FormData(event.currentTarget);
-    setIsSendingEmail(true);
-    setEmailMessage(null);
-    setEmailError(null);
-
-    void adminNotificationApi
-      .sendTestEmail({
-        email: getRequiredFormValue(formData, "email"),
-        message: getNullableFormValue(formData, "message"),
-        subject: getNullableFormValue(formData, "subject"),
-      })
-      .then((response) => {
-        setEmailMessage(response.message);
-      })
-      .catch((err: unknown) => {
-        setEmailError(getAdminErrorMessage(err, "Не удалось отправить тестовый email. Проверьте адрес и настройки SMTP."));
-      })
-      .finally(() => {
-        pendingRequests.current.email = false;
-        setIsSendingEmail(false);
-      });
-  };
-
-  const handleTestTelegramSubmit = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    if (pendingRequests.current.telegram) return;
-    pendingRequests.current.telegram = true;
-    const formData = new FormData(event.currentTarget);
-    setIsSendingTelegram(true);
-    setTelegramMessage(null);
-    setTelegramError(null);
-
-    void adminNotificationApi
-      .sendTestTelegram({
-        chat_id: getNullableFormValue(formData, "chat_id"),
-        message: getNullableFormValue(formData, "message"),
-      })
-      .then((response) => {
-        setTelegramMessage(response.message);
-      })
-      .catch((err: unknown) => {
-        setTelegramError(getAdminErrorMessage(err, "Не удалось отправить тест в Telegram. Проверьте номер чата и настройки бота."));
-      })
-      .finally(() => {
-        pendingRequests.current.telegram = false;
-        setIsSendingTelegram(false);
       });
   };
 
@@ -156,7 +94,7 @@ export const AdminNotificationSettingsView = ({
         <SummaryCard label="Электронная почта" value={settings.email_enabled ? "Включен" : "Отключен"} />
         <SummaryCard label="Отправитель" value={settings.email_from ?? "Не указан"} />
         <SummaryCard label="Telegram" value={settings.telegram_enabled ? "Включен" : "Отключен"} />
-        <SummaryCard label="Номер чата" value={settings.telegram_admin_chat_id ?? "Не указан"} />
+        <SummaryCard label="ID получателя в Telegram" value={settings.telegram_admin_chat_id ?? "Не указан"} />
       </section>
 
       <form {...changes.bindings}
@@ -198,7 +136,7 @@ export const AdminNotificationSettingsView = ({
           />
           <Input
             defaultValue={settings.telegram_admin_chat_id ?? undefined}
-            label="Номер чата Telegram"
+            label="ID получателя в Telegram"
             name="telegram_admin_chat_id"
           />
         </div>
@@ -282,10 +220,7 @@ export const AdminNotificationSettingsView = ({
           </SettingsGroup>
         </div>
 
-        {(message || error) ? <div className="mt-5 space-y-3">
-          {message ? <Alert tone="success">{message}</Alert> : null}
-          {error ? <Alert tone="error">{error}</Alert> : null}
-        </div> : null}
+        {error ? <Alert>{error}</Alert> : null}
         <button
           className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition aria-disabled:opacity-60"
           disabled={!changes.changed || isSaving}
@@ -296,55 +231,6 @@ export const AdminNotificationSettingsView = ({
           Сохранить
         </button>
       </form>
-
-      <section className="grid gap-4 xl:grid-cols-2">
-        <TestCard icon={<Mail size={18} />} title="Тест email">
-          <form className="space-y-4" onSubmit={handleTestEmailSubmit}>
-            <Input
-              defaultValue={settings.email_from ?? undefined}
-              label="Получатель"
-              name="email"
-              required
-              type="email"
-            />
-            <Input label="Тема" name="subject" />
-            <Textarea label="Сообщение" name="message" />
-            {emailMessage ? <Alert tone="success">{emailMessage}</Alert> : null}
-            {emailError ? <Alert tone="error">{emailError}</Alert> : null}
-            <button
-              className="border-border hover:bg-bg-hover inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition aria-disabled:opacity-60"
-              aria-disabled={isSendingEmail}
-              aria-busy={isSendingEmail}
-              type="submit"
-            >
-              <Send size={16} />
-              Отправить email
-            </button>
-          </form>
-        </TestCard>
-
-        <TestCard icon={<MessageCircle size={18} />} title="Тест Telegram">
-          <form className="space-y-4" onSubmit={handleTestTelegramSubmit}>
-            <Input
-              defaultValue={settings.telegram_admin_chat_id ?? undefined}
-              label="Номер чата"
-              name="chat_id"
-            />
-            <Textarea label="Сообщение" name="message" />
-            {telegramMessage ? <Alert tone="success">{telegramMessage}</Alert> : null}
-            {telegramError ? <Alert tone="error">{telegramError}</Alert> : null}
-            <button
-              className="border-border hover:bg-bg-hover inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition aria-disabled:opacity-60"
-              aria-disabled={isSendingTelegram}
-              aria-busy={isSendingTelegram}
-              type="submit"
-            >
-              <Send size={16} />
-              Отправить Telegram
-            </button>
-          </form>
-        </TestCard>
-      </section>
     </div>
   );
 };
@@ -354,26 +240,6 @@ const SettingsGroup = ({ children, title }: { children: ReactNode; title: string
     <h3 className="text-text-primary font-bold">{title}</h3>
     <div className="mt-4 grid gap-4 sm:grid-cols-2">{children}</div>
   </section>
-);
-
-const TestCard = ({
-  children,
-  icon,
-  title,
-}: {
-  children: ReactNode;
-  icon: ReactNode;
-  title: string;
-}) => (
-  <article className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-    <div className="mb-5 flex items-center gap-3">
-      <span className="bg-bg-secondary text-accent-primary grid size-10 place-items-center rounded-lg">
-        {icon}
-      </span>
-      <h2 className="text-text-primary text-lg font-bold">{title}</h2>
-    </div>
-    {children}
-  </article>
 );
 
 const SelectBoolean = ({
@@ -423,25 +289,6 @@ const Input = ({
   </label>
 );
 
-const Textarea = ({
-  defaultValue,
-  label,
-  name,
-}: {
-  defaultValue?: string | undefined;
-  label: string;
-  name: string;
-}) => (
-  <label className="block">
-    <span className="mb-2 block text-sm font-bold">{label}</span>
-    <textarea
-      className="border-border focus:border-accent-primary bg-bg-primary min-h-28 w-full resize-y rounded-lg border px-3 py-3 text-sm transition outline-none"
-      defaultValue={defaultValue}
-      name={name}
-    />
-  </label>
-);
-
 const SummaryCard = ({ label, value }: { label: string; value: string }) => (
   <article className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
     <p className="text-text-secondary text-sm">{label}</p>
@@ -449,7 +296,7 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => (
   </article>
 );
 
-const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => {
+const Alert = ({ children }: { children: ReactNode }) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const alert = ref.current;
@@ -464,13 +311,9 @@ const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "succe
   return (
     <div
       ref={ref}
-      role={tone === "error" ? "alert" : "status"}
+      role="alert"
       aria-atomic="true"
-      className={
-        tone === "success"
-          ? "border-border bg-bg-primary text-success rounded-lg border p-4 text-sm font-bold"
-          : "border-border bg-bg-primary text-error rounded-lg border p-4 text-sm font-bold"
-      }
+      className="border-border bg-bg-primary text-error mt-5 rounded-lg border p-4 text-sm font-bold"
     >
       {children}
     </div>

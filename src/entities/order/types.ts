@@ -224,6 +224,7 @@ export interface OrderTrackingStep {
 }
 
 export interface OrderTrackingResponse {
+  cancel_allowed_by_status?: boolean;
   order_id: number;
   order_number: string;
   current_status: string;

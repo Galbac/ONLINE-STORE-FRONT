@@ -53,6 +53,7 @@ export const ProfileOrderDetailsView = ({
 }: ProfileOrderDetailsViewProps) => {
   const [order, setOrder] = useState<OrderDetailResponse>(initialOrder);
   const [orderStatus, setOrderStatus] = useState<OrderStatusResponse>(initialStatus);
+  const [cancelPolicy, setCancelPolicy] = useState(initialTracking);
   const [payment, setPayment] = useState<PaymentDetailResponse | null>(initialPayment);
   const [paymentUnavailable, setPaymentUnavailable] = useState(initialPaymentUnavailable);
   const paymentInfoRef = useRef<HTMLDivElement>(null);
@@ -76,7 +77,9 @@ export const ProfileOrderDetailsView = ({
   const canCancelOrder =
     !paymentUnavailable &&
     !hasActivePayment &&
-    isOrderCancelable(orderStatus.status || order.status) &&
+    (cancelPolicy?.current_status === (orderStatus.status || order.status)
+      ? cancelPolicy.cancel_allowed_by_status ?? isOrderCancelable(orderStatus.status || order.status)
+      : isOrderCancelable(orderStatus.status || order.status)) &&
     !["paid", "succeeded", "success", "partial_refunded", "authorized", "waiting_for_capture"].includes((paymentStatus ?? "").toLowerCase());
   const canCancelPayment = hasActivePayment;
   const canPayOrder =
@@ -93,6 +96,8 @@ export const ProfileOrderDetailsView = ({
   }, [paymentUnavailable]);
 
   const refreshOrder = useCallback(async (tracking: OrderTrackingResponse, signal: AbortSignal) => {
+    if (signal.aborted) return;
+    setCancelPolicy(tracking);
     if (tracking.current_status === orderStatus.status && tracking.payment_status === orderStatus.payment_status) return;
     const token = getStoredAccessToken();
     if (!token) return;

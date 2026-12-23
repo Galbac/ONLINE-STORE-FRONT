@@ -94,12 +94,15 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   const [channels, setChannels] = useState(defaults);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const changes = useFormChanges(showCreate ? editingId ?? "new" : null, !!selectedImage);
+  const [selectedMobile, setSelectedMobile] = useState<File | null>(null);
+  const hasPendingUpload = !!selectedImage || !!selectedMobile;
+  const changes = useFormChanges(showCreate ? editingId ?? "new" : null, hasPendingUpload);
 
   const resetForm = () => {
     setChannels(defaults);
     setStart(""); setEnd("");
     setSelectedImage(null);
+    setSelectedMobile(null);
     setMobileImage(""); setButtonText("");
     setTitle(""); setSubtitle(""); setBadge(""); setLink("/catalog");
     setBgColor("#059669"); setSortOrder(0); setImageUrl("");
@@ -115,6 +118,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
     setStart(localTime(banner.starts_at));
     setEnd(localTime(banner.ends_at));
     setSelectedImage(null);
+    setSelectedMobile(null);
     setMobileImage(banner.mobile_image_url ?? ""); setButtonText(banner.button_text ?? "");
     setTitle(banner.title); setSubtitle(banner.subtitle ?? ""); setBadge(banner.badge ?? "");
     setLink(banner.link ?? ""); setBgColor(banner.bg_color); setSortOrder(banner.sort_order);
@@ -180,6 +184,13 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
           setImageUrl(image);
           setSelectedImage(null);
         }
+        let mobile = mobileImage.trim();
+        if (selectedMobile) {
+          const uploaded = await adminUploadApi.uploadImage({ file: selectedMobile, entity_type: "banner" }, token);
+          mobile = uploaded.url;
+          setMobileImage(mobile);
+          setSelectedMobile(null);
+        }
         const payload = {
             ...channels,
             starts_at: timestamp(start),
@@ -187,7 +198,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
             title: title.trim(),
             subtitle: subtitle.trim() || null,
             button_text: buttonText.trim() || null,
-            mobile_image_url: mobileImage.trim() || null,
+            mobile_image_url: mobile || null,
             badge: badge.trim() || null,
             link: link.trim() || null,
             bg_color: bgColor,
@@ -265,12 +276,6 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               />
             </div>
             <div>
-              <label htmlFor="banner-mobile" className="block text-xs font-semibold text-slate-700 mb-1">Обложка в приложении (ссылка, формат 1∶1)</label>
-              <input id="banner-mobile" maxLength={500} placeholder="По умолчанию основное изображение"
-                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
-                value={mobileImage} onChange={(e) => setMobileImage(e.target.value)} />
-            </div>
-            <div>
               <label htmlFor="banner-button" className="block text-xs font-semibold text-slate-700 mb-1">Текст кнопки</label>
               <input id="banner-button" maxLength={32} placeholder="К товарам"
                 className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
@@ -331,67 +336,76 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="min-w-0 space-y-2">
-              <span className="block text-xs font-semibold">Изображение баннера</span>
-              {selectedImage ? (
-                <FilePreview file={selectedImage} />
-              ) : (
-                <BannerImage src={imageUrl} className="bg-bg-secondary h-32 w-full rounded-lg object-contain" />
-              )}
-              {(selectedImage || imageUrl.trim()) && (
-                <button
-                  type="button"
-                  disabled={isPending}
-                  title="Убрать фото из баннера и оставить файл в медиатеке"
-                  className="text-error inline-flex items-center gap-2 text-sm font-semibold hover:underline disabled:opacity-50"
-                  onClick={() => {
-                    setSelectedImage(null);
-                    setImageUrl("");
-                    changes.bindings.onChange();
-                  }}
-                >
-                  <Trash2 size={16} />
-                  Удалить изображение
-                </button>
-              )}
-              <label className="border-border hover:bg-bg-hover focus-within:border-accent-primary flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-2 text-sm font-bold">
-                <ImagePlus className="text-accent-primary shrink-0" size={18} />
-                {selectedImage || imageUrl.trim() ? "Заменить изображение" : "Загрузить изображение"}
-                <input
-                  className="sr-only"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  disabled={isPending}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) setSelectedImage(file);
-                    event.target.value = "";
-                  }}
-                />
-              </label>
-              <p className="text-text-secondary text-xs">Фото необязательно. При сохранении файл попадёт в медиатеку.</p>
-              {selectedImage ? (
-                imageUrl.trim() && <button type="button" className="text-text-secondary text-xs font-semibold" disabled={isPending} onClick={() => {
-                  setSelectedImage(null);
-                  changes.bindings.onChange();
-                }}>
-                  Отменить выбор файла
-                </button>
-              ) : (
-                <label className="block text-xs font-semibold">
-                  Или вставьте ссылку на изображение
+          <div className="grid gap-4 sm:grid-cols-2">
+            {[
+              { name: "image_url", label: "Изображение баннера", mobile: false, file: selectedImage, setFile: setSelectedImage, url: imageUrl, setUrl: setImageUrl },
+              { name: "mobile_image_url", label: "Обложка в приложении", mobile: true, file: selectedMobile, setFile: setSelectedMobile, url: mobileImage, setUrl: setMobileImage },
+            ].map(({ name, label, mobile, file, setFile, url, setUrl }) => (
+              <div key={name} className="min-w-0 space-y-2">
+                <span className="block text-xs font-semibold">{label}</span>
+                {file ? (
+                  <FilePreview file={file} />
+                ) : (
+                  <BannerImage src={url} className="bg-bg-secondary h-32 w-full rounded-lg object-contain" />
+                )}
+                {(file || url.trim()) && (
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    title="Убрать фото из баннера и оставить файл в медиатеке"
+                    className="text-error inline-flex items-center gap-2 text-sm font-semibold hover:underline disabled:opacity-50"
+                    onClick={() => {
+                      setFile(null);
+                      setUrl("");
+                      changes.bindings.onChange();
+                    }}
+                  >
+                    <Trash2 size={16} />
+                    {mobile ? "Убрать обложку" : "Удалить изображение"}
+                  </button>
+                )}
+                <label className="border-border hover:bg-bg-hover focus-within:border-accent-primary flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-2 text-sm font-bold">
+                  <ImagePlus className="text-accent-primary shrink-0" size={18} />
+                  {file || url.trim() ? "Заменить изображение" : "Загрузить изображение"}
                   <input
-                    className="border-border mt-1 w-full rounded-xl border p-2.5 font-normal"
-                    name="image_url"
-                    placeholder="/media/banner/…"
-                    value={imageUrl}
-                    maxLength={500}
-                    onChange={(event) => setImageUrl(event.target.value)}
+                    className="sr-only"
+                    type="file"
+                    aria-label={label}
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={isPending}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) setFile(file);
+                      event.target.value = "";
+                    }}
                   />
                 </label>
-              )}
-            </div>
+                <p className="text-text-secondary text-xs">{mobile ? "Рекомендуем квадратное фото. Без него приложение покажет основное изображение." : "Фото необязательно. При сохранении файл попадёт в медиатеку."}</p>
+                {file ? (
+                  url.trim() && <button type="button" className="text-text-secondary text-xs font-semibold" disabled={isPending} onClick={() => {
+                    setFile(null);
+                    changes.bindings.onChange();
+                  }}>
+                    Отменить выбор файла
+                  </button>
+                ) : (
+                  <label className="block text-xs font-semibold">
+                    {mobile ? "Или вставьте ссылку на обложку" : "Или вставьте ссылку на изображение"}
+                    <input
+                      className="border-border mt-1 w-full rounded-xl border p-2.5 font-normal"
+                      id={mobile ? "banner-mobile" : "banner-image"}
+                      name={name}
+                      placeholder="/media/banner/…"
+                      value={url}
+                      maxLength={500}
+                      onChange={(event) => setUrl(event.target.value)}
+                    />
+                  </label>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className="text-xs font-semibold">Порядок
               <input className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" name="sort_order" type="number" min={0} max={2147483647} value={sortOrder} onChange={(e) => setSortOrder(Number(e.target.value))} />
             </label>
@@ -423,7 +437,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
             <p className="text-xs text-slate-600">Оставьте даты пустыми для показа без ограничения по времени. Снимите отметку «Активен», чтобы приостановить все показы.</p>
           </fieldset>
           <div className="flex justify-end pt-2">
-            <Button type="submit" disabled={isPending || (editingId !== null && !changes.changed && !selectedImage)}>
+            <Button type="submit" disabled={isPending || (editingId !== null && !changes.changed && !hasPendingUpload)}>
               {isPending ? "Сохранение..." : editingId === null ? "Создать баннер" : "Сохранить баннер"}
             </Button>
           </div>

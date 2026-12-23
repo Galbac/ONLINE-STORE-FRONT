@@ -169,3 +169,30 @@ test("story-only publication saves Moscow time even on a workstation in another 
   assert.equal(f.patches[0].web_enabled, false);
   assert.equal(f.patches[0].stories_enabled, true);
 });
+
+test("uploading a mobile cover preserves the main banner and waits for save", async () => {
+  const f = fixture(true, "", "/media/main.png");
+  const input = f.nodes(f.render()).find(n => n.props.type === "file" && n.props["aria-label"] === "Обложка в приложении");
+  input.props.onChange({ target: { files: [{name: "phone.png"}] } });
+  assert.equal(f.calls.length, 0);
+  await f.save();
+  assert.deepEqual(f.calls, [
+    ["upload", "banner", "phone.png"],
+    ["/api/admin/banners/45", "#059669", "/media/main.png"],
+  ]);
+  assert.equal(f.patches[0].mobile_image_url, "/media/banner/upload.webp");
+});
+
+test("cancel mobile replacement or restore fallback without deleting any media", async () => {
+  const f = fixture(true, "", "/media/main.png");
+  const fields = () => f.nodes(f.render());
+  fields().find(n => n.props.id === "banner-mobile").props.onChange({ target: { value: "/media/previous.webp" } });
+  fields().find(n => n.props.type === "file" && n.props["aria-label"] === "Обложка в приложении")
+    .props.onChange({ target: { files: [{name: "phone.png"}] } });
+  fields().find(n => n.props.children === "Отменить выбор файла").props.onClick();
+  assert.equal(fields().find(n => n.props.id === "banner-mobile").props.value, "/media/previous.webp");
+  fields().find(n => n.type === "button" && n.props.children?.includes?.("Убрать обложку")).props.onClick();
+  await f.save();
+  assert.deepEqual(f.calls, [["/api/admin/banners/45", "#059669", "/media/main.png"]]);
+  assert.equal(f.patches[0].mobile_image_url, null);
+});

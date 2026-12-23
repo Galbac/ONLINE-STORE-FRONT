@@ -1,0 +1,396 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import Image from "next/image";
+import { Bell, ImageOff, RefreshCw, X } from "lucide-react";
+import {
+  adminNotificationApi as api,
+  type PushDashboard,
+  type PushOptions,
+} from "@/entities/admin-notification";
+import { adminProductApi, type AdminProductListItemResponse } from "@/entities/admin-product";
+import { adminUploadApi } from "@/entities/admin-upload";
+import { getAdminErrorMessage } from "@/shared/api";
+import { confirmAction } from "@/shared/ui/action-dialog";
+import { Thumbnail } from "@/shared/ui/thumbnail/Thumbnail";
+
+const labels = {
+  prices: "Снижение цены в избранном",
+  stock: "Поступление товара по подписке",
+  loyalty: "Начисление и списание баллов",
+  support: "Ответы службы поддержки",
+  coupons: "Новые купоны",
+};
+const field = "border-border bg-bg-primary mt-1 block w-full rounded-lg border px-3 py-2 text-base";
+const button =
+  "bg-accent-primary text-accent-contrast hover:bg-accent-hover rounded-lg px-4 py-3 text-sm font-bold disabled:opacity-50";
+const outline =
+  "border-border rounded-lg border px-4 py-3 text-sm font-semibold disabled:opacity-50";
+
+export function PushPanel() {
+  const [stats, setStats] = useState<PushDashboard>();
+  const [options, setOptions] = useState<PushOptions>();
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const refresh = useCallback(async () => {
+    try {
+      const result = await api.getPush();
+      setStats(result);
+      setOptions((prev) => prev ?? result.options);
+      setError("");
+    } catch (e) {
+      setError(getAdminErrorMessage(e, "Не удалось получить данные о пушах"));
+    }
+  }, []);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!options || saving) return;
+    setSaving(true);
+    try {
+      setOptions(await api.savePush(options));
+      setError("");
+      setSaved(true);
+    } catch (e) {
+      setError(getAdminErrorMessage(e, "Не удалось сохранить настройки пушей"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="border-border bg-bg-primary shadow-soft space-y-5 rounded-lg border p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-xl font-bold">
+          <Bell size={20} /> Push-уведомления
+        </h2>
+        <button type="button" className="p-3" aria-label="Обновить статистику" onClick={refresh}>
+          <RefreshCw size={18} />
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="text-red-700">
+          {error}
+        </p>
+      )}
+      {stats && options && (
+        <>
+          <div className="bg-bg-secondary space-y-1 rounded-lg p-4 text-sm">
+            <p>
+              FCM {stats.fcm ? "настроен" : "не настроен"} · Web Push{" "}
+              {stats.web ? "настроен" : "не настроен"}
+            </p>
+            <p>
+              Разрешили уведомления · телефонов {stats.devices} · браузеров {stats.browsers}
+            </p>
+            <p>
+              За сутки · принято сервисами {stats.sent} · в очереди {stats.pending} · ошибок{" "}
+              {stats.failed}
+            </p>
+          </div>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <form onSubmit={save} onChange={() => setSaved(false)}>
+              <fieldset disabled={saving} className="space-y-3">
+                <legend className="mb-3 text-lg font-bold">Автоматические уведомления</legend>
+                {(Object.keys(labels) as Array<keyof typeof labels>).map((name) => (
+                  <label key={name} className="flex min-h-9 items-center gap-3 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-5"
+                      checked={options[name]}
+                      onChange={(e) => setOptions({ ...options, [name]: e.target.checked })}
+                    />
+                    {labels[name]}
+                  </label>
+                ))}
+                <label className="block text-sm">
+                  Напомнить о корзине через, мин
+                  <input
+                    className={field}
+                    type="number"
+                    min={0}
+                    max={10080}
+                    step={1}
+                    required
+                    value={Number.isNaN(options.cart_minutes) ? "" : options.cart_minutes}
+                    onChange={(e) =>
+                      setOptions({ ...options, cart_minutes: e.target.valueAsNumber })
+                    }
+                  />
+                </label>
+                <p className="text-text-secondary text-sm">
+                  Отсчёт начинается заново при изменении корзины. Укажите 0, чтобы отключить
+                  напоминания. Максимум 7 дней.
+                </p>
+                <button type="submit" className={button}>
+                  {saving ? "Сохраняем…" : "Сохранить настройки пушей"}
+                </button>
+                {saved && <p role="status">Настройки сохранены</p>}
+              </fieldset>
+            </form>
+            <Campaign stats={stats} refresh={refresh} />
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Promise<void> }) {
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [image, setImage] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [items, setItems] = useState<AdminProductListItemResponse[]>([]);
+  const [product, setProduct] = useState<AdminProductListItemResponse>();
+  const [result, setResult] = useState("");
+  const [sending, setSending] = useState(false);
+  const [searchState, setSearchState] = useState("");
+  const request = useRef("");
+  const busy = useRef(false);
+  const photo = image.trim() || product?.preview_image_url;
+  const disabled = sending || uploading || (!stats.fcm && !stats.web) || !!query.trim();
+
+  useEffect(() => {
+    if (!query.trim()) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const response = await adminProductApi.getList({
+          q: query.trim(),
+          is_active: "true",
+          limit: "5",
+        });
+        if (active) {
+          setItems(response.items);
+          setSearchState(response.items.length ? "" : "Нет подходящих товаров");
+        }
+      } catch (e) {
+        if (active) setSearchState(getAdminErrorMessage(e, "Не удалось загрузить товары"));
+      }
+    }, 350);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
+
+  async function upload(file?: File) {
+    if (!file) return;
+    if (file.size > 1048576) {
+      setResult("Для пуша выберите фотографию до 1 МБ");
+      return;
+    }
+    setUploading(true);
+    setResult("");
+    try {
+      const uploaded = await adminUploadApi.uploadImage({ file, entity_type: "banner" });
+      setImage(uploaded.url);
+      request.current = "";
+    } catch (e) {
+      setResult(getAdminErrorMessage(e, "Не удалось загрузить фото"));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy.current || disabled || !title.trim() || !body.trim()) return;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const test = submitter?.getAttribute("value") !== "campaign";
+    if (
+      !test &&
+      !(await confirmAction(
+        "Отправить «" + title.trim() + "» всем подписанным покупателям сейчас?",
+      ))
+    )
+      return;
+    if (busy.current) return;
+    busy.current = true;
+    setSending(true);
+    setResult("");
+    try {
+      request.current ||= crypto.randomUUID();
+      const response = await api.sendPush(
+        {
+          request_id: request.current,
+          title: title.trim(),
+          body: body.trim(),
+          image: image.trim() || null,
+          product_id: product?.id ?? null,
+        },
+        test ? "test" : "campaign",
+      );
+      setResult(
+        response.queued
+          ? "Добавлено в очередь устройств — " + response.queued
+          : "Новых отправок нет. Проверьте подписки и повторные запросы.",
+      );
+      if (test) request.current = "";
+      if (!test && response.queued) {
+        setTitle("");
+        setBody("");
+        setImage("");
+        setProduct(undefined);
+        request.current = "";
+      }
+      await refresh();
+    } catch (e) {
+      setResult(getAdminErrorMessage(e, "Не удалось поставить уведомление в очередь"));
+    } finally {
+      busy.current = false;
+      setSending(false);
+    }
+  }
+
+  return (
+    <form
+      className="min-w-0"
+      onSubmit={send}
+      onChange={() => {
+        request.current = "";
+        setResult("");
+      }}
+    >
+      <fieldset disabled={sending || uploading} className="min-w-0 space-y-3 text-sm">
+        <legend className="mb-3 text-lg font-bold">Рекламная рассылка</legend>
+        <p>Получат покупатели с согласием на рассылку. Доступно устройств — {stats.audience}.</p>
+        <label className="block">
+          Заголовок
+          <input
+            required
+            maxLength={65}
+            className={field}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+        <label className="block">
+          Сообщение
+          <textarea
+            required
+            maxLength={180}
+            className={field}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+          />
+        </label>
+        {product ? (
+          <button
+            type="button"
+            className="flex w-full items-center justify-between gap-2 rounded-lg border p-3 text-left"
+            aria-label={"Убрать товар " + product.name}
+            onClick={() => {
+              setProduct(undefined);
+              request.current = "";
+            }}
+          >
+            {product.name} <X size={18} />
+          </button>
+        ) : (
+          <label className="block">
+            Товар для перехода и фото
+            <input
+              type="search"
+              className={field}
+              value={query}
+              placeholder="Поиск по названию"
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setItems([]);
+                setSearchState("Ищем…");
+              }}
+            />
+          </label>
+        )}
+        {query.trim() && (
+          <div>
+            <p role="status">{searchState}</p>
+            {items.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="hover:bg-bg-secondary flex w-full items-center gap-2 rounded-lg p-2 text-left"
+                onClick={() => {
+                  setProduct(item);
+                  setQuery("");
+                  request.current = "";
+                }}
+              >
+                <span className="size-10 shrink-0">
+                  <Thumbnail src={item.preview_image_url} size={40} fit="contain">
+                    <ImageOff size={20} />
+                  </Thumbnail>
+                </span>{" "}
+                {item.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <label className="block">
+          Своя картинка вместо фото товара
+          <input
+            type="text"
+            pattern="https://.+|/media/.+"
+            maxLength={1000}
+            placeholder="https://"
+            className={field}
+            value={image}
+            onChange={(e) => setImage(e.target.value)}
+          />
+        </label>
+        <label className="block">
+          {uploading ? "Загрузка…" : "Загрузить фотографию до 1 МБ"}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className={field}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              void upload(file);
+            }}
+          />
+        </label>
+        <div className="bg-bg-secondary flex items-center gap-3 rounded-2xl p-4">
+          <div className="min-w-0 flex-1 break-words">
+            <p className="text-text-secondary mb-1 text-xs">Победа · Предпросмотр</p>
+            <strong>{title || "Заголовок"}</strong>
+            <p>{body || "Сообщение"}</p>
+          </div>
+          {photo && (/^https:\/\/[^\s/]+/.test(photo) || /^\/[^/]/.test(photo)) && (
+            <Image
+              unoptimized
+              referrerPolicy="no-referrer"
+              alt="Фото для рассылки"
+              className="size-16 rounded-lg object-cover"
+              width={64}
+              height={64}
+              src={photo}
+            />
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" value="test" disabled={disabled} className={outline}>
+            Проверить на себе
+          </button>
+          <button
+            type="submit"
+            value="campaign"
+            disabled={disabled || !stats.audience}
+            className={button}
+          >
+            Отправить рассылку
+          </button>
+        </div>
+        {result && <p role="status">{result}</p>}
+      </fieldset>
+    </form>
+  );
+}

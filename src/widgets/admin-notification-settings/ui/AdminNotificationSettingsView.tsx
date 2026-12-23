@@ -1,5 +1,6 @@
 "use client";
 
+import { PushPanel } from "./PushPanel";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Mail, Save, Volume2 } from "lucide-react";
@@ -231,6 +232,7 @@ export const AdminNotificationSettingsView = ({
           Сохранить
         </button>
       </form>
+      <PushPanel />
     </div>
   );
 };

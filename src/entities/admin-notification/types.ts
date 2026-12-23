@@ -39,3 +39,32 @@ export interface AdminNotificationMessageResponse {
   email?: string | null;
   message: string;
 }
+
+export interface PushOptions {
+  cart_minutes: number;
+  prices: boolean;
+  stock: boolean;
+  loyalty: boolean;
+  support: boolean;
+  coupons: boolean;
+}
+
+export interface PushDashboard {
+  options: PushOptions;
+  fcm: boolean;
+  web: boolean;
+  devices: number;
+  browsers: number;
+  audience: number;
+  pending: number;
+  sent: number;
+  failed: number;
+}
+
+export interface PushCampaign {
+  request_id: string;
+  title: string;
+  body: string;
+  product_id: number | null;
+  image: string | null;
+}

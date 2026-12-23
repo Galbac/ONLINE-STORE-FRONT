@@ -65,6 +65,7 @@ export const API_ENDPOINTS = {
     ORDER_PRINT: (orderId: number): string => `/api/admin/orders/${orderId}/print`,
     ORDER_STATUS: (orderId: number): string => `/api/admin/orders/${orderId}/status`,
     ORDER_SYNC_1C: (orderId: number): string => `/api/admin/orders/${orderId}/sync-1c`,
+    NOTIFICATION_PUSH: "/api/admin/notifications/push",
     NOTIFICATION_SETTINGS: "/api/admin/notifications/settings",
     NOTIFICATION_TEST_EMAIL: "/api/admin/notifications/test-email",
     NOTIFICATION_TEST_TELEGRAM: "/api/admin/notifications/test-telegram",

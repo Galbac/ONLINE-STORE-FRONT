@@ -1,5 +1,6 @@
 import { adminApiClient, API_ENDPOINTS } from "@/shared/api";
 import type {
+  PushOptions, PushDashboard, PushCampaign,
   AdminNotificationMessageResponse,
   AdminNotificationSettingsPayload,
   AdminNotificationSettingsResponse,
@@ -8,6 +9,14 @@ import type {
 } from "../types";
 
 export const adminNotificationApi = {
+  getPush: () => adminApiClient.get<PushDashboard>(API_ENDPOINTS.ADMIN.NOTIFICATION_PUSH),
+  savePush: (data: PushOptions) =>
+    adminApiClient.patch<PushOptions, PushOptions>(API_ENDPOINTS.ADMIN.NOTIFICATION_PUSH, data),
+  sendPush: (data: PushCampaign, mode: "test" | "campaign") =>
+    adminApiClient.post<PushCampaign, { queued: number; image: string | null }>(
+      API_ENDPOINTS.ADMIN.NOTIFICATION_PUSH + "/" + mode, data,
+    ),
+
   getSettings: async (accessToken?: string | null, signal?: AbortSignal): Promise<AdminNotificationSettingsResponse> => {
     return adminApiClient.get<AdminNotificationSettingsResponse>(
       API_ENDPOINTS.ADMIN.NOTIFICATION_SETTINGS,

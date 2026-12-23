@@ -58,3 +58,27 @@ test("close does not navigate and foreign destinations cannot leave the store", 
     ["close"], ["open", origin + "/"],
   ]);
 });
+
+test("push shows the campaign photo over HTTPS and preserves the product link", async () => {
+  const handlers = {};
+  const shown = [];
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../public/sw.js"), "utf8"), {
+    URL, self: {
+      location: { origin },
+      addEventListener: (name, callback) => { handlers[name] = callback; },
+      registration: { showNotification: async (title, options) => shown.push({title, options}) },
+    },
+  });
+  for (const image of ["https://shop.example/media/photo.png", "http://invalid/photo.png"]) {
+    let task;
+    handlers.push({
+      data: { json: () => ({ title: "Скидка", body: "Яблоки", url: "/product/apple", image }) },
+      waitUntil: promise => { task = promise; },
+    });
+    await task;
+  }
+  assert.equal(shown[0].title, "Скидка");
+  assert.equal(shown[0].options.image, "https://shop.example/media/photo.png");
+  assert.equal(shown[0].options.data.url, "/product/apple");
+  assert.equal(shown[1].options.image, undefined);
+});

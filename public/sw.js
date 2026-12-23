@@ -95,6 +95,7 @@ self.addEventListener("push", (event) => {
   const options = {
     body: data.body || "Новое уведомление о вашем заказе",
     icon: data.icon || "/icons/icon-192x192.png?v=20261129",
+    ...(typeof data.image === "string" && data.image.startsWith("https://") ? { image: data.image } : {}),
     badge: data.badge || "/icons/badge-72x72.png?v=20261129",
     tag: data.tag || "grocery-order-update",
     renotify: true,

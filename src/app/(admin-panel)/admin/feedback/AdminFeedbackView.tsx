@@ -25,6 +25,8 @@ interface FeedbackItem {
   status: "new" | "in_progress" | "resolved";
   created_date: string;
   attachments: FeedbackAttachmentInfo[];
+  can_reply_in_app?: boolean;
+  replies?: { id: number; message: string; created_date: string; from_support: boolean }[];
 }
 
 interface FeedbackAttachmentInfo { id: number; filename: string; mime_type: string; size: number }
@@ -124,6 +126,7 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
   const [revision, setRevision] = useState(0);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
+  const [sendEmail, setSendEmail] = useState(true);
   const [isReplying, startTransition] = useTransition();
   const [pendingStatus, setPendingStatus] = useState<Pick<FeedbackItem, "id" | "status"> | null>(null);
   const isPending = isReplying || pendingStatus !== null;
@@ -175,10 +178,10 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
 
   useListRequest(loadFeedback, !!initialData, filters.search ? 250 : 0, revision);
 
-  const applyStatus = ({ id, status }: FeedbackItem) => {
+  const applyStatus = (updated: FeedbackItem) => {
     setResult((previous) => previous && ({
       ...previous,
-      items: previous.items.map((item) => item.id === id ? { ...item, status } : item),
+      items: previous.items.map((item) => item.id === updated.id ? updated : item),
     }));
     window.dispatchEvent(new Event("admin:counts-updated"));
     setRevision((value) => value + 1);
@@ -191,9 +194,9 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
     setErrorMessage(null);
     startTransition(async () => {
       try {
-        const updated = await adminApiClient.post<{ message: string }, FeedbackItem>(
+        const updated = await adminApiClient.post<{ message: string; send_email: boolean }, FeedbackItem>(
           `/api/admin/feedback/${feedbackId}/reply`,
-          { message: replyText.trim() },
+          { message: replyText.trim(), send_email: sendEmail },
           { Authorization: `Bearer ${token}` },
         );
         applyStatus(updated);
@@ -337,11 +340,20 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
                   <MessageSquare size={14} aria-hidden="true" />
                   Сообщение покупателя
                 </h2>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-900">{f.message}</p>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-900 [overflow-wrap:anywhere]">{f.message}</p>
               </div>
               {f.attachments?.length ? <div aria-label={`Фотографии обращения ${f.id}`} className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {f.attachments.map((attachment) => <AttachmentPreview key={attachment.id} feedbackId={f.id} attachment={attachment} />)}
               </div> : null}
+              {f.replies?.map((reply) => (
+                <div key={reply.id} className={`space-y-1.5 rounded-xl p-3.5 ${reply.from_support ? "bg-emerald-50" : "bg-slate-50"}`}>
+                  <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-600">
+                    <strong>{reply.from_support ? "Поддержка" : "Покупатель"}</strong>
+                    <time dateTime={reply.created_date}>{createdAtFormat.format(new Date(reply.created_date))}</time>
+                  </div>
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-900 [overflow-wrap:anywhere]">{reply.message}</p>
+                </div>
+              ))}
               <label className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                 Статус обращения
                 <select
@@ -363,10 +375,16 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
                     maxLength={5000}
                     disabled={isPending}
                     aria-label="Ответ клиенту"
-                    placeholder="Напишите ответ клиенту (будет отправлен на указанный email)..."
+                    placeholder={f.can_reply_in_app ? "Ответ появится в обращении покупателя" : "Ответ будет отправлен на указанную почту"}
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                   />
+                  {f.can_reply_in_app && f.email ? (
+                    <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700">
+                      <input type="checkbox" checked={sendEmail} disabled={isPending} onChange={(event) => setSendEmail(event.target.checked)} />
+                      Отправить копию на почту
+                    </label>
+                  ) : null}
                   {replyText && replyTooShort ? <p role="alert" className="text-xs text-rose-700">Введите не менее двух символов.</p> : null}
                   <div className="flex flex-wrap justify-end gap-2">
                     <Button disabled={isPending} onClick={() => setSelectedId(null)} variant="secondary" className="min-h-11 px-3 text-xs">
@@ -385,13 +403,13 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
                 <div className="flex min-h-12 justify-end pt-1">
                   {f.status !== "resolved" ? (
                     <Button
-                      onClick={() => { setErrorMessage(null); setReplyText(""); setSelectedId(f.id); }}
-                      disabled={isPending || !f.email}
-                      title={!f.email ? "У обращения не указан email для ответа" : undefined}
+                      onClick={() => { setErrorMessage(null); setReplyText(""); setSendEmail(!!f.email); setSelectedId(f.id); }}
+                      disabled={isPending || (!f.email && !f.can_reply_in_app)}
+                      title={!f.email && !f.can_reply_in_app ? "У обращения не указан email для ответа" : undefined}
                       variant="secondary"
                       className="min-h-11 whitespace-normal px-3 text-xs gap-1.5"
                     >
-                      <MessageSquare size={13} /> {f.email ? "Ответить клиенту" : "Почта для ответа не указана"}
+                      <MessageSquare size={13} /> {f.email || f.can_reply_in_app ? "Ответить клиенту" : "Почта для ответа не указана"}
                     </Button>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { Pagination, useListPagination } from "@/shared/ui/pagination";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -59,6 +60,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
   const [isPending, startTransition] = useTransition();
 
   // Restore draft review if saved within 10 minutes (600,000 ms)
+  useLiveReload("reviews", () => setReviewsRetry(n => n + 1));
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {

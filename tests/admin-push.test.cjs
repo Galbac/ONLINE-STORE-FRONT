@@ -23,6 +23,7 @@ function panel(confirm, failOnce = false) {
   const noop = () => null;
   let nextId = 0;
   const imports = {
+    "@/shared/lib/hooks/useLiveReload": { useLiveReload: () => {} },
     react: {
       useState: initial => {
         const index = slot++;

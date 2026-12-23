@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useStoreBranch } from "@/entities/delivery";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -41,6 +42,7 @@ interface CheckoutPageState {
 export const CheckoutPage = () => {
   const selectedStoreId = useStoreBranch((state) => state.selectedStore?.id);
   const [isRepricing, setIsRepricing] = useState(false);
+  const [revision, setRevision] = useState(0);
   const pathname = usePathname();
   const router = useRouter();
   const [state, setState] = useState<CheckoutPageState>({
@@ -54,6 +56,7 @@ export const CheckoutPage = () => {
     status: "loading",
   });
 
+  useLiveReload("addresses delivery", () => setRevision(n => n + 1));
   useEffect(() => {
     let isActive = true;
     setIsRepricing(true);
@@ -124,7 +127,13 @@ export const CheckoutPage = () => {
     return () => {
       isActive = false;
     };
-  }, [pathname, router, selectedStoreId]);
+  }, [pathname, router, selectedStoreId, revision]);
+
+  useEffect(() => useCartStore.subscribe((store, previous) => {
+    if (store.cart !== previous.cart && !store.pendingAction) {
+      setState(current => current.status === "ready" ? { ...current, cart: store.cart } : current);
+    }
+  }), []);
 
   useEffect(() => {
     let isActive = true;

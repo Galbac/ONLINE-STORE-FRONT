@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowRight } from "lucide-react";
@@ -32,6 +33,7 @@ interface SuccessState {
 }
 
 export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageProps) => {
+  const [revision, setRevision] = useState(0);
   const [state, setState] = useState<SuccessState>({
     order: null,
     payment: null,
@@ -39,6 +41,7 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
     viewStatus: "loading",
   });
 
+  useLiveReload("orders", () => setRevision(n => n + 1));
   useEffect(() => {
     if (!orderId) {
       setState((prev) => ({ ...prev, viewStatus: "not_found" }));
@@ -107,7 +110,7 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
     return () => {
       isMounted = false;
     };
-  }, [orderId, paymentId]);
+  }, [orderId, paymentId, revision]);
 
   const renderContent = () => {
     if (state.viewStatus === "loading") return <PageLoading />;

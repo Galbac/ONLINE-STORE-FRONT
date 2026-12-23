@@ -8,7 +8,7 @@ import { getStoredAccessToken } from "@/shared/ui";
 interface OrderTrackingTimelineProps {
   orderId: number;
   initialTracking?: OrderTrackingResponse | null;
-  onUpdate?: (tracking: OrderTrackingResponse, signal: AbortSignal) => Promise<void>;
+  onUpdate?: (tracking: OrderTrackingResponse, signal: AbortSignal, force?: boolean) => Promise<void>;
   paused?: boolean;
 }
 
@@ -26,14 +26,19 @@ export const OrderTrackingTimeline = ({ orderId, initialTracking = null, onUpdat
     const controller = new AbortController();
     const { signal } = controller;
     let inFlight = false;
-    const load = async () => {
+    let queued = false;
+    const live = () => {
+      if (inFlight) queued = true;
+      else void load(true);
+    };
+    const load = async (force = false) => {
       if (inFlight || signal.aborted) return;
       inFlight = true;
       setIsLoading(true);
       try {
         const token = getStoredAccessToken();
         const data = await orderApi.getTracking(orderId, token);
-        if (!signal.aborted && onUpdate) await onUpdate(data, signal);
+        if (!signal.aborted && onUpdate) await onUpdate(data, signal, force);
         if (!signal.aborted) {
           trackingStatus.current = data.current_status;
           setTracking(data);
@@ -43,6 +48,10 @@ export const OrderTrackingTimeline = ({ orderId, initialTracking = null, onUpdat
         if (!signal.aborted) setError(true);
       } finally {
         inFlight = false;
+        if (queued && !signal.aborted) {
+          queued = false;
+          return live();
+        }
         if (!signal.aborted) {
           setIsLoading(false);
         }
@@ -56,13 +65,15 @@ export const OrderTrackingTimeline = ({ orderId, initialTracking = null, onUpdat
       }
       void load();
     };
-    const interval = setInterval(refresh, 12000);
+    const interval = setInterval(() => { if (!document.documentElement?.dataset?.live) return refresh(); }, 12000);
     document.addEventListener("visibilitychange", refresh);
+    document.addEventListener("grocery-live:orders", live);
 
     return () => {
       controller.abort();
       clearInterval(interval);
       document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("grocery-live:orders", live);
     };
   }, [initialTracking, orderId, retryAttempt, onUpdate, paused]);
 

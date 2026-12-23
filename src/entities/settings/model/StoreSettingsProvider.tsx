@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import React, { createContext, useContext, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
@@ -19,6 +20,7 @@ export const StoreSettingsProvider = ({
   children: React.ReactNode;
 }) => {
   const isInitialized = useRef(false);
+  useLiveReload("settings", () => void fetchSettings(true));
   const storeSettings = useStoreSettings((s) => s.settings);
   const fetchSettings = useStoreSettings((s) => s.fetchSettings);
   const pathname = usePathname();

@@ -49,7 +49,7 @@ export const useUnreadNotifications = (): number => {
       refresh();
     };
     void load();
-    const timer = window.setInterval(load, 30_000);
+    const timer = window.setInterval(() => { if (!document.documentElement?.dataset?.live) return load(); }, 30_000);
     window.addEventListener("focus", load);
     window.addEventListener("grocery-auth-changed", refresh);
     document.addEventListener("visibilitychange", load);

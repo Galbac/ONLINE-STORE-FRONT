@@ -49,7 +49,7 @@ export const AdminOrdersView = ({ filters, orders: initialOrders, params }: Admi
     if (!signal.aborted && token === getStoredAdminAccessToken()) {
       setUpdated({ initial: initialOrders, data });
     }
-  });
+  }, true, 15_000, "staff-orders");
 
   return (
     <div className="space-y-3 md:space-y-6">

@@ -95,10 +95,10 @@ export const ProfileOrderDetailsView = ({
     }
   }, [paymentUnavailable]);
 
-  const refreshOrder = useCallback(async (tracking: OrderTrackingResponse, signal: AbortSignal) => {
+  const refreshOrder = useCallback(async (tracking: OrderTrackingResponse, signal: AbortSignal, force = false) => {
     if (signal.aborted) return;
     setCancelPolicy(tracking);
-    if (tracking.current_status === orderStatus.status && tracking.payment_status === orderStatus.payment_status) return;
+    if (!force && tracking.current_status === orderStatus.status && tracking.payment_status === orderStatus.payment_status) return;
     const token = getStoredAccessToken();
     if (!token) return;
     const [currentOrder, currentStatus] = await Promise.all([
@@ -107,7 +107,7 @@ export const ProfileOrderDetailsView = ({
     ]);
     if (signal.aborted || token !== getStoredAccessToken()) return;
     const summary = currentOrder.payment;
-    const needsPayment = summary && (payment?.id !== summary.id || payment?.status !== summary.status);
+    const needsPayment = summary && (force || payment?.id !== summary.id || payment?.status !== summary.status);
     const detail = needsPayment ? await paymentApi.getById(summary.id, token).catch(() => null) : null;
     if (signal.aborted || token !== getStoredAccessToken()) return;
     setOrder(currentOrder);

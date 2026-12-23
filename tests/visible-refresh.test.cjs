@@ -10,7 +10,7 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText;
 
-function mount(refresh, enabled = true) {
+function mount(refresh, enabled = true, topic) {
   const api = {};
   const cleanups = [];
   const events = new Map();
@@ -31,7 +31,7 @@ function mount(refresh, enabled = true) {
     exports: api, require: name => { assert.equal(name, "react"); return react; },
     AbortController, document, window,
   });
-  api.useVisibleRefresh(refresh, enabled);
+  api.useVisibleRefresh(refresh, enabled, 15000, topic);
   return { events, changes, document, close: () => cleanups.forEach(fn => fn?.()) };
 }
 
@@ -77,4 +77,27 @@ test("temporary network errors are visible until a successful refresh", async ()
   await page.events.get("online")();
   assert.deepEqual(page.changes, [true, false]);
   page.close();
+});
+
+test("live order queues coalesce during a request and poll only when disconnected", async () => {
+  let requests = 0, release;
+  const f = mount(async () => {
+    if (++requests === 1) await new Promise(resolve => { release = resolve; });
+  }, true, "staff-orders");
+  f.document.documentElement = { dataset: { live: "1" } };
+  await f.events.get("tick")();
+  assert.equal(requests, 0);
+  const live = f.events.get("grocery-live:staff-orders");
+  live();
+  live();
+  live();
+  assert.equal(requests, 1);
+  release();
+  await new Promise(setImmediate);
+  assert.equal(requests, 2);
+  delete f.document.documentElement.dataset.live;
+  await f.events.get("tick")();
+  assert.equal(requests, 3);
+  f.close();
+  assert.equal(f.events.size, 0);
 });

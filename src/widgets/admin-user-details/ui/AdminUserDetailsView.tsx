@@ -28,6 +28,7 @@ type PendingAction = "block" | "unblock" | "update";
 
 export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDetailsViewProps) => {
   const [user, setUser] = useState(initialUser);
+  useEffect(() => { setUser(initialUser); }, [initialUser]);
   const changes = useFormChanges(user.id);
   const orders = initialOrders;
   const [message, setMessage] = useState<string | null>(null);

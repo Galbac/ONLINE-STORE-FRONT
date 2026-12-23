@@ -66,7 +66,7 @@ export default function AdminCourierView({ initialData }: { initialData: ListRes
 
   useListRequest(loadQueue, !!initialData);
 
-  const refreshFailed = useVisibleRefresh((signal) => loadQueue(signal, true), !isPending && !isLoading && !errorMessage);
+  const refreshFailed = useVisibleRefresh((signal) => loadQueue(signal, true), !isPending && !isLoading && !errorMessage, 15_000, "staff-orders");
 
   const handleTake = (orderId: number) => {
     const token = getStoredAdminAccessToken();

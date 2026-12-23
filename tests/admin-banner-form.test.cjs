@@ -14,6 +14,7 @@ function fixture(confirmed, search = "", imageUrl = "") {
   let cursor = 0;
   const noop = () => null;
   const imports = {
+    "@/shared/lib/hooks/useLiveReload": { useLiveReload: () => {} },
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: { onChange: noop }, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/lib/useUnsavedChanges": { guardNavigation: proceed => proceed() },
     "@/shared/ui/action-dialog": { confirmAction: async () => confirmed },

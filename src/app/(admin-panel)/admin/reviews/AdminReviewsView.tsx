@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { Pagination, useListPagination, useListRequest } from "@/shared/ui/pagination";
 import { useCallback, useState, useTransition } from "react";
 import { Check, Star, X } from "lucide-react";
@@ -57,7 +58,9 @@ export default function AdminReviewsView({ initialData }: { initialData: ListRes
     }
   }, [filterApproved, page, limit, setPage]);
 
-  useListRequest(loadReviews, !!initialData);
+  const [liveRevision, setLiveRevision] = useState(0);
+  useListRequest(loadReviews, !!initialData, 0, liveRevision);
+  useLiveReload("staff-moderation reviews", () => setLiveRevision(value => value + 1));
 
   const handleModerate = (reviewId: number, isApproved: boolean) => {
     const token = getStoredAdminAccessToken();

@@ -14,6 +14,9 @@ interface Props {
 export function ProfileAddressCard({ initialAddress, initialCount }: Props) {
   const [summary, setSummary] = useState({ primary: initialAddress, count: initialCount });
   const [mode, setMode] = useState<"add" | "list" | null>(null);
+  useEffect(() => {
+    setSummary({ primary: initialAddress, count: initialCount });
+  }, [initialAddress, initialCount]);
   const { primary, count } = summary;
 
   useEffect(() => {

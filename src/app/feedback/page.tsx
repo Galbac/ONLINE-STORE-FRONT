@@ -1,5 +1,6 @@
 "use client";
 
+import { TicketThread, type Thread } from "./TicketThread";
 import { Select } from "@/shared/ui/select";
 
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -49,6 +50,7 @@ interface UploadedPhoto {
 }
 
 interface SubmittedTicketInfo {
+  thread?: Thread;
   ticketNumber: string;
   subject: string;
   name: string;
@@ -68,7 +70,8 @@ interface FeedbackCreatePayload {
   attachments: { filename: string; mime_type: string; content_base64: string }[];
 }
 
-interface FeedbackResponsePayload {
+interface FeedbackResponsePayload extends Thread {
+  can_reply_in_app: boolean;
   id: number;
   name: string;
   email: string | null;
@@ -259,6 +262,7 @@ export default function FeedbackPage() {
         const ticketNum = String(res.id).padStart(6, "0");
 
         setSubmittedTicket({
+          ...(res.can_reply_in_app ? { thread: res } : {}),
           ticketNumber: `#POB-${ticketNum}`,
           subject: res.subject,
           name: res.name,
@@ -368,6 +372,7 @@ export default function FeedbackPage() {
                   {copyState === "failed" && (
                     <p role="alert" className="text-sm text-rose-700">Не удалось скопировать номер. Выделите его и скопируйте вручную.</p>
                   )}
+                  {submittedTicket.thread ? <TicketThread initial={submittedTicket.thread} /> : (
                   <div className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/90 to-indigo-50/50 p-4 sm:p-5 space-y-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-blue-900">
                       <Mail size={16} className="text-blue-600 shrink-0" />
@@ -380,6 +385,7 @@ export default function FeedbackPage() {
                       ) : null}.
                     </p>
                   </div>
+                  )}
 
                   {/* Summary of dispute / request */}
                   <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4 text-xs space-y-2 text-slate-600">

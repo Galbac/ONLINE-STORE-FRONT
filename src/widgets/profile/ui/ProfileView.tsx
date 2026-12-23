@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -74,6 +74,7 @@ const serviceBenefits = [
 export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) => {
   const { name, legalName, inn, ogrn, city, phone } = useDynamicStoreInfo();
   const [currentUser, setCurrentUser] = useState<UserMeResponse>(initialUser);
+  useEffect(() => { setCurrentUser(initialUser); }, [initialUser]);
   const lastOrder = profile.recent_orders[0] ?? profile.active_order ?? null;
 
   return (
@@ -227,6 +228,7 @@ const ProfileCard = ({ profile, user, onUserUpdated }: ProfileCardProps) => {
   const [showPhone, setShowPhone] = useState(false);
   const [showEmail, setShowEmail] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(user.marketing_consent ?? false);
+  useEffect(() => { setMarketingConsent(user.marketing_consent ?? false); }, [user.marketing_consent]);
   const [isUpdatingMarketing, setIsUpdatingMarketing] = useState(false);
   const [marketingError, setMarketingError] = useState<string | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);

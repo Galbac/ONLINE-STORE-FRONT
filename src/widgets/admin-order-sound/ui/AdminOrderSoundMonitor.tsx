@@ -131,9 +131,10 @@ export const AdminOrderSoundMonitor = () => {
     window.addEventListener("pagehide", handlePageHide);
     window.addEventListener("beforeunload", handlePageHide);
     window.addEventListener("pageshow", handlePageShow);
-    const interval = window.setInterval(checkForNewOrders, 15_000);
+    const interval = window.setInterval(() => { if (!document.documentElement?.dataset?.live) return checkForNewOrders(); }, 15_000);
     window.addEventListener("focus", checkForNewOrders);
     document.addEventListener("visibilitychange", checkForNewOrders);
+    document.addEventListener("grocery-live:staff-orders", checkForNewOrders);
     window.addEventListener(ADMIN_ORDER_SOUND_SETTINGS_CHANGED_EVENT, handleSettingsChanged);
     window.addEventListener("click", resumeSound);
     window.addEventListener("keydown", resumeSound);
@@ -148,6 +149,7 @@ export const AdminOrderSoundMonitor = () => {
       window.clearInterval(interval);
       window.removeEventListener("focus", checkForNewOrders);
       document.removeEventListener("visibilitychange", checkForNewOrders);
+      document.removeEventListener("grocery-live:staff-orders", checkForNewOrders);
       window.removeEventListener(ADMIN_ORDER_SOUND_SETTINGS_CHANGED_EVENT, handleSettingsChanged);
       window.removeEventListener("click", resumeSound);
       window.removeEventListener("keydown", resumeSound);

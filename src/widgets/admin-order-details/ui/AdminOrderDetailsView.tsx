@@ -87,7 +87,7 @@ export const AdminOrderDetailsView = ({
       current && current.id === updated.payment?.id && current.status === updated.payment.status ? current : null,
     );
     setOrder(updated);
-  }, pendingAction === null);
+  }, pendingAction === null, 15_000, "staff-orders");
 
   const runAction = async (action: ActionName, handler: () => Promise<void>): Promise<boolean | void> => {
     setPendingAction(action);

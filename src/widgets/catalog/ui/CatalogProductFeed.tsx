@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { productApi, type ProductListParams, type ProductListResponse } from "@/entities/product";
@@ -55,7 +56,25 @@ export const CatalogProductFeed = ({
     requestAnimationFrame(() => window.scrollTo({ top: saved.top, behavior: "instant" }));
   }, [key]);
 
-  useEffect(() => () => pending.current?.abort(), []);
+  const reload = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    pending.current?.abort();
+    reload.current?.abort();
+  }, []);
+  useLiveReload("catalog", () => {
+    if (!extraPages.length) return;
+    reload.current?.abort();
+    const controller = new AbortController();
+    reload.current = controller;
+    const sync = async () => {
+      for (const { page } of extraPages) {
+        const updated = await productApi.getList({ ...params, page }, controller.signal);
+        if (controller.signal.aborted) return;
+        setExtraPages(current => current.map(batch => batch.page === page ? updated : batch));
+      }
+    };
+    void sync().catch(() => { if (!controller.signal.aborted) setError(true); });
+  });
 
   const loadMore = useCallback(async () => {
     if (pending.current || !hasMore) return;

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import { Bell, ImageOff, RefreshCw, X } from "lucide-react";
@@ -43,6 +44,7 @@ export function PushPanel() {
       setError(getAdminErrorMessage(e, "Не удалось получить данные о пушах"));
     }
   }, []);
+  useLiveReload("staff-settings staff-account", () => void refresh());
   useEffect(() => {
     void refresh();
   }, [refresh]);

@@ -10,6 +10,7 @@ function renderReviews(items, loading) {
   const source = readFileSync(path.join(__dirname, "../src/app/(admin-panel)/admin/reviews/AdminReviewsView.tsx"), "utf8");
   const exports = {};
   const imports = {
+    "@/shared/lib/hooks/useLiveReload": { useLiveReload: () => {} },
     react: {
       useState: value => [typeof value === "boolean" ? loading : value, () => {}],
       useCallback: fn => fn,

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -88,6 +89,7 @@ export const AdminDashboardView = ({
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadIndex, setReloadIndex] = useState(0);
+  useLiveReload("staff-orders staff-account catalog staff-moderation reviews", () => setReloadIndex(value => value + 1));
 
   // Custom date range picker popover state
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);

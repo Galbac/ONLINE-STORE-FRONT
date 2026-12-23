@@ -135,6 +135,7 @@ test("order search keeps edits across delayed navigation and restores history", 
     },
   };
   const { ProfileOrdersView } = load("widgets/profile-orders/ui/ProfileOrdersView.tsx", {
+    "@/shared/lib/hooks/useLiveReload": { useLiveReload: () => {} },
     react, "next/navigation": { useSearchParams: () => new URLSearchParams(search) },
     "@/shared/lib/pagination": { toPageSize: () => 10 }, "@/shared/ui/pagination": {},
     "@/shared/ui": { getStoredAccessToken: () => null, getStoredRefreshToken: () => null },
@@ -235,6 +236,7 @@ test("catalog automatically appends unique products and stops at the last batch"
   let cursor, intersect;
   const noop = () => null;
   const { CatalogProductFeed } = load("widgets/catalog/ui/CatalogProductFeed.tsx", {
+    "@/shared/lib/hooks/useLiveReload": { useLiveReload: () => {} },
     react: {
       useState(initial) {
         const index = cursor++;

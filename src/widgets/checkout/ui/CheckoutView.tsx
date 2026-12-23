@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { FormEvent, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -132,6 +133,7 @@ export const CheckoutView = ({
   const selectedAddressId = resolveSelection(addressItems, chosenAddressId);
   const [quote, setQuote] = useState<DeliveryQuote | null>(null);
   const [deliveryRetry, setDeliveryRetry] = useState(0);
+  useLiveReload("delivery", () => { setSlotsRetry(n => n + 1); setDeliveryRetry(n => n + 1); });
 
   const [selectedPickupPointId, setSelectedPickupPointId] = useState(
     defaultPickupPoint?.id ?? null,
@@ -158,6 +160,8 @@ export const CheckoutView = ({
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [loyaltyBalance, setLoyaltyBalance] = useState<number | null>(null);
+  const [loyaltyRevision, setLoyaltyRevision] = useState(0);
+  useLiveReload("loyalty", () => setLoyaltyRevision(n => n + 1));
   const [requestedPoints, setRequestedPoints] = useState(0);
   useEffect(() => {
     let active = true;
@@ -167,7 +171,7 @@ export const CheckoutView = ({
         .catch(() => { if (active) setLoyaltyBalance(null); });
     }
     return () => { active = false; };
-  }, [currentUser?.id]);
+  }, [currentUser?.id, loyaltyRevision]);
   const orderRequestRef = useRef<{ key: string; payload: string } | null>(null);
 
   const selectedAddress = addressItems.find(address => address.id === selectedAddressId);

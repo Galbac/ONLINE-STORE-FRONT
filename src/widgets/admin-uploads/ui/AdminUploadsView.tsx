@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import {
   useCallback,
   useEffect,
@@ -82,6 +83,7 @@ export const AdminUploadsView = ({ canDelete, initialData }: { canDelete: boolea
     }
   }, [page, limit, filter, query, setPage]);
 
+  useLiveReload("staff-uploads", () => setRevision(n => n + 1));
   useListRequest(loadFiles, !!initialData, query ? 250 : 0, revision);
 
   function clearSelection() {

@@ -59,7 +59,7 @@ export default function AdminAssemblyView({ initialData }: { initialData: ListRe
 
   useListRequest(loadOrders, !!initialData);
 
-  const refreshFailed = useVisibleRefresh((signal) => loadOrders(signal, true), !isPending && !isLoading && !errorMessage);
+  const refreshFailed = useVisibleRefresh((signal) => loadOrders(signal, true), !isPending && !isLoading && !errorMessage, 15_000, "staff-orders");
 
   const handleStart = (orderId: number) => {
     const token = getStoredAdminAccessToken();

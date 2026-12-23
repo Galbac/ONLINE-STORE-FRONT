@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { toPageSize } from "@/shared/lib/pagination";
 import { Pagination } from "@/shared/ui/pagination";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -75,6 +76,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
   const [total, setTotal] = useState(0);
   const [statusCounts, setStatusCounts] = useState<Record<string, number> | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  useLiveReload("orders", () => setReloadKey(value => value + 1));
   const pages = Math.ceil(total / limit);
   const updateQuery = useCallback((changes: Record<string, string | null>, replace = false): void => {
     const url = new URL(window.location.href);

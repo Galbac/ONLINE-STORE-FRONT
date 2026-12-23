@@ -26,6 +26,7 @@ function fixture(search = "") {
   };
   const noop = () => null;
   const imports = {
+    "@/shared/lib/hooks/useLiveReload": { useLiveReload: () => {} },
     "@/shared/ui/pagination": { Pagination: noop, useListRequest: load => react.useEffect(() => tasks.push(load(new AbortController().signal))), useListPagination: () => ({ page: 1, limit: 10, setPage: (page, filters) => calls.push([page, { ...filters }]), changeLimit: noop, searchParams: new URLSearchParams(search) }) },
     "@/shared/ui/action-dialog": { confirmAction: async () => true },
     react, "react/jsx-runtime": require("react/jsx-runtime"), "next/image": { default: noop },

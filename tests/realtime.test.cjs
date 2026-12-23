@@ -1,0 +1,107 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const vm = require("node:vm");
+const ts = require("typescript");
+const path = require("node:path");
+const { readFileSync } = require("node:fs");
+
+const source = readFileSync(path.join(__dirname, "../src/app/useRealtime.ts"), "utf8");
+const { outputText } = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+});
+
+function mount({ admin = false, customer = "customer", pathname = "/catalog" } = {}) {
+  const sockets = [], calls = [], timers = new Map();
+  let cleanup, timer = 0;
+  const window = Object.assign(new EventTarget(), {
+    location: { origin: "https://shop.invalid", pathname },
+    setTimeout(fn, delay) { timers.set(++timer, { fn, delay }); return timer; },
+    clearTimeout(id) { timers.delete(id); },
+  });
+  const document = Object.assign(new EventTarget(), { documentElement: { dataset: {} } });
+  const run = max => {
+    for (const [id, entry] of [...timers]) {
+      if (entry.delay <= max && timers.delete(id)) entry.fn();
+    }
+  };
+  class Socket {
+    constructor(url) { this.url = url.href; sockets.push(this); }
+    send(data) { this.auth = JSON.parse(data); }
+    frame(data) { this.onmessage({ data: JSON.stringify(data) }); }
+    close() { this.closed = true; }
+  }
+  const imports = {
+    react: { useEffect: effect => { cleanup = effect(); } },
+    "next/navigation": { useRouter: () => ({ refresh: () => calls.push("refresh") }) },
+    "@/shared/api/endpoints": { API_BASE_URL: "" },
+    "@/shared/api/client": {},
+    "@/shared/api/adminClient": { getStoredAdminAccessToken: () => "operator" },
+    "@/shared/ui": { getStoredAccessToken: () => customer, getStoredRefreshToken: () => null },
+    "@/entities/cart": { useCartStore: { getState: () => ({ fetchCart: () => calls.push("cart") }) } },
+    "@/entities/favorite": { useFavoritesStore: { getState: () => ({ fetchFavorites: () => calls.push("favorites") }) } },
+  };
+  const exports = {};
+  vm.runInNewContext(outputText, { exports, require: name => imports[name], window, document, location: window.location,
+    Event, CustomEvent, URL, WebSocket: Socket });
+  exports.useRealtime(admin, false);
+  sockets[0].onopen();
+  sockets[0].frame({ ready: true });
+  return { document, calls, run, sockets, timers, cleanup,
+    login(token) { customer = token; window.dispatchEvent(new Event("grocery-auth-changed")); } };
+}
+
+test("one socket batches changes and discards stale account events on logout", () => {
+  const f = mount();
+  const [ws] = f.sockets;
+  assert.equal(ws.url, "wss://shop.invalid/api/ws");
+  assert.deepEqual(ws.auth, { token: "customer" });
+  ws.frame({ topics: ["catalog","cart"] });
+  ws.frame({ topics: ["catalog","favorites"] });
+  f.run(300);
+  assert.deepEqual(f.calls, ["cart", "favorites", "refresh"]);
+  ws.frame({ topics: ["cart"] });
+  f.login(null);
+  assert.equal(ws.closed, true);
+  f.sockets[1].onopen();
+  assert.equal(f.sockets[1].auth.token, "");
+  ws.frame({ topics: ["favorites"] });
+  f.run(300);
+  assert.equal(f.calls.length, 3);
+  f.cleanup();
+  assert.equal(f.timers.size, 0);
+});
+
+test("operator only reloads the affected list and catches up on reconnect", async () => {
+  const f = mount({ admin: true, pathname: "/admin/feedback" });
+  const [ws] = f.sockets;
+  assert.equal(ws.auth.token, "operator");
+  const batches = [];
+  f.document.addEventListener("grocery-live", e => batches.push([...e.detail]));
+  f.document.hidden = true;
+  ws.frame({ topics: ["staff-support"] });
+  f.run(300);
+  assert.deepEqual(batches, []);
+  f.document.hidden = false;
+  f.document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(batches, [["staff-support"]]);
+  assert.deepEqual(f.calls, []);
+  await ws.onclose({ code: 1013 });
+  assert.equal(f.document.documentElement.dataset.live, undefined);
+  f.run(1500);
+  assert.equal(f.sockets.length, 2);
+  f.sockets[1].frame({ ready: true });
+  f.run(300);
+  assert.ok(batches[1].includes("staff-support"));
+  assert.ok(batches[1].includes("staff-orders"));
+  assert.equal(f.document.documentElement.dataset.live, "1");
+  f.cleanup();
+});
+
+test("watchdog restores fallback when heartbeats stop", () => {
+  const f = mount({ customer: null });
+  f.run(50000);
+  assert.equal(f.sockets[0].closed, true);
+  assert.equal(f.document.documentElement.dataset.live, undefined);
+  f.cleanup();
+  assert.equal(f.timers.size, 0);
+});

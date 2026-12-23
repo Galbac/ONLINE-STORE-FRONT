@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Copy, Send, Share2, Sparkles } from "lucide-react";
@@ -66,6 +67,7 @@ export const ProfileLoyaltyPage = () => {
 
   const { page, setPage, limit, changeLimit } = useListPagination();
   const [retry, setRetry] = useState(0);
+  useLiveReload("loyalty coupons", () => setRetry(value => value + 1));
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyFailed, setHistoryFailed] = useState(false);
   const [direction, setDirection] = useState<"all" | "credit" | "debit">("all");

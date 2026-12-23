@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { toPageSize } from "@/shared/lib/pagination";
 import { Pagination } from "@/shared/ui/pagination";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -70,6 +71,7 @@ export const ProfileNotificationsView = () => {
   const [pages, setPages] = useState(0);
   const [total, setTotal] = useState(0);
   const [retryCount, setRetryCount] = useState(0);
+  useLiveReload("notifications", () => setRetryCount(value => value + 1));
   const changePage = useCallback((nextPage: number, filter = activeFilter, replace = false): void => {
     const params = new URLSearchParams(searchParams.toString());
     if (filter === "all") params.delete("filter");

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { profileApi, type ProfileSummaryResponse } from "@/entities/profile";
@@ -20,6 +21,7 @@ export const ProfilePage = () => {
   const pathname = usePathname();
   const router = useRouter();
   const [attempt, setAttempt] = useState(0);
+  useLiveReload("account loyalty orders addresses favorites", () => setAttempt(value => value + 1));
   const [state, setState] = useState<ProfilePageState>({
     profile: null,
     user: null,
@@ -65,7 +67,7 @@ export const ProfilePage = () => {
 
     window.addEventListener("pagehide", abort);
     window.addEventListener("pageshow", restore);
-    if (attempt) setState({ profile: null, user: null, status: "loading" });
+    if (attempt) setState(current => current.status === "ready" ? current : { ...current, status: "loading" });
     const frame = window.requestAnimationFrame(() => { if (!signal.aborted) void loadProfile(); });
 
     return () => {

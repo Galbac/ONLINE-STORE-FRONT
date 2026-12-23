@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -80,6 +81,7 @@ export const AdminOneCIntegrationView = ({
     if (nextHealth.status === "rejected") throw nextHealth.reason;
   };
 
+  useLiveReload("integration", () => void refreshState().catch(err => setError(getAdminErrorMessage(err, "Не удалось обновить статус 1С."))));
   const showResult = async (result: SyncResult): Promise<void> => {
     setSyncResult(result);
     try {

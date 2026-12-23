@@ -2,7 +2,7 @@
 
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Save, Trash2, UserX } from "lucide-react";
@@ -29,6 +29,7 @@ type PendingAction = "deactivate" | "delete" | "role" | "update";
 export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: AdminStaffDetailsViewProps) => {
   const router = useRouter();
   const [staff, setStaff] = useState(initialStaff);
+  useEffect(() => { setStaff(initialStaff); }, [initialStaff]);
   const changes = useFormChanges(staff.id);
   const roleChanges = useFormChanges(staff.role);
   const [selectedRoleCode, setSelectedRoleCode] = useState<string>(initialStaff.role);

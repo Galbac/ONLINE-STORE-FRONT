@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { MapPin, Plus, X } from "lucide-react";
@@ -55,6 +56,7 @@ export function AddressBook({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  useLiveReload("addresses", () => setAttempt(n => n + 1));
   const dialogRef = useModalFocus<HTMLDivElement>(!editor, onClose, !busy);
 
   useEffect(() => {

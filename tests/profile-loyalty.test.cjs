@@ -26,6 +26,7 @@ function fixture({ enabled = true, reward = 0, writeText = async () => {}, conne
   };
   const noop = () => null;
   const imports = {
+    "@/shared/lib/hooks/useLiveReload": { useLiveReload: () => {} },
     react, "react/jsx-runtime": require("react/jsx-runtime"),
     "next/link": { default: noop },
     "lucide-react": Object.fromEntries(["ArrowLeft", "CheckCircle2", "Copy", "Send", "Share2", "Sparkles"].map(name => [name, noop])),

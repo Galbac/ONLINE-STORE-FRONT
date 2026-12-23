@@ -78,15 +78,17 @@ export const BottomNav = () => {
     };
 
     void fetchOrdersCount();
-    const interval = window.setInterval(fetchOrdersCount, 60_000);
+    const interval = window.setInterval(() => { if (!document.documentElement?.dataset?.live) return fetchOrdersCount(); }, 60_000);
     window.addEventListener("focus", fetchOrdersCount);
     document.addEventListener("visibilitychange", fetchOrdersCount);
+    document.addEventListener("grocery-live:orders", fetchOrdersCount);
 
     return () => {
       cancelled = true;
       window.clearInterval(interval);
       window.removeEventListener("focus", fetchOrdersCount);
       document.removeEventListener("visibilitychange", fetchOrdersCount);
+      document.removeEventListener("grocery-live:orders", fetchOrdersCount);
     };
   }, [pathname, selectedStoreId]);
 

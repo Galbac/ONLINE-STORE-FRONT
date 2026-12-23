@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { Pagination, useListPagination, useListRequest } from "@/shared/ui/pagination";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { STATUS_OPTIONS, initialFilters, readFilters, feedbackParams } from "./filters";
@@ -124,6 +125,7 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
   const [isLoading, setIsLoading] = useState(!initialData);
   const [result, setResult] = useState<FeedbackPage | null>(initialData);
   const [revision, setRevision] = useState(0);
+  useLiveReload("staff-support", () => setRevision(value => value + 1));
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
   const [sendEmail, setSendEmail] = useState(true);

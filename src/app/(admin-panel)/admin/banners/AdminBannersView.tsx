@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { Pagination, useListPagination, useListRequest } from "@/shared/ui/pagination";
 import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
 
@@ -157,7 +158,9 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
     }
   }, [page, limit, query, activity, hasImage, setPage]);
 
-  useListRequest(loadBanners, !!initialData, query ? 250 : 0);
+  const [liveRevision, setLiveRevision] = useState(0);
+  useListRequest(loadBanners, !!initialData, query ? 250 : 0, liveRevision);
+  useLiveReload("banners", () => setLiveRevision(value => value + 1));
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();

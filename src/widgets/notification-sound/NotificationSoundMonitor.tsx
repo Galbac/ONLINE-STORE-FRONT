@@ -72,12 +72,13 @@ export const NotificationSoundMonitor = () => {
         void enableNotificationSound(false);
     };
     void load();
-    const interval = window.setInterval(load, 30_000);
+    const interval = window.setInterval(() => { if (!document.documentElement?.dataset?.live) return load(); }, 30_000);
     window.addEventListener("grocery-auth-changed", reset);
     window.addEventListener(NOTIFICATION_SOUND_CHANGED, reset);
     window.addEventListener("storage", reset);
     window.addEventListener("focus", load);
     document.addEventListener("visibilitychange", load);
+    document.addEventListener("grocery-live:notifications", load);
     document.addEventListener("click", resumeSound);
     return () => {
       active = false;
@@ -87,6 +88,7 @@ export const NotificationSoundMonitor = () => {
       window.removeEventListener("storage", reset);
       window.removeEventListener("focus", load);
       document.removeEventListener("visibilitychange", load);
+      document.removeEventListener("grocery-live:notifications", load);
       document.removeEventListener("click", resumeSound);
     };
   }, []);

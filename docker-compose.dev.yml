@@ -1,5 +1,6 @@
 services:
   frontend:
+    mem_limit: 3g
     build:
       context: .
       target: dev

@@ -12,8 +12,8 @@ interface RegisterPageProps {
 export const RegisterPage = ({ isMobile }: RegisterPageProps) => {
   if (isMobile) {
     return (
-      <main data-no-mobile-nav className="auth-viewport bg-white px-4 py-6 sm:px-6">
-        <div className="mx-auto w-full max-w-md pt-8">
+      <main data-no-mobile-nav className="auth-viewport bg-white px-4 sm:px-6">
+        <div className="mx-auto w-full max-w-md">
           <CustomerAccess mode="registration" />
         </div>
       </main>

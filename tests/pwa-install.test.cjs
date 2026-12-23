@@ -120,6 +120,7 @@ test("anonymous mobile users can open install while customer and admin routes re
     cookies: { get: () => undefined },
   });
   assert.equal(api.middleware(request("/install")).kind, "next");
+  assert.equal(api.middleware(request("/install/app")).kind, "next");
   for (const pathname of ["/profile", "/cart", "/checkout", "/admin/orders"]) {
     assert.equal(api.middleware(request(pathname)).kind, "redirect", pathname);
   }
@@ -173,6 +174,9 @@ test("QR payload uses the current origin and ignores the old domain", () => {
     const result = qr.createInstallQr(origin);
     assert.equal(result.url, `${origin}/install`);
     assert.equal(payloads.at(-1), result.url);
+    const shared = qr.createInstallQr(origin, "/install/app");
+    assert.equal(shared.url, origin + "/install/app");
+    assert.equal(payloads.at(-1), shared.url);
     assert.match(result.image, /^data:image\/svg\+xml/);
   }
 });
@@ -350,4 +354,62 @@ test("after login, a first-launch opt-in connects push without a previous subscr
   await flush();
   assert.equal(subscriptions, 1);
   cleanups.forEach((cleanup) => cleanup?.());
+});
+
+test("shared app link selects the recipient's store and picks up changes without caching", async () => {
+  const apple = "https://apps.apple.com/ru/app/магазин/id123456789?l=ru";
+  const google = "https://play.google.com/store/apps/details?id=ru.pobeda.pobeda&hl=ru";
+  let agent = "iPhone";
+  let settings = { app_store_url: apple, google_play_url: google };
+  const page = load("src/app/install/app/page.tsx", {
+    AbortSignal,
+    fetch: async (url, options) => {
+      assert.equal(url.href, "https://example.test/api/settings");
+      assert.equal(options.cache, "no-store");
+      if (!settings) throw Error("offline");
+      return { ok: true, json: async () => ({ mobile_home: settings }) };
+    },
+  }, {
+    "react/jsx-runtime": require("react/jsx-runtime"),
+    "next/headers": { headers: () => new Headers({ "user-agent": agent }) },
+    "next/navigation": { redirect: url => { throw new Error(url); } },
+    "@/shared/api/endpoints": { API_BASE_URL: "https://example.test", API_ENDPOINTS: { ADMIN: { PUBLIC_SETTINGS: "/api/settings" } } },
+    "@/shared/lib/pwa-install": install(),
+    "@/shared/lib/pwa-install/appStores": load("src/shared/lib/pwa-install/appStores.ts"),
+    "@/widgets/pwa-install": { AppStoreChoice: "div" },
+  }).default;
+  const open = (params = {}) => page({ searchParams: Promise.resolve(params) });
+  const redirects = url => assert.rejects(open(), error => error.message === url);
+  await redirects(new URL(apple).href);
+  agent = "iPad";
+  await redirects(new URL(apple).href);
+  agent = "Android";
+  await redirects(google);
+  const choice = await open({ platform: "choose" });
+  assert.equal(choice.props.choose, true);
+  assert.equal(choice.props.links.ios, new URL(apple).href);
+  assert.equal(choice.props.links.android, google);
+  settings.google_play_url = google + "&referrer=invite";
+  await redirects(settings.google_play_url);
+  settings.google_play_url = null;
+  await redirects("/install");
+  settings.google_play_url = "https://play.google.com.evil.example/store/apps/details?id=a.b";
+  await redirects("/install");
+  agent = "Mozilla Windows";
+  assert.equal((await open()).props.links.android, null);
+  settings = null;
+  agent = "iPhone";
+  await redirects("/install");
+});
+
+test("store fields reject unrelated URLs and wrong platforms", () => {
+  const { storeListing } = load("src/shared/lib/pwa-install/appStores.ts");
+  for (const bad of ["http://apps.apple.com/app/id123", "https://apps.apple.com@bad.example/app/id123",
+    "https://apps.apple.com/app/name", "https://play.google.com/store/apps/details?id=a.b"]) {
+    assert.equal(storeListing("ios", bad), null);
+  }
+  for (const bad of ["javascript:foo", "https://play.google.com/store/apps/details?id=a.b&id=c.d",
+    "https://play.google.com/store/apps/details", "https://apps.apple.com/app/id123"]) {
+    assert.equal(storeListing("android", bad), null);
+  }
 });

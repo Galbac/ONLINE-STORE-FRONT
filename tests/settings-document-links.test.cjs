@@ -27,9 +27,10 @@ test("legal documents use fixed names and routes", () => {
 const mobileHome = moduleFor("src/widgets/admin-settings/ui/MobileHomeEditor.tsx", {
   react: require("react"), "react/jsx-runtime": require("react/jsx-runtime"), "lucide-react": require("lucide-react"),
   "@/entities/admin-category": {}, "@/shared/api": {},
+  "@/shared/lib/pwa-install/appStores": moduleFor("src/shared/lib/pwa-install/appStores.ts", {}),
 });
 
-const { getSettingsPayload } = moduleFor("src/widgets/admin-settings/ui/AdminSettingsView.tsx", {
+const { getSettingsPayload, hasAccessMethods } = moduleFor("src/widgets/admin-settings/ui/AdminSettingsView.tsx", {
   "@/features/address-search": {},
   "@/shared/lib/useFormChanges": {}, "@/shared/ui/phone-input": {},
   react: {}, "react/jsx-runtime": require("react/jsx-runtime"), "lucide-react": {},
@@ -40,7 +41,7 @@ const { getSettingsPayload } = moduleFor("src/widgets/admin-settings/ui/AdminSet
   }),
   "./MobileHomeEditor": mobileHome, "./WeeklyScheduleEditor": {}, "@/shared/config": { ROUTES: routes, ...moduleFor("src/shared/config/registration.ts", {}) },
   "@/shared/lib/format/phone": { normalizePhoneNumber: phone => phone ? "+" + phone.replace(/\D/g, "") : "" },
-}, "\nexport { getSettingsPayload };\n");
+}, "\nexport { getSettingsPayload, hasAccessMethods };\n");
 
 test("admin save never submits document URLs even with legacy settings", () => {
   const data = new FormData();
@@ -161,4 +162,54 @@ test("promo switch preserves the stored flag when omitted", () => {
   assert.equal("promo_codes_enabled" in getSettingsPayload(form, current, null), false);
   form.set("promo_codes_enabled", "false");
   assert.equal(getSettingsPayload(form, current, null).promo_codes_enabled, false);
+});
+
+test("admin can copy a common link and change or remove each store independently", () => {
+  const before = {
+    sections: ["catalog"], collection_ids: [], story_seconds: 10, shelf_limit: 12, show_banner: true,
+    collections_title: "Подборки", discounts_title: "Скидки", popular_title: "Хиты",
+    app_store_url: "https://apps.apple.com/ru/app/id123",
+    google_play_url: "https://play.google.com/store/apps/details?id=ru.pobeda.pobeda",
+  };
+  const markup = require("react-dom/server").renderToStaticMarkup(require("react").createElement(mobileHome.MobileHomeEditor, {
+    siteOrigin: "https://new-shop.example", value: before, disabled: false, onChange() {},
+  }));
+  assert.match(markup, /https:\/\/new-shop.example\/install\/app/);
+  assert.match(markup, /Копировать ссылку/);
+  for (const field of ["app_store_url", "google_play_url"]) {
+    assert.ok(markup.includes(before[field]));
+    assert.deepEqual(plain(mobileHome.homeChanges(before, { ...before, [field]: null })), { [field]: null });
+  }
+});
+
+test("phone sign-in also enables registration without a second checkbox", () => {
+  const data = new FormData();
+  const options = { registration: ["email"], login: ["email"], recovery: ["email"], required_fields: [] };
+  const settings = { customer_auth: { website: options, app: options } };
+  data.set("website.registration", "email");
+  data.set("website.login", "email");
+  data.set("website.recovery", "email");
+  data.set("app.recovery", "email");
+  data.set("app.login", "phone_password");
+  assert.equal(hasAccessMethods(data), false);
+  for (const method of ["sms", "call"]) {
+    data.set("app.login", method);
+    assert.equal(hasAccessMethods(data), true);
+    const auth = plain(getSettingsPayload(data, settings, null).customer_auth);
+    assert.deepEqual(auth.app.login, [method]);
+    assert.deepEqual(auth.app.registration, [method]);
+    assert.deepEqual(auth.app.recovery, ["email"]);
+    assert.deepEqual(auth.website, options);
+  }
+});
+
+test("phone-only login does not require password recovery", () => {
+  const data = new FormData();
+  data.set("website.login", "call");
+  data.set("app.login", "sms");
+  assert.equal(hasAccessMethods(data), true);
+  data.append("app.login", "phone_password");
+  assert.equal(hasAccessMethods(data), false);
+  data.set("app.recovery", "sms");
+  assert.equal(hasAccessMethods(data), true);
 });

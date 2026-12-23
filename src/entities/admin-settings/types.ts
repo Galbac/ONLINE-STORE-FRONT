@@ -10,11 +10,14 @@ export interface DayScheduleItem {
 export type HomeSection = "shortcuts" | "account" | "stories" | "collections" | "discounts" | "feed" | "popular" | "catalog";
 
 export interface MobileHomeSettings {
+  app_store_url?: string | null;
+  google_play_url?: string | null;
   account_tiles?: ("loyalty" | "favorites" | "orders" | "coupons")[];
   support_topics?: string[];
   show_banner: boolean;
   store_map_enabled: boolean;
   nearby_stores_enabled: boolean;
+  store_routes_enabled?: boolean;
   story_seconds: number;
   sections: HomeSection[];
   collection_ids: number[];

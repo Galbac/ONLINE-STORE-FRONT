@@ -13,12 +13,13 @@ import {
 import { useStoreBranch, type PickupPointResponse } from "@/entities/delivery";
 import { useStoreSettings } from "@/entities/settings";
 import { extractErrorMessage, isApiErrorStatus } from "@/shared/api";
-import { loginLabels, ROUTES, type AuthChannel, type LoginMethod } from "@/shared/config";
+import { ROUTES, type AuthChannel, type LoginMethod } from "@/shared/config";
 import { normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { isValidPassword } from "@/shared/lib/password";
 import { isAppStandalone } from "@/shared/lib/pwa-install";
 import { getSafeInternalPath } from "@/shared/lib/safe-redirect";
 import { getStoredAccessToken, storeAuthTokens } from "@/shared/ui";
+import { AccessMethods } from "./AccessMethods";
 import {
   buttonClass,
   CallDestination,
@@ -33,7 +34,7 @@ import { PersonalDetails } from "./PersonalDetails";
 type Mode = "login" | "registration" | "recovery";
 type Step = "start" | "confirm" | "bind" | "register" | "recovery" | "done";
 const titles = {
-  login: "Вход в Победу",
+  login: "Вход",
   registration: "Регистрация",
   recovery: "Восстановление пароля",
 };
@@ -51,7 +52,7 @@ function enter(result: AuthResponse) {
   window.location.assign(destination());
 }
 
-export function CustomerAccess({ mode }: { mode: Mode }) {
+export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
   const [channel, setChannel] = useState<AuthChannel>();
   const settings = useStoreSettings((s) => s.settings?.customer_auth);
   const loading = useStoreSettings((s) => s.isLoading);
@@ -71,29 +72,58 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
   const [next, setNext] = useState("");
 
   useEffect(() => {
-    if (mode !== "recovery" && getStoredAccessToken()) {
+    if (pageMode !== "recovery" && getStoredAccessToken()) {
       window.location.replace(destination());
       return;
     }
     setChannel(isAppStandalone() ? "app" : "website");
     setNext("?next=" + encodeURIComponent(destination()));
     void useStoreSettings.getState().fetchSettings();
-  }, [mode]);
+  }, [pageMode]);
 
   const policy = channel && settings?.[channel];
+  const mode =
+    pageMode === "login" &&
+    selected === "email" &&
+    policy?.registration.includes("email") &&
+    !policy.login.includes("email")
+      ? "registration"
+      : pageMode;
   const methods: LoginMethod[] = policy?.[mode] ?? [];
   const phoneMethods = (["sms", "call"] as const).filter((m) => methods.includes(m));
   const preferred = mode === "recovery" ? methods[0] : (phoneMethods[0] ?? methods[0]);
   const method =
     selected && (step !== "start" || methods.includes(selected)) ? selected : preferred;
   const phoneStart = step === "start" && (method === "sms" || method === "call");
-  const alternatives = methods.filter((m) => m !== "sms" && m !== "call" && m !== method);
-  if (!phoneStart && phoneMethods[0]) alternatives.unshift(phoneMethods[0]);
+  const showBoth = mode === "login" && methods.length === 2;
+  const bottomActions = step === "start" && mode !== "recovery" && (phoneStart || mode === "login");
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const form = formRef.current;
+    if (!bottomActions || !viewport || !form) return;
+    const resize = () => {
+      const inset = Math.max(0, window.innerHeight - viewport.height);
+      form.style.setProperty("--access-inset", inset + "px");
+    };
+    resize();
+    viewport.addEventListener("resize", resize);
+    return () => viewport.removeEventListener("resize", resize);
+  }, [bottomActions]);
+  const visiblePhoneMethods =
+    phoneStart && !showBoth && selected === method ? [method] : phoneMethods;
+  const alternatives = methods.filter(
+    (m) =>
+      m !== method && !(phoneStart && visiblePhoneMethods.some((phoneMethod) => phoneMethod === m)),
+  );
   const extraRegistration = policy?.registration.filter((m) => !policy.login.includes(m)) ?? [];
   const byEmail = method === "email" || method === "email_password";
   const withPassword = method === "email_password" || method === "phone_password";
-  const canRegister =
-    method && !withPassword && mode !== "recovery" && policy?.registration.includes(method);
+  const emailSignup =
+    mode === "login" &&
+    method === "email_password" &&
+    !(showBoth && alternatives.includes("email")) &&
+    policy?.registration.includes("email");
   const login = byEmail ? email.trim().toLowerCase() : normalizePhoneNumber(phone);
 
   const reset = useCallback(() => {
@@ -102,6 +132,7 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
     setTicket("");
     setCode("");
     setChallenge(undefined);
+    setSelected((value) => (value === "sms" || value === "call" ? undefined : value));
     setStep("start");
   }, []);
   const proceed = useCallback((result: AccessResult) => {
@@ -189,6 +220,16 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
     }
   }
 
+  if (mode === "recovery" && policy && !methods.length) {
+    return (
+      <div className="space-y-4">
+        <p>Восстановление пароля отключено. Выберите доступный способ входа.</p>
+        <Link className={buttonClass} href={ROUTES.LOGIN + next}>
+          Перейти ко входу
+        </Link>
+      </div>
+    );
+  }
   if (!channel || !policy || !method)
     return (
       <div role="status" className="p-6 text-sm text-slate-600">
@@ -256,7 +297,12 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
         </div>
       ) : (
         <form
-          className="space-y-5"
+          ref={formRef}
+          className={
+            bottomActions
+              ? "flex flex-col gap-5 max-lg:min-h-[calc(var(--auth-height)-3rem-var(--access-inset,0px))]"
+              : "space-y-5"
+          }
           onSubmit={(e) => {
             e.preventDefault();
             const button = (e.nativeEvent as SubmitEvent).submitter;
@@ -281,20 +327,21 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
           {step === "start" && (
             <>
               <div className="space-y-2">
-                <h1 className="text-2xl font-bold tracking-tight">
-                  {phoneStart && mode !== "recovery" && canRegister
-                    ? "Вход и регистрация"
-                    : titles[mode]}
-                </h1>
-                {phoneStart && mode !== "recovery" && canRegister ? (
-                  <p className="text-sm leading-relaxed text-slate-600">
-                    Подтвердите номер телефона. Если профиля ещё нет, предложим его создать.
-                  </p>
-                ) : mode === "login" && canRegister ? (
-                  <p className="text-sm text-slate-600">
-                    Если у вас ещё нет аккаунта, после подтверждения предложим создать его.
-                  </p>
-                ) : null}
+                <h1 className="text-2xl font-bold tracking-tight">{titles[mode]}</h1>
+                {mode === "login" &&
+                  phoneStart &&
+                  visiblePhoneMethods.every((m) => policy.registration.includes(m)) && (
+                    <p className="text-sm leading-relaxed text-slate-600">
+                      Подтвердите номер телефона. Если профиля ещё нет, предложим его создать.
+                    </p>
+                  )}
+                {mode === "login" &&
+                  method === "email" &&
+                  policy.registration.includes("email") && (
+                    <p className="text-sm text-slate-600">
+                      Подтвердите почту кодом. Если профиля ещё нет, предложим его создать.
+                    </p>
+                  )}
               </div>
               {byEmail ? (
                 <label className="block text-sm font-medium">
@@ -370,8 +417,8 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
             </p>
           )}
           {phoneStart ? (
-            <div className="space-y-3">
-              {phoneMethods.map((via, i) => {
+            <div className={bottomActions ? "mt-auto space-y-3" : "space-y-3"}>
+              {visiblePhoneMethods.map((via, i) => {
                 const Icon = via === "sms" ? MessageSquareText : PhoneCall;
                 return (
                   <button
@@ -398,7 +445,11 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
             </div>
           ) : (
             !(step === "confirm" && challenge?.call_phone) && (
-              <button type="submit" className={buttonClass} disabled={busy}>
+              <button
+                type="submit"
+                className={bottomActions ? buttonClass + " mt-auto" : buttonClass}
+                disabled={busy}
+              >
                 {busy
                   ? "Подождите…"
                   : step === "start"
@@ -412,27 +463,16 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
             )
           )}
           {step === "start" && alternatives.length > 0 && (
-            <div className="space-y-3">
-              <p className="flex items-center gap-3 text-center text-xs text-slate-500 before:h-px before:flex-1 before:bg-slate-200 after:h-px after:flex-1 after:bg-slate-200">
-                {mode === "login" ? "Другие способы входа" : "Другие способы подтверждения"}
-              </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                {alternatives.map((via) => (
-                  <button
-                    key={via}
-                    type="button"
-                    disabled={busy}
-                    className="min-h-11 rounded-full border border-slate-200 px-4 text-sm font-medium hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-50"
-                    onClick={() => {
-                      reset();
-                      setSelected(via);
-                    }}
-                  >
-                    {via === "sms" || via === "call" ? "По номеру телефона" : loginLabels[via]}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <AccessMethods
+              title={mode === "login" ? "Другие способы входа" : "Другие способы подтверждения"}
+              methods={alternatives}
+              direct={showBoth}
+              disabled={busy}
+              onSelect={(via) => {
+                reset();
+                setSelected(via);
+              }}
+            />
           )}
           {step === "confirm" && challenge?.call_phone && (
             <button
@@ -456,17 +496,38 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
           )}
           {(step === "start" || step === "bind") && (
             <nav className="flex flex-wrap justify-center gap-3 border-t border-slate-100 pt-4 text-sm empty:hidden">
-              {mode !== "login" && (
-                <Link className={linkClass} href={ROUTES.LOGIN + next}>
-                  Войти
-                </Link>
+              {mode !== "login" &&
+                !(
+                  mode === "registration" &&
+                  phoneStart &&
+                  policy.login.every((m) => methods.includes(m))
+                ) && (
+                  <Link className={linkClass} href={ROUTES.LOGIN + next}>
+                    Войти
+                  </Link>
+                )}
+              {emailSignup && step === "start" ? (
+                <button
+                  type="button"
+                  className={linkClass}
+                  disabled={busy}
+                  onClick={() => {
+                    reset();
+                    setSelected("email");
+                  }}
+                >
+                  Регистрация по почте
+                </button>
+              ) : (
+                mode === "login" &&
+                (extraRegistration.length > 0 ||
+                  (!phoneMethods.length && method !== "email" && !showBoth)) && (
+                  <Link className={linkClass} href={ROUTES.REGISTER + next}>
+                    Регистрация
+                  </Link>
+                )
               )}
-              {mode === "login" && (extraRegistration.length > 0 || !phoneMethods.length) && (
-                <Link className={linkClass} href={ROUTES.REGISTER + next}>
-                  Регистрация
-                </Link>
-              )}
-              {mode !== "recovery" && policy.login.some((m) => m.endsWith("_password")) && (
+              {(withPassword || step === "bind") && policy.recovery.length > 0 && (
                 <Link className={linkClass} href={ROUTES.FORGOT_PASSWORD + next}>
                   Забыли пароль?
                 </Link>

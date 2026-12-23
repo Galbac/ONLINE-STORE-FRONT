@@ -44,7 +44,7 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
-  const isInstallRoute = pathname === "/install";
+  const isInstallRoute = pathname === "/install" || pathname === "/install/app";
   useRealtime(isAdminRoute, isInstallRoute || pathname === "/admin/login");
   const hasCatalogFilters =
     pathname === "/search" || pathname === "/catalog" || pathname.startsWith("/catalog/");

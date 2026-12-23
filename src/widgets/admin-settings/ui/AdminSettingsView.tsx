@@ -12,7 +12,7 @@ import {
 } from "@/entities/admin-settings";
 import { AdminApiError, API_ENDPOINTS } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
-import { CustomerAuthOptions, readCustomerAuth } from "./CustomerAuthOptions";
+import { CustomerAuthOptions, hasAccessMethods, readCustomerAuth } from "./CustomerAuthOptions";
 import { localizeErrorMessage } from "@/shared/lib/format";
 import { notifySettingsUpdated } from "@/entities/settings";
 import { AddressInput } from "@/features/address-search";
@@ -52,11 +52,9 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
     setMessage(null);
     setError(null);
 
-    if (settings.customer_auth && ["website", "app"].some(channel =>
-      ["registration", "login", "recovery"].some(group => !formData.has(channel + "." + group)),
-    )) {
+    if (settings.customer_auth && !hasAccessMethods(formData)) {
       setIsPending(false);
-      setError("Для каждого канала выберите способы регистрации, входа и восстановления пароля.");
+      setError("Выберите способы входа и регистрации для каждого канала. Для входа с паролем укажите способ восстановления.");
       return;
     }
     const payload = getSettingsPayload(formData, settings, schedule);
@@ -362,7 +360,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           )}
         </div>
 
-        {home && <MobileHomeEditor value={home} onChange={setHome} disabled={isPending} />}
+        {home && <MobileHomeEditor siteOrigin={siteOrigin} value={home} onChange={setHome} disabled={isPending} />}
 
         {message || error ? (
           <div className="mt-5">

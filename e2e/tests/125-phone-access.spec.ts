@@ -6,14 +6,14 @@ test.use({ serviceWorkers: 'block' });
 const phone = '+79991234567';
 const button = (page: Page, name: string) => page.locator('main form').getByRole('button', { name, exact: true });
 
-async function prepare(page: Page, standalone: boolean, enabled = ['sms', 'call']) {
+async function prepare(page: Page, standalone: boolean, enabled = ['sms', 'call'], phoneOnly = false, login?: string[]) {
   if (standalone) {
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
   }
   const policy = {
-    registration: ['email', ...enabled],
-    login: ['phone_password', 'email_password', 'email', ...enabled],
-    recovery: ['email'],
+    registration: phoneOnly ? enabled : ['email', ...enabled],
+    login: login ?? (phoneOnly ? enabled : ['phone_password', 'email_password', 'email', ...enabled]),
+    recovery: phoneOnly ? [] : ['email'],
     required_fields: ['name', 'surname', 'city'],
   };
   await page.route('**/api/settings?*', async route => {
@@ -58,9 +58,20 @@ for (const standalone of [false, true]) {
     await expect(form.getByRole('alert')).toContainText('полный номер');
     expect(starts).toHaveLength(0);
     await input.fill('89991234567');
+    await button(page, 'Другие способы входа').click();
+    await expect(form.getByRole('dialog')).toBeVisible();
+    await page.screenshot({path: info.outputPath('login-methods.png')});
     await button(page, 'Телефон и пароль').click();
     await expect(form.getByLabel('Пароль', { exact: true })).toBeVisible();
-    await button(page, 'По номеру телефона').click();
+    await expect(form.getByText('Забыли пароль?')).toBeVisible();
+    await button(page, 'Другие способы входа').click();
+    await button(page, 'Звонок с вашего номера').click();
+    await expect(button(page, 'Получить код по СМС')).toHaveCount(0);
+    await expect(button(page, 'Подтвердить звонком')).toBeVisible();
+    await button(page, 'Другие способы входа').click();
+    await button(page, 'Код по СМС').click();
+    await expect(button(page, 'Подтвердить звонком')).toHaveCount(0);
+    expect(starts).toHaveLength(0);
     await expect(input).toHaveValue('+7 (999) 123-45-67');
     await button(page, 'Получить код по СМС').click();
     await expect(form.getByLabel('Код подтверждения')).toBeVisible();
@@ -71,6 +82,29 @@ for (const standalone of [false, true]) {
     expect(confirmations).toEqual([{ challenge_id: 'test-challenge', code: '012345' }]);
     expect(await page.evaluate(() => localStorage.getItem('access_token'))).toBe('existing-test-session');
     expect(consoleErrors.errors).toEqual([]);
+  });
+
+  test(channel + ' · email registration from password form keeps address and waits for code', async ({ page }) => {
+    const starts = await prepare(page, standalone);
+    await page.route('**/api/session/access-confirm', async route => {
+      expect(route.request().postDataJSON()).toEqual({ challenge_id: 'test-challenge', code: '012345' });
+      await route.fulfill({ json: { step: 'register', ticket: 'ticket' } });
+    });
+    await page.goto('/login');
+    if (standalone) await page.getByRole('button', { name: 'Настроить позже' }).click();
+    const form = page.locator('main form');
+    await button(page, 'Другие способы входа').click();
+    await button(page, 'Почта и пароль').click();
+    await form.getByLabel('Электронная почта').fill('reader@example.com');
+    await button(page, 'Регистрация по почте').click();
+    await expect(form.getByLabel('Пароль', { exact: true })).toHaveCount(0);
+    await expect(form.getByLabel('Электронная почта')).toHaveValue('reader@example.com');
+    expect(starts).toHaveLength(0);
+    await button(page, 'Получить код').click();
+    expect(starts).toEqual([{ channel, purpose: 'access', login: 'reader@example.com', method: 'email' }]);
+    await form.getByLabel('Код подтверждения').fill('012345');
+    await button(page, 'Продолжить').click();
+    await expect(page.getByRole('heading', { name: 'Как к вам обращаться?' })).toBeVisible();
   });
 
   test(channel + ' · call opens registration once and asks for consent only for the new profile', async ({ page, consoleErrors }, info) => {
@@ -160,11 +194,59 @@ test('email and passwords remain available when both phone challenges are off', 
   await expect(form.getByLabel('Номер телефона')).toBeVisible();
   await expect(button(page, 'Получить код по СМС')).toHaveCount(0);
   await expect(button(page, 'Подтвердить звонком')).toHaveCount(0);
+  await button(page, 'Другие способы входа').click();
   await button(page, 'Почта и пароль').click();
   await form.getByLabel('Электронная почта').fill('reader@example.com');
+  await button(page, 'Другие способы входа').click();
   await button(page, 'Код на почту').click();
   await expect(form.getByLabel('Пароль', { exact: true })).toHaveCount(0);
   await button(page, 'Получить код').click();
   await expect(form.getByLabel('Код подтверждения')).toBeVisible();
   expect(starts).toEqual([{ channel: 'website', purpose: 'access', login: 'reader@example.com', method: 'email' }]);
 });
+
+for (const enabled of [['sms'], ['call'], ['sms', 'call']]) {
+  test('only enabled phone actions at the bottom · ' + enabled.join('+'), async ({ page, consoleErrors }, info) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const standalone = enabled.length === 2;
+    const starts = await prepare(page, standalone, enabled, true);
+    await page.goto('/login');
+    if (standalone) await page.getByRole('button', { name: 'Настроить позже' }).click();
+    const form = page.locator('main form');
+    await expect(form.getByLabel('Номер телефона')).toBeVisible();
+    await expect(form.getByRole('heading', { name: 'Вход', exact: true })).toBeVisible();
+    await expect(form.getByRole('button')).toHaveCount(enabled.length);
+    await expect(button(page, 'Получить код по СМС')).toHaveCount(Number(enabled.includes('sms')));
+    await expect(button(page, 'Подтвердить звонком')).toHaveCount(Number(enabled.includes('call')));
+    await expect(form.getByRole('link')).toHaveCount(0);
+    const last = form.getByRole('button').last();
+    for (const height of [812, 540]) {
+      await page.setViewportSize({ width: 375, height });
+      await expect.poll(() => last.evaluate(el => window.innerHeight - el.getBoundingClientRect().bottom))
+        .toBeCloseTo(24, 0);
+      await page.screenshot({path: info.outputPath('phone-' + height + '.png')});
+    }
+    expect(starts).toHaveLength(0);
+    expect(consoleErrors.errors).toEqual([]);
+  });
+}
+
+for (const standalone of [false, true]) {
+  test('two mixed login methods are direct buttons · standalone=' + standalone, async ({ page }) => {
+    const starts = await prepare(page, standalone, ['sms'], false, ['phone_password', 'sms']);
+    await page.goto('/login');
+    if (standalone) await page.getByRole('button', { name: 'Настроить позже' }).click();
+    const form = page.locator('main form');
+    await expect(button(page, 'Получить код по СМС')).toBeVisible();
+    await expect(button(page, 'Другие способы входа')).toHaveCount(0);
+    await form.getByLabel('Номер телефона').fill(phone);
+    await button(page, 'Телефон и пароль').click();
+    await expect(form.getByLabel('Пароль', { exact: true })).toBeVisible();
+    await expect(button(page, 'Другие способы входа')).toHaveCount(0);
+    await button(page, 'Код по СМС').click();
+    await expect(form.getByLabel('Номер телефона')).toHaveValue('+7 (999) 123-45-67');
+    await expect(form.getByLabel('Пароль', { exact: true })).toHaveCount(0);
+    await expect(form.getByRole('dialog')).toHaveCount(0);
+    expect(starts).toHaveLength(0);
+  });
+}

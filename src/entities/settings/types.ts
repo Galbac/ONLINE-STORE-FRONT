@@ -1,7 +1,8 @@
 import type { CustomerAuthSettings, RegistrationMethod } from "@/shared/config";
-import type { DayScheduleItem } from "@/entities/admin-settings";
+import type { DayScheduleItem, MobileHomeSettings } from "@/entities/admin-settings";
 
 export interface PublicStoreSettingsResponse {
+  mobile_home?: MobileHomeSettings;
   shop_name: string;
   phone_verification_method?: "sms" | "call";
   customer_auth?: CustomerAuthSettings;

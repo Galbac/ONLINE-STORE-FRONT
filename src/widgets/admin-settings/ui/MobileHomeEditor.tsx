@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, X } from "lucide-react";
 import { adminCategoryApi, type AdminCategoryListItemResponse } from "@/entities/admin-category";
 import type { HomeSection, MobileHomeSettings } from "@/entities/admin-settings";
+import { APP_INSTALL_PATH, storeListing } from "@/shared/lib/pwa-install/appStores";
 import { getStoredAdminAccessToken } from "@/shared/api";
 
 const titles: Record<HomeSection, string> = {
@@ -56,9 +57,20 @@ function Arrows({ index, length, title, change }: {
   );
 }
 
-export function MobileHomeEditor({ value, onChange, disabled }: {
+export function MobileHomeEditor({ siteOrigin, value, onChange, disabled }: {
+  siteOrigin: string;
   value: MobileHomeSettings; onChange: (home: MobileHomeSettings) => void; disabled: boolean;
 }) {
+  const [copyMessage, setCopyMessage] = useState("");
+  const appLink = siteOrigin ? new URL(APP_INSTALL_PATH, siteOrigin).href : "";
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(appLink);
+      setCopyMessage("Ссылка скопирована");
+    } catch {
+      setCopyMessage("Выделите ссылку и скопируйте её вручную.");
+    }
+  };
   const [categories, setCategories] = useState<AdminCategoryListItemResponse[]>();
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -81,7 +93,42 @@ export function MobileHomeEditor({ value, onChange, disabled }: {
   return (
     <fieldset className="mt-6 min-w-0 rounded-xl border border-slate-200 p-4" disabled={disabled}>
       <legend className="px-1 text-sm font-bold">Мобильное приложение</legend>
-      <p className="text-sm text-slate-600">После сохранения обновите главную страницу приложения. Изображения и ссылки меняются в разделе «Баннеры».</p>
+      <section className="mb-5 space-y-3 rounded-xl bg-slate-50 p-4">
+        <h3 className="font-semibold">Ссылка для установки приложения</h3>
+        <p className="text-sm text-slate-600">
+          Покупатели делятся одной ссылкой из профиля. На iPhone откроется App Store, на Android — Google Play.
+          На компьютере появится QR-код. Если поле пустое, предложим установку через браузер.
+        </p>
+        <div className="grid gap-3 lg:grid-cols-2">
+          {([
+            ["app_store_url", "ios", "App Store", "apps.apple.com"],
+            ["google_play_url", "android", "Google Play", "play.google.com"],
+          ] as const).map(([field, platform, label, host]) => (
+            <label key={field} className="min-w-0 text-sm font-medium">
+              {label}
+              <input type="url" inputMode="url" autoCapitalize="none" spellCheck={false} maxLength={2048}
+                className={control} placeholder={`https://${host}/…`} value={value[field] ?? ""}
+                onChange={event => {
+                  const input = event.currentTarget;
+                  const url = input.value.trim();
+                  input.setCustomValidity(!url || storeListing(platform, url) ? "" : `Укажите ссылку на приложение с сайта ${host}`);
+                  update({ [field]: url || null });
+                }} />
+            </label>
+          ))}
+        </div>
+        {appLink && (
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <a className="min-w-0 select-all break-all text-emerald-800 underline" href={appLink} target="_blank" rel="noopener noreferrer">{appLink}</a>
+            <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 font-semibold" onClick={copyLink}>
+              <Copy size={16} aria-hidden="true" />Копировать ссылку
+            </button>
+            <span role="status">{copyMessage}</span>
+          </div>
+        )}
+        <p className="text-xs text-slate-600">После сохранения новые адреса сразу действуют и для ранее отправленных ссылок.</p>
+      </section>
+      <p className="text-sm text-slate-600">После сохранения обновите главную страницу приложения. Изображения и ссылки баннеров меняются в разделе «Баннеры».</p>
       <label className="my-4 flex items-center gap-2 text-sm font-semibold">
         <input type="checkbox" className="size-4 accent-emerald-700" checked={value.show_banner}
           onChange={e => update({ show_banner: e.target.checked })} />
@@ -99,7 +146,12 @@ export function MobileHomeEditor({ value, onChange, disabled }: {
             onChange={e => update({ nearby_stores_enabled: e.target.checked })} />
           Разрешить поиск ближайших магазинов
         </label>
-        <p className="text-xs text-slate-600">Координаты задаются в точках самовывоза. Без координат магазин доступен в списке. Расстояние рассчитывается на телефоне после согласия покупателя.</p>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-emerald-700" checked={value.store_routes_enabled ?? true}
+            disabled={!value.store_map_enabled || !value.nearby_stores_enabled} onChange={(e) => update({ store_routes_enabled: e.target.checked })} />
+          Строить маршруты к магазинам на карте
+        </label>
+        <p className="text-xs text-slate-600">Включите карту и поиск ближайших магазинов. Для маршрутов нужны BRouter и координаты магазина. При нажатии на магазин откроется пеший маршрут с возможностью переключиться на автомобиль. Пока маршрут открыт, приложение передаёт изменения геопозиции на сервер. Без доступа к геопозиции откроется карточка магазина.</p>
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0">

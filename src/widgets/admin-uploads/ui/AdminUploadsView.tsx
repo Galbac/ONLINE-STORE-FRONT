@@ -341,15 +341,20 @@ export const AdminUploadsView = ({ canDelete, initialData }: { canDelete: boolea
             </button>
           </div>
           <div className="mt-4 grid gap-5 sm:grid-cols-[180px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]">
-            <a
-              href={currentFile.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Открыть оригинал"
-              className="cursor-zoom-in"
-            >
-              <PreviewPanel alt={currentFile.original_filename} previewUrl={currentFile.url} />
-            </a>
+            {currentFile.mime_type === "video/mp4" ? (
+              <video className="max-h-80 w-full rounded-lg bg-black" controls muted playsInline
+                preload="metadata" src={currentFile.url} aria-label={currentFile.original_filename} />
+            ) : (
+              <a
+                href={currentFile.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Открыть оригинал"
+                className="cursor-zoom-in"
+              >
+                <PreviewPanel alt={currentFile.original_filename} previewUrl={currentFile.url} />
+              </a>
+            )}
             <div className="min-w-0">
               <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[145px_minmax(0,1fr)]">
                 <FileInfo label="Файл" value={currentFile.original_filename} />
@@ -403,10 +408,10 @@ export const AdminUploadsView = ({ canDelete, initialData }: { canDelete: boolea
         </section>
       )}
 
-      <section aria-busy={loading} aria-label="Галерея изображений" className="space-y-4">
+      <section aria-busy={loading} aria-label="Галерея файлов" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold">
-            Изображения{" "}
+            Файлы{" "}
             {result && !listError && (
               <span className="text-text-secondary ml-1 text-sm">{result.total}</span>
             )}
@@ -430,7 +435,7 @@ export const AdminUploadsView = ({ canDelete, initialData }: { canDelete: boolea
           </Alert>
         ) : loading && !result ? (
           <p role="status" className="sr-only">
-            Загружаем изображения…
+            Загружаем файлы…
           </p>
         ) : result?.items.length ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
@@ -443,7 +448,7 @@ export const AdminUploadsView = ({ canDelete, initialData }: { canDelete: boolea
                 onClick={() => openFile(file)}
                 className="border-border bg-bg-primary hover:border-accent-primary aria-pressed:border-accent-primary min-w-0 rounded-xl border p-3 text-left transition-colors aria-pressed:ring-1 aria-pressed:ring-emerald-600"
               >
-                <PreviewPanel alt="" previewUrl={file.url} />
+                <PreviewPanel alt="" previewUrl={file.url} video={file.mime_type === "video/mp4"} />
                 <span
                   className="mt-3 block truncate text-sm font-bold"
                   title={file.original_filename}
@@ -466,10 +471,10 @@ export const AdminUploadsView = ({ canDelete, initialData }: { canDelete: boolea
         ) : (
           <p className="border-border bg-bg-primary text-text-secondary rounded-lg border p-8 text-center text-sm">
             {query
-              ? "Изображений с таким именем не найдено. Измените запрос или сбросьте фильтры."
+              ? "Файлов с таким именем не найдено. Измените запрос или сбросьте фильтры."
               : filter
-                ? `Изображений с назначением «${getEntityTypeLabel(filter)}» пока нет.`
-                : "В медиатеке пока нет изображений."}
+                ? `Файлов с назначением «${getEntityTypeLabel(filter)}» пока нет.`
+                : "В медиатеке пока нет файлов."}
           </p>
         )}
         {result && !listError && (
@@ -494,9 +499,11 @@ const fieldClass =
 const buttonClass =
   "border-border hover:bg-bg-hover inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-bold transition disabled:opacity-60";
 
-const PreviewPanel = ({ alt, previewUrl }: { alt: string; previewUrl: string | null }) => (
+const PreviewPanel = ({ alt, previewUrl, video }: { alt: string; previewUrl: string | null; video?: boolean }) => (
   <span className="bg-bg-secondary relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg">
-    {previewUrl ? (
+    {previewUrl && video ? (
+      <span className="text-sm font-bold">▶ MP4</span>
+    ) : previewUrl ? (
       <Image
         alt={alt}
         className="object-contain p-2"

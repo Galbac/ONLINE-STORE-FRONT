@@ -38,6 +38,7 @@ interface BannerItem extends Partial<typeof defaults> {
   id: number;
   title: string;
   subtitle?: string | null;
+  story_video_url?: string | null;
   mobile_image_url?: string | null;
   button_text?: string | null;
   badge?: string | null;
@@ -59,6 +60,18 @@ export interface BannerList {
 }
 
 const filterClass = "border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm font-normal outline-none";
+
+function validStoryVideo(url: string) {
+  if (!url || /[\s\\]/.test(url)) return false;
+  try {
+    const parsed = new URL(url, "https://local.invalid");
+    return !parsed.username && !parsed.password &&
+      (/^https:\/\//i.test(url) || (url.startsWith("/media/") && parsed.pathname.startsWith("/media/"))) &&
+      parsed.pathname.toLowerCase().endsWith(".mp4");
+  } catch {
+    return false;
+  }
+}
 
 function booleanFilter(value: string | null) {
   return value === "true" || value === "false" ? value : "";
@@ -97,7 +110,16 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [selectedMobile, setSelectedMobile] = useState<File | null>(null);
-  const hasPendingUpload = !!selectedImage || !!selectedMobile;
+  const [videoUrl, setVideoUrl] = useState("");
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoPreview, setVideoPreview] = useState("");
+  useEffect(() => {
+    if (!videoFile) return;
+    const url = URL.createObjectURL(videoFile);
+    setVideoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [videoFile]);
+  const hasPendingUpload = !!selectedImage || !!selectedMobile || !!videoFile;
   const changes = useFormChanges(showCreate ? editingId ?? "new" : null, hasPendingUpload);
 
   const resetForm = () => {
@@ -105,6 +127,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
     setStart(""); setEnd("");
     setSelectedImage(null);
     setSelectedMobile(null);
+    setVideoFile(null); setVideoUrl("");
     setMobileImage(""); setButtonText("");
     setTitle(""); setSubtitle(""); setBadge(""); setLink("/catalog");
     setBgColor("#059669"); setSortOrder(0); setImageUrl("");
@@ -122,6 +145,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
     setEnd(localTime(banner.ends_at));
     setSelectedImage(null);
     setSelectedMobile(null);
+    setVideoFile(null); setVideoUrl(banner.story_video_url ?? "");
     setMobileImage(banner.mobile_image_url ?? ""); setButtonText(banner.button_text ?? "");
     setTitle(banner.title); setSubtitle(banner.subtitle ?? ""); setBadge(banner.badge ?? "");
     setLink(banner.link ?? ""); setBgColor(banner.bg_color); setSortOrder(banner.sort_order);
@@ -170,6 +194,10 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
       setError("Введите заголовок баннера.");
       return;
     }
+    if (!videoFile && videoUrl.trim() && !validStoryVideo(videoUrl.trim())) {
+      setError("Укажите HTTPS-ссылку на MP4 или выберите видео из медиатеки.");
+      return;
+    }
     if (!Object.values(channels).some(Boolean)) {
       setError("Выберите хотя бы одно место показа баннера.");
       return;
@@ -196,7 +224,14 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
           setMobileImage(mobile);
           setSelectedMobile(null);
         }
+        let video = videoUrl.trim();
+        if (videoFile) {
+          video = (await adminUploadApi.uploadStoryVideo(videoFile, token)).url;
+          setVideoUrl(video);
+          setVideoFile(null);
+        }
         const payload = {
+            story_video_url: video || null,
             ...channels,
             starts_at: timestamp(start),
             ends_at: timestamp(end),
@@ -418,6 +453,57 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               <input name="is_active" type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} /> Активен
             </label>
           </div>
+          <fieldset className="border-border min-w-0 space-y-3 rounded-xl border p-4" disabled={isPending}>
+            <legend className="px-1 text-sm font-bold">Видео для истории</legend>
+            <p className="text-text-secondary text-xs leading-relaxed">
+              Вертикальный MP4, H.264, до 20 МБ. Звук включается по нажатию.
+              До загрузки видео и при ошибке покупатель увидит обложку.
+            </p>
+            <label className="border-border hover:bg-bg-hover flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-dashed px-3 text-sm font-semibold">
+              {videoFile || videoUrl ? "Заменить видео" : "Загрузить видео"}
+              <input type="file" accept="video/mp4,.mp4" className="sr-only" onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                if (file.type !== "video/mp4" || !file.name.toLowerCase().endsWith(".mp4") || !file.size || file.size > 20 * 1024 * 1024) {
+                  setError("Выберите видео MP4 размером до 20 МБ.");
+                  return;
+                }
+                setError(null);
+                setVideoFile(file);
+                changes.bindings.onChange();
+              }} />
+            </label>
+            {videoFile ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="break-all">{videoFile.name}</span>
+                <button type="button" onClick={() => setVideoFile(null)}>Отменить выбор видео</button>
+              </div>
+            ) : (
+              <label className="block text-xs font-semibold">
+                Или вставьте ссылку на MP4
+                <input name="story_video_url" className={filterClass} value={videoUrl} maxLength={500}
+                  placeholder="https://…/story.mp4" onChange={(e) => setVideoUrl(e.target.value)} />
+              </label>
+            )}
+            {(videoFile ? videoPreview : validStoryVideo(videoUrl.trim())) && (
+              <video className="mx-auto max-h-80 w-full rounded-xl bg-black" controls muted playsInline
+                preload="metadata" src={videoFile ? videoPreview : videoUrl.trim()} aria-label="Предпросмотр истории" />
+            )}
+            {!videoFile && videoUrl && (
+              <button type="button" className="text-error text-sm font-semibold" onClick={() => {
+                setVideoUrl("");
+                changes.bindings.onChange();
+              }}>Убрать видео из истории</button>
+            )}
+            <p className="text-sm text-slate-600">
+              {!channels.stories_enabled
+                ? "Показ историй выключен. Видео останется в настройках баннера."
+                : channels.hero_enabled
+                  ? "Обложка открывает историю, а кнопка ведёт к товарам. Включите раздел «Истории» в настройках приложения."
+                  : "История доступна в ленте историй. Включите этот раздел в настройках приложения."}
+            </p>
+          </fieldset>
           <fieldset className="min-w-0 space-y-3 rounded-xl bg-slate-50 p-4">
             <legend className="text-sm font-bold">Места и время показа</legend>
             {channels.feed_enabled && (
@@ -546,6 +632,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               <BannerImage src={b.image_url || b.mobile_image_url} className="size-16 shrink-0 rounded-lg object-contain sm:size-20" />
             </div>
             <div className="mt-3 flex flex-wrap gap-1">
+              {b.story_video_url && <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs text-emerald-800">Видео</span>}
               {placements.map(([key, label]) => (b[key] ?? defaults[key]) && (
                 <span key={key} className="rounded-md bg-slate-100 px-2 py-1 text-xs">{label}</span>
               ))}

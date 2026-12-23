@@ -38,6 +38,16 @@ export const adminUploadApi = {
     );
   },
 
+  uploadStoryVideo: (file: File, accessToken: string): Promise<AdminUploadFileResponse> => {
+    const data = new FormData();
+    data.set("file", file);
+    return adminApiClient.postForm<AdminUploadFileResponse>(
+      API_ENDPOINTS.ADMIN.UPLOAD_STORY_VIDEO,
+      data,
+      getAuthHeaders(accessToken),
+    );
+  },
+
   getById: async (
     fileId: number,
     accessToken?: string | null,

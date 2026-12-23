@@ -26,6 +26,9 @@ function fixture(confirmed, search = "", imageUrl = "") {
     "@/entities/admin-upload": { adminUploadApi: { uploadImage: async data => {
       calls.push(["upload", data.entity_type, data.file.name]);
       return { url: "/media/banner/upload.webp" };
+    }, uploadStoryVideo: async file => {
+      calls.push(["video", file.name]);
+      return { url: "/media/banner/clip.mp4" };
     } } },
     "@/shared/ui": { Button: noop },
     "@/shared/ui/pagination": { Pagination: noop, useListRequest: noop, useListPagination: () => ({ page: 1, limit: 10, searchParams: new URLSearchParams(search), setPage: (page, filters) => calls.push([page, { ...filters }]), changeLimit: noop }) },
@@ -34,7 +37,7 @@ function fixture(confirmed, search = "", imageUrl = "") {
   const module = { exports: {} };
   const source = fs.readFileSync(path.join(__dirname, "../src/app/(admin-panel)/admin/banners/AdminBannersView.tsx"), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText, {
-    module, exports: module.exports,
+    module, exports: module.exports, URL,
     require: name => { assert.ok(name in imports, name); return imports[name]; },
     window: { confirm: () => confirmed },
   });
@@ -211,4 +214,28 @@ test("feed campaigns need explicit opt-in and can run without any other placemen
   assert.equal(f.patches[0].stories_enabled, false);
   assert.equal(f.patches[0].hero_enabled, false);
   assert.equal(f.patches[0].web_enabled, false);
+});
+
+test("story file waits for save and keeps the existing poster", async () => {
+  const f = fixture(true, "", "/media/main.webp");
+  const picker = () => f.nodes(f.render()).find(n => n.props.accept === "video/mp4,.mp4");
+  picker().props.onChange({ target: { files: [{ name: "clip.mp4", type: "video/mp4", size: 1024 }] } });
+  assert.deepEqual(f.calls, []);
+  await f.save();
+  assert.deepEqual(f.calls[0], ["video", "clip.mp4"]);
+  assert.equal(f.patches[0].story_video_url, "/media/banner/clip.mp4");
+  assert.equal(f.patches[0].image_url, "/media/main.webp");
+});
+
+test("story URLs must point to MP4 and can be cleared without deleting the file", async () => {
+  const f = fixture(true);
+  const set = value => f.nodes(f.render()).find(n => n.props.name === "story_video_url").props.onChange({ target: { value } });
+  set("http://example.org/clip.mp4");
+  await f.save();
+  assert.deepEqual(f.calls, []);
+  set("https://example.org/clip.mp4?v=3");
+  assert.equal(f.nodes(f.render()).find(n => n.type === "video").props.src, "https://example.org/clip.mp4?v=3");
+  f.nodes(f.render()).find(n => n.props.children === "Убрать видео из истории").props.onClick();
+  await f.save();
+  assert.equal(f.patches[0].story_video_url, null);
 });

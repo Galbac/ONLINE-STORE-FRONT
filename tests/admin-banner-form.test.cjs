@@ -239,3 +239,33 @@ test("story URLs must point to MP4 and can be cleared without deleting the file"
   await f.save();
   assert.equal(f.patches[0].story_video_url, null);
 });
+
+test("series files upload only on save, in the chosen order, with disclosure", async () => {
+  const f = fixture(true);
+  const fields = () => f.nodes(f.render());
+  const input = name => fields().find(n => n.props.name === name);
+  for (const [name, value] of [["advertiser", "Сеть магазинов"], ["erid", "test001"]]) {
+    input(name).props.onChange({ target: { value } });
+  }
+  input("frame-files").props.onChange({ target: { files: [
+    { name: "one.png", type: "image/png", size: 1200 },
+    { name: "two.mp4", type: "video/mp4", size: 3000 },
+  ] } });
+  fields().find(n => n.props["aria-label"] === "Поднять кадр 2").props.onClick();
+  assert.deepEqual(f.calls, []);
+  await f.save();
+  assert.equal(f.patches[0].advertiser, "Сеть магазинов");
+  assert.equal(f.patches[0].erid, "test001");
+  assert.equal(f.patches[0].story_frames[0].video_url, "/media/banner/clip.mp4");
+  assert.equal(f.patches[0].story_frames[1].image_url, "/media/banner/upload.webp");
+});
+
+test("empty frame prevents publishing and removing it clears the series", async () => {
+  const f = fixture(true);
+  f.nodes(f.render()).find(n => n.props.children === "Добавить по ссылке").props.onClick();
+  await f.save();
+  assert.deepEqual(f.calls, []);
+  f.nodes(f.render()).find(n => n.props["aria-label"] === "Убрать кадр 1").props.onClick();
+  await f.save();
+  assert.equal(f.patches[0].story_frames.length, 0);
+});

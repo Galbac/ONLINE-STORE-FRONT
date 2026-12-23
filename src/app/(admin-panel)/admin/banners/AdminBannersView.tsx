@@ -34,7 +34,47 @@ function timestamp(value: string) {
   return value ? new Date(value + "+03:00").toISOString() : null;
 }
 
+interface Frame {
+  image_url?: string | null;
+  video_url?: string | null;
+  title?: string | null;
+  subtitle?: string | null;
+  button_text?: string | null;
+  link?: string | null;
+  duration_seconds?: number | null;
+}
+
+type DraftFrame = Frame & { file?: File };
+
+function FramePreview({ frame }: { frame: DraftFrame }) {
+  const [preview, setPreview] = useState("");
+  useEffect(() => {
+    if (!frame.file) return;
+    const url = URL.createObjectURL(frame.file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [frame.file]);
+  const video = frame.file ? frame.file.type === "video/mp4" : !!frame.video_url;
+  const src = frame.file ? preview : frame.video_url || frame.image_url;
+  const style = "aspect-[9/16] w-24 rounded-xl bg-slate-100 object-cover";
+  if (!src) return null;
+  if (video) return frame.file || validStoryVideo(src)
+    ? <video controls playsInline muted preload="metadata" src={src} className={style} /> : null;
+  return frame.file ? <FilePreview file={frame.file} /> : <BannerImage src={src} className={style} />;
+}
+
+function validateFrameFile(file: File) {
+  if (file.type === "video/mp4" && file.name.toLowerCase().endsWith(".mp4")) {
+    return file.size > 0 && file.size <= 20 * 1024 * 1024;
+  }
+  return ["image/jpeg", "image/png", "image/webp"].includes(file.type)
+    && file.size > 0 && file.size <= 5 * 1024 * 1024;
+}
+
 interface BannerItem extends Partial<typeof defaults> {
+  story_frames?: Frame[];
+  advertiser?: string | null;
+  erid?: string | null;
   id: number;
   title: string;
   subtitle?: string | null;
@@ -119,10 +159,27 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
     setVideoPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [videoFile]);
-  const hasPendingUpload = !!selectedImage || !!selectedMobile || !!videoFile;
+  const [frames, setFrames] = useState<DraftFrame[]>([]);
+  const [advertiser, setAdvertiser] = useState("");
+  const [erid, setErid] = useState("");
+  const hasPendingUpload = !!selectedImage || !!selectedMobile || !!videoFile || frames.some(frame => !!frame.file);
   const changes = useFormChanges(showCreate ? editingId ?? "new" : null, hasPendingUpload);
 
+  function changeFrames(next: DraftFrame[]) {
+    setFrames(next);
+    changes.bindings.onChange();
+  }
+
+  function moveFrame(index: number, by: number) {
+    const next = [...frames];
+    const [frame] = next.splice(index, 1);
+    if (!frame) return;
+    next.splice(index + by, 0, frame);
+    changeFrames(next);
+  }
+
   const resetForm = () => {
+    setFrames([]); setAdvertiser(""); setErid("");
     setChannels(defaults);
     setStart(""); setEnd("");
     setSelectedImage(null);
@@ -135,6 +192,8 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   };
 
   const handleEdit = (banner: BannerItem) => {
+    setFrames(banner.story_frames ?? []);
+    setAdvertiser(banner.advertiser ?? ""); setErid(banner.erid ?? "");
     setChannels({
       web_enabled: banner.web_enabled ?? true,
       hero_enabled: banner.hero_enabled ?? true,
@@ -198,6 +257,16 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
       setError("Укажите HTTPS-ссылку на MP4 или выберите видео из медиатеки.");
       return;
     }
+    for (const [index, frame] of frames.entries()) {
+      if (!frame.file && !frame.image_url?.trim() && !frame.video_url?.trim()) {
+        setError(`Кадр ${index + 1} — добавьте фото или видео.`);
+        return;
+      }
+      if (frame.video_url?.trim() && !validStoryVideo(frame.video_url.trim())) {
+        setError(`Кадр ${index + 1} — укажите ссылку на MP4 из медиатеки или по HTTPS.`);
+        return;
+      }
+    }
     if (!Object.values(channels).some(Boolean)) {
       setError("Выберите хотя бы одно место показа баннера.");
       return;
@@ -230,7 +299,30 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
           setVideoUrl(video);
           setVideoFile(null);
         }
+        const ready = [...frames];
+        for (const [i, frame] of ready.entries()) {
+          const { file, ...saved } = frame;
+          if (!file) continue;
+          if (file.type === "video/mp4") {
+            saved.video_url = (await adminUploadApi.uploadStoryVideo(file, token)).url;
+          } else {
+            saved.image_url = (await adminUploadApi.uploadImage({ file, entity_type: "banner" }, token)).url;
+          }
+          ready[i] = saved;
+          setFrames([...ready]);
+        }
         const payload = {
+            advertiser: advertiser.trim() || null,
+            erid: erid.trim() || null,
+            story_frames: ready.map(frame => ({
+              title: frame.title?.trim() || null,
+              subtitle: frame.subtitle?.trim() || null,
+              button_text: frame.button_text?.trim() || null,
+              link: frame.link?.trim() || null,
+              image_url: frame.image_url?.trim() || null,
+              video_url: frame.video_url?.trim() || null,
+              duration_seconds: frame.duration_seconds ?? null,
+            })),
             story_video_url: video || null,
             ...channels,
             starts_at: timestamp(start),
@@ -336,7 +428,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
 
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
-              <label htmlFor="banner-badge" className="block text-xs font-semibold text-slate-700 mb-1">Текст бейджа</label>
+              <label htmlFor="banner-badge" className="block text-xs font-semibold text-slate-700 mb-1">Бейдж на сайте</label>
               <input
                 id="banner-badge"
                 maxLength={100}
@@ -504,6 +596,103 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                   : "История доступна в ленте историй. Включите этот раздел в настройках приложения."}
             </p>
           </fieldset>
+          <fieldset disabled={isPending} className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4">
+            <legend className="px-1 text-sm font-bold">Реклама в приложении</legend>
+            <p className="text-xs text-slate-600">Пометка «Реклама» видна на обложке и каждом кадре. При нажатии открываются сведения об акции.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold">Рекламодатель
+                <input className={filterClass} name="advertiser" value={advertiser} maxLength={255}
+                  onChange={e => setAdvertiser(e.target.value)} />
+              </label>
+              <label className="text-xs font-semibold">ERID
+                <input className={filterClass} name="erid" value={erid} maxLength={100} pattern="\S+"
+                  onChange={e => setErid(e.target.value)} />
+              </label>
+            </div>
+          </fieldset>
+          <fieldset disabled={isPending} className="min-w-0 space-y-4 rounded-xl border border-slate-200 p-4">
+            <legend className="px-1 text-sm font-bold">Кадры истории · {frames.length} из 20</legend>
+            <p className="text-xs leading-relaxed text-slate-600">
+              Пока список пуст, показывается обложка или одиночное видео. После добавления кадров покупатель увидит их по порядку.
+              Касание справа листает кадры, свайп переключает акции. Заголовок, ссылка и кнопка по умолчанию берутся из баннера.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex min-h-11 cursor-pointer items-center rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white">
+                Добавить фото и видео
+                <input className="sr-only" type="file" multiple name="frame-files" disabled={frames.length >= 20}
+                  accept="image/jpeg,image/png,image/webp,video/mp4" onChange={e => {
+                    const files = Array.from(e.target.files ?? []);
+                    e.target.value = "";
+                    if (!files.length) return;
+                    if (frames.length + files.length > 20) return setError("В серии может быть до 20 кадров.");
+                    const bad = files.find(file => !validateFrameFile(file));
+                    if (bad) return setError(`${bad.name} — выберите JPG, PNG, WebP до 5 МБ или MP4 до 20 МБ.`);
+                    setError(null);
+                    changeFrames([...frames, ...files.map(file => ({ file }))]);
+                  }} />
+              </label>
+              <button type="button" disabled={frames.length >= 20} className="min-h-11 text-sm font-semibold text-emerald-800"
+                onClick={() => changeFrames([...frames, {}])}>Добавить по ссылке</button>
+            </div>
+            {frames.map((frame, i) => {
+              const update = (patch: DraftFrame) => changeFrames(frames.map((item, n) => n === i ? { ...item, ...patch } : item));
+              const video = !!frame.video_url || frame.file?.type === "video/mp4";
+              return (
+                <section key={i} className="min-w-0 space-y-3 rounded-xl bg-slate-50 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-sm font-bold">Кадр {i + 1} · {video ? "Видео" : "Фото"}</h4>
+                    <div className="flex gap-2 text-sm font-semibold">
+                      <button type="button" aria-label={`Поднять кадр ${i+1}`} disabled={!i} className="size-10 rounded-lg bg-white disabled:opacity-40" onClick={() => moveFrame(i, -1)}>↑</button>
+                      <button type="button" aria-label={`Опустить кадр ${i+1}`} disabled={i === frames.length-1} className="size-10 rounded-lg bg-white disabled:opacity-40" onClick={() => moveFrame(i, 1)}>↓</button>
+                      <button type="button" aria-label={`Убрать кадр ${i+1}`} className="px-2 text-red-700" onClick={() => changeFrames(frames.filter((_, n) => n !== i))}>Убрать</button>
+                    </div>
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-3 sm:flex-row">
+                    <div className="max-w-32 shrink-0 space-y-2">
+                      <FramePreview frame={frame} />
+                      {frame.file && <p className="break-all text-xs">{frame.file.name}</p>}
+                      <label className="block cursor-pointer text-xs font-semibold text-emerald-800">Заменить файл
+                        <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,video/mp4" onChange={e => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!file) return;
+                          if (!validateFrameFile(file)) return setError("Выберите JPG, PNG, WebP до 5 МБ или MP4 до 20 МБ.");
+                          setError(null);
+                          update({ file, image_url: null, video_url: null });
+                        }} />
+                      </label>
+                    </div>
+                    <div className="grid min-w-0 flex-1 gap-3 text-xs font-semibold md:grid-cols-2">
+                      {(!frame.file || video) && <label>{video ? "Обложка видео" : "Фото"} · URL
+                        <input className={filterClass} value={frame.image_url ?? ""} maxLength={500}
+                          onChange={e => update({ image_url: e.target.value })} />
+                      </label>}
+                      {!frame.file && <label>Видео · URL MP4
+                        <input className={filterClass} value={frame.video_url ?? ""} maxLength={500}
+                          onChange={e => update({ video_url: e.target.value })} />
+                      </label>}
+                      <label>Заголовок
+                        <input className={filterClass} value={frame.title ?? ""} placeholder={title} maxLength={255} onChange={e => update({ title: e.target.value })} />
+                      </label>
+                      <label>Описание
+                        <textarea className={filterClass} value={frame.subtitle ?? ""} maxLength={500} onChange={e => update({ subtitle: e.target.value })} />
+                      </label>
+                      <label>Ссылка
+                        <input className={filterClass} value={frame.link ?? ""} placeholder={link} maxLength={500} onChange={e => update({ link: e.target.value })} />
+                      </label>
+                      <label>Кнопка
+                        <input className={filterClass} value={frame.button_text ?? ""} placeholder={buttonText || "К товарам"} maxLength={32} onChange={e => update({ button_text: e.target.value })} />
+                      </label>
+                      {!video && <label>Время показа фото, сек.
+                        <input className={filterClass} type="number" min={1} max={120} placeholder="Из настроек" value={frame.duration_seconds ?? ""}
+                          onChange={e => update({ duration_seconds: e.target.value ? Number(e.target.value) : null })} />
+                      </label>}
+                    </div>
+                  </div>
+                </section>
+              );
+            })}
+          </fieldset>
           <fieldset className="min-w-0 space-y-3 rounded-xl bg-slate-50 p-4">
             <legend className="text-sm font-bold">Места и время показа</legend>
             {channels.feed_enabled && (
@@ -632,7 +821,8 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               <BannerImage src={b.image_url || b.mobile_image_url} className="size-16 shrink-0 rounded-lg object-contain sm:size-20" />
             </div>
             <div className="mt-3 flex flex-wrap gap-1">
-              {b.story_video_url && <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs text-emerald-800">Видео</span>}
+              {Boolean(b.story_frames?.length) && <span className="text-xs font-bold text-emerald-800">Кадров · {b.story_frames?.length}</span>}
+              {!b.story_frames?.length && b.story_video_url && <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs text-emerald-800">Видео</span>}
               {placements.map(([key, label]) => (b[key] ?? defaults[key]) && (
                 <span key={key} className="rounded-md bg-slate-100 px-2 py-1 text-xs">{label}</span>
               ))}

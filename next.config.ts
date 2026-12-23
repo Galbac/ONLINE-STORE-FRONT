@@ -82,6 +82,7 @@ if (publicApiUrl) {
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  experimental: { middlewareClientMaxBodySize: "21mb" },
   // Keep authentication redirects on the request origin, including loopback IPs.
   skipMiddlewareUrlNormalize: true,
   devIndicators: false,

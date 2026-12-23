@@ -10,6 +10,8 @@ export interface DayScheduleItem {
 export type HomeSection = "shortcuts" | "account" | "stories" | "collections" | "discounts" | "feed" | "popular" | "catalog";
 
 export interface MobileHomeSettings {
+  account_tiles?: ("loyalty" | "favorites" | "orders" | "coupons")[];
+  support_topics?: string[];
   show_banner: boolean;
   store_map_enabled: boolean;
   nearby_stores_enabled: boolean;

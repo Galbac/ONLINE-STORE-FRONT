@@ -111,6 +111,13 @@ test("cart shelves can be hidden separately and old servers do not show unsuppor
   const before = { sections: ["catalog"], collection_ids: [], story_seconds: 10, shelf_limit: 12, show_banner: true,
     collections_title: "Подборки", discounts_title: "Скидки", popular_title: "Хиты" };
   assert.doesNotMatch(render(before), /Рекомендации в корзине/);
+  assert.doesNotMatch(render(before), /Добавить тему/);
+  const custom = { ...before, account_tiles: ["coupons", "orders"], support_topics: ["Мой чек", "Как вернуть товар"] };
+  const markup = render(custom);
+  assert.match(markup, /Мой чек/);
+  assert.match(markup, /Добавить тему/);
+  assert.ok(markup.indexOf("Выше — Купоны") >= 0 && markup.indexOf("Выше — Купоны") < markup.indexOf("Выше — Покупки"));
+  assert.deepEqual(plain(mobileHome.homeChanges(custom, { ...custom, support_topics: ["Мой чек"] })), { support_topics: ["Мой чек"] });
   const active = { ...before, cart_shelf: "popular", empty_cart_shelf: "discounts",
     cart_shelf_title: "К вашему заказу", empty_cart_shelf_title: "Акции недели" };
   const after = { ...active, cart_shelf: "off" };

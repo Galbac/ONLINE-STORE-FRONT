@@ -8,13 +8,17 @@ import { getStoredAdminAccessToken } from "@/shared/api";
 
 const titles: Record<HomeSection, string> = {
   shortcuts: "Быстрые действия",
-  account: "Бонусы, избранное и заказы",
+  account: "Кнопки профиля",
   stories: "Истории",
   collections: "Подборки категорий",
   discounts: "Товары со скидкой",
   feed: "Карточки акций",
   popular: "Популярные товары",
   catalog: "Каталог",
+};
+type Tile = NonNullable<MobileHomeSettings["account_tiles"]>[number];
+const tileNames: Record<Tile, string> = {
+  loyalty: "Бонусы", favorites: "Избранное", orders: "Покупки", coupons: "Купоны",
 };
 const control = "mt-1 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:border-emerald-600";
 const icon = "grid size-10 shrink-0 place-items-center rounded-lg hover:bg-slate-100 disabled:opacity-30";
@@ -58,7 +62,7 @@ export function MobileHomeEditor({ value, onChange, disabled }: {
   const [categories, setCategories] = useState<AdminCategoryListItemResponse[]>();
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { sections, collection_ids: ids } = value;
+  const { sections, collection_ids: ids, account_tiles: tiles, support_topics: topics } = value;
   const update = (patch: Partial<MobileHomeSettings>) => onChange({ ...value, ...patch });
   const load = async () => {
     if (categories || loading) return;
@@ -140,6 +144,46 @@ export function MobileHomeEditor({ value, onChange, disabled }: {
           </label>
         </div>
       </div>
+      {tiles && (
+        <section className="mt-5 border-t border-slate-200 pt-4">
+          <h3 className="text-sm font-bold">Быстрые кнопки в профиле и на главной</h3>
+          <p className="mt-1 text-xs text-slate-600">Выберите до трёх кнопок. Бонусы и купоны скрываются, когда соответствующая программа выключена. Порядок разделов выше влияет только на главную.</p>
+          {[...tiles, ...(Object.keys(tileNames) as Tile[]).filter(key => !tiles.includes(key))].map((key, index) => {
+            const active = tiles.includes(key);
+            return (
+              <div key={key} className="flex min-h-11 items-center gap-2">
+                <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4 shrink-0 accent-emerald-700" checked={active}
+                    disabled={active ? tiles.length === 1 : tiles.length >= 3}
+                    onChange={() => update({ account_tiles: active ? tiles.filter(item => item !== key) : [...tiles, key] })} />
+                  {tileNames[key]}
+                </label>
+                {active && <Arrows title={tileNames[key]} index={index} length={tiles.length}
+                  change={by => update({ account_tiles: move(tiles, index, by) })} />}
+              </div>
+            );
+          })}
+        </section>
+      )}
+      {topics && (
+        <section className="mt-5 space-y-2 border-t border-slate-200 pt-4">
+          <h3 className="text-sm font-bold">Темы обращений в приложении</h3>
+          <p className="text-xs text-slate-600">От 1 до 12 тем, по 2–60 символов. Существующие обращения сохранят исходные названия.</p>
+          {topics.map((topic, index) => (
+            <div className="flex flex-wrap items-center gap-1" key={index}>
+              <input aria-label={`Тема ${index + 1}`} required minLength={2} maxLength={60}
+                className={`${control} min-w-32 flex-1`} value={topic}
+                onChange={e => update({ support_topics: topics.map((v, i) => i === index ? e.target.value : v) })} />
+              <Arrows title={topic} index={index} length={topics.length}
+                change={by => update({ support_topics: move(topics, index, by) })} />
+              <button type="button" className={icon} disabled={topics.length === 1} aria-label={`Удалить тему ${index + 1}`}
+                onClick={() => update({ support_topics: topics.filter((_, i) => i !== index) })}><X size={17} /></button>
+            </div>
+          ))}
+          <button type="button" className="min-h-11 text-sm font-medium text-emerald-800 disabled:opacity-40"
+            disabled={topics.length >= 12} onClick={() => update({ support_topics: [...topics, ""] })}>Добавить тему</button>
+        </section>
+      )}
       {value.cart_shelf !== undefined && value.empty_cart_shelf !== undefined && (
         <section className="mt-5 border-t border-slate-200 pt-4">
           <h3 className="text-sm font-bold">Рекомендации в корзине</h3>

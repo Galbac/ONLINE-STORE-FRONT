@@ -11,6 +11,12 @@ import { useListPagination } from "@/shared/ui/pagination";
 import { Footer } from "@/widgets/footer";
 import { useDynamicStoreInfo } from "@/entities/settings";
 
+const pointForms = new Intl.PluralRules("ru-RU");
+const pointLabel = (n: number) => {
+  const form = pointForms.select(n);
+  return form === "one" ? "бонус" : form === "few" ? "бонуса" : "бонусов";
+};
+
 interface LoyaltyTransaction {
   id: number;
   amount: number;
@@ -61,31 +67,37 @@ export const ProfileLoyaltyPage = () => {
   const { page, setPage, limit, changeLimit } = useListPagination();
   const [retry, setRetry] = useState(0);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const [direction, setDirection] = useState<"all" | "credit" | "debit">("all");
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     const loadHistory = async () => {
       setLoadingHistory(true);
+      setHistoryFailed(false);
       setErrorMessage(null);
       try {
         const token = await ensureAccessToken();
         if (!token || signal.aborted) return;
-        const data = await apiClient.get<LoyaltyResponse>("/api/profile/loyalty", { page, limit }, {
+        const data = await apiClient.get<LoyaltyResponse>("/api/profile/loyalty", { page, limit, direction }, {
           Authorization: `Bearer ${token}`,
         }, { signal });
         if (signal.aborted) return;
         if (page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
         else setLoyalty(data);
       } catch (error: unknown) {
-        if (!signal.aborted) setErrorMessage(extractErrorMessage(error, "Не удалось загрузить бонусный счёт."));
+        if (!signal.aborted) {
+          setHistoryFailed(true);
+          setErrorMessage(extractErrorMessage(error, "Не удалось загрузить бонусный счёт."));
+        }
       } finally {
         if (!signal.aborted) setLoadingHistory(false);
       }
     };
     void loadHistory();
     return () => controller.abort();
-  }, [page, limit, setPage, retry]);
+  }, [page, limit, setPage, retry, direction]);
 
   useEffect(() => {
     let active = true;
@@ -199,7 +211,7 @@ export const ProfileLoyaltyPage = () => {
                   <span className="text-4xl sm:text-5xl font-black tracking-tight text-white">
                     {loyalty?.balance ?? 0}
                   </span>
-                  <span className="text-xl font-bold text-emerald-300">бонусов</span>
+                  <span className="text-xl font-bold text-emerald-300">{pointLabel(loyalty.balance)}</span>
                 </div>
                 <p className="mt-2 text-xs text-slate-300">{programDisabled ? "Бонусы сохраняются на счёте до возобновления программы." : "1 бонус = 1 ₽ скидки. Бонусы можно списать при оформлении заказа; доставка оплачивается отдельно."}</p>
               </div>
@@ -293,7 +305,18 @@ export const ProfileLoyaltyPage = () => {
           {/* Transactions history */}
           <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
             <h2 id="transactions" className="scroll-mt-48 text-lg font-extrabold text-slate-900 mb-6">История операций</h2>
-            {loyalty?.transactions && loyalty.transactions.length > 0 ? (
+            <div role="group" aria-label="Вид операции" className="mb-4 flex flex-wrap gap-2">
+              {([["all", "Все"], ["credit", "Пополнения"], ["debit", "Списания"]] as const).map(([key, title]) => (
+                <button key={key} type="button" aria-pressed={direction === key}
+                  className="min-h-10 rounded-full bg-slate-100 px-4 text-sm font-semibold text-slate-700 aria-pressed:bg-emerald-700 aria-pressed:text-white"
+                  onClick={() => { setDirection(key); setPage(1); }}>
+                  {title}
+                </button>
+              ))}
+            </div>
+            {loadingHistory ? <p role="status" className="py-6 text-sm text-slate-600">Загружаем операции…</p>
+              : historyFailed ? <Button onClick={() => setRetry(value => value + 1)}>Повторить загрузку</Button>
+              : loyalty.transactions.length > 0 ? (
               <div className="divide-y divide-slate-100">
                 {loyalty.transactions.map((t) => (
                   <div key={t.id} className="flex items-center justify-between py-4">
@@ -312,8 +335,9 @@ export const ProfileLoyaltyPage = () => {
                         </span>
                       </div>
                     </div>
-                    <span className={`text-sm font-black ${t.amount > 0 ? "text-emerald-700" : "text-slate-800"}`}>
-                      {t.amount > 0 ? `+${t.amount}` : t.amount} ₽
+                    <span className={`ml-2 shrink-0 text-right text-sm font-black ${t.amount > 0 ? "text-emerald-700" : "text-slate-800"}`}>
+                      {t.amount > 0 ? `+${t.amount}` : t.amount}
+                      <span className="block text-xs font-medium">{pointLabel(t.amount)}</span>
                     </span>
                   </div>
                 ))}
@@ -323,7 +347,7 @@ export const ProfileLoyaltyPage = () => {
               </div>
             ) : (
               <div className="py-8 text-center text-xs text-slate-400">
-                Пока нет операций. Оформите первый заказ, чтобы получить кэшбэк!
+                {direction === "all" ? "Операций пока нет." : direction === "credit" ? "Пополнений пока нет." : "Списаний пока нет."}
               </div>
             )}
           </div>

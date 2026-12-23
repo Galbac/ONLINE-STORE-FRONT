@@ -29,6 +29,7 @@ export interface MobileHomeSettings {
 export interface AdminSettingsResponse {
   mobile_home?: MobileHomeSettings;
   promo_codes_enabled?: boolean;
+  loyalty_program_enabled?: boolean;
   address?: string | null;
   currency: string;
   default_city?: string | null;

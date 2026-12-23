@@ -199,6 +199,12 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           {settings.promo_codes_enabled !== undefined && (
             <SelectBoolean defaultValue={settings.promo_codes_enabled} label="Приём промокодов" name="promo_codes_enabled" />
           )}
+          {settings.loyalty_program_enabled !== undefined && (
+            <div className="min-w-0">
+              <SelectBoolean defaultValue={settings.loyalty_program_enabled} label="Бонусная программа" name="loyalty_program_enabled" />
+              <p className="mt-1 text-xs text-slate-500">При отключении начисление и списание приостанавливаются. Баланс и история сохраняются.</p>
+            </div>
+          )}
           <SelectBoolean
             defaultValue={settings.maintenance_mode}
             label="Режим техобслуживания (сайт на паузе)"
@@ -564,6 +570,9 @@ const getSettingsPayload = (
   const payload: AdminSettingsPayload = {};
   if (formData.has("promo_codes_enabled") && currentSettings.promo_codes_enabled !== undefined) {
     addChangedField(payload, "promo_codes_enabled", getBooleanFormValue(formData, "promo_codes_enabled"), currentSettings.promo_codes_enabled);
+  }
+  if (formData.has("loyalty_program_enabled") && currentSettings.loyalty_program_enabled !== undefined) {
+    addChangedField(payload, "loyalty_program_enabled", getBooleanFormValue(formData, "loyalty_program_enabled"), currentSettings.loyalty_program_enabled);
   }
   if (currentSettings.customer_auth) {
     const auth = readCustomerAuth(formData, currentSettings.customer_auth);

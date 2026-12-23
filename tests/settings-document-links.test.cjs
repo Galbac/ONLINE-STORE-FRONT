@@ -120,6 +120,19 @@ test("cart shelves can be hidden separately and old servers do not show unsuppor
   assert.deepEqual(plain(mobileHome.homeChanges(active, after)), { cart_shelf: "off" });
 });
 
+test("loyalty only updates a supported switch after an explicit change", () => {
+  const form = new FormData();
+  const current = { loyalty_program_enabled: true, promo_codes_enabled: false };
+  assert.equal("loyalty_program_enabled" in getSettingsPayload(form, current, null), false);
+  form.set("loyalty_program_enabled", "false");
+  assert.equal("loyalty_program_enabled" in getSettingsPayload(form, {}, null), false);
+  const payload = getSettingsPayload(form, current, null);
+  assert.equal(payload.loyalty_program_enabled, false);
+  assert.equal("promo_codes_enabled" in payload, false);
+  form.set("loyalty_program_enabled", "true");
+  assert.equal("loyalty_program_enabled" in getSettingsPayload(form, current, null), false);
+});
+
 test("promo switch preserves the stored flag when omitted", () => {
   const form = new FormData();
   const current = { promo_codes_enabled: true };

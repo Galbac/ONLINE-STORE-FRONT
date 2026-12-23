@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronDown, PhoneCall } from "lucide-react";
+import { ArrowLeft, MessageSquareText, PhoneCall } from "lucide-react";
 import {
   authApi,
   type AccessChallenge,
@@ -12,14 +12,22 @@ import {
 } from "@/entities/auth";
 import { useStoreBranch, type PickupPointResponse } from "@/entities/delivery";
 import { useStoreSettings } from "@/entities/settings";
-import { extractErrorMessage } from "@/shared/api";
+import { extractErrorMessage, isApiErrorStatus } from "@/shared/api";
 import { loginLabels, ROUTES, type AuthChannel, type LoginMethod } from "@/shared/config";
 import { normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { isValidPassword } from "@/shared/lib/password";
 import { isAppStandalone } from "@/shared/lib/pwa-install";
 import { getSafeInternalPath } from "@/shared/lib/safe-redirect";
 import { getStoredAccessToken, storeAuthTokens } from "@/shared/ui";
-import { buttonClass, Code, inputClass, linkClass, Password, Phone } from "./Controls";
+import {
+  buttonClass,
+  CallDestination,
+  Code,
+  inputClass,
+  linkClass,
+  Password,
+  Phone,
+} from "./Controls";
 import { PersonalDetails } from "./PersonalDetails";
 
 type Mode = "login" | "registration" | "recovery";
@@ -50,14 +58,14 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
   const [selected, setSelected] = useState<LoginMethod>();
   const [step, setStep] = useState<Step>("start");
   const [challenge, setChallenge] = useState<AccessChallenge>();
+  const checkCall = useRef<(() => void) | null>(null);
+  const [checking, setChecking] = useState(false);
   const [remaining, setRemaining] = useState(0);
   const [ticket, setTicket] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [marketing, setMarketing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [next, setNext] = useState("");
@@ -74,25 +82,28 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
 
   const policy = channel && settings?.[channel];
   const methods: LoginMethod[] = policy?.[mode] ?? [];
+  const phoneMethods = (["sms", "call"] as const).filter((m) => methods.includes(m));
+  const preferred = mode === "recovery" ? methods[0] : (phoneMethods[0] ?? methods[0]);
   const method =
-    selected && (step !== "start" || methods.includes(selected))
-      ? selected
-      : ((channel === "app" ? methods.find((m) => m === "call" || m === "sms") : undefined) ??
-        methods[0]);
+    selected && (step !== "start" || methods.includes(selected)) ? selected : preferred;
+  const phoneStart = step === "start" && (method === "sms" || method === "call");
+  const alternatives = methods.filter((m) => m !== "sms" && m !== "call" && m !== method);
+  if (!phoneStart && phoneMethods[0]) alternatives.unshift(phoneMethods[0]);
+  const extraRegistration = policy?.registration.filter((m) => !policy.login.includes(m)) ?? [];
   const byEmail = method === "email" || method === "email_password";
   const withPassword = method === "email_password" || method === "phone_password";
   const canRegister =
     method && !withPassword && mode !== "recovery" && policy?.registration.includes(method);
   const login = byEmail ? email.trim().toLowerCase() : normalizePhoneNumber(phone);
 
-  function reset() {
+  const reset = useCallback(() => {
     setError("");
     setPassword("");
     setTicket("");
     setCode("");
     setChallenge(undefined);
     setStep("start");
-  }
+  }, []);
   const proceed = useCallback((result: AccessResult) => {
     if ("access_token" in result) return enter(result);
     if (result.step === "pending" || result.step === "verified") return;
@@ -103,25 +114,45 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
   }, []);
 
   useEffect(() => {
-    if (step !== "confirm" || !challenge?.call_phone || error) return;
+    if (step !== "confirm" || !challenge?.call_phone || busy) return;
     let active = true;
+    let pending = false;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
+      if (!active || pending || document.hidden) return;
+      clearTimeout(timer);
+      pending = true;
+      setChecking(true);
+      setError("");
       try {
         const response = await authApi.confirmAccess({ challenge_id: challenge.challenge_id });
         if (!active) return;
-        if ("step" in response && response.step === "pending") timer = setTimeout(poll, 3000);
-        else proceed(response);
+        if ("step" in response && response.step === "pending") {
+          if (!document.hidden) timer = setTimeout(poll, 5000);
+        } else proceed(response);
       } catch (e) {
-        if (active) setError(extractErrorMessage(e, "Не удалось проверить звонок"));
+        if (!active) return;
+        if ([403, 409, 410].some((status) => isApiErrorStatus(e, status))) reset();
+        setError(extractErrorMessage(e, "Не удалось проверить звонок"));
+      } finally {
+        pending = false;
+        if (active) setChecking(false);
       }
     };
-    timer = setTimeout(poll, 2500);
+    const onVisibilityChange = () => {
+      if (document.hidden) clearTimeout(timer);
+      else void poll();
+    };
+    checkCall.current = poll;
+    if (!document.hidden) timer = setTimeout(poll, 5000);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       active = false;
+      checkCall.current = null;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [challenge, step, error, proceed]);
+  }, [challenge, step, busy, proceed, reset]);
 
   useEffect(() => {
     if (step !== "confirm") return;
@@ -141,6 +172,7 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
     try {
       await action();
     } catch (e) {
+      if (isApiErrorStatus(e, 410) || (step === "confirm" && isApiErrorStatus(e, 403))) reset();
       setError(extractErrorMessage(e, "Не удалось продолжить. Попробуйте ещё раз."));
     } finally {
       setBusy(false);
@@ -173,21 +205,21 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
       </div>
     );
 
-  const requestChallenge = async () => {
-    if (withPassword) return;
+  const requestChallenge = async (via: LoginMethod = method) => {
+    if (via === "email_password" || via === "phone_password") return;
     const response = await authApi.startAccess({
       login,
       channel,
-      method,
+      method: via,
       purpose: mode === "recovery" ? "recovery" : "access",
     });
-    setSelected(method);
+    setSelected(via);
     setChallenge(response);
     setCode("");
     setRemaining(response.resend_after_seconds ?? 60);
     setStep("confirm");
   };
-  const submit = async () => {
+  const submit = async (via: LoginMethod) => {
     if (step === "confirm" && challenge) {
       if (!challenge.call_phone)
         proceed(await authApi.confirmAccess({ challenge_id: challenge.challenge_id, code }));
@@ -201,8 +233,7 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
     if (!byEmail && !/^\+7\d{10}$/.test(login)) return setError("Введите полный номер телефона");
     if (withPassword)
       return enter(await authApi.login({ login, password, channel, remember: true }));
-    if (canRegister && !consent) return setError("Дайте согласие на обработку персональных данных");
-    await requestChallenge();
+    await requestChallenge(via);
   };
 
   return (
@@ -214,14 +245,7 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
           busy={busy}
           error={error}
           cancel={reset}
-          finish={(data, store) =>
-            void run(() =>
-              complete(
-                { ...data, agreed_to_privacy: consent, marketing_consent: marketing },
-                store,
-              ),
-            )
-          }
+          finish={(data, store) => void run(() => complete(data, store))}
         />
       ) : step === "done" ? (
         <div className="space-y-5">
@@ -235,14 +259,20 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
           className="space-y-5"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(submit);
+            const button = (e.nativeEvent as SubmitEvent).submitter;
+            const via = button instanceof HTMLButtonElement ? button.value : "";
+            const choice =
+              phoneStart && (via === "sms" || via === "call") && methods.includes(via)
+                ? via
+                : method;
+            void run(() => submit(choice));
           }}
         >
           {step !== "start" && (
             <button
               className={linkClass + " flex items-center gap-2 text-sm"}
               type="button"
-              disabled={busy}
+              disabled={busy || checking}
               onClick={reset}
             >
               <ArrowLeft size={16} /> Начать заново
@@ -250,36 +280,22 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
           )}
           {step === "start" && (
             <>
-              <h1 className="text-2xl font-bold tracking-tight">{titles[mode]}</h1>
-              {mode === "login" && canRegister && (
-                <p className="text-sm text-slate-600">
-                  Если у вас ещё нет аккаунта, после подтверждения предложим создать его.
-                </p>
-              )}
-              {methods.length > 1 && (
-                <label className="relative block text-sm font-medium">
-                  Способ {mode === "login" ? "входа" : "подтверждения"}
-                  <select
-                    value={method}
-                    disabled={busy}
-                    className={inputClass + " appearance-none pr-10"}
-                    onChange={(e) => {
-                      reset();
-                      setSelected(e.target.value as LoginMethod);
-                    }}
-                  >
-                    {methods.map((m) => (
-                      <option value={m} key={m}>
-                        {loginLabels[m]}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    size={18}
-                    className="pointer-events-none absolute right-4 bottom-4 text-slate-500"
-                  />
-                </label>
-              )}
+              <div className="space-y-2">
+                <h1 className="text-2xl font-bold tracking-tight">
+                  {phoneStart && mode !== "recovery" && canRegister
+                    ? "Вход и регистрация"
+                    : titles[mode]}
+                </h1>
+                {phoneStart && mode !== "recovery" && canRegister ? (
+                  <p className="text-sm leading-relaxed text-slate-600">
+                    Подтвердите номер телефона. Если профиля ещё нет, предложим его создать.
+                  </p>
+                ) : mode === "login" && canRegister ? (
+                  <p className="text-sm text-slate-600">
+                    Если у вас ещё нет аккаунта, после подтверждения предложим создать его.
+                  </p>
+                ) : null}
+              </div>
               {byEmail ? (
                 <label className="block text-sm font-medium">
                   Электронная почта
@@ -294,7 +310,13 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
                   />
                 </label>
               ) : (
-                <Phone value={phone} change={setPhone} />
+                <Phone
+                  value={phone}
+                  change={(value) => {
+                    setPhone(value);
+                    setError("");
+                  }}
+                />
               )}
               {withPassword && <Password value={password} change={setPassword} />}
             </>
@@ -305,15 +327,13 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
               <div className="space-y-4">
                 <h1 className="text-2xl font-bold">Подтвердите номер</h1>
                 <p className="text-sm text-slate-600">
-                  Позвоните с номера {phone} на номер ниже. После проверки откроется следующий
-                  экран.
+                  Позвоните с номера <strong>{phone}</strong>. После звонка вернитесь на эту
+                  страницу. Мы проверим звонок автоматически.
                 </p>
-                <a className={buttonClass + " gap-2"} href={"tel:" + challenge.call_phone}>
-                  <PhoneCall size={18} /> {challenge.call_phone}
-                </a>
+                <CallDestination key={challenge.challenge_id} number={challenge.call_phone} />
                 {!error && (
                   <p role="status" className="text-center text-sm text-slate-500">
-                    Ожидаем звонок…
+                    {checking ? "Проверяем звонок…" : "Ожидаем звонок…"}
                   </p>
                 )}
               </div>
@@ -349,19 +369,79 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
               {error}
             </p>
           )}
-          {!(step === "confirm" && challenge?.call_phone) && (
-            <button type="submit" className={buttonClass} disabled={busy}>
-              {busy
-                ? "Подождите…"
-                : step === "start"
-                  ? withPassword
-                    ? "Войти"
-                    : method === "call"
-                      ? "Получить номер для звонка"
+          {phoneStart ? (
+            <div className="space-y-3">
+              {phoneMethods.map((via, i) => {
+                const Icon = via === "sms" ? MessageSquareText : PhoneCall;
+                return (
+                  <button
+                    key={via}
+                    type="submit"
+                    value={via}
+                    className={
+                      i === 0
+                        ? buttonClass + " gap-2"
+                        : "flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-base font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
+                    }
+                    disabled={busy}
+                  >
+                    <Icon size={18} aria-hidden />
+                    {via === "sms" ? "Получить код по СМС" : "Подтвердить звонком"}
+                  </button>
+                );
+              })}
+              {busy && (
+                <p role="status" className="text-center text-sm text-slate-600">
+                  Подождите…
+                </p>
+              )}
+            </div>
+          ) : (
+            !(step === "confirm" && challenge?.call_phone) && (
+              <button type="submit" className={buttonClass} disabled={busy}>
+                {busy
+                  ? "Подождите…"
+                  : step === "start"
+                    ? withPassword
+                      ? "Войти"
                       : "Получить код"
-                  : step === "recovery"
-                    ? "Сохранить пароль"
-                    : "Продолжить"}
+                    : step === "recovery"
+                      ? "Сохранить пароль"
+                      : "Продолжить"}
+              </button>
+            )
+          )}
+          {step === "start" && alternatives.length > 0 && (
+            <div className="space-y-3">
+              <p className="flex items-center gap-3 text-center text-xs text-slate-500 before:h-px before:flex-1 before:bg-slate-200 after:h-px after:flex-1 after:bg-slate-200">
+                {mode === "login" ? "Другие способы входа" : "Другие способы подтверждения"}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {alternatives.map((via) => (
+                  <button
+                    key={via}
+                    type="button"
+                    disabled={busy}
+                    className="min-h-11 rounded-full border border-slate-200 px-4 text-sm font-medium hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-50"
+                    onClick={() => {
+                      reset();
+                      setSelected(via);
+                    }}
+                  >
+                    {via === "sms" || via === "call" ? "По номеру телефона" : loginLabels[via]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {step === "confirm" && challenge?.call_phone && (
+            <button
+              type="button"
+              className={linkClass + " w-full text-sm"}
+              disabled={busy || checking}
+              onClick={() => checkCall.current?.()}
+            >
+              Проверить звонок
             </button>
           )}
           {step === "confirm" && (
@@ -369,61 +449,24 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
               type="button"
               className={linkClass + " w-full text-sm disabled:text-slate-500"}
               onClick={() => void run(requestChallenge)}
-              disabled={remaining > 0 || busy}
+              disabled={remaining > 0 || busy || checking}
             >
               {remaining > 0 ? "Повторный запрос через " + remaining + " с" : "Запросить повторно"}
             </button>
           )}
-          {step === "start" && canRegister && (
-            <div className="space-y-3 text-sm leading-5 text-slate-600">
-              <label className="flex items-start gap-3">
-                <input
-                  className="mt-0.5 size-5 shrink-0 accent-emerald-700"
-                  type="checkbox"
-                  checked={consent}
-                  onChange={(e) => {
-                    setConsent(e.target.checked);
-                    setError("");
-                  }}
-                />
-                <span>
-                  Даю{" "}
-                  <Link target="_blank" className={linkClass} href={ROUTES.PERSONAL_DATA_CONSENT}>
-                    согласие на обработку персональных данных
-                  </Link>{" "}
-                  и принимаю{" "}
-                  <Link target="_blank" className={linkClass} href={ROUTES.OFFER}>
-                    оферту
-                  </Link>
-                </span>
-              </label>
-              <label className="flex items-start gap-3">
-                <input
-                  className="mt-0.5 size-5 shrink-0 accent-emerald-700"
-                  type="checkbox"
-                  checked={marketing}
-                  onChange={(e) => setMarketing(e.target.checked)}
-                />
-                <span>Хочу получать информацию о скидках и акциях при регистрации</span>
-              </label>
-              <Link target="_blank" className={linkClass + " block text-xs"} href={ROUTES.PRIVACY}>
-                Политика конфиденциальности
-              </Link>
-            </div>
-          )}
           {(step === "start" || step === "bind") && (
-            <nav className="flex flex-wrap justify-between gap-3 border-t border-slate-100 pt-4 text-sm">
+            <nav className="flex flex-wrap justify-center gap-3 border-t border-slate-100 pt-4 text-sm empty:hidden">
               {mode !== "login" && (
                 <Link className={linkClass} href={ROUTES.LOGIN + next}>
                   Войти
                 </Link>
               )}
-              {mode === "login" && (
+              {mode === "login" && (extraRegistration.length > 0 || !phoneMethods.length) && (
                 <Link className={linkClass} href={ROUTES.REGISTER + next}>
                   Регистрация
                 </Link>
               )}
-              {mode !== "recovery" && (
+              {mode !== "recovery" && policy.login.some((m) => m.endsWith("_password")) && (
                 <Link className={linkClass} href={ROUTES.FORGOT_PASSWORD + next}>
                   Забыли пароль?
                 </Link>

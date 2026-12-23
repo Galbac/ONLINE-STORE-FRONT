@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, PhoneCall } from "lucide-react";
 import { handlePhoneInputChange } from "@/shared/lib/format/phone";
 
 export const inputClass =
@@ -22,6 +22,50 @@ export function Phone({ value, change }: { value: string; change: (value: string
         required
       />
     </label>
+  );
+}
+
+export function CallDestination({ number }: { number: string }) {
+  const [copied, setCopied] = useState<boolean>();
+  const label = number.replace(/^\+?7(\d{3})(\d{3})(\d{2})(\d{2})$/, "+7 $1 $2-$3-$4");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(number);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-200 p-3">
+      <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-slate-600">Номер для звонка</p>
+          <p className="mt-1 text-base font-bold tabular-nums select-all sm:text-lg">{label}</p>
+        </div>
+        <button
+          type="button"
+          aria-label="Скопировать номер"
+          onClick={copy}
+          className="grid size-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100"
+        >
+          {copied ? <Check size={18} className="text-emerald-700" /> : <Copy size={18} />}
+        </button>
+        <a
+          aria-label={"Позвонить на " + label}
+          className="grid size-11 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+          href={"tel:" + number}
+        >
+          <PhoneCall size={19} />
+        </a>
+      </div>
+      {copied !== undefined && (
+        <p role="status" className="mt-2 text-sm text-slate-600">
+          {copied ? "Номер скопирован" : "Выделите номер и скопируйте его вручную."}
+        </p>
+      )}
+    </div>
   );
 }
 

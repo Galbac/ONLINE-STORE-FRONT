@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ChevronLeft, ChevronRight, MapPin } from "lucide-react";
 import type { AccessComplete } from "@/entities/auth";
 import { deliveryApi, type PickupPointResponse } from "@/entities/delivery";
-import { profileFields, type ProfileField } from "@/shared/config";
+import { ROUTES, profileFields, type ProfileField } from "@/shared/config";
 import { normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { isValidPassword } from "@/shared/lib/password";
 import { buttonClass, inputClass, linkClass, Password, Phone } from "./Controls";
@@ -17,6 +18,8 @@ interface Props {
 }
 
 export function PersonalDetails({ required, byEmail, busy, error, cancel, finish }: Props) {
+  const [consent, setConsent] = useState(false);
+  const [marketing, setMarketing] = useState(false);
   const [page, setPage] = useState(0);
   const [fields, setFields] = useState({
     name: "",
@@ -53,6 +56,7 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
   const next = () => {
     const problems: Record<string, string> = {};
     if (page === 0) {
+      if (!consent) problems.consent = "Дайте согласие на обработку персональных данных";
       for (const key of names) {
         if (required.includes(key) && !fields[key].trim()) problems[key] = "Обязательное поле";
       }
@@ -75,6 +79,8 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
         email: fields.email || undefined,
         password: fields.password || undefined,
         pickup_point_id: store?.id,
+        agreed_to_privacy: consent,
+        marketing_consent: marketing,
       },
       store,
     );
@@ -155,6 +161,48 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
           {errors.password && (
             <p role="alert" className="text-sm text-red-700">
               {errors.password}
+            </p>
+          )}
+          <div className="space-y-3 text-sm leading-5 text-slate-600">
+            <label className="flex items-start gap-3">
+              <input
+                className="mt-0.5 size-5 shrink-0 accent-emerald-700"
+                type="checkbox"
+                checked={consent}
+                aria-required="true"
+                aria-invalid={!!errors.consent}
+                onChange={(e) => {
+                  setConsent(e.target.checked);
+                  setErrors((prev) => ({ ...prev, consent: "" }));
+                }}
+              />
+              <span>
+                Даю{" "}
+                <Link target="_blank" className={linkClass} href={ROUTES.PERSONAL_DATA_CONSENT}>
+                  согласие на обработку персональных данных
+                </Link>{" "}
+                и принимаю{" "}
+                <Link target="_blank" className={linkClass} href={ROUTES.OFFER}>
+                  оферту
+                </Link>
+              </span>
+            </label>
+            <label className="flex items-start gap-3">
+              <input
+                className="mt-0.5 size-5 shrink-0 accent-emerald-700"
+                type="checkbox"
+                checked={marketing}
+                onChange={(e) => setMarketing(e.target.checked)}
+              />
+              <span>Хочу получать информацию о скидках и акциях</span>
+            </label>
+            <Link target="_blank" className={linkClass + " block text-xs"} href={ROUTES.PRIVACY}>
+              Политика конфиденциальности
+            </Link>
+          </div>
+          {errors.consent && (
+            <p role="alert" className="text-sm text-red-700">
+              {errors.consent}
             </p>
           )}
         </>

@@ -75,6 +75,7 @@ export const AdminPromoCodeDetailsView = ({ promoCode }: AdminPromoCodeDetailsVi
           <Card title="Данные промокода">
             <div className="grid gap-4 md:grid-cols-2">
               <DetailRow label="Код" value={promoCode.code} />
+              <DetailRow label="Публикация в приложении" value={promoCode.show_in_app ? "Включена" : "Выключена"} />
               <DetailRow label="Название" value={promoCode.name ?? "-"} />
               <DetailRow label="Описание" value={promoCode.description ?? "-"} />
               <DetailRow label="Тип скидки" value={formatDiscountType(promoCode.discount_type)} />

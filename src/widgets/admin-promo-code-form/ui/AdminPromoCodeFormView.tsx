@@ -42,7 +42,7 @@ export const AdminPromoCodeFormView = ({
   const handleSubmit = (event: FormEvent<HTMLFormElement>, leaving: boolean) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
-    const payload = createPromoCodePayload(formData);
+    const payload = createPromoCodePayload(formData, promoCode?.show_in_app);
 
     setIsPending(true);
     setError(null);
@@ -197,6 +197,17 @@ export const AdminPromoCodeFormView = ({
                 label="Описание"
                 name="description"
               />
+              <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl bg-emerald-50 p-4">
+                <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-emerald-700" name="show_in_app"
+                  defaultChecked={promoCode?.show_in_app === true} />
+                <span className="min-w-0 text-sm font-bold">
+                  Показать в разделе «Купоны» приложения
+                  <span className="mt-1 block text-xs font-normal leading-relaxed text-slate-600">
+                    Все вошедшие покупатели увидят код, название, описание и условия скидки.
+                    Для персональных и служебных кодов оставьте выключенным.
+                  </span>
+                </span>
+              </label>
             </Card>
 
             <Card title="Ограничения по товарам">
@@ -386,8 +397,10 @@ const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "succe
   );
 };
 
-const createPromoCodePayload = (formData: FormData): AdminPromoCodePayload => {
+const createPromoCodePayload = (formData: FormData, published = false): AdminPromoCodePayload => {
+  const showInApp = formData.has("show_in_app");
   return {
+    ...(showInApp !== published ? { show_in_app: showInApp } : {}),
     category_ids: getNumberArrayFormValue(formData, "category_ids"),
     code: getRequiredFormValue(formData, "code"),
     description: getNullableFormValue(formData, "description"),

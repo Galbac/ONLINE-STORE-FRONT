@@ -152,6 +152,7 @@ const PromoCodeRow = ({ promoCode, canDelete }: { promoCode: AdminPromoCodeListI
       <TableCell label="Использований">{promoCode.usage_count.toLocaleString("ru-RU")}</TableCell>
       <TableCell label="Активность">
         <StatusPill active={promoCode.is_active} falseLabel="Неактивен" trueLabel="Активен" />
+        {promoCode.show_in_app && <p className="mt-1 text-xs font-semibold text-emerald-700">Купон в приложении</p>}
       </TableCell>
       <TableCell label="Период">
         <p>{formatNullableDate(promoCode.starts_at)}</p>

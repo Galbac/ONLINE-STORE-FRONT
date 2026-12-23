@@ -133,6 +133,21 @@ test("loyalty only updates a supported switch after an explicit change", () => {
   assert.equal("loyalty_program_enabled" in getSettingsPayload(form, current, null), false);
 });
 
+test("publishing a coupon requires opt-in and unrelated edits do not change visibility", () => {
+  const { createPromoCodePayload } = moduleFor("src/widgets/admin-promo-code-form/ui/AdminPromoCodeFormView.tsx", {
+    "@/shared/lib/useFormChanges": {}, react: {}, "react/jsx-runtime": require("react/jsx-runtime"),
+    "next/link": {}, "lucide-react": {}, "@/entities/admin-promo-code": {}, "@/shared/config": {},
+    "@/shared/api": {}, "@/shared/api/adminClient": {},
+  }, "\nexport { createPromoCodePayload };\n");
+  const form = new FormData();
+  assert.equal("show_in_app" in createPromoCodePayload(form), false);
+  form.set("show_in_app", "on");
+  assert.equal(createPromoCodePayload(form).show_in_app, true);
+  assert.equal("show_in_app" in createPromoCodePayload(form, true), false);
+  form.delete("show_in_app");
+  assert.equal(createPromoCodePayload(form, true).show_in_app, false);
+});
+
 test("promo switch preserves the stored flag when omitted", () => {
   const form = new FormData();
   const current = { promo_codes_enabled: true };

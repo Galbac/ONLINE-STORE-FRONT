@@ -12,6 +12,7 @@ export interface AdminPromoCodeCategoryResponse {
 }
 
 export interface AdminPromoCodeListItemResponse {
+  show_in_app?: boolean;
   code: string;
   discount_type: AdminPromoCodeDiscountType;
   discount_value: string;
@@ -35,6 +36,7 @@ export interface AdminPromoCodeListResponse {
 }
 
 export interface AdminPromoCodeDetailResponse {
+  show_in_app?: boolean;
   categories?: AdminPromoCodeCategoryResponse[];
   code: string;
   description?: string | null;

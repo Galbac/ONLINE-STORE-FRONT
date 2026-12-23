@@ -36,6 +36,7 @@ export interface AccessStart {
   login: string;
 }
 export interface AccessChallenge {
+  resend_after_seconds?: number;
   challenge_id: string;
   call_phone: string | null;
   expires_in: number;

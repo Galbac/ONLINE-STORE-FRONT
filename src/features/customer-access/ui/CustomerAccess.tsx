@@ -125,7 +125,7 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
 
   useEffect(() => {
     if (step !== "confirm") return;
-    const until = Date.now() + 60000;
+    const until = Date.now() + (challenge?.resend_after_seconds ?? 60) * 1000;
     const timer = setInterval(() => {
       const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
       setRemaining(seconds);
@@ -184,7 +184,7 @@ export function CustomerAccess({ mode }: { mode: Mode }) {
     setSelected(method);
     setChallenge(response);
     setCode("");
-    setRemaining(60);
+    setRemaining(response.resend_after_seconds ?? 60);
     setStep("confirm");
   };
   const submit = async () => {

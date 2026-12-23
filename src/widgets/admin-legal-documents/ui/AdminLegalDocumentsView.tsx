@@ -37,6 +37,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
   const [selectedSlug, setSelectedSlug] = useState<string>(
     initialActiveDoc?.slug || initialDocuments[0]?.slug || "offer",
   );
+  const website = documentLinks.find((item) => item.slug === selectedSlug)?.href;
   const [currentDoc, setCurrentDoc] = useState<LegalDocument | null>(initialActiveDoc);
   const [isLoadingDoc, setIsLoadingDoc] = useState<boolean>(!initialActiveDoc);
 
@@ -148,20 +149,22 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
             </h1>
           </div>
           <p className="text-text-secondary mt-1 text-sm">
-            Редактирование публичной оферты, политики конфиденциальности и согласий с форматированием в стиле Word.
+            Правила программы лояльности публикуются в приложении в разделе «О приложении».
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <a
-            href={documentLinks.find((item) => item.slug === selectedSlug)?.href}
-            target="_blank"
-            rel="noreferrer"
-            className="border-border bg-bg-primary hover:bg-bg-secondary text-text-primary inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition"
-          >
-            <ExternalLink size={14} />
-            Открыть на сайте
-          </a>
+          {website && (
+            <a
+              href={website}
+              target="_blank"
+              rel="noreferrer"
+              className="border-border bg-bg-primary hover:bg-bg-secondary text-text-primary inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition"
+            >
+              <ExternalLink size={14} />
+              Открыть на сайте
+            </a>
+          )}
 
           <button
             type="button"
@@ -245,7 +248,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
                   className="size-4 rounded accent-emerald-600"
                 />
                 <span className="font-bold text-text-primary">
-                  Отображать документ на сайте (активен)
+                  {selectedSlug === "loyalty" ? "Показывать правила в приложении" : "Показывать документ на сайте и в приложении"}
                 </span>
               </label>
 

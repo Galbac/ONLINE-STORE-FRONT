@@ -33,38 +33,10 @@ export default async function AdminLegalDocumentsPage() {
     );
   } catch {
     return (
-      <AdminLegalDocumentsView
-        initialDocuments={[
-          {
-            slug: "offer",
-            title: "Публичная оферта",
-            description: "Документ описывает основные условия заказа, оплаты, доставки, самовывоза, возврата и взаимодействия покупателя с продавцом.",
-            is_active: true,
-            updated_date: null,
-          },
-          {
-            slug: "privacy",
-            title: "Политика конфиденциальности",
-            description: "Политика обработки персональных данных (152-ФЗ).",
-            is_active: true,
-            updated_date: null,
-          },
-          {
-            slug: "personal-data-consent",
-            title: "Согласие на обработку ПД",
-            description: "Согласие на обработку персональных данных.",
-            is_active: true,
-            updated_date: null,
-          },
-          {
-            slug: "cookies",
-            title: "Политика cookies",
-            description: "Политика использования cookies на сайте.",
-            is_active: true,
-            updated_date: null,
-          },
-        ]}
-      />
+      <section role="alert" className="space-y-3 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">
+        <p>Не удалось загрузить список документов.</p>
+        <a href={ROUTES.ADMIN_LEGAL_DOCUMENTS} className="font-bold underline">Повторить загрузку</a>
+      </section>
     );
   }
 }

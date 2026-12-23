@@ -20,6 +20,10 @@ export interface MobileHomeSettings {
   discounts_title: string;
   popular_title: string;
   shelf_limit: number;
+  cart_shelf: "off" | "discounts" | "popular";
+  empty_cart_shelf: "off" | "discounts" | "popular";
+  cart_shelf_title: string;
+  empty_cart_shelf_title: string;
 }
 
 export interface AdminSettingsResponse {

@@ -140,6 +140,38 @@ export function MobileHomeEditor({ value, onChange, disabled }: {
           </label>
         </div>
       </div>
+      {value.cart_shelf !== undefined && value.empty_cart_shelf !== undefined && (
+        <section className="mt-5 border-t border-slate-200 pt-4">
+          <h3 className="text-sm font-bold">Рекомендации в корзине</h3>
+          <p className="mt-1 text-xs text-slate-600">Покажем доступные в выбранном магазине товары, которых ещё нет в корзине. Количество задаётся в поле «Товаров на полке».</p>
+          <div className="mt-3 grid gap-4 lg:grid-cols-2">
+            {(["empty_cart_shelf", "cart_shelf"] as const).map(key => {
+              const field = `${key}_title` as const;
+              return (
+                <fieldset key={key} className="min-w-0 space-y-3 rounded-lg bg-slate-50 p-3">
+                  <legend className="float-left w-full text-sm font-bold">{key === "cart_shelf" ? "В корзине есть товары" : "Пустая корзина"}</legend>
+                  <label className="block clear-both pt-2 text-sm font-medium">
+                    Какие товары показать
+                    <select className={control} value={value[key]}
+                      onChange={e => update({ [key]: e.target.value })}>
+                      <option value="discounts">Со скидкой</option>
+                      <option value="popular">Популярные</option>
+                      <option value="off">Скрыть подборку</option>
+                    </select>
+                  </label>
+                  {value[key] !== "off" && (
+                    <label className="block text-sm font-medium">
+                      Заголовок подборки
+                      <input className={control} required maxLength={40} pattern=".*\S.*" value={value[field]}
+                        onChange={e => update({ [field]: e.target.value })} />
+                    </label>
+                  )}
+                </fieldset>
+              );
+            })}
+          </div>
+        </section>
+      )}
       <details className="mt-4 border-t border-slate-200 pt-4" onToggle={e => { if (e.currentTarget.open) void load(); }}>
         <summary className="cursor-pointer text-sm font-bold">Категории в подборках · {ids.length || "Автоматически"}</summary>
         <p className="my-2 text-xs text-slate-600">Выберите до 24 категорий. Если список пуст, приложение возьмёт первые доступные категории в порядке каталога.</p>

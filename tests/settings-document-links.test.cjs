@@ -25,7 +25,7 @@ test("legal documents use fixed names and routes", () => {
 });
 
 const mobileHome = moduleFor("src/widgets/admin-settings/ui/MobileHomeEditor.tsx", {
-  react: {}, "react/jsx-runtime": require("react/jsx-runtime"), "lucide-react": {},
+  react: require("react"), "react/jsx-runtime": require("react/jsx-runtime"), "lucide-react": require("lucide-react"),
   "@/entities/admin-category": {}, "@/shared/api": {},
 });
 
@@ -101,6 +101,23 @@ test("mobile home preserves unchanged settings and selection order", () => {
   assert.deepEqual(plain(mobileHome.homeChanges(before, { ...before, collection_ids: reordered })), { collection_ids: [31, 27, 40] });
   assert.deepEqual(plain(mobileHome.homeChanges(before, structuredClone(before))), {});
   assert.deepEqual(plain(mobileHome.homeChanges(before, { ...before, show_banner: false, collection_ids: [] })), { show_banner: false, collection_ids: [] });
+});
+
+test("cart shelves can be hidden separately and old servers do not show unsupported controls", () => {
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const render = value => renderToStaticMarkup(require("react").createElement(mobileHome.MobileHomeEditor, {
+    value, disabled: false, onChange() {},
+  }));
+  const before = { sections: ["catalog"], collection_ids: [], story_seconds: 10, shelf_limit: 12, show_banner: true,
+    collections_title: "Подборки", discounts_title: "Скидки", popular_title: "Хиты" };
+  assert.doesNotMatch(render(before), /Рекомендации в корзине/);
+  const active = { ...before, cart_shelf: "popular", empty_cart_shelf: "discounts",
+    cart_shelf_title: "К вашему заказу", empty_cart_shelf_title: "Акции недели" };
+  const after = { ...active, cart_shelf: "off" };
+  assert.match(render(active), /К вашему заказу/);
+  assert.match(render(after), /Акции недели/);
+  assert.doesNotMatch(render(after), /К вашему заказу/);
+  assert.deepEqual(plain(mobileHome.homeChanges(active, after)), { cart_shelf: "off" });
 });
 
 test("promo switch preserves the stored flag when omitted", () => {

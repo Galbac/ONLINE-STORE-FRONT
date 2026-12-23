@@ -17,8 +17,9 @@ const placements = [
   ["web_enabled", "Сайт"],
   ["hero_enabled", "Приложение · верхний баннер"],
   ["stories_enabled", "Приложение · истории"],
+  ["feed_enabled", "Приложение · карточка в ленте"],
 ] as const;
-const defaults = { web_enabled: true, hero_enabled: true, stories_enabled: true };
+const defaults = { web_enabled: true, hero_enabled: true, stories_enabled: true, feed_enabled: false };
 const moscow = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit",
   hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
@@ -114,6 +115,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
       web_enabled: banner.web_enabled ?? true,
       hero_enabled: banner.hero_enabled ?? true,
       stories_enabled: banner.stories_enabled ?? true,
+      feed_enabled: banner.feed_enabled ?? false,
     });
     setStart(localTime(banner.starts_at));
     setEnd(localTime(banner.ends_at));
@@ -248,7 +250,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Маркетинговые баннеры</h1>
-          <p className="text-xs text-slate-500">На сайте показываются первые три доступных баннера. В приложении отдельно настраиваются верхний баннер и истории.</p>
+          <p className="text-xs text-slate-500">На сайте показываются первые три доступных баннера. В приложении отдельно настраиваются верхний баннер, истории и карточки в ленте.</p>
         </div>
 
         <Button disabled={isPending} onClick={() => guardNavigation(() => { resetForm(); setShowCreate(!showCreate); })} className="gap-2">
@@ -415,6 +417,9 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
           </div>
           <fieldset className="min-w-0 space-y-3 rounded-xl bg-slate-50 p-4">
             <legend className="text-sm font-bold">Места и время показа</legend>
+            {channels.feed_enabled && (
+              <p className="text-xs text-slate-600">В настройках приложения включите раздел «Карточки акций» и выберите его место в ленте.</p>
+            )}
             <div className="flex flex-wrap gap-x-5 gap-y-2">
               {placements.map(([key, label]) => (
                 <label key={key} className="flex min-h-9 items-center gap-2 text-sm">
@@ -538,7 +543,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               <BannerImage src={b.image_url || b.mobile_image_url} className="size-16 shrink-0 rounded-lg object-contain sm:size-20" />
             </div>
             <div className="mt-3 flex flex-wrap gap-1">
-              {placements.map(([key, label]) => b[key] !== false && (
+              {placements.map(([key, label]) => (b[key] ?? defaults[key]) && (
                 <span key={key} className="rounded-md bg-slate-100 px-2 py-1 text-xs">{label}</span>
               ))}
             </div>

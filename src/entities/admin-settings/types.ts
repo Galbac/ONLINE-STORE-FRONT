@@ -7,7 +7,7 @@ export interface DayScheduleItem {
   close_time: string | null;
 }
 
-export type HomeSection = "shortcuts" | "account" | "stories" | "collections" | "discounts" | "popular" | "catalog";
+export type HomeSection = "shortcuts" | "account" | "stories" | "collections" | "discounts" | "feed" | "popular" | "catalog";
 
 export interface MobileHomeSettings {
   show_banner: boolean;

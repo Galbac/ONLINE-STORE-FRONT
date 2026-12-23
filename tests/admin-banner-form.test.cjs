@@ -196,3 +196,18 @@ test("cancel mobile replacement or restore fallback without deleting any media",
   assert.deepEqual(f.calls, [["/api/admin/banners/45", "#059669", "/media/main.png"]]);
   assert.equal(f.patches[0].mobile_image_url, null);
 });
+
+test("feed campaigns need explicit opt-in and can run without any other placement", async () => {
+  const f = fixture(true);
+  const channel = name => f.nodes(f.render()).find(n => n.props.name === name);
+  assert.equal(channel("feed_enabled").props.checked, false);
+  for (const name of ["web_enabled", "hero_enabled", "stories_enabled"]) {
+    channel(name).props.onChange({ target: { checked: false } });
+  }
+  channel("feed_enabled").props.onChange({ target: { checked: true } });
+  await f.save();
+  assert.equal(f.patches[0].feed_enabled, true);
+  assert.equal(f.patches[0].stories_enabled, false);
+  assert.equal(f.patches[0].hero_enabled, false);
+  assert.equal(f.patches[0].web_enabled, false);
+});

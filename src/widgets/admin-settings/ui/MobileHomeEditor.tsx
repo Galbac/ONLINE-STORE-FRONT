@@ -12,6 +12,7 @@ const titles: Record<HomeSection, string> = {
   stories: "Истории",
   collections: "Подборки категорий",
   discounts: "Товары со скидкой",
+  feed: "Карточки акций",
   popular: "Популярные товары",
   catalog: "Каталог",
 };

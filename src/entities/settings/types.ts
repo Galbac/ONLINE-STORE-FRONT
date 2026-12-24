@@ -11,6 +11,7 @@ export interface PublicStoreSettingsResponse {
   inn?: string | null;
   ogrn?: string | null;
   phone?: string | null;
+  whatsapp_phone?: string | null;
   email?: string | null;
   address?: string | null;
   working_hours?: string | null;

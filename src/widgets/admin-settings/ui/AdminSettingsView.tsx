@@ -142,6 +142,13 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           </fieldset>
           <Input defaultValue={settings.phone ?? undefined} label="Телефон" name="phone" />
           <Input
+            defaultValue={settings.whatsapp_phone ?? undefined}
+            label="WhatsApp поддержки"
+            name="whatsapp_phone"
+            type="tel"
+            placeholder="Номер с кодом страны"
+          />
+          <Input
             defaultValue={settings.email ?? undefined}
             label="Электронная почта"
             name="email"
@@ -557,6 +564,7 @@ const getSettingsPayload = (
     online_payment_enabled: getBooleanFormValue(formData, "online_payment_enabled"),
     pay_on_delivery_enabled: getBooleanFormValue(formData, "pay_on_delivery_enabled"),
     phone: formData.get("phone") ? normalizePhoneNumber(getRequiredFormValue(formData, "phone")) || null : null,
+    whatsapp_phone: normalizePhoneNumber(getNullableFormValue(formData, "whatsapp_phone")) || null,
     pickup_enabled: getBooleanFormValue(formData, "pickup_enabled"),
     shop_name: getRequiredFormValue(formData, "shop_name"),
     working_hours: getNullableFormValue(formData, "working_hours"),
@@ -620,6 +628,7 @@ const getSettingsPayload = (
     currentSettings.pay_on_delivery_enabled,
   );
   addChangedField(payload, "phone", nextSettings.phone, normalizePhoneNumber(currentSettings.phone ?? "") || null);
+  addChangedField(payload, "whatsapp_phone", nextSettings.whatsapp_phone, normalizePhoneNumber(currentSettings.whatsapp_phone ?? "") || null);
   addChangedField(
     payload,
     "pickup_enabled",

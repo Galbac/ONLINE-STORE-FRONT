@@ -45,6 +45,7 @@ export interface AdminSettingsResponse {
   online_payment_enabled: boolean;
   pay_on_delivery_enabled: boolean;
   phone?: string | null;
+  whatsapp_phone?: string | null;
   pickup_enabled: boolean;
   shop_name: string;
   customer_auth?: CustomerAuthSettings;

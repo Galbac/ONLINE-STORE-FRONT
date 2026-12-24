@@ -120,7 +120,10 @@ export function SearchDiagnostics({ checking, setChecking, overview, canUpdate, 
         {providers.map(id => {
           const state = overview.providers[id];
           return <div key={id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-3 text-sm last:pb-0 @2xl:grid-cols-[12rem_auto_1fr_auto]">
-            <h3 className="font-semibold">{names[id]}</h3>
+            <div><h3 className="font-semibold">{names[id]}</h3>
+              {state.measured > 0 && <p className="mt-1 text-xs text-text-secondary">
+                С подсказками {Math.round(state.successful * 100 / state.measured)}% · {state.average_ms} мс · Отклонено {state.rejected}
+              </p>}</div>
             <div className="justify-self-start"><Badge status={state.configured ? state.status : "unconfigured"} /></div>
             <span className="col-start-1 text-xs text-text-secondary tabular-nums @2xl:col-start-auto @2xl:text-right">
               {state.checked_at && state.configured ? <>

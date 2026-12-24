@@ -7,6 +7,7 @@ import { MapPin } from "lucide-react";
 import { adminApiClient, apiClient, API_ENDPOINTS } from "@/shared/api";
 
 export interface Suggestion {
+  warning?: string;
   parent_city?: string;
   map_center?: [number, number] | null;
   requires_confirmation?: boolean;
@@ -30,6 +31,7 @@ type Props = {
   required?: boolean;
   city?: string;
   street?: string;
+  entrance?: string;
   invalid?: boolean;
   placeholder?: string;
   onChange: (value: string) => void;
@@ -38,7 +40,7 @@ type Props = {
 
 type Result = { provider: string | null; items: Suggestion[] };
 
-export function AddressInput({ value, name, label, city = "", street, admin, delivery, invalid, required = true, placeholder, onChange, onSelect }: Props) {
+export function AddressInput({ value, name, label, city = "", street, entrance, admin, delivery, invalid, required = true, placeholder, onChange, onSelect }: Props) {
   const id = useId();
   const ref = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<Suggestion | null>(null);
@@ -54,7 +56,7 @@ export function AddressInput({ value, name, label, city = "", street, admin, del
     if (!editing || !value.trim() || query.length < 3 || query.length > 200) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
-      const data = { query, city, kind };
+      const data = { query, city, kind, entrance: entrance?.trim().slice(0, 20) ?? "" };
       try {
         const url = admin ? API_ENDPOINTS.ADMIN.ADDRESS_SEARCH + "/suggest"
           : delivery ? API_ENDPOINTS.DELIVERY.ADDRESS_SUGGEST : API_ENDPOINTS.PROFILE.ADDRESS_SUGGEST;
@@ -70,7 +72,7 @@ export function AddressInput({ value, name, label, city = "", street, admin, del
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [admin, city, delivery, editing, kind, query, value]);
+  }, [admin, city, delivery, editing, entrance, kind, query, value]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -165,6 +167,7 @@ export function AddressInput({ value, name, label, city = "", street, admin, del
                 <MapPin size={16} className="shrink-0 text-emerald-700" />
                 <span>{addressLine(item) || item.city}
                   {item.street && <span className="block text-xs text-slate-500">{[item.parent_city, item.city].filter(Boolean).join(", ")}</span>}
+                  {item.warning && <span className="block text-xs text-amber-800">{item.warning}</span>}
                   {item.requires_confirmation && <span className="block text-xs font-semibold text-amber-800">
                     {delivery ? "Нет точных координат дома" : "Уточнить точку на карте"}
                   </span>}

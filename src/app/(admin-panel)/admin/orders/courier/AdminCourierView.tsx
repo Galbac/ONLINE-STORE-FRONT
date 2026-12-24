@@ -21,6 +21,7 @@ interface CourierOrderItem {
   created_at: string;
   payment_status?: string | null;
   address?: {
+    has_photo?: boolean;
     latitude?: number | null; longitude?: number | null;
     city: string; street: string; house: string;
     building?: string | null; apartment?: string | null; entrance?: string | null;
@@ -32,6 +33,42 @@ interface CourierOrderItem {
 }
 
 export interface ListResult { items: CourierOrderItem[]; pages: number }
+
+function AddressActions({ order }: { order: CourierOrderItem }) {
+  const [photo, setPhoto] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [reported, setReported] = useState(false);
+  const action = async (report: boolean) => {
+    if (busy || (report && !window.confirm("Сообщить об ошибке и отправить адрес на повторную проверку?"))) return;
+    setBusy(true);
+    setMessage("");
+    const url = "/api/admin/orders/" + order.id;
+    const headers = { Authorization: "Bearer " + getStoredAdminAccessToken() };
+    try {
+      if (report) {
+        await adminApiClient.post(url + "/report-address", {}, headers);
+        setReported(true);
+      } else {
+        const result = await adminApiClient.get<{ jpeg: string }>(url + "/entrance-photo", {}, headers);
+        setPhoto("data:image/jpeg;base64," + result.jpeg);
+      }
+    } catch (error) {
+      setMessage(getAdminErrorMessage(error, "Не удалось выполнить действие"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold">
+    {order.address?.has_photo && <button type="button" disabled={busy} className="text-accent-primary"
+      onClick={() => photo ? setPhoto("") : void action(false)}>{photo ? "Скрыть фото" : "Фото подъезда"}</button>}
+    <button type="button" disabled={busy || reported} className="text-amber-800" onClick={() => void action(true)}>
+      {reported ? "Адрес отправлен на проверку" : "Ошибка в адресе"}</button>
+    {message && <p className="text-rose-700" role="alert">{message}</p>}
+    {photo && <div role="img" aria-label="Фото подъезда"
+      className="h-64 w-full rounded-xl bg-contain bg-center bg-no-repeat" style={{ backgroundImage: "url(" + photo + ")" }} />}
+  </div>;
+}
 
 export default function AdminCourierView({ initialData }: { initialData: ListResult | null }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -150,6 +187,7 @@ export default function AdminCourierView({ initialData }: { initialData: ListRes
                   <span>Оплата: {formatPaymentStatus(o.payment_status)}</span>
                 </div>
                 <p className="mt-3 text-sm font-semibold">Адрес: {o.address ? [o.address.city, o.address.street, `д. ${o.address.house}`, o.address.building && `корп. ${o.address.building}`, o.address.apartment && `кв. ${o.address.apartment}`].filter(Boolean).join(", ") : "не указан"}</p>
+                {o.address && <AddressActions key={o.id} order={o} />}
                 {o.address && <DeliveryPointLink {...o.address} />}
                 {o.address ? <p className="mt-1 text-xs text-slate-600">{[o.address.entrance && `Подъезд ${o.address.entrance}`, o.address.floor && `этаж ${o.address.floor}`, o.address.intercom && `домофон ${o.address.intercom}`, o.address.comment].filter(Boolean).join(" · ")}</p> : null}
                 {o.comment ? <p className="mt-1 text-xs text-slate-600">Комментарий: {o.comment}</p> : null}

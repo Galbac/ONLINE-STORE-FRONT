@@ -87,3 +87,9 @@ test("preserve the confirmed delivery point and clear both coordinates after mov
   assert.equal(addressPayload(home).latitude, null);
   assert.equal(addressPayload(home).longitude, null);
 });
+
+test("entrance photo is left untouched, replaced or explicitly removed", () => {
+  assert.equal("entrance_photo" in addressPayload(home), false);
+  assert.equal(addressPayload({ ...home, photo: "base64" }).entrance_photo, "base64");
+  assert.equal(addressPayload({ ...home, photo: null }).entrance_photo, null);
+});

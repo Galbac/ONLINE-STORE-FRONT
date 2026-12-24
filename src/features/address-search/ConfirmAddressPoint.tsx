@@ -15,6 +15,8 @@ export function ConfirmAddressPoint({ item, onCancel, onConfirm }: Props) {
   const dialog = useModalFocus<HTMLDivElement>(true, onCancel);
   const root = useRef<HTMLDivElement>(null);
   const [point, setPoint] = useState<[number, number] | null>(null);
+  const locate = useRef<() => void>(() => {});
+  const [geoError, setGeoError] = useState(false);
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -34,6 +36,16 @@ export function ConfirmAddressPoint({ item, onCancel, onConfirm }: Props) {
         marker.setLatLng([lat, lng]).addTo(map);
         setPoint([lat, lng]);
       };
+      locate.current = () => {
+        setGeoError(false);
+        if (!navigator.geolocation) return setGeoError(true);
+        navigator.geolocation.getCurrentPosition(({ coords }) => {
+          if (disposed) return;
+          const position = L.latLng(coords.latitude, coords.longitude);
+          map.setView(position, 18);
+          select(position);
+        }, () => { if (!disposed) setGeoError(true); }, { enableHighAccuracy: true, timeout: 10000 });
+      };
       map.on("click", e => select(e.latlng));
       map.on("keydown", e => {
         if (e.originalEvent.key === "Enter" && e.originalEvent.target === root.current) {
@@ -51,9 +63,11 @@ export function ConfirmAddressPoint({ item, onCancel, onConfirm }: Props) {
       onClick={e => e.stopPropagation()}>
       <h3 className="text-lg font-bold">Уточните точку на карте</h3>
       <p className="mt-1 text-sm">{[item.parent_city, item.city, item.street, item.house, item.building && "корп. " + item.building].filter(Boolean).join(", ")}</p>
-      <p className="mb-3 mt-2 text-sm text-slate-600">Точных координат нет. Нажмите на нужный дом, затем подтвердите точку.</p>
+      <p className="mb-3 mt-2 text-sm text-slate-600">{item.warning || "Уточните адрес"}. Нажмите на нужный дом, затем подтвердите точку.</p>
       <div ref={root} aria-label="Карта. Стрелки для перемещения, Enter для выбора центра"
         className="isolate h-[42dvh] min-h-44 rounded-xl" />
+      <button type="button" onClick={() => locate.current()} className="mt-3 text-sm font-semibold text-accent-primary">Моё местоположение</button>
+      {geoError && <p role="alert" className="text-sm text-amber-800">Геолокация недоступна. Укажите дом на карте.</p>}
       {error && <p role="alert" className="mt-2 text-sm text-rose-700">Карта не загрузилась. Проверьте соединение.</p>}
       <div className="mt-4 flex justify-between gap-2">
         <button type="button" className="rounded-lg px-3 text-sm font-semibold" onClick={onCancel}>Отмена</button>

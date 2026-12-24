@@ -10,6 +10,7 @@ import {
   type Channel, type Overview, type Provider, type Route,
 } from "./api";
 import { button, caption, chain, field, heading, hint, panel, shortName, switchProvider } from "./presentation";
+import { AddressReviews } from "./AddressReviews";
 import { SearchDiagnostics } from "./SearchDiagnostics";
 import { SearchStatistics, SettingsHistory } from "./SearchStatistics";
 
@@ -137,7 +138,7 @@ export function AddressSearchSettings({ initial, canUpdate }: { initial: Overvie
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-end gap-4">
           <p className={hint + " min-w-0 flex-[1_1_32rem]"}>
-            Если сервис не нашёл адрес или вернул ошибку, поиск продолжит резервный. При задержке дольше 500 мс оба сервиса ищут параллельно.
+            Для города и улицы резерв подключается при ошибке, пустом ответе или задержке свыше 500 мс. Для дома сначала проверяем справочник, затем сравниваем ответы всех выбранных сервисов. При расхождении более 100 м просим уточнить точку.
           </p>
           {canUpdate && <button className={button + " w-full sm:w-40"} disabled={!dirty || saving} onClick={save}>
             <Save size={16} />{saving ? "Сохранение…" : "Сохранить"}
@@ -147,6 +148,7 @@ export function AddressSearchSettings({ initial, canUpdate }: { initial: Overvie
       </div>
       <SearchDiagnostics checking={checking} setChecking={setChecking} overview={overview} canUpdate={canUpdate} refreshing={refreshing} refresh={refresh} />
       {loadError && <p role="alert" className="text-sm text-error">{loadError}</p>}
+      {canUpdate && <AddressReviews />}
       <SearchStatistics overview={overview} days={days} refreshing={refreshing} checking={!!checking} refresh={refresh} />
       {canUpdate && <SettingsHistory key={JSON.stringify(saved)} />}
     </div>

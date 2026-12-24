@@ -51,6 +51,7 @@ export interface ProfileSummaryResponse {
 }
 
 export interface AddressCreateRequest {
+  entrance_photo?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   title?: string | null;
@@ -83,6 +84,7 @@ export interface AddressUpdateRequest {
 }
 
 export interface AddressResponse {
+  has_photo?: boolean;
   latitude?: number | null;
   longitude?: number | null;
   id: number;

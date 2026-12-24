@@ -16,6 +16,10 @@ type State = {
   checked_at: string | null;
   elapsed_ms: number | null;
   requests: number;
+  measured: number;
+  successful: number;
+  rejected: number;
+  average_ms: number;
 };
 type Usage = {
   searches: number;
@@ -57,3 +61,15 @@ export const savePreferences = (data: Preferences) => adminApiClient.patch<Prefe
 export const checkProviders = (data: CheckQuery) => adminApiClient.post<CheckQuery, Check[]>(url + "/check", data);
 export const getHistory = (limit: number, before?: number) =>
   adminApiClient.get<Change[]>(url + "/history", { limit, before });
+
+export type Review = Suggestion & {
+  id: number; entrance: string; reason: string; attempts: number;
+  deliveries: number; updated_date: string; verified: boolean;
+};
+export const getReviews = (verified: boolean, offset: number) =>
+  adminApiClient.get<Review[]>(url + "/reviews", { verified, offset });
+export const verifyPoint = (review: Review, point: Suggestion) =>
+  adminApiClient.patch<Pick<Review, "latitude" | "longitude" | "updated_date">, Review>(
+    url + "/reviews/" + review.id,
+    { updated_date: review.updated_date, latitude: point.latitude, longitude: point.longitude },
+  );

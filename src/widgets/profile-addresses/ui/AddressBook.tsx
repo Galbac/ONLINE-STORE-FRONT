@@ -27,6 +27,7 @@ interface Props {
 
 const mapResponseToAddress = (item: AddressResponse): Address => ({
   id: String(item.id),
+  hasPhoto: !!item.has_photo,
   title: item.title ?? undefined,
   city: item.city,
   street: item.street,

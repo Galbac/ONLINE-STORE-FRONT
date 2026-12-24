@@ -1,8 +1,9 @@
 "use client";
 
+import { apiClient, API_ENDPOINTS } from "@/shared/api";
 import { useStoreBranch } from "@/entities/delivery";
 import { useDynamicStoreInfo } from "@/entities/settings";
-import { AddressInput, type Suggestion } from "@/features/address-search";
+import { ConfirmAddressPoint, AddressInput, type Suggestion } from "@/features/address-search";
 import { guardNavigation, useUnsavedChanges } from "@/shared/lib/useUnsavedChanges";
 
 import { createPortal } from "react-dom";
@@ -81,13 +82,58 @@ const AddressForm = ({
     isDefault: initialData?.isDefault ?? false,
   });
 
-  const unchanged = (Object.keys(formData) as (keyof FormState)[]).every(key =>
+  const [manual, setManual] = useState<Suggestion | null>(null);
+  const [entranceNotice, setEntranceNotice] = useState("");
+  const [photo, setPhoto] = useState<string | null | undefined>();
+  const [photoError, setPhotoError] = useState("");
+  const [reading, setReading] = useState(false);
+  const attach = async (file: File) => {
+    setReading(true);
+    setPhotoError("");
+    try {
+      if (file.size > 12 * 1024 * 1024) throw Error();
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(1, 960 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw Error();
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      const value = canvas.toDataURL("image/jpeg", 0.78).split(",")[1];
+      if (!value || value.length > 1400000) throw Error();
+      setPhoto(value);
+    } catch {
+      setPhotoError("Не удалось прикрепить снимок. Выберите фото до 12 МБ.");
+    } finally {
+      setReading(false);
+    }
+  };
+  const unchanged = photo === undefined && (Object.keys(formData) as (keyof FormState)[]).every(key =>
     formData[key] === (initialData?.[key] ?? (key === "latitude" || key === "longitude" ? null : key === "isDefault" ? false : key === "city" ? defaultCity : "")));
   const [errors, setErrors] = useState<FormErrors>({});
 
   const selectAddress = ({ city, street, house, building, latitude, longitude }: Suggestion) => {
     setFormData(prev => ({ ...prev, city, street, house, building, latitude, longitude }));
     setErrors({});
+  };
+
+  const findEntrance = async () => {
+    const { city, street, house, building, entrance } = formData;
+    const data = { city, query: [street, house, building && "корп. " + building].filter(Boolean).join(" "),
+      entrance, local_only: true };
+    setEntranceNotice("");
+    try {
+      const result = await apiClient.post<typeof data, { items: Suggestion[] }>(API_ENDPOINTS.PROFILE.ADDRESS_SUGGEST, data);
+      const match = result.items[0];
+      if (match && match.latitude != null && match.longitude != null) {
+        setFormData(prev => prev === formData ? { ...prev, latitude: match.latitude, longitude: match.longitude } : prev);
+        setEntranceNotice("Точка подъезда найдена");
+      } else setEntranceNotice("В справочнике нет этого подъезда. Точку можно выбрать на карте.");
+    } catch {
+      setEntranceNotice("Поиск недоступен. Точку можно выбрать на карте.");
+    }
   };
 
   const validate = (): boolean => {
@@ -105,10 +151,11 @@ const AddressForm = ({
 
   const handleSubmit = async (e?: FormEvent<HTMLFormElement>) => {
     e?.preventDefault();
-    if (isSubmitting || !validate()) return false;
+    if (reading || isSubmitting || !validate()) return false;
 
     return onSave(
       {
+        ...(photo !== undefined && { photo }),
         latitude: formData.latitude,
         longitude: formData.longitude,
         title: formData.title.trim() || undefined,
@@ -187,7 +234,7 @@ const AddressForm = ({
               {errors.street && <span role="alert" className="mt-1 block text-xs text-rose-500">{errors.street}</span>}
             </div>
             <div>
-              <AddressInput label="Дом" name="house" city={formData.city} street={formData.street}
+              <AddressInput label="Дом" name="house" entrance={formData.entrance} city={formData.city} street={formData.street}
                 value={formData.house} placeholder="12" invalid={!!errors.house} onSelect={selectAddress}
                 onChange={house => {
                   setFormData({ ...formData, house, latitude: null, longitude: null });
@@ -239,7 +286,10 @@ const AddressForm = ({
                 type="text"
                 id={`${formId}-entrance`}
               value={formData.entrance}
-                onChange={(e) => setFormData({ ...formData, entrance: e.target.value })}
+                onChange={(e) => {
+                  setEntranceNotice("");
+                  setFormData({ ...formData, entrance: e.target.value, ...(formData.entrance && { latitude: null, longitude: null }) });
+                }}
                 className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all outline-hidden"
                 placeholder="1"
               />
@@ -272,6 +322,29 @@ const AddressForm = ({
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center gap-3 text-sm font-semibold text-emerald-800">
+            <button type="button" className="rounded-xl bg-emerald-50 p-3"
+              onClick={() => setManual({ ...formData, map_center: formData.latitude != null && formData.longitude != null
+                ? [formData.latitude, formData.longitude] : null })}>
+              {formData.latitude != null ? "Уточнить точку" : "Указать точку на карте"}</button>
+            {formData.entrance.trim() && formData.house && formData.street && formData.city &&
+              <button type="button" className="rounded-xl bg-emerald-50 p-3" onClick={() => void findEntrance()}>Найти подъезд</button>}
+            {entranceNotice && <span role="status">{entranceNotice}</span>}
+            <label className="cursor-pointer rounded-xl bg-emerald-50 p-3">
+              {reading ? "Подготовка…" : "Фото подъезда"}
+              <input type="file" className="sr-only" accept="image/*" disabled={reading || isSubmitting}
+                onChange={event => {
+                  const file = event.target.files?.[0];
+                  if (file) void attach(file);
+                  event.target.value = "";
+                }} />
+            </label>
+            {(photo || (photo === undefined && initialData?.hasPhoto)) &&
+              <button type="button" className="text-rose-700" onClick={() => setPhoto(null)}>Удалить фото</button>}
+            {photoError && <span className="text-rose-700" role="alert">{photoError}</span>}
+          </div>
+          {manual && createPortal(<ConfirmAddressPoint item={manual} onCancel={() => setManual(null)}
+            onConfirm={point => { selectAddress(point); setManual(null); }} />, document.body)}
           {/* Comment */}
           <div>
             <label htmlFor={`${formId}-comment`} className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -315,7 +388,7 @@ const AddressForm = ({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || (!!initialData && unchanged)}
+              disabled={reading || isSubmitting || (!!initialData && unchanged)}
               className="flex-1 sm:flex-none px-3 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-xs transition-all active:scale-[0.98] cursor-pointer disabled:opacity-70 disabled:cursor-wait"
             >
               {isSubmitting

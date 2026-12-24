@@ -2,6 +2,7 @@ import type { AddressCreateRequest } from "@/entities/profile";
 import type { Address } from "./types";
 
 export const addressPayload = (data: Omit<Address, "id">): AddressCreateRequest => ({
+  ...(data.photo !== undefined && { entrance_photo: data.photo }),
   title: data.title?.trim() || null,
   city: data.city,
   street: data.street,

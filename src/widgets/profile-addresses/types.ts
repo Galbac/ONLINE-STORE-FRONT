@@ -1,4 +1,6 @@
 export interface Address {
+  hasPhoto?: boolean;
+  photo?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   id: string;

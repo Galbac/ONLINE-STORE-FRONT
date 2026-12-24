@@ -30,6 +30,8 @@ const mapResponseToAddress = (item: AddressResponse): Address => ({
   title: item.title ?? undefined,
   city: item.city,
   street: item.street,
+  latitude: item.latitude ?? null,
+  longitude: item.longitude ?? null,
   house: item.house,
   building: item.building ?? undefined,
   apartment: item.apartment ?? undefined,

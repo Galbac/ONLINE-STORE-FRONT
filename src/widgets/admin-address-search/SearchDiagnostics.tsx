@@ -6,14 +6,15 @@ import { checkProviders, names, providers, type Check, type CheckQuery, type Ove
 import { button, caption, dateTime, field, heading, hint, iconButton, panel } from "./presentation";
 
 const labels = {
-  ok: "Доступен", empty: "Нет совпадений", timeout: "Время вышло", limit: "Лимит запросов",
+  ok: "Доступен", hint: "Уточнить на карте", filtered: "Все варианты отклонены",
+  empty: "Провайдер не вернул адресов", timeout: "Время вышло", limit: "Лимит запросов",
   error: "Ошибка", unconfigured: "Не подключён",
 };
 const controlAddress = "Кизляр, улица Победы, дом 87А";
 
 function Badge({ status }: { status: Status | null }) {
   const color = status === "ok" ? "bg-accent-primary text-white"
-    : status === "empty" ? "bg-amber-100 text-amber-900"
+    : status === "empty" || status === "hint" || status === "filtered" ? "bg-amber-100 text-amber-900"
     : !status || status === "unconfigured" ? "bg-slate-100 text-text-secondary" : "bg-rose-100 text-rose-800";
   return <span className={"inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold " + color}>
     {status ? labels[status] : "Не проверен"}
@@ -88,10 +89,25 @@ export function SearchDiagnostics({ checking, setChecking, overview, canUpdate, 
             <strong className="font-semibold">{names[result.provider]}</strong>
             <Badge status={result.status} />
             {result.elapsed_ms > 0 && <span className="text-xs text-text-muted tabular-nums">{result.elapsed_ms} мс</span>}
-            {result.provider === "photon" && !!result.items.length && <a className="ml-auto text-xs text-text-muted underline underline-offset-2" href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>}
+            {!!result.candidates?.length && <span className="text-xs text-text-muted">
+              Получено {result.candidates.length} · В выдаче {result.items.length}
+            </span>}
+            {result.provider === "photon" && !!(result.candidates?.length || result.items.length) && <a className="ml-auto text-xs text-text-muted underline underline-offset-2" href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>}
           </div>
+          {!!result.candidates?.length && <details className="mt-3" open={result.status !== "ok"}>
+            <summary className="cursor-pointer font-medium">Ответ провайдера и причины отбора</summary>
+            <ul className="mt-2 divide-y divide-border">
+              {result.candidates.map((candidate, i) => <li key={i} className="break-words py-2">
+                <span className={candidate.decision === "accepted" ? "text-emerald-700" :
+                  candidate.decision === "hint" ? "text-amber-800" : "text-rose-700"}>
+                  {{ accepted: "Принят", rejected: "Отклонён", hint: "Подсказка" }[candidate.decision]}
+                </span> · {candidate.title}
+                {candidate.reason && <p className="mt-1 text-xs text-text-secondary">{candidate.reason}</p>}
+              </li>)}
+            </ul>
+          </details>}
           <ul className="mt-2 list-disc space-y-1 pl-5 text-text-secondary marker:text-slate-400 empty:hidden">
-            {result.items.map((item, i) => <li className="break-words" key={i}>{[item.city, addressLine(item)].filter(Boolean).join(", ")}</li>)}
+            {result.items.map((item, i) => <li className="break-words" key={i}>{[item.parent_city, item.city, addressLine(item)].filter(Boolean).join(", ")}</li>)}
           </ul>
         </div>)}
       </div>

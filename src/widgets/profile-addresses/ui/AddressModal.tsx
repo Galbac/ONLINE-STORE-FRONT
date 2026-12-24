@@ -22,6 +22,8 @@ interface AddressModalProps {
 }
 
 interface FormState {
+  latitude: number | null;
+  longitude: number | null;
   title: string;
   city: string;
   street: string;
@@ -64,6 +66,8 @@ const AddressForm = ({
   const close = () => guardNavigation(onClose);
   const dialogRef = useModalFocus<HTMLDivElement>(isOpen, close, !isSubmitting);
   const [formData, setFormData] = useState<FormState>({
+    latitude: initialData?.latitude ?? null,
+    longitude: initialData?.longitude ?? null,
     title: initialData?.title ?? "",
     city: initialData?.city || defaultCity,
     street: initialData?.street ?? "",
@@ -78,11 +82,11 @@ const AddressForm = ({
   });
 
   const unchanged = (Object.keys(formData) as (keyof FormState)[]).every(key =>
-    formData[key] === (initialData?.[key] ?? (key === "isDefault" ? false : key === "city" ? defaultCity : "")));
+    formData[key] === (initialData?.[key] ?? (key === "latitude" || key === "longitude" ? null : key === "isDefault" ? false : key === "city" ? defaultCity : "")));
   const [errors, setErrors] = useState<FormErrors>({});
 
-  const selectAddress = ({ city, street, house, building }: Suggestion) => {
-    setFormData(prev => ({ ...prev, city, street, house, building }));
+  const selectAddress = ({ city, street, house, building, latitude, longitude }: Suggestion) => {
+    setFormData(prev => ({ ...prev, city, street, house, building, latitude, longitude }));
     setErrors({});
   };
 
@@ -105,6 +109,8 @@ const AddressForm = ({
 
     return onSave(
       {
+        latitude: formData.latitude,
+        longitude: formData.longitude,
         title: formData.title.trim() || undefined,
         city: formData.city.trim(),
         street: formData.street.trim(),
@@ -167,15 +173,15 @@ const AddressForm = ({
           </label>
           <AddressInput label="Город" name="city" value={formData.city} placeholder="Введите город"
             invalid={!!errors.city}
-            onChange={city => { setFormData({ ...formData, city }); setErrors(prev => ({ ...prev, city: undefined })); }}
-            onSelect={item => { setFormData({ ...formData, city: item.city }); setErrors(prev => ({ ...prev, city: undefined })); }} />
+            onChange={city => { setFormData({ ...formData, city, latitude: null, longitude: null }); setErrors(prev => ({ ...prev, city: undefined })); }}
+            onSelect={item => { setFormData({ ...formData, city: item.city, latitude: null, longitude: null }); setErrors(prev => ({ ...prev, city: undefined })); }} />
           {errors.city && <span role="alert" className="block text-xs text-rose-500">{errors.city}</span>}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               <AddressInput label="Улица" name="street" city={formData.city} value={formData.street}
                 placeholder="Улица или улица и дом" invalid={!!errors.street} onSelect={selectAddress}
                 onChange={street => {
-                  setFormData({ ...formData, street });
+                  setFormData({ ...formData, street, latitude: null, longitude: null });
                   setErrors(prev => ({ ...prev, street: undefined }));
                 }} />
               {errors.street && <span role="alert" className="mt-1 block text-xs text-rose-500">{errors.street}</span>}
@@ -184,7 +190,7 @@ const AddressForm = ({
               <AddressInput label="Дом" name="house" city={formData.city} street={formData.street}
                 value={formData.house} placeholder="12" invalid={!!errors.house} onSelect={selectAddress}
                 onChange={house => {
-                  setFormData({ ...formData, house });
+                  setFormData({ ...formData, house, latitude: null, longitude: null });
                   setErrors(prev => ({ ...prev, house: undefined }));
                 }} />
               {errors.house && (
@@ -202,12 +208,14 @@ const AddressForm = ({
               id={`${formId}-building`}
               value={formData.building}
               maxLength={50}
-              onChange={(e) => setFormData({ ...formData, building: e.target.value })}
+              onChange={(e) => setFormData({ ...formData, building: e.target.value, latitude: null, longitude: null })}
               className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 transition-all outline-hidden"
               placeholder="Корпус или строение"
             />
           </div>
 
+          {formData.latitude != null && formData.longitude != null &&
+            <p className="text-xs font-semibold text-emerald-700">Точка доставки выбрана</p>}
           {/* Apartment, Entrance, Floor, Intercom */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>

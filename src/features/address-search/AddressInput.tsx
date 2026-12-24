@@ -2,10 +2,14 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ConfirmAddressPoint } from "./ConfirmAddressPoint";
 import { MapPin } from "lucide-react";
 import { adminApiClient, apiClient, API_ENDPOINTS } from "@/shared/api";
 
 export interface Suggestion {
+  parent_city?: string;
+  map_center?: [number, number] | null;
+  requires_confirmation?: boolean;
   city: string;
   street: string;
   house: string;
@@ -37,6 +41,7 @@ type Result = { provider: string | null; items: Suggestion[] };
 export function AddressInput({ value, name, label, city = "", street, admin, delivery, invalid, required = true, placeholder, onChange, onSelect }: Props) {
   const id = useId();
   const ref = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<Suggestion | null>(null);
   const [editing, setEditing] = useState(false);
   const [active, setActive] = useState(-1);
   const [response, setResponse] = useState<Result | null>(null);
@@ -104,10 +109,13 @@ export function AddressInput({ value, name, label, city = "", street, admin, del
   };
   const choose = (item: Suggestion) => {
     close();
-    onSelect(item);
+    if (item.requires_confirmation && !delivery) setPending(item);
+    else onSelect(item);
   };
   return (
     <div className="min-w-0">
+      {pending && createPortal(<ConfirmAddressPoint item={pending} onCancel={() => setPending(null)}
+        onConfirm={item => { setPending(null); onSelect(item); }} />, document.body)}
       <label htmlFor={id} className={admin ? "mb-2 block text-sm font-bold" : "mb-1.5 block text-xs font-semibold text-slate-700"}>
         {label}{!admin && <span className="text-rose-500"> *</span>}
       </label>
@@ -156,7 +164,10 @@ export function AddressInput({ value, name, label, city = "", street, admin, del
               >
                 <MapPin size={16} className="shrink-0 text-emerald-700" />
                 <span>{addressLine(item) || item.city}
-                  {item.street && <span className="block text-xs text-slate-500">{item.city}</span>}
+                  {item.street && <span className="block text-xs text-slate-500">{[item.parent_city, item.city].filter(Boolean).join(", ")}</span>}
+                  {item.requires_confirmation && <span className="block text-xs font-semibold text-amber-800">
+                    {delivery ? "Нет точных координат дома" : "Уточнить точку на карте"}
+                  </span>}
                 </span>
               </button>
             ))}

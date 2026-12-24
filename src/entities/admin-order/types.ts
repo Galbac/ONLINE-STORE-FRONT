@@ -20,6 +20,8 @@ export interface AdminOrderCustomerResponse {
 }
 
 export interface AdminOrderAddressResponse {
+  latitude?: number | null;
+  longitude?: number | null;
   building?: string | null;
   entrance?: string | null;
   floor?: string | null;

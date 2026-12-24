@@ -9,7 +9,7 @@ export const providers = Object.keys(names) as Provider[];
 export const sections = Object.keys(channels) as Channel[];
 export type Route = { primary: Provider; automatic: boolean; first: Provider | null; second: Provider | null };
 export type Preferences = Record<Channel, Route>;
-export type Status = "ok" | "empty" | "unconfigured" | "timeout" | "error" | "limit";
+export type Status = "ok" | "hint" | "filtered" | "empty" | "unconfigured" | "timeout" | "error" | "limit";
 type State = {
   configured: boolean;
   status: Status | null;
@@ -46,7 +46,8 @@ export type Change = {
   current: Preferences;
   previous: Preferences | null;
 };
-export type Check = { provider: Provider; status: Status; items: Suggestion[]; elapsed_ms: number };
+type Candidate = { title: string; decision: "accepted" | "hint" | "rejected"; reason: string };
+export type Check = { candidates?: Candidate[]; provider: Provider; status: Status; items: Suggestion[]; elapsed_ms: number };
 export type CheckQuery = { query: string; provider: Provider | null; kind: "city" | "address" };
 
 const url = API_ENDPOINTS.ADMIN.ADDRESS_SEARCH;

@@ -78,3 +78,12 @@ test("editing a delivery location invalidates quotes and slots even with the sam
   assert.equal(deliveryAddressKey({ ...home, title: "Дача", is_default: false }), key);
   assert.equal(deliveryAddressKey(undefined), null);
 });
+
+test("preserve the confirmed delivery point and clear both coordinates after moving", () => {
+  const location = { latitude: 42.971, longitude: 47.46 };
+  const saved = addressPayload({ ...home, ...location });
+  assert.equal(saved.latitude, location.latitude);
+  assert.equal(saved.longitude, location.longitude);
+  assert.equal(addressPayload(home).latitude, null);
+  assert.equal(addressPayload(home).longitude, null);
+});

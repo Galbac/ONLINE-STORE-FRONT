@@ -51,6 +51,8 @@ export interface ProfileSummaryResponse {
 }
 
 export interface AddressCreateRequest {
+  latitude?: number | null;
+  longitude?: number | null;
   title?: string | null;
   city: string;
   street: string;
@@ -65,6 +67,8 @@ export interface AddressCreateRequest {
 }
 
 export interface AddressUpdateRequest {
+  latitude?: number | null;
+  longitude?: number | null;
   title?: string | null;
   city?: string | null;
   street?: string | null;
@@ -79,6 +83,8 @@ export interface AddressUpdateRequest {
 }
 
 export interface AddressResponse {
+  latitude?: number | null;
+  longitude?: number | null;
   id: number;
   title?: string | null;
   city: string;

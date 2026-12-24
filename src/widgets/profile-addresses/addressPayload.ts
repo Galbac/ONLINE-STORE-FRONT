@@ -5,6 +5,8 @@ export const addressPayload = (data: Omit<Address, "id">): AddressCreateRequest 
   title: data.title?.trim() || null,
   city: data.city,
   street: data.street,
+  latitude: data.latitude ?? null,
+  longitude: data.longitude ?? null,
   house: data.house,
   building: data.building ?? null,
   apartment: data.apartment ?? null,

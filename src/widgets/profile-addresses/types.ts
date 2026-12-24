@@ -1,4 +1,6 @@
 export interface Address {
+  latitude?: number | null;
+  longitude?: number | null;
   id: string;
   title?: string | undefined;
   city: string;

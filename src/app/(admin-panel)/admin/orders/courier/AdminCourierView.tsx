@@ -1,5 +1,7 @@
 "use client";
 
+import { DeliveryPointLink } from "@/features/address-search";
+
 import { Pagination, useListPagination, useListRequest } from "@/shared/ui/pagination";
 import { useCallback, useState, useTransition } from "react";
 import { useVisibleRefresh } from "@/shared/lib/hooks";
@@ -19,6 +21,7 @@ interface CourierOrderItem {
   created_at: string;
   payment_status?: string | null;
   address?: {
+    latitude?: number | null; longitude?: number | null;
     city: string; street: string; house: string;
     building?: string | null; apartment?: string | null; entrance?: string | null;
     floor?: string | null; intercom?: string | null; comment?: string | null;
@@ -147,6 +150,7 @@ export default function AdminCourierView({ initialData }: { initialData: ListRes
                   <span>Оплата: {formatPaymentStatus(o.payment_status)}</span>
                 </div>
                 <p className="mt-3 text-sm font-semibold">Адрес: {o.address ? [o.address.city, o.address.street, `д. ${o.address.house}`, o.address.building && `корп. ${o.address.building}`, o.address.apartment && `кв. ${o.address.apartment}`].filter(Boolean).join(", ") : "не указан"}</p>
+                {o.address && <DeliveryPointLink {...o.address} />}
                 {o.address ? <p className="mt-1 text-xs text-slate-600">{[o.address.entrance && `Подъезд ${o.address.entrance}`, o.address.floor && `этаж ${o.address.floor}`, o.address.intercom && `домофон ${o.address.intercom}`, o.address.comment].filter(Boolean).join(" · ")}</p> : null}
                 {o.comment ? <p className="mt-1 text-xs text-slate-600">Комментарий: {o.comment}</p> : null}
                 {o.leave_at_door ? <p className="mt-1 text-xs font-semibold">Оставить у двери</p> : null}

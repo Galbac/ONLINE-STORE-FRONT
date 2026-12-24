@@ -1,5 +1,7 @@
 "use client";
 
+import { DeliveryPointLink } from "@/features/address-search";
+
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 
 import { confirmAction } from "@/shared/ui/action-dialog";
@@ -403,7 +405,10 @@ export const AdminOrderDetailsView = ({
             <div className="grid gap-4 md:grid-cols-2">
               <DetailRow label="Тип" value={formatDeliveryType(order.delivery_type)} />
               <DetailRow label="Стоимость" value={toPriceFormat(order.delivery_price)} />
-              <DetailRow label="Адрес" value={formatDeliveryAddress(order)} />
+              <div>
+                <DetailRow label="Адрес" value={formatDeliveryAddress(order)} />
+                {order.address && <DeliveryPointLink {...order.address} />}
+              </div>
               <DetailRow label="Пункт самовывоза" value={formatPickupPoint(order)} />
               <DetailRow label="Дата получения" value={order.delivery_date
                 ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", dateStyle: "long" }).format(new Date(order.delivery_date))

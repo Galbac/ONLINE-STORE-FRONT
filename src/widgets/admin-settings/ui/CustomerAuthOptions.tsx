@@ -52,7 +52,7 @@ export function readCustomerAuth(form: FormData, previous: CustomerAuthSettings)
 
 export function CustomerAuthOptions({ value }: { value: CustomerAuthSettings }) {
   return (
-    <section className="space-y-3 md:col-span-2 xl:col-span-3">
+    <section id="store-auth" tabIndex={-1} className="scroll-mt-24 space-y-3 md:col-span-2 xl:col-span-3">
       <h3 className="font-bold">Авторизация и регистрация</h3>
       <p className="text-xs leading-relaxed text-slate-600">
         СМС и звонок работают и для входа, и для регистрации. После подтверждения номера

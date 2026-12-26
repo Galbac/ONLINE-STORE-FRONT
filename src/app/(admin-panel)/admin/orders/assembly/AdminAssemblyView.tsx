@@ -5,9 +5,9 @@ import { useCallback, useState, useTransition } from "react";
 import { useVisibleRefresh } from "@/shared/lib/hooks";
 import Link from "next/link";
 import { CheckCircle2, Play, Printer } from "lucide-react";
-import { adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
+import { API_ENDPOINTS, adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
-import { toPriceFormat } from "@/shared/lib/format";
+import { formatUnit, toPriceFormat } from "@/shared/lib/format";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 import { Button } from "@/shared/ui";
 
@@ -97,8 +97,8 @@ export default function AdminAssemblyView({ initialData }: { initialData: ListRe
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Сборка заказов (Склад / Даркстор)</h1>
-          <p className="text-xs text-slate-500">Очередь заказов, ожидающих комплектации товаров</p>
+          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Сборка заказов</h1>
+          <p className="text-xs text-slate-500">Отмечайте товары при сборке. Статус меняется отдельной кнопкой.</p>
         </div>
         {!errorMessage && (
           <Button variant="secondary" disabled={isLoading || isPending} onClick={() => void loadOrders()}>
@@ -119,7 +119,7 @@ export default function AdminAssemblyView({ initialData }: { initialData: ListRe
           orders.map((o) => (
             <article key={o.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="text-base font-extrabold text-slate-900">№{o.order_number}</span>
                   <span
                     className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
@@ -138,12 +138,13 @@ export default function AdminAssemblyView({ initialData }: { initialData: ListRe
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <PickingList orderId={o.id} />
+              <div className="flex flex-wrap items-center gap-2">
                 <Link
                   prefetch={false}
                   href={ROUTES.ADMIN_ORDER_PRINT(o.id)}
                   target="_blank"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   <Printer size={14} /> Печать листа
                 </Link>
@@ -152,7 +153,7 @@ export default function AdminAssemblyView({ initialData }: { initialData: ListRe
                   <Button
                     onClick={() => handleStart(o.id)}
                     disabled={isPending || isLoading}
-                    className="h-9 px-4 text-xs gap-1.5"
+                    className="h-11 px-4 text-sm gap-1.5"
                   >
                     <Play size={13} /> Начать сборку
                   </Button>
@@ -160,7 +161,7 @@ export default function AdminAssemblyView({ initialData }: { initialData: ListRe
                   <Button
                     onClick={() => handleComplete(o.id)}
                     disabled={isPending || isLoading}
-                    className="h-9 px-4 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700"
+                    className="h-11 px-4 text-sm gap-1.5 bg-emerald-600 hover:bg-emerald-700"
                   >
                     <CheckCircle2 size={14} /> Собрано
                   </Button>
@@ -176,5 +177,64 @@ export default function AdminAssemblyView({ initialData }: { initialData: ListRe
       </div>
       <Pagination page={page} pages={pages} limit={limit} onLimitChange={changeLimit} onPageChange={setPage} disabled={isLoading || isPending} />
     </div>
+  );
+}
+
+interface PickingItem {
+  name: string;
+  quantity: string;
+  unit: string;
+  comment?: string | null;
+}
+
+function PickingList({ orderId }: { orderId: number }) {
+  const [items, setItems] = useState<PickingItem[] | null>(null);
+  const [checked, setChecked] = useState<Set<number>>(new Set());
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = async () => {
+    const token = getStoredAdminAccessToken();
+    if (!token || loading || items) return;
+    setLoading(true);
+    setError("");
+    try {
+      const result = await adminApiClient.get<{ items: PickingItem[] }>(
+        API_ENDPOINTS.ADMIN.ORDER_PRINT(orderId), { format: "json" }, { Authorization: `Bearer ${token}` },
+      );
+      if (token === getStoredAdminAccessToken()) setItems(result.items);
+    } catch (cause) {
+      setError(getAdminErrorMessage(cause, "Не удалось получить состав заказа."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <details className="w-full rounded-xl bg-bg-secondary px-3 lg:hidden"
+      onToggle={event => { if (event.currentTarget.open) void load(); }}>
+      <summary className="cursor-pointer py-3 text-sm font-bold text-accent-primary">
+        Проверить товары {items && `· ${checked.size} из ${items.length}`}
+      </summary>
+      {loading && <p role="status">Загрузка…</p>}
+      {error && <p role="alert">{error} <button type="button" className="py-3 font-bold" onClick={load}>Повторить</button></p>}
+      {items?.map((item, index) => (
+        <label key={index} className="flex min-h-14 cursor-pointer items-center gap-3 border-t border-border py-3 text-sm">
+          <input type="checkbox" className="size-5 shrink-0 accent-accent-primary" checked={checked.has(index)}
+            onChange={event => {
+              const next = new Set(checked);
+              if (event.target.checked) next.add(index);
+              else next.delete(index);
+              setChecked(next);
+            }} />
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <span className={checked.has(index) ? "text-text-muted line-through" : ""}>{item.name}</span>
+            {item.comment && <small className="block">{item.comment}</small>}
+          </span>
+          <b>{Number(item.quantity).toLocaleString("ru-RU")} {formatUnit(item.unit)}</b>
+        </label>
+      ))}
+      {items && <p className="pb-3 text-xs text-text-muted">Отметки сохраняются до выхода со страницы.</p>}
+    </details>
   );
 }

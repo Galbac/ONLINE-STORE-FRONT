@@ -7,7 +7,7 @@ import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Printer, RefreshCw, Save, X } from "lucide-react";
+import { ArrowLeft, Check, Phone, Printer, RefreshCw, Save, X } from "lucide-react";
 import { adminOrderApi, type AdminOrderDetailResponse } from "@/entities/admin-order";
 import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
@@ -52,6 +52,7 @@ export const AdminOrderDetailsView = ({
   initialOrder,
   initialPayment,
 }: AdminOrderDetailsViewProps) => {
+  const [pane, setPane] = useState("items");
   const isHydrated = useIsHydrated();
   const [order, setOrder] = useState(initialOrder);
   const [commentDraft, setCommentDraft] = useState(initialOrder.comment ?? "");
@@ -284,10 +285,43 @@ export const AdminOrderDetailsView = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="shift-order space-y-6" data-pane={pane}>
       <fieldset className="min-w-0 space-y-6" disabled={!isHydrated || pendingAction !== null}>
-      <section className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+      <div className="space-y-3 md:hidden">
+        <div className="flex items-center justify-between">
+          <Link className="flex min-h-11 items-center gap-1 text-accent-primary" href={ROUTES.ADMIN_ORDERS}><ArrowLeft size={19} />Заказы</Link>
+          <Link className="flex min-h-11 items-center gap-2 text-sm font-semibold" href={ROUTES.ADMIN_ORDER_PRINT(order.id)}><Printer size={18} />Печать</Link>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1>{order.order_number}</h1><strong className="text-xl">{toPriceFormat(order.final_price)}</strong>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <OrderStatusBadge status={order.status} />
+          <PaymentStatusBadge status={order.payment_status ?? paymentSummary?.status} />
+        </div>
+        <div className="rounded-2xl bg-white p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <b>{order.customer.name}</b>
+              <p className="text-sm text-text-muted">{formatPhoneMask(order.customer.phone)}</p>
+            </div>
+            {order.customer.phone && <a className="grid size-12 shrink-0 place-items-center rounded-full bg-accent-light text-accent-primary"
+              aria-label="Позвонить клиенту" href={`tel:${order.customer.phone.replace(/[^+0-9]/g, "")}`}><Phone size={20} /></a>}
+          </div>
+          <p className="mt-3 border-t border-border pt-3 text-sm">
+            <b>{formatDeliveryType(order.delivery_type)}</b> · {order.delivery_type === "pickup" ? formatPickupPoint(order) : formatDeliveryAddress(order)}
+          </p>
+          {order.delivery_time_slot_label && <p className="text-sm">{order.delivery_time_slot_label}</p>}
+        </div>
+        <div className="shift-switch" aria-label="Раздел заказа">
+          {([["items", "Состав"], ["delivery", "Клиент"], ["process", "Статус"], ["money", "Оплата"]] as const).map(([key, title]) => (
+            <button type="button" key={key} aria-pressed={pane === key} onClick={() => setPane(key)}>{title}</button>
+          ))}
+        </div>
+        {pane === "process" && <p className="text-sm text-text-secondary">Создан {formatDate(order.created_at)} · ID {order.id}</p>}
+      </div>
+      <section className="shift-actions flex flex-wrap items-start justify-between gap-4">
+        <div className="hidden md:block">
           <Link
             prefetch={false}
             className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
@@ -317,7 +351,7 @@ export const AdminOrderDetailsView = ({
           </label>
           <Link
             prefetch={false}
-            className="border-border hover:bg-bg-hover inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
+            className="border-border hover:bg-bg-hover hidden md:inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
             href={ROUTES.ADMIN_ORDER_PRINT(order.id)}
           >
             <Printer size={17} />
@@ -333,7 +367,7 @@ export const AdminOrderDetailsView = ({
             Синхронизация 1С
           </button>
           <button
-            className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
+            className={`bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60 ${canConfirmOrder ? "" : "max-md:hidden"}`}
             disabled={!canConfirmOrder || pendingAction === "confirm"}
             onClick={handleConfirm}
             type="button"
@@ -348,7 +382,7 @@ export const AdminOrderDetailsView = ({
       {error ? <Alert tone="error">{error}</Alert> : null}
       {refreshFailed && <p role="status" className="text-sm text-amber-800">Не удалось обновить заказ. Повторим автоматически.</p>}
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <section className="hidden gap-4 md:grid md:grid-cols-2 xl:grid-cols-4">
         <SummaryCard label="Статус заказа" value={<OrderStatusBadge size="md" status={order.status} />} />
         <SummaryCard
           label="Статус оплаты"
@@ -358,9 +392,9 @@ export const AdminOrderDetailsView = ({
         <SummaryCard label="Синхронизация 1С" value={<SyncStatusBadge size="md" status={order.sync_status} />} />
       </section>
 
-      <section className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <section className="shift-panels grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
-          <Card title="Клиент и контакты">
+          <Card active={pane === "delivery"} title="Клиент и контакты">
             <div className="grid gap-4 md:grid-cols-2">
               <DetailRow label="Имя" value={order.customer.name} />
               <DetailRow label="Телефон" value={formatPhoneMask(order.customer.phone)} />
@@ -369,9 +403,21 @@ export const AdminOrderDetailsView = ({
             </div>
           </Card>
 
-          <Card title="Товары">
-            <div className="overflow-x-auto" role="region" tabIndex={0} aria-label="Товары заказа: горизонтальная прокрутка">
-              <table className="w-full min-w-[720px] border-collapse text-left">
+          <Card active={pane === "items"} title="Товары">
+            <ul className="divide-y divide-border md:hidden">
+              {order.items.map(item => (
+                <li key={item.id} className="flex items-center justify-between gap-3 py-3 text-sm">
+                  <div>
+                    <b>{item.product_name}</b>
+                    <p className="mt-1 text-text-muted">{formatQuantity(item.quantity)} {formatUnit(item.unit)} × {toPriceFormat(item.price)}</p>
+                    <p className="text-xs text-text-muted">ID {item.product_id}</p>
+                  </div>
+                  <b className="shrink-0">{toPriceFormat(item.final_price)}</b>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto md:block" role="region" tabIndex={0} aria-label="Товары заказа">
+              <table className="admin-records w-full min-w-[720px] border-collapse text-left">
                 <thead className="text-text-muted bg-bg-secondary text-xs uppercase">
                   <tr>
                     <TableHeader>Товар</TableHeader>
@@ -383,17 +429,17 @@ export const AdminOrderDetailsView = ({
                 <tbody>
                   {order.items.map((item) => (
                     <tr className="border-border border-t" key={item.id}>
-                      <TableCell>
+                      <TableCell label="Товар">
                         <p className="text-text-primary font-bold">{item.product_name}</p>
                         <p className="text-text-muted mt-1 text-xs">
                           Артикул: {item.product_id}
                         </p>
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Количество">
                         {formatQuantity(item.quantity)} {formatUnit(item.unit)}
                       </TableCell>
-                      <TableCell>{toPriceFormat(item.price)}</TableCell>
-                      <TableCell>{toPriceFormat(item.final_price)}</TableCell>
+                      <TableCell label="Цена">{toPriceFormat(item.price)}</TableCell>
+                      <TableCell label="Итого">{toPriceFormat(item.final_price)}</TableCell>
                     </tr>
                   ))}
                 </tbody>
@@ -401,7 +447,7 @@ export const AdminOrderDetailsView = ({
             </div>
           </Card>
 
-          <Card title="Доставка или самовывоз">
+          <Card active={pane === "delivery"} title="Доставка или самовывоз">
             <div className="grid gap-4 md:grid-cols-2">
               <DetailRow label="Тип" value={formatDeliveryType(order.delivery_type)} />
               <DetailRow label="Стоимость" value={toPriceFormat(order.delivery_price)} />
@@ -417,7 +463,7 @@ export const AdminOrderDetailsView = ({
             </div>
           </Card>
 
-          <Card title="История статусов">
+          <Card active={pane === "process"} title="История статусов">
             {order.status_history && order.status_history.length > 0 ? (
               <div className="space-y-3">
                 {order.status_history.map((item) => (
@@ -440,7 +486,7 @@ export const AdminOrderDetailsView = ({
         </div>
 
         <div className="min-w-0 space-y-6">
-          <Card title="Суммы">
+          <Card active={pane === "items"} title="Суммы">
             <div className="space-y-3">
               <DetailRow label="Товары" value={toPriceFormat(order.subtotal)} />
               <DetailRow label="Скидка" value={toPriceFormat(order.discount_amount)} />
@@ -455,7 +501,7 @@ export const AdminOrderDetailsView = ({
             </div>
           </Card>
 
-          <Card title="Комментарии">
+          <Card active={pane === "delivery"} title="Комментарии">
             <form {...changes.bindings} className="space-y-3" onSubmit={changes.submit(handleUpdateComment)}>
               <Textarea
                 value={commentDraft}
@@ -477,7 +523,7 @@ export const AdminOrderDetailsView = ({
             ) : null}
           </Card>
 
-          <Card title="Статус заказа">
+          <Card active={pane === "process"} title="Статус заказа">
             <form className="space-y-3" onSubmit={handleStatusUpdate}>
               <label className="block">
                 <span className="text-text-secondary mb-1.5 block text-xs font-bold">Новый статус</span>
@@ -502,7 +548,8 @@ export const AdminOrderDetailsView = ({
             </form>
           </Card>
 
-          <Card title="Отмена заказа">
+          <Card active={pane === "process"} title="Отмена заказа">
+            <details><summary className="cursor-pointer py-2 font-semibold text-error">Указать причину отмены</summary>
             <form className="space-y-3" onSubmit={handleCancelOrder}>
               <Textarea label="Причина отмены" name="reason" />
               {canCancelPayment ? (
@@ -518,9 +565,10 @@ export const AdminOrderDetailsView = ({
                 Отменить заказ
               </SubmitButton>
             </form>
+            </details>
           </Card>
 
-          <Card title="1С">
+          <Card active={pane === "process"} title="1С">
             <div className="space-y-3">
               <DetailRow label="Синхронизация 1С" value={formatSyncStatus(order.sync_status)} />
               <DetailRow label="Номер документа в 1С" value={order.external_1c_id ?? "-"} />
@@ -530,7 +578,7 @@ export const AdminOrderDetailsView = ({
             </div>
           </Card>
 
-          <Card title="Оплата">
+          <Card active={pane === "money"} title="Оплата">
             {paymentSummary ? (
               <div className="space-y-4">
                 <div className="space-y-3">
@@ -603,9 +651,9 @@ const SummaryCard = ({ label, value }: { label: string; value: ReactNode }) => {
   );
 };
 
-const Card = ({ children, title }: { children: ReactNode; title: string }) => {
+const Card = ({ active, children, title }: { active: boolean; children: ReactNode; title: string }) => {
   return (
-    <section className="border-border bg-bg-primary shadow-soft min-w-0 rounded-lg border p-5">
+    <section data-visible={active} className="border-border bg-bg-primary shadow-soft min-w-0 rounded-lg border p-5">
       <h2 className="text-text-primary text-lg font-bold">{title}</h2>
       <div className="mt-4">{children}</div>
     </section>
@@ -756,8 +804,8 @@ const TableHeader = ({ children }: { children: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
 };
 
-const TableCell = ({ children }: { children: ReactNode }) => {
-  return <td className="px-4 py-4 text-sm">{children}</td>;
+const TableCell = ({ children, label }: { children: ReactNode; label: string }) => {
+  return <td className="px-4 py-4 text-sm" data-label={label}><div>{children}</div></td>;
 };
 
 const getNullableFormValue = (formData: FormData, name: string): string | null => {

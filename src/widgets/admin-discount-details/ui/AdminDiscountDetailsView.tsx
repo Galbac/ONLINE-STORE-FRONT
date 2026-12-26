@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminSection } from "@/shared/ui/AdminSection";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -105,7 +106,7 @@ export const AdminDiscountDetailsView = ({ discount, onDiscountChange }: AdminDi
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4">
         <SummaryCard label="Тип" value={getTargetTypeLabel(discount.type)} />
         <SummaryCard
           label="Значение"
@@ -206,14 +207,11 @@ const RelatedItem = ({ meta, title }: { meta: string; title: string }) => {
   );
 };
 
-const Card = ({ children, title }: { children: ReactNode; title: string }) => {
-  return (
-    <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-      <h2 className="text-text-primary text-lg font-bold">{title}</h2>
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-};
+const Card = ({ children, title, initiallyOpen }: { children: ReactNode; title: string; initiallyOpen?: boolean }) => (
+  <AdminSection title={title} initiallyOpen={initiallyOpen ?? false} className="shift-product-part min-w-0">
+    {children}
+  </AdminSection>
+);
 
 const SummaryCard = ({ label, value }: { label: string; value: string }) => {
   return (

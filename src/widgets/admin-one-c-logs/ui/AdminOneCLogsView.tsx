@@ -1,3 +1,4 @@
+import { AdminRowSummary } from "@/shared/ui/admin-table-cell/AdminRowSummary";
 import { PaginationFooter } from "@/shared/ui/pagination";
 import { AdminAutoFiltersForm } from "@/shared/ui";
 import type { ReactNode } from "react";
@@ -58,7 +59,7 @@ export const AdminOneCLogsView = ({ filters, logs }: AdminOneCLogsViewProps) => 
       <section className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
           <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Логи 1С</h1>
-          <p className="text-text-secondary mt-2">
+          <p className="text-text-secondary mt-2 hidden md:block">
             История обмена, направления, сущности, статусы и ошибки синхронизации.
           </p>
         </div>
@@ -71,7 +72,7 @@ export const AdminOneCLogsView = ({ filters, logs }: AdminOneCLogsViewProps) => 
         </Link>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="hidden gap-4 md:grid md:grid-cols-3">
         <SummaryCard label="Всего найдено" value={logs.total.toLocaleString("ru-RU")} />
         <SummaryCard label="На странице" value={logs.items.length.toLocaleString("ru-RU")} />
         <SummaryCard label="Страниц" value={(logs.pages || 1).toLocaleString("ru-RU")} />
@@ -93,8 +94,8 @@ export const AdminOneCLogsView = ({ filters, logs }: AdminOneCLogsViewProps) => 
         </div>
 
         {logs.items.length > 0 ? (
-          <div className="overflow-x-auto" role="region" tabIndex={0} aria-label="Логи обмена 1С: горизонтальная прокрутка">
-            <table className="w-full min-w-[1180px] border-collapse text-left">
+          <div className="overflow-x-auto" role="region" tabIndex={0} aria-label="Логи обмена 1С">
+            <table className="admin-records w-full min-w-[1180px] border-collapse text-left">
               <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
                 <tr>
                   <TableHeader>Номер</TableHeader>
@@ -127,7 +128,11 @@ export const AdminOneCLogsView = ({ filters, logs }: AdminOneCLogsViewProps) => 
 };
 
 const LogsFilters = ({ filters }: { filters: AdminOneCLogFilters }) => (
-  <AdminAutoFiltersForm action={ROUTES.ADMIN_INTEGRATION_1C_LOGS} resetHref={ROUTES.ADMIN_INTEGRATION_1C_LOGS}>
+  <AdminAutoFiltersForm mobileFilters={filters} shortcuts={[
+    { field: "status", value: "error", label: "Ошибки" },
+    { field: "status", value: "started", label: "В работе" },
+    { field: "entity_type", value: "stocks", label: "Остатки" },
+  ]} action={ROUTES.ADMIN_INTEGRATION_1C_LOGS} resetHref={ROUTES.ADMIN_INTEGRATION_1C_LOGS}>
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-7">
       <label className="md:col-span-2">
         <span className="mb-2 block text-sm font-bold">Поиск</span>
@@ -172,28 +177,31 @@ const LogsFilters = ({ filters }: { filters: AdminOneCLogFilters }) => (
 
 const LogRow = ({ log }: { log: AdminOneCLogItemResponse }) => (
   <tr className="border-border border-t align-top">
-    <TableCell>
+    <AdminRowSummary title={`#${log.id} · ${getEntityTypeLabel(log.entity_type)}`}>
+      {getStatusLabel(log.status)} · {formatDateTime(log.created_at)}
+    </AdminRowSummary>
+    <TableCell label="Номер">
       <span className="font-bold">#{log.id}</span>
     </TableCell>
-    <TableCell>{formatDateTime(log.created_at)}</TableCell>
-    <TableCell>
+    <TableCell label="Дата">{formatDateTime(log.created_at)}</TableCell>
+    <TableCell label="Направление">
       <TextPill>{getDirectionLabel(log.direction)}</TextPill>
     </TableCell>
-    <TableCell>{getEntityTypeLabel(log.entity_type)}</TableCell>
-    <TableCell>
+    <TableCell label="Тип данных">{getEntityTypeLabel(log.entity_type)}</TableCell>
+    <TableCell label="Статус">
       <StatusPill status={log.status}>{getStatusLabel(log.status)}</StatusPill>
     </TableCell>
-    <TableCell>{log.created_count.toLocaleString("ru-RU")}</TableCell>
-    <TableCell>{log.updated_count.toLocaleString("ru-RU")}</TableCell>
-    <TableCell>
+    <TableCell label="Создано">{log.created_count.toLocaleString("ru-RU")}</TableCell>
+    <TableCell label="Обновлено">{log.updated_count.toLocaleString("ru-RU")}</TableCell>
+    <TableCell label="Ошибки">
       <span className={log.error_count > 0 ? "text-error font-bold" : undefined}>
         {log.error_count.toLocaleString("ru-RU")}
       </span>
     </TableCell>
-    <TableCell>
+    <TableCell label="Сообщение">
       <p className="max-w-[320px] whitespace-normal [overflow-wrap:anywhere]">{log.message ?? "-"}</p>
     </TableCell>
-    <TableCell>
+    <TableCell label="Данные">
       <PayloadDetails label="Запрос" payload={log.request_payload} />
       <PayloadDetails label="Ответ" payload={log.response_payload} />
     </TableCell>
@@ -277,8 +285,8 @@ const TableHeader = ({ children }: { children?: ReactNode }) => (
   <th className="px-4 py-3 font-bold">{children}</th>
 );
 
-const TableCell = ({ children }: { children: ReactNode }) => (
-  <td className="px-4 py-4 text-sm">{children}</td>
+const TableCell = ({ children, label }: { children: ReactNode; label: string }) => (
+  <td className="px-4 py-4 text-sm" data-label={label}><div>{children}</div></td>
 );
 
 const TextPill = ({ children }: { children: ReactNode }) => (

@@ -5,9 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { adminApiClient, getStoredAdminAccessToken } from "@/shared/api";
 import { useVisibleRefresh } from "@/shared/lib/hooks";
+import { safeLocalStorage } from "@/shared/lib/safe-storage";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { QueryResults } from "@/shared/ui/query-results";
-import { LayoutDashboard, Menu, Store, X } from "lucide-react";
+import { LayoutDashboard, Menu, Pin, Search, Store, X } from "lucide-react";
 
 import type { AdminMeResponse, AdminRoleResponse } from "@/entities/admin-auth";
 import { AdminOrderSoundControl, AdminOrderSoundMonitor } from "@/widgets/admin-order-sound";
@@ -98,6 +99,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
   const rawPathname = usePathname();
   const pathname = rawPathname || "";
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [menuSearch, setMenuSearch] = useState("");
   const [isMobileScreen, setIsMobileScreen] = useState(false);
   const navigationRef = useModalFocus<HTMLDivElement>(isMobileScreen && isMobileMenuOpen, () => setIsMobileMenuOpen(false));
   useEffect(() => {
@@ -125,6 +127,26 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
       items: group.items.filter((item) => !item.hiddenInMenu && canAccessAdminItem(item, currentUser, permissions)),
     }))
     .filter((group) => group.items.length > 0);
+
+  const term = isMobileMenuOpen ? menuSearch.trim().toLowerCase() : "";
+  const menuGroups = term
+    ? visibleGroups.map(group => ({
+        ...group,
+        items: group.items.filter(item => item.label.toLowerCase().includes(term) ||
+          (item.href === ROUTES.ADMIN_DASHBOARD && "моя смена".includes(term))),
+      })).filter(group => group.items.length > 0)
+    : visibleGroups;
+  const availableItems = visibleGroups.flatMap(group => group.items);
+  const pinKey = "admin.shortcut." + currentUser.id;
+  const [pinned, setPinned] = useState<string | null>(null);
+  useEffect(() => { setPinned(safeLocalStorage.getItem(pinKey)); }, [pinKey]);
+  const shortcuts = [
+    ROUTES.ADMIN_DASHBOARD, ROUTES.ADMIN_ORDERS, ROUTES.ADMIN_PRODUCTS,
+    ROUTES.ADMIN_ORDERS_ASSEMBLY, ROUTES.ADMIN_ORDERS_COURIER, ROUTES.ADMIN_CATEGORIES,
+  ].flatMap(href => availableItems.filter(item => item.href === href)).slice(0, 3);
+  const extra = availableItems.find(item => item.href === pinned && !shortcuts.includes(item))
+    ?? availableItems.find(item => !shortcuts.includes(item));
+  const tabs = extra ? [...shortcuts, extra] : shortcuts;
 
   const counts = useNavigationCounts(visibleGroups.some(group => group.items.some(item => countKeys[item.href])));
   const activeNavigationItem = getActiveAdminNavigationItem(adminNavigationItems, pathname);
@@ -168,52 +190,23 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
   );
 
   return (
-    <div className="bg-bg-secondary text-text-primary min-h-screen">
+    <div data-no-mobile-nav className="admin-workspace bg-bg-secondary text-text-primary min-h-screen">
       {canMonitorNewOrders ? <AdminOrderSoundMonitor /> : null}
-      {/* Mobile Sticky Header (всегда зафиксирован на планшетах и смартфонах) */}
-      <header className="lg:hidden sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md px-3.5 py-2.5 shadow-2xs flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-            className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 active:scale-95 transition cursor-pointer"
-            aria-label={isMobileMenuOpen ? "Закрыть меню" : "Открыть меню навигации"}
-            aria-expanded={isMobileMenuOpen}
-            aria-controls="admin-navigation-panel"
-          >
-            {isMobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
-          </button>
-
-          {/* Всегда видимая кнопка Дашборд на мобильных при любом скролле */}
-          <Link
-            prefetch={false}
-            href={ROUTES.ADMIN_DASHBOARD}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-bold transition shadow-2xs shrink-0",
-              isDashboardActive
-                ? "border border-transparent bg-emerald-600 text-white"
-                : "bg-slate-100 text-slate-800 hover:bg-emerald-50 hover:text-emerald-800 border border-slate-200/80",
-            )}
-            title="Перейти в дашборд"
-          >
-            <LayoutDashboard size={14} className={isDashboardActive ? "text-white" : "text-emerald-600"} />
-            <span>Дашборд</span>
+      <nav className="shift-tabs lg:hidden print:hidden" aria-label="Быстрый доступ">
+        {tabs.map(({ href, label, icon: Icon }) => (
+          <Link key={href} href={href} prefetch={false} aria-label={href === ROUTES.ADMIN_DASHBOARD ? "Моя смена" : label}
+            aria-current={activeNavigationItem?.href === href ? "page" : undefined}>
+            <Icon size={22} />
+            <span>{href === ROUTES.ADMIN_DASHBOARD ? "Смена" : label}</span>
           </Link>
-
-          <Link prefetch={false} href={ROUTES.ADMIN_DASHBOARD} className="truncate text-xs font-black text-slate-800 hidden sm:block">
-            {STORE_INFO.name}
-          </Link>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800 hidden sm:inline-block">
-            {roleLabel}
-          </span>
-          {canMonitorNewOrders && <AdminOrderSoundControl />}
-          <AdminLogoutButton />
-        </div>
-      </header>
-
+        ))}
+        <button type="button" onClick={() => { setMenuSearch(""); setIsMobileMenuOpen(true); }}
+          aria-label="Открыть меню навигации" aria-expanded={isMobileMenuOpen}
+          aria-controls="admin-navigation-panel"
+          aria-current={!tabs.some(item => item.href === activeNavigationItem?.href) ? "page" : undefined}>
+          <Menu size={22} />Меню
+        </button>
+      </nav>
       {/* Mobile Drawer Overlay */}
       {isMobileMenuOpen && (
         <div
@@ -237,8 +230,8 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
             // Desktop: Permanently fixed on the left
             "lg:translate-x-0 lg:w-[270px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:z-30",
             // Mobile: Slide-over drawer
-            "fixed inset-y-0 left-0 w-[280px] max-w-[85vw] shadow-2xl lg:shadow-none",
-            isMobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
+            "fixed bottom-0 left-0 w-full max-lg:h-[90dvh] max-lg:rounded-t-3xl max-lg:overflow-hidden shadow-2xl lg:shadow-none",
+            isMobileMenuOpen ? "translate-x-0" : "max-lg:translate-y-full max-lg:invisible",
           )}
         >
           {/* Sidebar Header */}
@@ -246,10 +239,10 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
             <Link
               prefetch={false}
               className="flex min-w-0 items-center gap-3 group"
-              href={ROUTES.ADMIN_DASHBOARD}
+              href={tabs[0]?.href ?? ROUTES.ADMIN_DASHBOARD}
               onClick={() => setIsMobileMenuOpen(false)}
             >
-              <span className="bg-emerald-600 text-white grid size-10 shrink-0 place-items-center rounded-xl shadow-xs group-hover:scale-105 transition-transform">
+              <span className="bg-accent-primary text-white grid size-10 shrink-0 place-items-center rounded-xl shadow-xs group-hover:scale-105 transition-transform">
                 <Store size={20} />
               </span>
               <span className="min-w-0">
@@ -265,16 +258,31 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(false)}
-              className="flex size-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden cursor-pointer"
+              className="flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 lg:hidden cursor-pointer"
               aria-label="Закрыть меню"
             >
               <X size={18} />
             </button>
           </div>
 
+          <label className="mx-3 mt-3 flex min-h-11 items-center gap-2 rounded-xl bg-slate-100 px-3 text-slate-600 focus-within:ring-2 focus-within:ring-emerald-600 lg:hidden">
+            <Search size={18} />
+            <input
+              type="search"
+              placeholder="Найти раздел"
+              aria-label="Найти раздел"
+              value={menuSearch}
+              onChange={event => setMenuSearch(event.target.value)}
+              className="min-w-0 flex-1 bg-transparent text-base outline-none"
+            />
+          </label>
+          <p className="px-4 pt-2 text-xs text-text-secondary lg:hidden" role="status">
+            {pinned && extra?.href === pinned ? `Внизу закреплено «${extra.label}»` : "Закрепите нужный раздел внизу кнопкой с булавкой"}
+          </p>
           {/* Grouped Sidebar Navigation с плавным внутренним скроллом */}
           <nav aria-label="Разделы админки" className="flex-1 w-full space-y-4 px-3 py-3 overflow-y-auto overscroll-contain">
-            {visibleGroups.map((group) => (
+            {!menuGroups.length && <p role="status" className="p-3 text-sm text-slate-600">Нет доступных разделов</p>}
+            {menuGroups.map((group) => (
               <div key={group.id} className="w-full space-y-1">
                 <div className="px-3 pt-1.5 pb-1 text-[10px] font-black uppercase tracking-wider text-slate-400">
                   {group.title}
@@ -285,28 +293,50 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
                   const isActive = activeNavigationItem?.href === item.href;
 
                   return (
+                    <div key={item.href} className="flex items-center gap-1">
                     <Link
                       prefetch={false}
                       onClick={() => setIsMobileMenuOpen(false)}
                       className={cn(
-                        "flex h-9 w-full items-center gap-2.5 rounded-xl border px-3 text-xs font-bold transition-colors",
+                        "flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 text-sm lg:min-h-9 lg:text-xs font-bold transition-colors",
                         isActive
                           ? "border-emerald-200/80 bg-emerald-50 text-emerald-800 shadow-2xs"
                           : "border-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900",
                       )}
                       aria-current={isActive ? "page" : undefined}
                       href={item.href}
-                      key={item.href}
                     >
                       <Icon size={16} className={isActive ? "text-emerald-600" : "text-slate-400"} />
-                      <span className="truncate">{item.label}</span>
+                      <span className="truncate">{item.href === ROUTES.ADMIN_DASHBOARD && isMobileScreen ? "Моя смена" : item.label}</span>
                       {countKey && <NavigationCount href={item.href} count={counts[countKey]} />}
                     </Link>
+                    {!shortcuts.includes(item) && (
+                      <button type="button" aria-label={`Закрепить внизу: ${item.label}`}
+                        className="grid size-11 place-items-center text-slate-500 aria-pressed:text-accent-primary lg:hidden"
+                        aria-pressed={pinned === item.href}
+                        onClick={() => {
+                          if (pinned === item.href) {
+                            setPinned(null);
+                            safeLocalStorage.removeItem(pinKey);
+                          } else {
+                            setPinned(item.href);
+                            safeLocalStorage.setItem(pinKey, item.href);
+                          }
+                        }}>
+                        <Pin size={18} fill={pinned === item.href ? "currentColor" : "none"} />
+                      </button>
+                    )}
+                    </div>
                   );
                 })}
               </div>
             ))}
           </nav>
+          <div className="flex items-center justify-between gap-2 border-t border-slate-200 p-3 pb-[calc(var(--sab)+0.75rem)] lg:hidden">
+            <span className="truncate text-sm font-semibold text-slate-600">{roleLabel}</span>
+            {canMonitorNewOrders && <AdminOrderSoundControl />}
+            <AdminLogoutButton className="min-h-11 shrink-0" />
+          </div>
         </div>
 
         {/* Right Main Content Area */}
@@ -363,7 +393,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
             </div>
           </header>
 
-          <main className="min-w-0 flex-1 overflow-x-hidden px-4 py-5 lg:px-6 lg:py-7">
+          <main className="min-w-0 flex-1 overflow-x-clip px-4 pt-[calc(var(--sat)+1.25rem)] pb-[calc(var(--sab)+6.5rem)] sm:px-4 lg:px-6 lg:py-7">
             {canAccessCurrentRoute ? <QueryResults>{children}</QueryResults> : <AdminAccessDenied />}
           </main>
         </div>

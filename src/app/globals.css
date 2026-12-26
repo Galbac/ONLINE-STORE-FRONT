@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./admin-mobile.css";
 
 @theme {
   --color-bg-primary: #ffffff;
@@ -436,4 +437,56 @@ form button[type="submit"]:disabled {
   color: #475569;
   cursor: not-allowed;
   box-shadow: none;
+}
+
+@media screen and (max-width: 1023px) {
+  .admin-records,
+  .admin-records tbody {
+    display: block;
+    min-width: 0;
+  }
+  .admin-records thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .admin-records tr {
+    display: block;
+    padding-block: 0.75rem;
+  }
+  .admin-records td {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 0.5rem;
+    padding: 0.3rem 0.5rem;
+    align-items: baseline;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .admin-records td::before {
+    content: attr(data-label);
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    text-align: left;
+  }
+  .admin-records td:first-child {
+    display: block;
+    text-align: left;
+    background: var(--color-bg-secondary);
+    border-radius: 0.5rem;
+    margin-bottom: 0.5rem;
+    padding-block: 0.65rem;
+  }
+  .admin-records td:first-child::before {
+    content: none;
+  }
+  .admin-records td > div {
+    min-width: 0;
+  }
+  .admin-records td:has(details) {
+    display: block;
+    text-align: left;
+  }
 }

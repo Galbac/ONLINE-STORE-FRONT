@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminSection } from "@/shared/ui/AdminSection";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
@@ -92,7 +93,7 @@ export const AdminDiscountFormView = ({
       <form {...changes.bindings} className="space-y-6" onSubmit={changes.submit(handleSubmit)}>
         <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="space-y-6">
-            <Card title="Условия скидки">
+            <Card initiallyOpen title="Условия скидки">
               {isEditMode && <input name="type" type="hidden" value={targetType} />}
               <div className="grid gap-4 md:grid-cols-2">
                 <Input defaultValue={discount?.name} label="Название" name="name" required />
@@ -202,7 +203,7 @@ export const AdminDiscountFormView = ({
               </div>
             </Card>
 
-            <Card title="Сохранение">
+            <Card initiallyOpen title="Сохранение">
               <button
                 className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
                 disabled={(isEditMode && !changes.changed) || isPending}
@@ -264,14 +265,11 @@ const MultiSelect = ({
   );
 };
 
-const Card = ({ children, title }: { children: ReactNode; title: string }) => {
-  return (
-    <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-      <h2 className="text-text-primary text-lg font-bold">{title}</h2>
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-};
+const Card = ({ children, title, initiallyOpen }: { children: ReactNode; title: string; initiallyOpen?: boolean }) => (
+  <AdminSection title={title} initiallyOpen={initiallyOpen ?? false} className="shift-product-part min-w-0">
+    {children}
+  </AdminSection>
+);
 
 const DetailRow = ({ label, value }: { label: string; value: string }) => {
   return (

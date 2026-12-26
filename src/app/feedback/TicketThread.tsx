@@ -1,7 +1,9 @@
 "use client";
 
+import { supportRequest } from "@/shared/api/supportSocket";
+
 import { useEffect, useRef, useState } from "react";
-import { apiClient, API_ENDPOINTS, extractErrorMessage } from "@/shared/api";
+import { ensureAccessToken, extractErrorMessage } from "@/shared/api";
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 
 export interface Thread {
@@ -17,14 +19,14 @@ export function TicketThread({ initial }: { initial: Thread }) {
   const [sending, setSending] = useState(false);
   const [revision, setRevision] = useState(0);
   const sequence = useRef(0);
-  const path = API_ENDPOINTS.FEEDBACK.PROFILE + "/" + initial.id;
+  const ticketId = initial.id;
   const refresh = () => setRevision(n => n + 1);
   useLiveReload("support", refresh);
 
   useEffect(() => {
     const controller = new AbortController();
     const id = ++sequence.current;
-    apiClient.get<Thread>(path, undefined, undefined, { signal: controller.signal, cache: "no-store" })
+    ensureAccessToken().then(token => supportRequest<Thread>("thread", token ?? "", {}, ticketId))
       .then(data => {
         if (!controller.signal.aborted && sequence.current === id) { setThread(data); setError(""); }
       })
@@ -32,7 +34,7 @@ export function TicketThread({ initial }: { initial: Thread }) {
         if (!controller.signal.aborted && sequence.current === id) setError(extractErrorMessage(reason, "Не удалось обновить переписку."));
       });
     return () => controller.abort();
-  }, [path, revision]);
+  }, [ticketId, revision]);
 
   return (
     <section className="space-y-3 rounded-2xl border border-slate-200 p-4" aria-label="Переписка с поддержкой">
@@ -55,7 +57,7 @@ export function TicketThread({ initial }: { initial: Thread }) {
         setSending(true);
         setError("");
         try {
-          const updated = await apiClient.post<{ message: string }, Thread>(path + "/reply", { message: draft.trim() });
+          const updated = await supportRequest<Thread>("reply", (await ensureAccessToken()) ?? "", { message: draft.trim() }, ticketId);
           setThread(current => current.replies.length > updated.replies.length ? current : updated);
           setDraft("");
           refresh();

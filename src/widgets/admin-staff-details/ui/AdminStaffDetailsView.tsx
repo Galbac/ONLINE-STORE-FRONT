@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminSection } from "@/shared/ui/AdminSection";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
@@ -152,13 +153,13 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4">
         <SummaryCard label="Роль" value={currentRole?.name ?? staff.role} />
         <SummaryCard label="Права" value={permissions.length.toLocaleString("ru-RU")} />
         <SummaryCard label="Последний вход" value={formatNullableDate(staff.last_login_at)} />
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <section className="grid grid-cols-1 gap-6 [overflow-wrap:anywhere] xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-6">
           <Card title="Данные сотрудника">
             <div className="grid gap-4 md:grid-cols-2">
@@ -291,14 +292,11 @@ const RolePreview = ({ role }: { role: AdminRoleResponse | null }) => {
   );
 };
 
-const Card = ({ children, title }: { children: ReactNode; title: string }) => {
-  return (
-    <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-      <h2 className="text-text-primary text-lg font-bold">{title}</h2>
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-};
+const Card = ({ children, title, initiallyOpen }: { children: ReactNode; title: string; initiallyOpen?: boolean }) => (
+  <AdminSection title={title} initiallyOpen={initiallyOpen ?? false} className="shift-product-part min-w-0">
+    {children}
+  </AdminSection>
+);
 
 const SummaryCard = ({ label, value }: { label: string; value: string }) => {
   return (
@@ -311,7 +309,7 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => {
 
 const DetailRow = ({ label, value }: { label: string; value: string }) => {
   return (
-    <div className="flex items-start justify-between gap-4 text-sm">
+    <div className="flex flex-wrap items-start justify-between gap-2 text-sm sm:gap-4">
       <span className="text-text-muted">{label}</span>
       <span className="text-text-primary text-right font-bold">{value}</span>
     </div>

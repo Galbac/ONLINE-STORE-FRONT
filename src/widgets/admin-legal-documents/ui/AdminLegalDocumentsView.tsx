@@ -169,7 +169,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
           <button
             type="button"
             onClick={handleSave}
-            data-save-button disabled={!hasChanges || isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug}
+            data-save-button data-quick-save disabled={!hasChanges || isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug}
             className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-10 items-center gap-2 rounded-lg px-4 text-xs font-bold transition disabled:opacity-60 shadow-xs active:scale-98 cursor-pointer"
           >
             <Save size={15} />
@@ -284,7 +284,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
           </div>
 
           {/* Bottom Save Bar */}
-          <div className="flex justify-end pt-2">
+          <div className="hidden justify-end pt-2 lg:flex">
             <button
               type="button"
               onClick={handleSave}

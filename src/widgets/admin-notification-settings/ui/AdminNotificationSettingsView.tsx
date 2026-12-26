@@ -91,7 +91,7 @@ export const AdminNotificationSettingsView = ({
         </p>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-2 gap-2 md:gap-4 xl:grid-cols-4">
         <SummaryCard label="Электронная почта" value={settings.email_enabled ? "Включен" : "Отключен"} />
         <SummaryCard label="Отправитель" value={settings.email_from ?? "Не указан"} />
         <SummaryCard label="Telegram" value={settings.telegram_enabled ? "Включен" : "Отключен"} />
@@ -226,6 +226,7 @@ export const AdminNotificationSettingsView = ({
           className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition aria-disabled:opacity-60"
           disabled={!changes.changed || isSaving}
           aria-busy={isSaving}
+          data-quick-save
           type="submit"
         >
           <Save size={16} />

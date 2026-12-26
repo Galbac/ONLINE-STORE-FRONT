@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { adminDashboardApi } from "@/entities/admin-dashboard";
 import { adminAuthApi } from "@/entities/admin-auth";
 import { ROUTES } from "@/shared/config";
+import { adminNavigationItems, canAccessAdminItem } from "@/widgets/admin-layout";
 import { AdminDashboardView } from "@/widgets/admin-dashboard";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +20,17 @@ export default async function Page() {
 
   const dateRange = getSalesDateRange(DASHBOARD_SALES_DAYS);
 
+  const currentUser = await adminAuthApi.getMe(accessToken).catch(() => null);
+  if (!currentUser) {
+    return <p role="alert">Не удалось загрузить профиль. Обновите страницу.</p>;
+  }
+  const landing = adminNavigationItems.find(item =>
+    !item.hiddenInMenu && canAccessAdminItem(item, currentUser, currentUser.permissions),
+  );
+  if (!landing) return null;
+  if (landing.href !== ROUTES.ADMIN_DASHBOARD) redirect(landing.href);
+
   try {
-    const currentUser = await adminAuthApi.getMe(accessToken);
     const can = (permission: string) => currentUser.role === "admin" || currentUser.permissions.includes("*") || currentUser.permissions.includes(permission);
     const canReadSales = can("admin:dashboard:sales:read");
     const [dashboard, sales, lowStock, analytics] = await Promise.all([
@@ -44,13 +54,16 @@ export default async function Page() {
     ]);
 
     const canReadOrders = currentUser.role === "admin" || currentUser.permissions.includes("*") || currentUser.permissions.includes("admin:orders:read");
-    return <AdminDashboardView dashboard={dashboard} lowStock={lowStock} sales={sales} analytics={analytics} canReadOrders={canReadOrders} canReadSales={canReadSales} />;
+    return <AdminDashboardView
+      canPick={can("admin:orders:pick")}
+      canDeliver={can("admin:orders:deliver")}
+      dashboard={dashboard} lowStock={lowStock} sales={sales} analytics={analytics} canReadOrders={canReadOrders} canReadSales={canReadSales} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
-        <h1 className="text-2xl font-bold text-text-primary">Dashboard</h1>
+        <h1 className="text-2xl font-bold text-text-primary">Моя смена</h1>
         <p className="text-text-secondary mt-3 leading-7">
-          Не удалось загрузить данные dashboard. Обновите страницу или войдите заново.
+          Не удалось загрузить данные смены. Обновите страницу или войдите заново.
         </p>
       </section>
     );

@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminSection } from "@/shared/ui/AdminSection";
 import { Pagination } from "@/shared/ui/pagination";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -141,7 +142,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
         </div>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4">
         <SummaryCard label="Заказов без отмен" value={user.orders_count.toLocaleString("ru-RU")} />
         <SummaryCard label="Оплачено за вычетом возвратов" value={toPriceFormat(user.total_spent)} />
         <SummaryCard label="Адресов" value={user.addresses.length.toLocaleString("ru-RU")} />
@@ -264,14 +265,11 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
   );
 };
 
-const Card = ({ children, title }: { children: ReactNode; title: string }) => {
-  return (
-    <section className="border-border bg-bg-primary shadow-soft min-w-0 rounded-lg border p-5">
-      <h2 className="text-text-primary text-lg font-bold">{title}</h2>
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-};
+const Card = ({ children, title, initiallyOpen }: { children: ReactNode; title: string; initiallyOpen?: boolean }) => (
+  <AdminSection title={title} initiallyOpen={initiallyOpen ?? false} className="shift-product-part min-w-0">
+    {children}
+  </AdminSection>
+);
 
 const SummaryCard = ({ label, value }: { label: string; value: string }) => {
   return (
@@ -315,7 +313,7 @@ const OrdersTable = ({ orders }: { orders: AdminUserOrderShortResponse[] }) => {
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] border-collapse text-left">
+      <table className="admin-records w-full min-w-[720px] border-collapse text-left">
         <thead className="bg-bg-secondary text-text-muted text-xs uppercase">
           <tr>
             <TableHeader>Заказ</TableHeader>
@@ -329,7 +327,7 @@ const OrdersTable = ({ orders }: { orders: AdminUserOrderShortResponse[] }) => {
         <tbody>
           {orders.map((order) => (
             <tr className="border-border border-t align-top" key={order.id}>
-              <TableCell>
+              <TableCell label="Заказ">
                 <Link
       prefetch={false}
                   className="hover:text-accent-primary font-bold transition"
@@ -339,11 +337,11 @@ const OrdersTable = ({ orders }: { orders: AdminUserOrderShortResponse[] }) => {
                 </Link>
                 <p className="text-text-muted mt-1 text-xs">{order.items_count ?? 0} поз.</p>
               </TableCell>
-              <TableCell><OrderStatusBadge status={order.status} /></TableCell>
-              <TableCell><PaymentStatusBadge status={order.payment_status} /></TableCell>
-              <TableCell>{formatDeliveryType(order.delivery_type)}</TableCell>
-              <TableCell>{toPriceFormat(order.final_price)}</TableCell>
-              <TableCell>{formatDate(order.created_at)}</TableCell>
+              <TableCell label="Статус"><OrderStatusBadge status={order.status} /></TableCell>
+              <TableCell label="Оплата"><PaymentStatusBadge status={order.payment_status} /></TableCell>
+              <TableCell label="Получение">{formatDeliveryType(order.delivery_type)}</TableCell>
+              <TableCell label="Сумма">{toPriceFormat(order.final_price)}</TableCell>
+              <TableCell label="Дата">{formatDate(order.created_at)}</TableCell>
             </tr>
           ))}
         </tbody>
@@ -504,8 +502,8 @@ const TableHeader = ({ children }: { children: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
 };
 
-const TableCell = ({ children }: { children: ReactNode }) => {
-  return <td className="px-4 py-4 text-sm">{children}</td>;
+const TableCell = ({ children, label }: { children: ReactNode; label: string }) => {
+  return <td className="px-4 py-4 text-sm" data-label={label}><div>{children}</div></td>;
 };
 
 const getNullableFormValue = (formData: FormData, name: string): string | null => {

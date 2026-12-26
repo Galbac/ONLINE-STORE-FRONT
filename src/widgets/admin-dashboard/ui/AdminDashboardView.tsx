@@ -3,7 +3,9 @@
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  ChevronRight, PackageCheck, Wheat,
   AlertTriangle,
   BarChart3,
   Calendar,
@@ -58,6 +60,8 @@ import {
 import { DonutChart, type DonutChartItem } from "./DonutChart";
 
 interface AdminDashboardViewProps {
+  canPick: boolean;
+  canDeliver: boolean;
   canReadOrders?: boolean;
   canReadSales?: boolean;
   dashboard: AdminDashboardResponse;
@@ -69,6 +73,7 @@ interface AdminDashboardViewProps {
 type TabType = "overview" | "products" | "customers_operations";
 
 export const AdminDashboardView = ({
+  canPick, canDeliver,
   canReadOrders = true,
   canReadSales = true,
   dashboard,
@@ -89,7 +94,12 @@ export const AdminDashboardView = ({
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadIndex, setReloadIndex] = useState(0);
-  useLiveReload("staff-orders staff-account catalog staff-moderation reviews", () => setReloadIndex(value => value + 1));
+  const [reports, setReports] = useState(false);
+  const router = useRouter();
+  useLiveReload("staff-orders staff-account catalog staff-moderation reviews", () => {
+    if (!reports && window.matchMedia("(max-width: 1023px)").matches) router.refresh();
+    setReloadIndex(value => value + 1);
+  });
 
   // Custom date range picker popover state
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
@@ -214,9 +224,59 @@ export const AdminDashboardView = ({
     }),
   );
 
+  const shift = (
+    <div className="space-y-5 lg:hidden">
+      <div className="flex items-center justify-between gap-2">
+        <h1>Моя смена</h1>
+        <span className="flex items-center gap-1 font-black text-accent-primary"><Wheat size={21} /> Победа</span>
+      </div>
+      {canReadOrders && (
+        <Link className="shift-ticket" href={ROUTES.ADMIN_ORDERS} prefetch={false}>
+          <div className="flex items-center justify-between">
+            <span>Заказы сегодня</span><ChevronRight size={22} />
+          </div>
+          <strong className="block py-2 text-4xl">{dashboard.orders.today_count}</strong>
+          <div className="flex flex-wrap justify-between gap-2 border-t border-dashed border-white/40 pt-3 text-sm">
+            <span>Оплачено заказов · {dashboard.orders.paid_today_count}</span>
+            {canReadSales && dashboard.sales && <b>{toPriceFormat(dashboard.sales.today_amount)}</b>}
+          </div>
+        </Link>
+      )}
+      <div className="shift-links">
+        {canReadOrders && <Link href={ROUTES.ADMIN_ORDERS + "?status=new"}><BellRing />Новые заказы <b>{dashboard.orders.new_count}</b><ChevronRight /></Link>}
+        {canPick && <Link href={ROUTES.ADMIN_ORDERS_ASSEMBLY}><PackageCheck />Собрать заказ<ChevronRight /></Link>}
+        {canDeliver && <Link href={ROUTES.ADMIN_ORDERS_COURIER}><Truck />Маршрутный лист<ChevronRight /></Link>}
+        {lowStock && <Link href={lowStock.items.length ? ROUTES.ADMIN_PRODUCTS + "#replenish" : ROUTES.ADMIN_PRODUCTS}><PackageX />Мало на складе<b>{lowStock.total}</b><ChevronRight /></Link>}
+        {lowStock && !canReadOrders && <Link href={ROUTES.ADMIN_PRODUCTS}><Package />Активные товары<b>{dashboard.products.total_active}</b><ChevronRight /></Link>}
+        {canReadSales && <button type="button" onClick={() => { setReports(true); window.scrollTo(0, 0); }}><BarChart3 />Аналитика и отчёты<ChevronRight /></button>}
+      </div>
+      {canReadOrders && dashboard.recent_orders.length > 0 && (
+        <section>
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-lg font-bold">Последние заказы</h2>
+            <Link className="p-2 font-semibold text-accent-primary" href={ROUTES.ADMIN_ORDERS}>Все</Link>
+          </div>
+          <div className="shift-links">
+            {dashboard.recent_orders.map(order => (
+              <Link key={order.id} href={ROUTES.ADMIN_ORDER(order.id)} prefetch={false}>
+                <span className="flex flex-col items-start gap-1">
+                  {order.order_number}
+                  <OrderStatusBadge status={order.status} />
+                </span>
+                <b>{toPriceFormat(order.final_price)}</b><ChevronRight />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+
   if (!canReadSales) {
     return (
-      <div className="space-y-6">
+      <>
+      {shift}
+      <div className="hidden space-y-6 lg:block">
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
           <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Обзор магазина</h1>
           <p className="mt-2 text-sm text-slate-600">Общая сводка. Финансовая аналитика недоступна для вашей роли.</p>
@@ -226,11 +286,18 @@ export const AdminDashboardView = ({
           <KpiCard icon={PackageX} href="/admin/products" label="Мало на складе" value={dashboard.products.low_stock_count.toLocaleString("ru-RU")} subLabel="Остатки ниже установленного порога" gradient="from-amber-500/10 to-orange-500/10 border-amber-200" iconColor="bg-amber-600 text-white" />
         </div>
       </div>
+      </>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <>
+    {!reports && shift}
+    <div className={reports ? "space-y-6" : "hidden space-y-6 lg:block"}>
+      <button type="button" className="flex h-11 items-center gap-1 font-bold text-accent-primary lg:hidden"
+        onClick={() => { setReports(false); window.scrollTo(0, 0); }}>
+        <ChevronRight className="rotate-180" /> Моя смена
+      </button>
       {/* Header & Unified Date Filter Bar */}
       <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -609,6 +676,7 @@ export const AdminDashboardView = ({
         </div>
       )}
     </div>
+    </>
   );
 };
 

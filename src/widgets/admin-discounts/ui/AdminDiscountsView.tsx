@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminRowSummary } from "@/shared/ui/admin-table-cell/AdminRowSummary";
 import { PaginationFooter } from "@/shared/ui/pagination";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
@@ -230,6 +231,9 @@ const DiscountRow = ({
 }) => {
   return (
     <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
+      <AdminRowSummary title={discount.name} href={ROUTES.ADMIN_DISCOUNT_EDIT(discount.id)}>
+        {formatDiscountValue(discount.discount_type, discount.discount_value)} · {discount.is_active ? "Активна" : "Неактивна"} · {getTargetTypeLabel(discount.type)}
+      </AdminRowSummary>
       <TableCell className="@max-5xl:col-span-2">
         <Link
           prefetch={false}

@@ -1,0 +1,16 @@
+{
+  "id": "/admin/",
+  "start_url": "/admin/dashboard",
+  "scope": "/admin/",
+  "name": "Победа · Моя смена",
+  "short_name": "Моя смена",
+  "lang": "ru",
+  "display": "standalone",
+  "background_color": "#f5f5f8",
+  "theme_color": "#f5f5f8",
+  "icons": [
+    { "src": "/icons/shift-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/shift-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/shift-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

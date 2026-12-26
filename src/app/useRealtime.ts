@@ -1,5 +1,6 @@
 "use client";
 
+import { supportReady, supportResponse, supportClosed } from "@/shared/api/supportSocket";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useCartStore } from "@/entities/cart";
@@ -77,6 +78,7 @@ export function useRealtime(admin: boolean, disabled: boolean) {
       delete document.documentElement.dataset.live;
       const old = socket;
       socket = undefined;
+      if (old) supportClosed(old);
       old?.close();
     }
     function schedule() {
@@ -119,7 +121,12 @@ export function useRealtime(admin: boolean, disabled: boolean) {
         if (credential !== token()) { connect(); return; }
         reset();
         const data = JSON.parse(event.data);
+        if (data.request_id) {
+          supportResponse(ws, data);
+          return;
+        }
         if (data.ready) {
+          supportReady(ws, credential, admin);
           document.documentElement.dataset.live = "1";
           backoff = 1000;
           if (catchUp) {

@@ -144,7 +144,7 @@ export default function AdminCourierView({ initialData }: { initialData: ListRes
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Доставка заказов (Маршрутный лист курьера)</h1>
+          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Мой маршрут</h1>
           <p className="text-xs text-slate-500">Заказы, готовые к погрузке и доставке покупателям</p>
         </div>
         {!errorMessage && (
@@ -180,13 +180,13 @@ export default function AdminCourierView({ initialData }: { initialData: ListRes
                 </div>
                 <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 mt-1">
                   <span>{o.customer_name}</span>
-                  <a href={`tel:${o.customer_phone}`} className="flex items-center gap-1 font-bold text-slate-700 hover:text-emerald-700">
-                    <Phone size={12} /> {formatPhoneMask(o.customer_phone)}
+                  <a href={`tel:${o.customer_phone}`} className="flex min-h-11 items-center gap-2 rounded-xl bg-accent-light px-3 text-sm font-bold text-accent-primary">
+                    <Phone size={16} /> {formatPhoneMask(o.customer_phone)}
                   </a>
                   <span>Сумма заказа: {toPriceFormat(o.final_price)}</span>
                   <span>Оплата: {formatPaymentStatus(o.payment_status)}</span>
                 </div>
-                <p className="mt-3 text-sm font-semibold">Адрес: {o.address ? [o.address.city, o.address.street, `д. ${o.address.house}`, o.address.building && `корп. ${o.address.building}`, o.address.apartment && `кв. ${o.address.apartment}`].filter(Boolean).join(", ") : "не указан"}</p>
+                <p className="mt-3 text-base font-bold">Адрес: {o.address ? [o.address.city, o.address.street, `д. ${o.address.house}`, o.address.building && `корп. ${o.address.building}`, o.address.apartment && `кв. ${o.address.apartment}`].filter(Boolean).join(", ") : "не указан"}</p>
                 {o.address && <AddressActions key={o.id} order={o} />}
                 {o.address && <DeliveryPointLink {...o.address} />}
                 {o.address ? <p className="mt-1 text-xs text-slate-600">{[o.address.entrance && `Подъезд ${o.address.entrance}`, o.address.floor && `этаж ${o.address.floor}`, o.address.intercom && `домофон ${o.address.intercom}`, o.address.comment].filter(Boolean).join(" · ")}</p> : null}

@@ -32,6 +32,7 @@ const mobileHome = moduleFor("src/widgets/admin-settings/ui/MobileHomeEditor.tsx
 
 const { getSettingsPayload, hasAccessMethods } = moduleFor("src/widgets/admin-settings/ui/AdminSettingsView.tsx", {
   "@/features/address-search": {},
+  "@/shared/ui/AdminSection": {},
   "@/shared/lib/useFormChanges": {}, "@/shared/ui/phone-input": {},
   react: {}, "react/jsx-runtime": require("react/jsx-runtime"), "lucide-react": {},
   "@/entities/admin-settings": {}, "@/shared/api": {}, "@/shared/lib/format": {}, "@/entities/settings": {},
@@ -143,7 +144,7 @@ test("loyalty only updates a supported switch after an explicit change", () => {
 
 test("publishing a coupon requires opt-in and unrelated edits do not change visibility", () => {
   const { createPromoCodePayload } = moduleFor("src/widgets/admin-promo-code-form/ui/AdminPromoCodeFormView.tsx", {
-    "@/shared/lib/useFormChanges": {}, react: {}, "react/jsx-runtime": require("react/jsx-runtime"),
+    "@/shared/ui/AdminSection": {}, "@/shared/lib/useFormChanges": {}, react: {}, "react/jsx-runtime": require("react/jsx-runtime"),
     "next/link": {}, "lucide-react": {}, "@/entities/admin-promo-code": {}, "@/shared/config": {},
     "@/shared/api": {}, "@/shared/api/adminClient": {},
   }, "\nexport { createPromoCodePayload };\n");

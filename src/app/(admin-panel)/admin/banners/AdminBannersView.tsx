@@ -7,11 +7,13 @@ import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
 import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { Edit, ImagePlus, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { CalendarClock, Edit, Film, ImagePlus, Images, Link2, Megaphone, Plus, RotateCcw, Search, Trash2, Video, X } from "lucide-react";
 import { adminUploadApi } from "@/entities/admin-upload";
+import { deliveryApi, type PickupPointResponse } from "@/entities/delivery";
 import { BannerImage } from "@/entities/banner";
 import { FilePreview } from "@/shared/ui/catalog-fields";
 import { adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
+import { AdminSection } from "@/shared/ui/AdminSection";
 import { Button } from "@/shared/ui";
 
 const placements = [
@@ -72,6 +74,11 @@ function validateFrameFile(file: File) {
 }
 
 interface BannerItem extends Partial<typeof defaults> {
+  store_id?: number | null;
+  push_title?: string | null;
+  push_body?: string | null;
+  push_sent?: boolean;
+  clicks?: Record<string, number> | null;
   story_frames?: Frame[];
   advertiser?: string | null;
   erid?: string | null;
@@ -132,6 +139,26 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   }
 
   const [showCreate, setShowCreate] = useState(false);
+  const [storeId, setStoreId] = useState<number | null>(null);
+  const [stores, setStores] = useState<PickupPointResponse[]>([]);
+  const [storesError, setStoresError] = useState(false);
+  const [storesRevision, setStoresRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    deliveryApi.getAllPickupPoints({ only_active: true }, controller.signal)
+      .then(data => {
+        if (!controller.signal.aborted) {
+          setStores(data.items);
+          setStoresError(false);
+        }
+      })
+      .catch(() => { if (!controller.signal.aborted) setStoresError(true); });
+    return () => controller.abort();
+  }, [storesRevision]);
+  const storeLabels = new Map(stores.map(store => [
+    store.id, [...new Set([store.name, store.city, store.address].filter(Boolean))].join(", "),
+  ]));
+  const storeLabel = (id?: number | null) => id == null ? "Все магазины" : storeLabels.get(id) ?? `Магазин №${id}`;
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [mobileImage, setMobileImage] = useState("");
@@ -162,6 +189,11 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   const [frames, setFrames] = useState<DraftFrame[]>([]);
   const [advertiser, setAdvertiser] = useState("");
   const [erid, setErid] = useState("");
+  const [pushTitle, setPushTitle] = useState("");
+  const [pushBody, setPushBody] = useState("");
+  const [pushSent, setPushSent] = useState(false);
+  const [hadPush, setHadPush] = useState(false);
+  const hasPush = Boolean(pushTitle.trim() || pushBody.trim());
   const hasPendingUpload = !!selectedImage || !!selectedMobile || !!videoFile || frames.some(frame => !!frame.file);
   const changes = useFormChanges(showCreate ? editingId ?? "new" : null, hasPendingUpload);
 
@@ -180,18 +212,21 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
 
   const resetForm = () => {
     setFrames([]); setAdvertiser(""); setErid("");
+    setStoreId(null);
     setChannels(defaults);
     setStart(""); setEnd("");
     setSelectedImage(null);
     setSelectedMobile(null);
     setVideoFile(null); setVideoUrl("");
     setMobileImage(""); setButtonText("");
+    setPushTitle(""); setPushBody(""); setPushSent(false); setHadPush(false);
     setTitle(""); setSubtitle(""); setBadge(""); setLink("/catalog");
     setBgColor("#059669"); setSortOrder(0); setImageUrl("");
     setIsActive(true); setEditingId(null); setError(null);
   };
 
   const handleEdit = (banner: BannerItem) => {
+    setStoreId(banner.store_id ?? null);
     setFrames(banner.story_frames ?? []);
     setAdvertiser(banner.advertiser ?? ""); setErid(banner.erid ?? "");
     setChannels({
@@ -205,6 +240,8 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
     setSelectedImage(null);
     setSelectedMobile(null);
     setVideoFile(null); setVideoUrl(banner.story_video_url ?? "");
+    setPushTitle(banner.push_title ?? ""); setPushBody(banner.push_body ?? "");
+    setPushSent(!!banner.push_sent); setHadPush(!!banner.push_title);
     setMobileImage(banner.mobile_image_url ?? ""); setButtonText(banner.button_text ?? "");
     setTitle(banner.title); setSubtitle(banner.subtitle ?? ""); setBadge(banner.badge ?? "");
     setLink(banner.link ?? ""); setBgColor(banner.bg_color); setSortOrder(banner.sort_order);
@@ -213,10 +250,14 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   };
 
   useEffect(() => {
-    if (showCreate && editingId !== null) {
-      document.getElementById("banner-editor")?.scrollIntoView({ block: "nearest" });
+    if (showCreate) {
+      document.getElementById("banner-heading")?.scrollIntoView({ block: "start" });
     }
   }, [showCreate, editingId]);
+
+  useEffect(() => {
+    if (error && showCreate) document.getElementById("banner-alert")?.scrollIntoView({ block: "center" });
+  }, [error, showCreate]);
 
   const [isPending, startTransition] = useTransition();
 
@@ -267,6 +308,10 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
         return;
       }
     }
+    if (!pushSent && hasPush && (!pushTitle.trim() || !pushBody.trim())) {
+      setError("Заполните заголовок и текст пуша или очистите оба поля.");
+      return;
+    }
     if (!Object.values(channels).some(Boolean)) {
       setError("Выберите хотя бы одно место показа баннера.");
       return;
@@ -312,6 +357,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
           setFrames([...ready]);
         }
         const payload = {
+            store_id: storeId,
             advertiser: advertiser.trim() || null,
             erid: erid.trim() || null,
             story_frames: ready.map(frame => ({
@@ -329,6 +375,10 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
             ends_at: timestamp(end),
             title: title.trim(),
             subtitle: subtitle.trim() || null,
+            ...(!pushSent && (hasPush || hadPush) ? {
+              push_title: pushTitle.trim() || null,
+              push_body: pushBody.trim() || null,
+            } : {}),
             button_text: buttonText.trim() || null,
             mobile_image_url: mobile || null,
             badge: badge.trim() || null,
@@ -376,24 +426,38 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="shift-banners space-y-4 lg:space-y-6">
+      <div id="banner-heading" className="flex scroll-mt-5 flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Маркетинговые баннеры</h1>
-          <p className="text-xs text-slate-500">На сайте показываются первые три доступных баннера. В приложении отдельно настраиваются верхний баннер, истории и карточки в ленте.</p>
+          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl"><span className="hidden lg:inline">Маркетинговые баннеры</span><span className="lg:hidden">Баннеры</span></h1>
+          <p className="hidden text-xs text-slate-500 lg:block">На сайте показываются первые три доступных баннера. В приложении отдельно настраиваются верхний баннер, истории и карточки в ленте.</p>
         </div>
 
-        <Button disabled={isPending} onClick={() => guardNavigation(() => { resetForm(); setShowCreate(!showCreate); })} className="gap-2">
+        <Button disabled={isPending} onClick={() => guardNavigation(() => { resetForm(); setShowCreate(!showCreate); })} className="gap-2 max-lg:px-3">
           {showCreate ? <X size={16} /> : <Plus size={16} />}
-          {showCreate ? "Отмена" : "Добавить баннер"}
+          {showCreate ? "Отмена" : <>Добавить<span className="hidden lg:inline">баннер</span></>}
         </Button>
       </div>
 
-      {error ? <div role="alert" className="space-y-3 text-error"><p>{error}</p><Button disabled={isLoading || isPending} variant="secondary" onClick={() => void loadBanners()}>Повторить загрузку</Button></div> : null}
+      {error ? <div id="banner-alert" role="alert" className="space-y-3 text-error"><p>{error}</p><Button disabled={isLoading || isPending} variant="secondary" onClick={() => void loadBanners()}>Повторить загрузку</Button></div> : null}
       {showCreate && (
-        <form id="banner-editor" {...changes.bindings} onSubmit={changes.submit(handleCreate)} className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xs space-y-4 animate-in fade-in-0 duration-150">
+        <form key={editingId ?? "new"} id="banner-editor" {...changes.bindings} onSubmit={changes.submit(handleCreate)} className="space-y-2 lg:space-y-4 lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:p-6 lg:shadow-xs">
           <h2 className="text-sm font-bold text-slate-900">{editingId === null ? "Новый баннер" : "Редактирование баннера"}</h2>
 
+          <AdminSection title="Текст и переход" icon={Link2} initiallyOpen>
+          <label className="mb-4 block min-w-0 text-xs font-semibold text-slate-700">
+            Где показывать рекламу
+            <select name="store_id" className={filterClass} value={storeId ?? ""}
+              onChange={event => setStoreId(event.target.value ? Number(event.target.value) : null)}>
+              <option value="">Все магазины</option>
+              {storeId != null && !storeLabels.has(storeId) && <option value={storeId}>{storeLabel(storeId)}</option>}
+              {stores.map(store => <option key={store.id} value={store.id}>{storeLabel(store.id)}</option>)}
+            </select>
+          </label>
+          {storesError && <p role="alert" className="mb-3 text-sm text-red-700">
+            Не удалось загрузить магазины.{" "}
+            <button type="button" className="underline" onClick={() => setStoresRevision(value => value + 1)}>Повторить</button>
+          </p>}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="banner-title" className="block text-xs font-semibold text-slate-700 mb-1">Заголовок *</label>
@@ -412,6 +476,20 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               <input id="banner-button" maxLength={32} placeholder="К товарам"
                 className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
                 value={buttonText} onChange={(e) => setButtonText(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="banner-link" className="block text-xs font-semibold text-slate-700 mb-1">Ссылка</label>
+              <input
+                id="banner-link" inputMode="url" autoCapitalize="none" spellCheck={false}
+                maxLength={500}
+                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
+                placeholder="/catalog"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Для покупки из истории укажите путь к товару вида /product/moloko. Для подборки вставьте ссылку на раздел каталога.
+              </p>
             </div>
             <div>
               <label htmlFor="banner-subtitle" className="block text-xs font-semibold text-slate-700 mb-1">Подзаголовок</label>
@@ -439,20 +517,6 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               />
             </div>
             <div>
-              <label htmlFor="banner-link" className="block text-xs font-semibold text-slate-700 mb-1">Ссылка</label>
-              <input
-                id="banner-link"
-                maxLength={500}
-                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs outline-none focus:border-emerald-500"
-                placeholder="/catalog"
-                value={link}
-                onChange={(e) => setLink(e.target.value)}
-              />
-              <p className="mt-1 text-xs text-slate-500">
-                Для покупки из истории укажите путь к товару вида /product/moloko. Для подборки вставьте ссылку на раздел каталога.
-              </p>
-            </div>
-            <div>
               <label htmlFor="banner-bg-color" className="block text-xs font-semibold text-slate-700 mb-1">Цвет подложки</label>
               <div className="border-border focus-within:border-accent-primary relative flex h-10 items-center gap-2 rounded-xl border px-3 text-sm">
                 <span className="border-border size-6 rounded-md border" style={{ backgroundColor: bgColor }} />
@@ -468,6 +532,26 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
             </div>
           </div>
 
+          </AdminSection>
+          <AdminSection title="Пуш при публикации" icon={Megaphone} initiallyOpen>
+            <fieldset disabled={isPending || pushSent} className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4">
+              <p className="text-sm text-slate-600">
+                {pushSent ? "Рассылка сформирована. Повторной отправки при изменении баннера не будет." :
+                  <>{storeId == null ? "Пуш получат покупатели всех магазинов." :
+                    `Пуш получат только покупатели, у которых в приложении выбран магазин «${storeLabel(storeId)}».`} Нужны согласие на рекламу и разрешение на уведомления. Для публикации без пуша оставьте оба поля пустыми.</>}
+              </p>
+              <label className="block text-xs font-semibold">Заголовок пуша
+                <input className={filterClass} name="push_title" maxLength={65} value={pushTitle} onChange={e => setPushTitle(e.target.value)} />
+              </label>
+              <label className="block text-xs font-semibold">Текст пуша
+                <textarea className={filterClass} name="push_body" maxLength={180} rows={3} value={pushBody} onChange={e => setPushBody(e.target.value)} />
+              </label>
+              {hasPush && !pushSent && <p className="text-sm font-medium text-amber-800">
+                {isActive ? "После начала показа баннера уведомление уйдёт автоматически." : "Рассылка начнётся после активации баннера в период показа."}
+              </p>}
+            </fieldset>
+          </AdminSection>
+          <AdminSection title="Обложки" icon={Images}>
           <div className="grid gap-4 sm:grid-cols-2">
             {[
               { name: "image_url", label: "Изображение баннера", mobile: false, file: selectedImage, setFile: setSelectedImage, url: imageUrl, setUrl: setImageUrl },
@@ -537,6 +621,8 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               </div>
             ))}
           </div>
+          </AdminSection>
+          <AdminSection title="Места и время показа" icon={CalendarClock}>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="text-xs font-semibold">Порядок
               <input className="mt-1 w-full rounded-xl border border-slate-200 p-2.5" name="sort_order" type="number" min={0} max={2147483647} value={sortOrder} onChange={(e) => setSortOrder(Number(e.target.value))} />
@@ -545,71 +631,34 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               <input name="is_active" type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} /> Активен
             </label>
           </div>
-          <fieldset className="border-border min-w-0 space-y-3 rounded-xl border p-4" disabled={isPending}>
-            <legend className="px-1 text-sm font-bold">Видео для истории</legend>
-            <p className="text-text-secondary text-xs leading-relaxed">
-              Вертикальный MP4, H.264, до 20 МБ. Звук включается по нажатию.
-              До загрузки видео и при ошибке покупатель увидит обложку.
-            </p>
-            <label className="border-border hover:bg-bg-hover flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-dashed px-3 text-sm font-semibold">
-              {videoFile || videoUrl ? "Заменить видео" : "Загрузить видео"}
-              <input type="file" accept="video/mp4,.mp4" className="sr-only" onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                if (file.type !== "video/mp4" || !file.name.toLowerCase().endsWith(".mp4") || !file.size || file.size > 20 * 1024 * 1024) {
-                  setError("Выберите видео MP4 размером до 20 МБ.");
-                  return;
-                }
-                setError(null);
-                setVideoFile(file);
-                changes.bindings.onChange();
-              }} />
-            </label>
-            {videoFile ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span className="break-all">{videoFile.name}</span>
-                <button type="button" onClick={() => setVideoFile(null)}>Отменить выбор видео</button>
-              </div>
-            ) : (
-              <label className="block text-xs font-semibold">
-                Или вставьте ссылку на MP4
-                <input name="story_video_url" className={filterClass} value={videoUrl} maxLength={500}
-                  placeholder="https://…/story.mp4" onChange={(e) => setVideoUrl(e.target.value)} />
-              </label>
+          <fieldset className="min-w-0 space-y-3 rounded-xl bg-slate-50 p-4">
+            <legend className="text-sm font-bold">Места и время показа</legend>
+            {channels.feed_enabled && (
+              <p className="text-xs text-slate-600">В настройках приложения включите раздел «Карточки акций» и выберите его место в ленте.</p>
             )}
-            {(videoFile ? videoPreview : validStoryVideo(videoUrl.trim())) && (
-              <video className="mx-auto max-h-80 w-full rounded-xl bg-black" controls muted playsInline
-                preload="metadata" src={videoFile ? videoPreview : videoUrl.trim()} aria-label="Предпросмотр истории" />
-            )}
-            {!videoFile && videoUrl && (
-              <button type="button" className="text-error text-sm font-semibold" onClick={() => {
-                setVideoUrl("");
-                changes.bindings.onChange();
-              }}>Убрать видео из истории</button>
-            )}
-            <p className="text-sm text-slate-600">
-              {!channels.stories_enabled
-                ? "Показ историй выключен. Видео останется в настройках баннера."
-                : channels.hero_enabled
-                  ? "Обложка открывает историю, а кнопка ведёт к товарам. Включите раздел «Истории» в настройках приложения."
-                  : "История доступна в ленте историй. Включите этот раздел в настройках приложения."}
-            </p>
-          </fieldset>
-          <fieldset disabled={isPending} className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4">
-            <legend className="px-1 text-sm font-bold">Реклама в приложении</legend>
-            <p className="text-xs text-slate-600">Пометка «Реклама» видна на обложке и каждом кадре. При нажатии открываются сведения об акции.</p>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {placements.map(([key, label]) => (
+                <label key={key} className="flex min-h-9 items-center gap-2 text-sm">
+                  <input type="checkbox" name={key} checked={channels[key]} className="size-4 accent-emerald-700"
+                    onChange={e => setChannels({ ...channels, [key]: e.target.checked })} />
+                  {label}
+                </label>
+              ))}
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-semibold">Рекламодатель
-                <input className={filterClass} name="advertiser" value={advertiser} maxLength={255}
-                  onChange={e => setAdvertiser(e.target.value)} />
+              <label className="min-w-0 text-xs font-semibold">Начало по Москве
+                <input type="datetime-local" step="1" name="starts_at" className={filterClass} value={start}
+                  onChange={e => setStart(e.target.value)} />
               </label>
-              <label className="text-xs font-semibold">ERID
-                <input className={filterClass} name="erid" value={erid} maxLength={100} pattern="\S+"
-                  onChange={e => setErid(e.target.value)} />
+              <label className="min-w-0 text-xs font-semibold">Завершение по Москве
+                <input type="datetime-local" step="1" name="ends_at" className={filterClass} value={end}
+                  onChange={e => setEnd(e.target.value)} />
               </label>
             </div>
+            <p className="text-xs text-slate-600">Оставьте даты пустыми для показа без ограничения по времени. Снимите отметку «Активен», чтобы приостановить все показы.</p>
           </fieldset>
+          </AdminSection>
+          <AdminSection title={`Кадры истории · ${frames.length} из 20`} icon={Film}>
           <fieldset disabled={isPending} className="min-w-0 space-y-4 rounded-xl border border-slate-200 p-4">
             <legend className="px-1 text-sm font-bold">Кадры истории · {frames.length} из 20</legend>
             <p className="text-xs leading-relaxed text-slate-600">
@@ -693,48 +742,93 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               );
             })}
           </fieldset>
-          <fieldset className="min-w-0 space-y-3 rounded-xl bg-slate-50 p-4">
-            <legend className="text-sm font-bold">Места и время показа</legend>
-            {channels.feed_enabled && (
-              <p className="text-xs text-slate-600">В настройках приложения включите раздел «Карточки акций» и выберите его место в ленте.</p>
+          </AdminSection>
+          <AdminSection title="Видео для истории" icon={Video}>
+          <fieldset className="border-border min-w-0 space-y-3 rounded-xl border p-4" disabled={isPending}>
+            <legend className="px-1 text-sm font-bold">Видео для истории</legend>
+            <p className="text-text-secondary text-xs leading-relaxed">
+              Вертикальный MP4, H.264, до 20 МБ. Звук включается по нажатию.
+              До загрузки видео и при ошибке покупатель увидит обложку.
+            </p>
+            <label className="border-border hover:bg-bg-hover flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-dashed px-3 text-sm font-semibold">
+              {videoFile || videoUrl ? "Заменить видео" : "Загрузить видео"}
+              <input type="file" accept="video/mp4,.mp4" className="sr-only" onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                if (file.type !== "video/mp4" || !file.name.toLowerCase().endsWith(".mp4") || !file.size || file.size > 20 * 1024 * 1024) {
+                  setError("Выберите видео MP4 размером до 20 МБ.");
+                  return;
+                }
+                setError(null);
+                setVideoFile(file);
+                changes.bindings.onChange();
+              }} />
+            </label>
+            {videoFile ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="break-all">{videoFile.name}</span>
+                <button type="button" onClick={() => setVideoFile(null)}>Отменить выбор видео</button>
+              </div>
+            ) : (
+              <label className="block text-xs font-semibold">
+                Или вставьте ссылку на MP4
+                <input name="story_video_url" className={filterClass} value={videoUrl} maxLength={500}
+                  placeholder="https://…/story.mp4" onChange={(e) => setVideoUrl(e.target.value)} />
+              </label>
             )}
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {placements.map(([key, label]) => (
-                <label key={key} className="flex min-h-9 items-center gap-2 text-sm">
-                  <input type="checkbox" name={key} checked={channels[key]} className="size-4 accent-emerald-700"
-                    onChange={e => setChannels({ ...channels, [key]: e.target.checked })} />
-                  {label}
-                </label>
-              ))}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="min-w-0 text-xs font-semibold">Начало по Москве
-                <input type="datetime-local" step="1" name="starts_at" className={filterClass} value={start}
-                  onChange={e => setStart(e.target.value)} />
-              </label>
-              <label className="min-w-0 text-xs font-semibold">Завершение по Москве
-                <input type="datetime-local" step="1" name="ends_at" className={filterClass} value={end}
-                  onChange={e => setEnd(e.target.value)} />
-              </label>
-            </div>
-            <p className="text-xs text-slate-600">Оставьте даты пустыми для показа без ограничения по времени. Снимите отметку «Активен», чтобы приостановить все показы.</p>
+            {(videoFile ? videoPreview : validStoryVideo(videoUrl.trim())) && (
+              <video className="mx-auto max-h-80 w-full rounded-xl bg-black" controls muted playsInline
+                preload="metadata" src={videoFile ? videoPreview : videoUrl.trim()} aria-label="Предпросмотр истории" />
+            )}
+            {!videoFile && videoUrl && (
+              <button type="button" className="text-error text-sm font-semibold" onClick={() => {
+                setVideoUrl("");
+                changes.bindings.onChange();
+              }}>Убрать видео из истории</button>
+            )}
+            <p className="text-sm text-slate-600">
+              {!channels.stories_enabled
+                ? "Показ историй выключен. Видео останется в настройках баннера."
+                : channels.hero_enabled
+                  ? "Обложка открывает историю, а кнопка ведёт к товарам. Включите раздел «Истории» в настройках приложения."
+                  : "История доступна в ленте историй. Включите этот раздел в настройках приложения."}
+            </p>
           </fieldset>
+          </AdminSection>
+          <AdminSection title="Реклама в приложении" icon={Megaphone}>
+          <fieldset disabled={isPending} className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4">
+            <legend className="px-1 text-sm font-bold">Реклама в приложении</legend>
+            <p className="text-xs text-slate-600">Пометка «Реклама» видна на обложке и каждом кадре. При нажатии открываются сведения об акции.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold">Рекламодатель
+                <input className={filterClass} name="advertiser" value={advertiser} maxLength={255}
+                  onChange={e => setAdvertiser(e.target.value)} />
+              </label>
+              <label className="text-xs font-semibold">ERID
+                <input className={filterClass} name="erid" value={erid} maxLength={100} pattern="\S+"
+                  onChange={e => setErid(e.target.value)} />
+              </label>
+            </div>
+          </fieldset>
+          </AdminSection>
           <div className="flex justify-end pt-2">
-            <Button type="submit" disabled={isPending || (editingId !== null && !changes.changed && !hasPendingUpload)}>
+            <Button type="submit" data-quick-save className="max-lg:w-full" disabled={isPending || (editingId !== null && !changes.changed && !hasPendingUpload)}>
               {isPending ? "Сохранение..." : editingId === null ? "Создать баннер" : "Сохранить баннер"}
             </Button>
           </div>
         </form>
       )}
 
-      <section aria-label="Фильтры баннеров" className="border-border bg-bg-primary space-y-4 rounded-2xl border p-4 sm:p-5">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
-          <label className="min-w-0 space-y-2 text-sm font-bold sm:col-span-2 lg:col-span-1">
-            <span className="block">Поиск</span>
+      <div className={showCreate ? "max-lg:hidden" : undefined}>
+      <section aria-label="Фильтры баннеров" className="border-border bg-bg-primary mb-4 space-y-3 rounded-2xl border p-3 sm:p-5">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-[2fr_1fr_1fr]">
+          <label className="min-w-0 space-y-2 text-sm font-bold col-span-2 lg:col-span-1">
+            <span className="max-lg:sr-only">Поиск</span>
             <span className="relative block">
               <Search size={16} aria-hidden className="text-text-muted absolute top-1/2 left-3 -translate-y-1/2" />
               <input type="search" maxLength={255} className={filterClass + " pl-9"}
-                placeholder="Заголовок, подзаголовок, бейдж или ссылка"
+                placeholder="Название или ссылка"
                 value={query} disabled={isPending}
                 onChange={(event) => changeFilters({ q: event.target.value })} />
             </span>
@@ -798,7 +892,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                   aria-label={`Редактировать ${b.title}`}
                   disabled={isPending}
                   onClick={() => guardNavigation(() => handleEdit(b))}
-                  className="border-border hover:bg-bg-hover inline-flex size-9 items-center justify-center rounded-lg border transition after:absolute after:inset-0 after:cursor-pointer after:rounded-2xl disabled:opacity-50"
+                  className="border-border hover:bg-bg-hover inline-flex size-11 lg:size-9 items-center justify-center rounded-lg border transition after:absolute after:inset-0 after:cursor-pointer after:rounded-2xl disabled:opacity-50"
                 >
                   <Edit size={17} />
                 </button>
@@ -807,7 +901,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                   aria-label={`Удалить ${b.title}`}
                   disabled={isPending}
                   onClick={() => handleDelete(b.id)}
-                  className="border-border text-error relative z-10 inline-flex size-9 items-center justify-center rounded-lg border transition hover:bg-red-50 disabled:opacity-50"
+                  className="border-border text-error relative z-10 inline-flex size-11 lg:size-9 items-center justify-center rounded-lg border transition hover:bg-red-50 disabled:opacity-50"
                 >
                   <Trash2 size={17} />
                 </button>
@@ -821,6 +915,9 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               <BannerImage src={b.image_url || b.mobile_image_url} className="size-16 shrink-0 rounded-lg object-contain sm:size-20" />
             </div>
             <div className="mt-3 flex flex-wrap gap-1">
+              <span className="max-w-full rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 [overflow-wrap:anywhere]">
+                {storeLabel(b.store_id)}
+              </span>
               {Boolean(b.story_frames?.length) && <span className="text-xs font-bold text-emerald-800">Кадров · {b.story_frames?.length}</span>}
               {!b.story_frames?.length && b.story_video_url && <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs text-emerald-800">Видео</span>}
               {placements.map(([key, label]) => (b[key] ?? defaults[key]) && (
@@ -833,8 +930,36 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                 {b.ends_at && `до ${localTime(b.ends_at).replace("T", " ")} `}МСК
               </p>
             )}
+            {b.clicks && (
+              <details className="border-border relative z-10 mt-4 border-t pt-3 text-xs tabular-nums">
+                <summary className="text-text-secondary cursor-pointer leading-6">
+                  Нажатия в приложении · <strong className="text-text-primary">{b.clicks.total}</strong>
+                  <span className="ml-2 inline-block">Уникальные · <strong className="text-text-primary">{b.clicks.unique}</strong></span>
+                </summary>
+                <table className="mt-2 w-full text-right leading-6">
+                  <thead className="text-text-secondary">
+                    <tr><th className="text-left">Кнопка</th><th>Всего</th><th>Уникальные</th></tr>
+                  </thead>
+                  <tbody>
+                    {([["hero", "Обложка"], ["story", "Истории"], ["feed", "Лента"], ["push", "Пуш"]] as const).map(([key, label]) => (
+                      <tr key={key}>
+                        <th scope="row" className="text-left font-medium">{label}</th>
+                        <td>{b.clicks?.[key] ?? 0}</td>
+                        <td>{b.clicks?.[key + "_unique"] ?? 0}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="text-text-secondary mt-2 leading-4">
+                  Один аккаунт или гостевая установка считается один раз на баннер, даже если посетитель нажал кнопку в нескольких местах.
+                </p>
+              </details>
+            )}
             <div className="border-border text-text-secondary mt-4 flex items-center justify-between gap-3 border-t pt-3 text-xs">
-              <span className="truncate">Ссылка: {b.link || "/catalog"}</span>
+              <span className="min-w-0">
+                <strong className="block break-words text-text-primary">{b.button_text || "К товарам"}</strong>
+                <span className="block truncate">{b.link || "/catalog"}</span>
+              </span>
               <span className="border-border size-4 shrink-0 rounded-full border" style={{ backgroundColor: b.bg_color }} />
             </div>
           </article>
@@ -844,6 +969,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
         <Pagination label="Страницы баннеров" page={result.page} pages={result.pages} limit={result.limit}
           onLimitChange={changeLimit} onPageChange={setPage} disabled={isLoading || isPending} keepPosition />
       )}
+      </div>
     </div>
   );
 }

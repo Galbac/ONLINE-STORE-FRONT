@@ -9,6 +9,8 @@ interface AdminLayoutProps {
   children: React.ReactNode;
 }
 
+export { adminMetadata as metadata, adminViewport as viewport } from "@/shared/config/adminApp";
+
 export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({ children }: AdminLayoutProps) {

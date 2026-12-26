@@ -342,6 +342,11 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
                 />
               </span>
             </label>
+            <details className="shift-refine @3xl:col-span-3">
+              <summary className="cursor-pointer py-3 text-sm font-semibold text-accent-primary">
+                Фильтры · {filters.filter(filter => filter.value).length}
+              </summary>
+              <div className="grid gap-3 @3xl:grid-cols-3">
             {filters.map(({ key, label, yes, no, value }) => (
               <label key={key} className="min-w-0">
                 <span className="mb-2 block text-sm font-bold">{label}</span>
@@ -357,6 +362,8 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
                 </select>
               </label>
             ))}
+              </div>
+            </details>
           </div>
           {editingDraft && <p className="text-text-secondary mb-3 text-sm">Сохраните изменения категории перед сортировкой.</p>}
           {rows.length ? (

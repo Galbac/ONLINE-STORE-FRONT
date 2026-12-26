@@ -227,13 +227,13 @@ export const WeeklyScheduleEditor = ({
               </div>
 
               {/* Время открытия и закрытия */}
-              <div className="flex items-center gap-2">
+              <div className="min-w-0">
                 {dayItem.is_day_off ? (
                   <span className="inline-flex items-center gap-1.5 rounded-md bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 border border-rose-200/60">
                     Магазин в этот день не работает
                   </span>
                 ) : (
-                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                  <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 text-xs text-slate-600 sm:flex">
                     <span className="font-medium text-slate-500">с</span>
                     <input
                       type="time"
@@ -241,7 +241,7 @@ export const WeeklyScheduleEditor = ({
                       required
                       value={dayItem.open_time ?? ""}
                       onChange={(e) => updateDay(dayItem.day, { open_time: e.target.value })}
-                      className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-hidden"
+                      className="min-h-10 min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-base sm:text-xs font-semibold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-hidden"
                     />
                     <span className="font-medium text-slate-500">до</span>
                     <input
@@ -256,7 +256,7 @@ export const WeeklyScheduleEditor = ({
                       aria-invalid={invalidRange}
                       ref={(field) => field?.setCustomValidity(invalidRange ? "Время закрытия должно быть позже времени открытия" : "")}
                       onChange={(e) => updateDay(dayItem.day, { close_time: formatClosingTime(e.target.value) })}
-                      className="w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-hidden"
+                      className="min-h-10 min-w-0 w-full sm:w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-base sm:text-xs font-semibold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-hidden"
                     />
                   </div>
                 )}

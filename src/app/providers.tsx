@@ -117,24 +117,26 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
 
   return (
     <StoreSettingsProvider>
-      <PwaFirstLaunchSetup />
+      {!isAdminRoute && <PwaFirstLaunchSetup />}
       {showStoreHeader && <Header hideSearchOnMobile={isAccountRoute || pathname === "/feedback"} />}
       {!isAuthRoute && !isAdminRoute && <PushPermissionPrompt />}
-      <PullToRefresh>
-        {hasCatalogFilters ? <QueryResults>{children}</QueryResults> : children}
-      </PullToRefresh>
+      {isAdminRoute ? children : (
+        <PullToRefresh>
+          {hasCatalogFilters ? <QueryResults>{children}</QueryResults> : children}
+        </PullToRefresh>
+      )}
       {!isAuthRoute && (
         <>
           <Toaster richColors position="top-center" closeButton />
           {!isAdminRoute && <BottomNav />}
           <ScrollRestorationKeeper />
           {!isAdminRoute && <CartDrawer />}
-          <CookieBanner />
+          <CookieBanner isAdmin={isAdminRoute} />
           {!isAdminRoute && <NotificationSoundMonitor />}
           {mounted && (
             <>
-              <PwaInstallPrompt />
-              <PwaInstallModal />
+              {!isAdminRoute && <PwaInstallPrompt />}
+              {!isAdminRoute && <PwaInstallModal />}
               <OfflineIndicator />
             </>
           )}

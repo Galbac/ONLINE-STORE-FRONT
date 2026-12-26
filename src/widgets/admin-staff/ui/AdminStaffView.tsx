@@ -1,4 +1,5 @@
 import { AdminDeleteRowButton } from "@/features/admin-delete-row";
+import { AdminRowSummary } from "@/shared/ui/admin-table-cell/AdminRowSummary";
 import { PaginationFooter } from "@/shared/ui/pagination";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import type { ReactNode } from "react";
@@ -158,6 +159,9 @@ const StaffRow = ({
 }) => {
   return (
     <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
+      <AdminRowSummary title={staffItem.name} href={ROUTES.ADMIN_STAFF_DETAILS(staffItem.id)}>
+        {getRoleName(roles, staffItem.role)} · {staffItem.is_blocked ? "Заблокирован" : staffItem.is_active ? "Активен" : "Неактивен"}
+      </AdminRowSummary>
       <TableCell className="@max-5xl:col-span-2">
         <Link
           prefetch={false}

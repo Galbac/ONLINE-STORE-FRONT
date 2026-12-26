@@ -1,6 +1,7 @@
 "use client";
 
 import { readFoodInfo } from "@/shared/lib/food-info";
+import { AdminSection as FormSection } from "@/shared/ui/AdminSection";
 import { FoodFields } from "@/shared/ui/food-fields";
 
 import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
@@ -93,7 +94,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
   };
 
   return (
-    <form {...changes.bindings} className="space-y-6" onSubmit={changes.submit(handleSubmit)}>
+    <form {...changes.bindings} className="shift-product space-y-6" onSubmit={changes.submit(handleSubmit)}>
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -117,6 +118,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
                 "bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-65",
                 isPending && "opacity-75",
               )}
+              data-quick-save
               type="submit"
               disabled={isPending || (created !== null && selectedFiles.length === 0)}
             >
@@ -138,7 +140,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
 
       <section className={cn("grid gap-6", !created && "xl:grid-cols-[minmax(0,1fr)_360px]")}>
         <fieldset className="min-w-0 space-y-6" disabled={!!created} hidden={!!created}>
-          <FormSection title="Основное">
+          <FormSection className="shift-product-part" title="Основное" initiallyOpen>
             <div className="grid gap-4 md:grid-cols-2">
               <FormField label="Название" required>
                 <TextInput onChange={fillSlug} name="name" placeholder="Например: Яблоки Гала" />
@@ -188,10 +190,12 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
                 placeholder="Описание товара"
               />
             </FormField>
+          </FormSection>
+          <FormSection className="shift-product-part" title="Состав и пищевая ценность">
             <FoodFields />
           </FormSection>
 
-          <FormSection title="Цена и остатки">
+          <FormSection className="shift-product-part" title="Цена и остатки">
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               <FormField label="Цена" required>
                 <TextInput inputMode="decimal" name="price" placeholder="0.00" />
@@ -231,7 +235,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
 
         <div className="min-w-0 space-y-6">
           {!created && (
-            <FormSection title="Статусы">
+            <FormSection className="shift-product-part" title="Статусы">
               <div className="space-y-4">
                 <CheckboxField defaultChecked label="Показывать на сайте" name="is_active" />
                 <CheckboxField defaultChecked label="Продажа разрешена" name="is_available" />
@@ -239,7 +243,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
             </FormSection>
           )}
 
-          <FormSection title="Изображения">
+          <FormSection className="shift-product-part" title="Изображения" initiallyOpen={!!created}>
             <label className="border-border hover:bg-bg-hover flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-5 text-center transition">
               <ImagePlus className="text-accent-primary" size={28} />
               <span className="mt-3 text-sm font-bold text-text-primary">Загрузить изображения</span>
@@ -282,15 +286,6 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
         </div>
       </section>
     </form>
-  );
-};
-
-const FormSection = ({ children, title }: { children: React.ReactNode; title: string }) => {
-  return (
-    <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
-      <h2 className="text-xl font-bold text-text-primary">{title}</h2>
-      <div className="mt-5 space-y-4">{children}</div>
-    </section>
   );
 };
 

@@ -64,7 +64,7 @@ export const HomePage = async () => {
       (token) => favoriteApi.getList({ page: 1, limit: 100 }, token, storeId),
       emptyFavoritesResponse,
     ).catch(() => emptyFavoritesResponse),
-    apiClient.get<{ items: BannerItem[] }>("/api/banners").catch(() => ({ items: [] })),
+    apiClient.get<{ items: BannerItem[] }>("/api/banners", { store_id: storeId }).catch(() => ({ items: [] })),
     accessToken ? orderApi.getMyOrders({ page: 1, limit: 1 }, accessToken).catch(() => null) : Promise.resolve(null),
   ]);
 

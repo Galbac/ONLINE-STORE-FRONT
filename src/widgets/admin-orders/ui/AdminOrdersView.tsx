@@ -4,7 +4,7 @@ import { PaginationFooter } from "@/shared/ui/pagination";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Download, Eye, Search } from "lucide-react";
+import { Download, Eye, Phone, Search, ChevronRight } from "lucide-react";
 import { adminOrderApi, type AdminOrderListItemResponse, type AdminOrderListParams, type AdminOrderListResponse } from "@/entities/admin-order";
 import { getStoredAdminAccessToken } from "@/shared/api";
 import { useVisibleRefresh } from "@/shared/lib/hooks";
@@ -56,7 +56,7 @@ export const AdminOrdersView = ({ filters, orders: initialOrders, params }: Admi
       {refreshFailed && <p role="status" className="text-sm text-amber-800">Не удалось обновить список заказов. Повторим автоматически.</p>}
       <section className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Заказы</h1>
+          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Заказы <small className="shift-count md:hidden">{orders.total}</small></h1>
           <p className="text-text-secondary mt-2 hidden md:block">
             Поиск, фильтры, оплата, доставка и статусы синхронизации 1С.
           </p>
@@ -65,9 +65,10 @@ export const AdminOrdersView = ({ filters, orders: initialOrders, params }: Admi
           href="/api/admin/orders/export"
           target="_blank"
           download
-          className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition active:scale-95"
+          aria-label="Экспорт заказов в CSV"
+          className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-xs font-bold text-accent-primary shadow-xs md:bg-emerald-600 md:text-white md:hover:bg-emerald-700 transition active:scale-95"
         >
-          <Download size={15} /> Экспорт в Excel (CSV)
+          <Download size={15} /><span className="hidden md:inline">Экспорт в Excel (CSV)</span>
         </a>
       </section>
 
@@ -80,7 +81,7 @@ export const AdminOrdersView = ({ filters, orders: initialOrders, params }: Admi
       <OrdersFilters filters={filters} />
 
       <section className="border-border bg-bg-primary shadow-soft overflow-hidden rounded-lg border">
-        <div className="border-border flex flex-wrap items-center justify-between gap-3 border-b p-4">
+        <div className="border-border hidden flex-wrap items-center justify-between gap-3 border-b p-4 md:flex">
           <div>
             <h2 className="text-text-primary font-bold">Список заказов</h2>
             <p className="text-text-secondary mt-1 text-sm">
@@ -93,7 +94,35 @@ export const AdminOrdersView = ({ filters, orders: initialOrders, params }: Admi
         </div>
 
         {orders.items.length > 0 ? (
-          <div className="@container overflow-x-auto">
+          <>
+          <ul className="shift-orders md:hidden">
+            {orders.items.map(order => (
+              <li key={order.id} className="relative">
+                <Link className="block space-y-2 p-4 active:bg-bg-hover" href={ROUTES.ADMIN_ORDER(order.id)} prefetch={false}>
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <b>{order.order_number}</b>
+                    <strong>{toPriceFormat(order.final_price)}</strong>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <OrderStatusBadge status={order.status} />
+                    <PaymentStatusBadge status={order.payment_status} />
+                  </div>
+                  <p className="text-xs text-text-muted">{formatDate(order.created_at)} · {formatDeliveryType(order.delivery_type)}</p>
+                  <div className="flex min-h-11 items-center gap-2 border-t border-border pr-14 pt-2 text-sm">
+                    <span className="truncate font-semibold">{order.customer_name}</span><ChevronRight size={16} />
+                  </div>
+                </Link>
+                {order.customer_phone && (
+                  <a href={`tel:${order.customer_phone.replace(/[^+0-9]/g, "")}`}
+                    aria-label={`Позвонить покупателю по заказу ${order.order_number}`}
+                    className="absolute right-4 bottom-3 grid size-11 place-items-center rounded-full bg-accent-light text-accent-primary">
+                    <Phone size={19} />
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="@container hidden overflow-x-auto md:block">
             <table className="w-full border-collapse text-left @max-5xl:block">
               <thead className="bg-bg-secondary text-text-muted text-xs uppercase @max-5xl:sr-only">
                 <tr>
@@ -115,6 +144,7 @@ export const AdminOrdersView = ({ filters, orders: initialOrders, params }: Admi
               </tbody>
             </table>
           </div>
+          </>
         ) : (
           <p className="text-text-secondary p-5">По выбранным фильтрам заказы не найдены.</p>
         )}
@@ -136,7 +166,13 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => {
 
 const OrdersFilters = ({ filters }: { filters: AdminOrderFilters }) => {
   return (
-    <AdminAutoFiltersForm mobileFilters={filters} action={ROUTES.ADMIN_ORDERS} resetHref={ROUTES.ADMIN_ORDERS}>
+    <AdminAutoFiltersForm shortcuts={[
+      { field: "status", value: "new", label: "Новые" },
+      { field: "status", value: "assembling", label: "Сборка" },
+      { field: "status", value: "delivering", label: "В пути" },
+      { field: "status", value: "created", label: "Созданы" },
+      { field: "delivery_type", value: "pickup", label: "Самовывоз" },
+    ]} mobileFilters={filters} action={ROUTES.ADMIN_ORDERS} resetHref={ROUTES.ADMIN_ORDERS}>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-8">
         <label className="md:col-span-2">
           <span className="mb-2 block text-sm font-bold">Поиск</span>

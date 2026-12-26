@@ -49,7 +49,7 @@ export const AdminOrderPrintView = ({ orderId, printData, backHref, backLabel = 
   }, [handlePrint]);
 
   return (
-    <div className="bg-bg-secondary text-text-primary -m-4 min-h-screen p-4 sm:-m-6 sm:p-6 lg:-m-8 lg:p-8">
+    <div className="bg-bg-secondary text-text-primary min-h-screen print:p-0">
       <div className="mx-auto max-w-5xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
           <Link

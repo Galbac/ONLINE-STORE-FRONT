@@ -499,24 +499,28 @@ const fieldClass =
 const buttonClass =
   "border-border hover:bg-bg-hover inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-bold transition disabled:opacity-60";
 
-const PreviewPanel = ({ alt, previewUrl, video }: { alt: string; previewUrl: string | null; video?: boolean }) => (
-  <span className="bg-bg-secondary relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg">
-    {previewUrl && video ? (
-      <span className="text-sm font-bold">▶ MP4</span>
-    ) : previewUrl ? (
-      <Image
-        alt={alt}
-        className="object-contain p-2"
-        fill
-        sizes="260px"
-        src={previewUrl}
-        unoptimized
-      />
-    ) : (
-      <FileImage className="text-text-muted" size={42} />
-    )}
-  </span>
-);
+const PreviewPanel = ({ alt, previewUrl, video }: { alt: string; previewUrl: string | null; video?: boolean }) => {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  return (
+    <span className="bg-bg-secondary relative grid aspect-square w-full place-items-center overflow-hidden rounded-lg">
+      {previewUrl && video ? (
+        <span className="text-sm font-bold">▶ MP4</span>
+      ) : previewUrl && previewUrl !== failedUrl ? (
+        <Image
+          alt={alt}
+          className="object-contain p-2"
+          fill
+          sizes="260px"
+          src={previewUrl}
+          onError={() => setFailedUrl(previewUrl)}
+          unoptimized
+        />
+      ) : (
+        <FileImage aria-label="Нет превью" className="text-text-muted" size={42} />
+      )}
+    </span>
+  );
+};
 
 const FileInfo = ({ label, value }: { label: string; value: string }) => (
   <>

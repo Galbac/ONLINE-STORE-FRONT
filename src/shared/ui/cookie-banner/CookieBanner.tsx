@@ -9,7 +9,7 @@ import { LEGAL_DOCUMENTS } from "@/shared/config";
 
 const COOKIE_CONSENT_STORAGE_KEY = "pobeda_cookie_consent";
 
-export const CookieBanner = () => {
+export const CookieBanner = ({ isAdmin = false }: { isAdmin?: boolean }) => {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
@@ -34,8 +34,9 @@ export const CookieBanner = () => {
         <div>
           <h2 className="text-base font-bold">Cookies на сайте</h2>
           <p className="text-text-secondary mt-2 text-sm leading-6">
-            Мы используем cookies для работы сайта, авторизации, корзины, оформления заказов и
-            улучшения сервиса.
+            {isAdmin
+              ? "Cookies нужны для входа и сохранения сеанса сотрудника."
+              : "Мы используем cookies для работы сайта, авторизации, корзины, оформления заказов и улучшения сервиса."}
           </p>
           <div className="mt-3 flex flex-wrap gap-3 text-sm font-semibold">
             <Link className="text-accent-primary hover:text-accent-hover" href={LEGAL_DOCUMENTS.cookies.href}>

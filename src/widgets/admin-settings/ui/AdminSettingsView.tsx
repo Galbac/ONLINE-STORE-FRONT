@@ -2,7 +2,8 @@
 
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Save, CreditCard, ShieldCheck, Info } from "lucide-react";
+import { AdminSection } from "@/shared/ui/AdminSection";
+import { Clock, Store, Phone, KeyRound, Smartphone, SlidersHorizontal, Save, CreditCard, ShieldCheck, Info } from "lucide-react";
 
 import {
   adminSettingsApi,
@@ -54,6 +55,10 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
 
     if (settings.customer_auth && !hasAccessMethods(formData)) {
       setIsPending(false);
+      const auth = document.getElementById("store-auth");
+      const group = auth?.closest("details");
+      if (group) group.open = true;
+      auth?.scrollIntoView({block: "start"});
       setError("Выберите способы входа и регистрации для каждого канала. Для входа с паролем укажите способ восстановления.");
       return;
     }
@@ -90,12 +95,12 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
     <div className="space-y-6">
       <section>
         <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Общие настройки</h1>
-        <p className="text-text-secondary mt-2">
+        <p className="text-text-secondary mt-2 hidden lg:block">
           Данные магазина, график работы по дням недели, способы получения и оплаты, минимальная сумма заказа.
         </p>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <section className="hidden gap-4 lg:grid lg:grid-cols-2 xl:grid-cols-4">
         <SummaryCard label="Магазин" value={settings.shop_name} />
         <SummaryCard label="Город" value={settings.default_city ?? "Не указан"} />
         <SummaryCard label="Режим работы" value={workingHours || settings.working_hours || "Ежедневно 08:00–22:00"} />
@@ -105,10 +110,12 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         />
       </section>
 
-      <form {...changes.bindings}
-        className="border-border bg-bg-primary shadow-soft rounded-lg border p-5"
+      <p className="text-sm font-medium text-text-muted lg:hidden">{settings.shop_name} · {settings.default_city}</p>
+      <form id="store-info" tabIndex={-1} {...changes.bindings}
+        className="shift-settings lg:rounded-lg lg:border lg:border-border lg:bg-bg-primary lg:p-5 lg:shadow-soft"
         onSubmit={changes.submit(handleSubmit)}
       >
+        <AdminSection title="Магазин и контакты" icon={Store}>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <Input
             defaultValue={settings.shop_name}
@@ -119,27 +126,6 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           <Input name="legal_name" label="ИП или организация" defaultValue={settings.legal_name ?? ""} />
           <Input name="inn" label="ИНН" inputMode="numeric" pattern="[0-9]{10}([0-9]{2})?" maxLength={12} defaultValue={settings.inn ?? ""} />
           <Input name="ogrn" label="ОГРН или ОГРНИП" inputMode="numeric" pattern="[0-9]{13}([0-9]{2})?" maxLength={15} defaultValue={settings.ogrn ?? ""} />
-          {settings.customer_auth && <CustomerAuthOptions value={settings.customer_auth} />}
-          <fieldset className="rounded-xl border border-slate-200 p-4 md:col-span-2 xl:col-span-3">
-            <legend className="px-1 text-sm font-bold">Подтверждение телефона в профиле и при оформлении заказа</legend>
-            <p className="mb-3 text-xs text-slate-500">
-              Выберите один способ. Для отправки СМС нужно согласовать имя отправителя в SMS.ru.
-            </p>
-            <div className="flex flex-wrap gap-x-6 gap-y-3">
-              {(["sms", "call"] as const).map((method) => (
-                <label key={method} className="flex items-center gap-2 text-sm font-medium">
-                  <input
-                    type="radio"
-                    name="phone_verification_method"
-                    value={method}
-                    defaultChecked={(settings.phone_verification_method ?? "sms") === method}
-                    className="size-4 accent-emerald-700"
-                  />
-                  {method === "call" ? "Звонок покупателя на номер SMS.ru" : "Код из СМС"}
-                </label>
-              ))}
-            </div>
-          </fieldset>
           <Input defaultValue={settings.phone ?? undefined} label="Телефон" name="phone" />
           <Input
             defaultValue={settings.whatsapp_phone ?? undefined}
@@ -180,6 +166,27 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           />
         </div>
 
+        <div className="mt-4">
+          <Textarea defaultValue={settings.address ?? undefined} label="Адрес" name="address" />
+        </div>
+
+        </AdminSection>
+        <AdminSection title="График работы" icon={Clock}>
+        {/* График работы магазина по дням недели */}
+        <div id="store-hours" tabIndex={-1} className="mt-6 scroll-mt-24 border-t border-border pt-5">
+          <WeeklyScheduleEditor
+            schedule={schedule}
+            workingHoursSummary={settings.working_hours}
+            onChange={(newSchedule, summaryText) => {
+              setSchedule(newSchedule);
+              setWorkingHours(summaryText);
+            }}
+          />
+          <input type="hidden" name="working_hours" value={workingHours} />
+        </div>
+
+        </AdminSection>
+        <AdminSection title="Заказы и способы оплаты" icon={SlidersHorizontal}>
         <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <SelectBoolean
             defaultValue={settings.delivery_enabled}
@@ -217,25 +224,37 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           />
         </div>
 
-        <div className="mt-4">
-          <Textarea defaultValue={settings.address ?? undefined} label="Адрес" name="address" />
-        </div>
-
-        {/* График работы магазина по дням недели */}
-        <div className="mt-6 border-t border-border pt-5">
-          <WeeklyScheduleEditor
-            schedule={schedule}
-            workingHoursSummary={settings.working_hours}
-            onChange={(newSchedule, summaryText) => {
-              setSchedule(newSchedule);
-              setWorkingHours(summaryText);
-            }}
-          />
-          <input type="hidden" name="working_hours" value={workingHours} />
-        </div>
-
+        </AdminSection>
+        {settings.customer_auth && (
+          <AdminSection title="Вход и регистрация" icon={KeyRound}>
+            <CustomerAuthOptions value={settings.customer_auth} />
+          </AdminSection>
+        )}
+        <AdminSection title="Подтверждение телефона" icon={Phone}>
+          <fieldset id="store-phone" tabIndex={-1} className="scroll-mt-24 rounded-xl border border-slate-200 p-4 md:col-span-2 xl:col-span-3">
+            <legend className="px-1 text-sm font-bold">Подтверждение телефона в профиле и при оформлении заказа</legend>
+            <p className="mb-3 text-xs text-slate-500">
+              Выберите один способ. Для отправки СМС нужно согласовать имя отправителя в SMS.ru.
+            </p>
+            <div className="flex flex-wrap gap-x-6 gap-y-3">
+              {(["sms", "call"] as const).map((method) => (
+                <label key={method} className="flex items-center gap-2 text-sm font-medium">
+                  <input
+                    type="radio"
+                    name="phone_verification_method"
+                    value={method}
+                    defaultChecked={(settings.phone_verification_method ?? "sms") === method}
+                    className="size-4 accent-emerald-700"
+                  />
+                  {method === "call" ? "Звонок покупателя на номер SMS.ru" : "Код из СМС"}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </AdminSection>
+        <AdminSection title="Платёжный шлюз" icon={CreditCard}>
         {/* Платёжный шлюз (Онлайн-оплата) */}
-        <div className="mt-6 border-t border-border pt-5">
+        <div id="store-payments" tabIndex={-1} className="mt-6 scroll-mt-24 border-t border-border pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
               <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
@@ -367,15 +386,21 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           )}
         </div>
 
-        {home && <MobileHomeEditor siteOrigin={siteOrigin} value={home} onChange={setHome} disabled={isPending} />}
-
+        </AdminSection>
+        {home && (
+          <AdminSection title="Мобильное приложение" icon={Smartphone}>
+            <MobileHomeEditor siteOrigin={siteOrigin} value={home} onChange={setHome} disabled={isPending} />
+          </AdminSection>
+        )}
         {message || error ? (
           <div className="mt-5">
             <Alert tone={error ? "error" : "success"}>{error || message}</Alert>
           </div>
         ) : null}
         <button
-          className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
+          data-quick-save
+          id="store-save"
+          className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 scroll-mt-24 max-sm:w-full max-sm:justify-center inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
           disabled={isPending || (!changes.changed && !scheduleChanged && !homeChanged)}
           type="submit"
         >

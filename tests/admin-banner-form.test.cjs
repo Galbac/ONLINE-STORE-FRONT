@@ -7,7 +7,7 @@ const ts = require("typescript");
 
 function fixture(confirmed, search = "", imageUrl = "") {
   const banner = { id: 45, title: "Баннер", bg_color: "#059669", sort_order: 0, is_active: true };
-  const state = [{ items: [banner], total: 1, page: 1, limit: 10, pages: 1 }, false, new URLSearchParams(search).get("q") ?? "", true, banner.title, "", "", "", "", "/catalog", banner.bg_color, 0, imageUrl, true, 45, null];
+  const state = [{ items: [banner], total: 1, page: 1, limit: 10, pages: 1 }, false, new URLSearchParams(search).get("q") ?? "", true, null, [{ id: 7, name: "Садовая", address: "Садовая, 7" }], false, 0, banner.title, "", "", "", "", "/catalog", banner.bg_color, 0, imageUrl, true, 45, null];
   const calls = [];
   const patches = [];
   const tasks = [];
@@ -21,6 +21,7 @@ function fixture(confirmed, search = "", imageUrl = "") {
     react: { useState: initial => { const slot = cursor++; if (!(slot in state)) state[slot] = initial; return [state[slot], value => { state[slot] = value; }]; }, useTransition: () => [false, callback => tasks.push(callback())], useCallback: callback => callback, useEffect: noop },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": new Proxy({}, { get: () => noop }),
+    "@/entities/delivery": { deliveryApi: { getAllPickupPoints: noop } },
     "@/entities/banner": { BannerImage: noop },
     "@/shared/ui/catalog-fields": { FilePreview: noop },
     "@/entities/admin-upload": { adminUploadApi: { uploadImage: async data => {
@@ -31,6 +32,7 @@ function fixture(confirmed, search = "", imageUrl = "") {
       return { url: "/media/banner/clip.mp4" };
     } } },
     "@/shared/ui": { Button: noop },
+    "@/shared/ui/AdminSection": { AdminSection: noop },
     "@/shared/ui/pagination": { Pagination: noop, useListRequest: noop, useListPagination: () => ({ page: 1, limit: 10, searchParams: new URLSearchParams(search), setPage: (page, filters) => calls.push([page, { ...filters }]), changeLimit: noop }) },
     "@/shared/api": { getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error", adminApiClient: { patch: async (url, data) => { patches.push(data); calls.push([url, data.bg_color, data.image_url]); }, delete: async url => calls.push(url), get: async () => ({ items: [], pages: 0 }) } },
   };
@@ -268,4 +270,30 @@ test("empty frame prevents publishing and removing it clears the series", async 
   f.nodes(f.render()).find(n => n.props["aria-label"] === "Убрать кадр 1").props.onClick();
   await f.save();
   assert.equal(f.patches[0].story_frames.length, 0);
+});
+
+test("banner push requires both fields and saves the link and trimmed copy", async () => {
+  const f = fixture(true);
+  const enter = (name, value) => f.nodes(f.render()).find(n => n.props.name === name).props.onChange({ target: { value } });
+  enter("push_title", "  Скидки  ");
+  await f.save();
+  assert.equal(f.patches.length, 0);
+  enter("push_body", "  Только сегодня  ");
+  await f.save();
+  assert.equal(f.patches[0].push_title, "Скидки");
+  assert.equal(f.patches[0].push_body, "Только сегодня");
+  assert.equal(f.patches[0].link, "/catalog");
+});
+
+test("banner targets one store or explicitly clears its scope", async () => {
+  for (const [value, expected] of [["7", 7], ["", null]]) {
+    const f = fixture(true);
+    const field = () => f.nodes(f.render()).find(n => n.props.name === "store_id");
+    assert.equal(field().props.value, "");
+    field().props.onChange({ target: { value: "7" } });
+    assert.equal(field().props.value, 7);
+    field().props.onChange({ target: { value } });
+    await f.save();
+    assert.equal(f.patches[0].store_id, expected);
+  }
 });

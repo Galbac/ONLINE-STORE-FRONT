@@ -15,6 +15,7 @@ export interface AdminAutoFiltersFormProps {
   className?: string;
   showReset?: boolean;
   debounceMs?: number;
+  shortcuts?: readonly { field: string; value: string; label: string }[];
   mobileFilters?: { page: string; q: string };
 }
 
@@ -26,13 +27,14 @@ export const AdminAutoFiltersForm = ({
   showReset = true,
   debounceMs = 300,
   mobileFilters,
+  shortcuts,
 }: AdminAutoFiltersFormProps) => {
   const formRef = useRef<HTMLFormElement>(null);
   const fieldsId = useId();
   const activeCount = Object.entries(mobileFilters ?? {}).filter(
-    ([key, value]) => key !== "page" && key !== "limit" && typeof value === "string" && value.trim(),
+    ([key, value]) => key !== "q" && key !== "page" && key !== "limit" && typeof value === "string" && value.trim(),
   ).length;
-  const [expanded, setExpanded] = useState(activeCount > 0);
+  const [expanded, setExpanded] = useState(false);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
@@ -146,9 +148,10 @@ export const AdminAutoFiltersForm = ({
       onInput={handleInput}
       className={cn(
         "border-border bg-bg-primary rounded-xl border p-4 shadow-soft relative",
-        mobileFilters && "max-md:p-3",
+        mobileFilters && "shift-search",
         className,
       )}
+      data-expanded={expanded}
       method="get"
     >
       <input name="page" type="hidden" value="1" />
@@ -156,25 +159,28 @@ export const AdminAutoFiltersForm = ({
       {mobileFilters && (
         <button
           type="button"
-          className="flex min-h-11 w-full items-center gap-2 text-sm font-bold md:hidden"
+          className="shift-filter-button md:hidden"
+          aria-label={expanded ? "Свернуть фильтры" : "Открыть фильтры"}
           aria-controls={fieldsId}
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
         >
           <SlidersHorizontal aria-hidden size={17} />
-          Поиск и фильтры
+          <span className="sr-only">Фильтры</span>
           {activeCount > 0 && (
             <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800">
               <span className="sr-only">Применено условий </span>{activeCount}
             </span>
           )}
-          <ChevronDown aria-hidden size={18} className={cn("ml-auto", expanded && "rotate-180")} />
+          {expanded && <ChevronDown size={15} className="rotate-180" />}
         </button>
       )}
 
-      <div id={fieldsId} className={cn(mobileFilters && (expanded ? "max-md:pt-3" : "max-md:hidden"))}>
+      <div id={fieldsId} className={mobileFilters ? "shift-fields" : undefined}>
         {children}
-        <div className="mt-3 flex justify-end pt-1">
+        <div className="mt-3 flex flex-wrap justify-end gap-2 pt-1">
+          {mobileFilters && <button type="button" className="rounded-xl bg-accent-primary px-4 text-sm font-bold text-white md:hidden"
+            onClick={() => { cancelDebounce(); applyFilters(); setExpanded(false); }}>К результатам</button>}
           {showReset && resetHref && (
             <Link
               scroll={false}
@@ -191,6 +197,24 @@ export const AdminAutoFiltersForm = ({
           )}
         </div>
       </div>
+      {shortcuts && !expanded && (
+        <div className="shift-presets md:hidden" aria-label="Быстрые фильтры">
+          <Link href={resetHref ?? action} scroll={false} onClick={cancelDebounce}
+            aria-current={!activeCount && !mobileFilters?.q ? "true" : undefined}>Все</Link>
+          {shortcuts.map(({ field, value, label }) => {
+            const selected = new URLSearchParams(queryKey).get(field) === value;
+            return (
+              <button type="button" key={label} aria-pressed={selected} onClick={() => {
+                const select = formRef.current?.elements.namedItem(field);
+                if (!(select instanceof HTMLSelectElement)) return;
+                select.value = selected ? "" : value;
+                cancelDebounce();
+                applyFilters();
+              }}>{label}</button>
+            );
+          })}
+        </div>
+      )}
     </form>
   );
 };

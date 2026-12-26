@@ -91,7 +91,7 @@ export function MobileHomeEditor({ siteOrigin, value, onChange, disabled }: {
   };
 
   return (
-    <fieldset className="mt-6 min-w-0 rounded-xl border border-slate-200 p-4" disabled={disabled}>
+    <fieldset id="store-mobile" tabIndex={-1} className="mt-6 scroll-mt-24 min-w-0 rounded-xl border border-slate-200 p-4" disabled={disabled}>
       <legend className="px-1 text-sm font-bold">Мобильное приложение</legend>
       <section className="mb-5 space-y-3 rounded-xl bg-slate-50 p-4">
         <h3 className="font-semibold">Ссылка для установки приложения</h3>

@@ -1,6 +1,7 @@
 "use client";
 
 import { readFoodInfo } from "@/shared/lib/food-info";
+import { AdminSection as FormSection } from "@/shared/ui/AdminSection";
 import { FoodFields } from "@/shared/ui/food-fields";
 
 import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
@@ -192,11 +193,11 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
   };
 
   return (
-    <form {...changes.bindings} className="space-y-6" onSubmit={changes.submit(handleSubmit)}>
+    <form {...changes.bindings} className="shift-product space-y-6" onSubmit={changes.submit(handleSubmit)}>
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-text-primary sm:text-3xl">Редактирование товара</h1>
+            <h1 className="text-2xl font-bold text-text-primary sm:text-3xl"><span className="lg:hidden">{product.name}</span><span className="hidden lg:inline">Редактирование товара</span></h1>
             <p className="text-text-secondary mt-2">ID {product.id}</p>
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
               <StatusLabel label="Синхронизация 1С" value={formatSyncStatus(product.sync_status)} />
@@ -225,6 +226,7 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
                 "bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-65",
                 isPending && "opacity-75",
               )}
+              data-quick-save
               type="submit"
               disabled={!canUpdate || !isHydrated || (!changes.changed && !selectedFiles.length) || isPending}
             >
@@ -247,7 +249,7 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
       <fieldset className="min-w-0 space-y-6" disabled={!canUpdate || !isHydrated || isPending}>
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-6">
-          <FormSection title="Основное">
+          <FormSection className="shift-product-part" title="Основное">
             <div className="grid gap-4 md:grid-cols-2">
               <FormField label="Название" required>
                 <TextInput defaultValue={product.name} name="name" />
@@ -296,10 +298,12 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
                 name="description"
               />
             </FormField>
+          </FormSection>
+          <FormSection className="shift-product-part" title="Состав и пищевая ценность">
             <FoodFields info={product.food_info ?? null} />
           </FormSection>
 
-          <FormSection title="Цена и остатки">
+          <FormSection className="shift-product-part" title="Цена и остатки">
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               <FormField label="Цена" required>
                 <TextInput defaultValue={product.price} inputMode="decimal" name="price" />
@@ -330,7 +334,7 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
         </div>
 
         <div className="space-y-6">
-          <FormSection title="Статусы">
+          <FormSection className="shift-product-part" title="Статусы">
             <div className="space-y-4">
               <CheckboxField defaultChecked={product.is_active} label="Показывать на сайте" name="is_active" />
               <CheckboxField
@@ -341,7 +345,7 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
             </div>
           </FormSection>
 
-          <FormSection title="Изображения">
+          <FormSection className="shift-product-part" title="Изображения">
             <label className="border-border hover:bg-bg-hover flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-5 text-center transition">
               <ImagePlus className="text-accent-primary" size={28} />
               <span className="mt-3 text-sm font-bold text-text-primary">Добавить изображения</span>
@@ -434,15 +438,6 @@ const StatusLabel = ({ label, value }: { label: string; value: string }) => {
     <span className="border-border bg-bg-secondary text-text-secondary rounded-lg border px-2 py-1">
       {label}: <span className="font-bold text-text-primary">{value}</span>
     </span>
-  );
-};
-
-const FormSection = ({ children, title }: { children: React.ReactNode; title: string }) => {
-  return (
-    <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
-      <h2 className="text-xl font-bold text-text-primary">{title}</h2>
-      <div className="mt-5 space-y-4">{children}</div>
-    </section>
   );
 };
 

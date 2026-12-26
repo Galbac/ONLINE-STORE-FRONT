@@ -12,6 +12,7 @@ function formFixture(kind) {
   const api = Object.fromEntries(["create", "update", "updateStock", "updateAvailability"].map(method => [method, async (...args) => { calls.push({ method, args }); return product; }]));
   const noop = () => null;
   const imports = {
+    "@/shared/ui/AdminSection": {},
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/catalog-fields": {},
     "@/shared/ui/food-fields": { FoodFields: () => null },

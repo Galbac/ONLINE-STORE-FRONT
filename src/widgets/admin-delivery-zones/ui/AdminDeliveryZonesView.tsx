@@ -439,6 +439,7 @@ const Input = ({
     <span className="mb-2 block text-sm font-bold">{label}</span>
     <input
       className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
+      placeholder={name === "q" ? "Поиск по названию" : undefined}
       autoComplete={name === "city" ? "off" : undefined}
       defaultValue={defaultValue}
       min={min}

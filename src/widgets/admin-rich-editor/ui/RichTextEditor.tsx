@@ -189,13 +189,13 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
         </div>
 
         {/* Heading / Block Style Dropdown */}
-        <div className="px-1.5 border-r border-border">
+        <div className="max-w-full px-1.5 border-r border-border">
           <select
             aria-label="Формат блока текста"
             value={blockFormat}
             onChange={(e) => handleBlockChange(e.target.value)}
             disabled={viewMode !== "visual"}
-            className="h-8 rounded-lg border border-border bg-bg-primary px-2.5 text-xs font-semibold text-text-primary outline-none hover:border-accent-primary focus:border-accent-primary transition"
+            className="h-8 max-w-full rounded-lg border border-border bg-bg-primary px-2.5 text-xs font-semibold text-text-primary outline-none hover:border-accent-primary focus:border-accent-primary transition"
           >
             <option value="p">Обычный текст (P)</option>
             <option value="h2">Заголовок 1 (H2)</option>
@@ -330,7 +330,7 @@ export const RichTextEditor: FC<RichTextEditorProps> = ({
         </div>
 
         {/* View mode switcher */}
-        <div className="ml-auto flex items-center gap-1 bg-bg-primary border border-border p-0.5 rounded-lg text-xs">
+        <div className="ml-auto flex max-w-full flex-wrap items-center gap-1 bg-bg-primary border border-border p-0.5 rounded-lg text-xs">
           <button
             type="button"
             onClick={() => setViewMode("visual")}

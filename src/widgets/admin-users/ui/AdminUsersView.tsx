@@ -1,8 +1,10 @@
+"use client";
+
 import { PaginationFooter } from "@/shared/ui/pagination";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Eye, Search } from "lucide-react";
+import { Eye, Phone, Search } from "lucide-react";
 import type { AdminUserListItemResponse, AdminUserListResponse } from "@/entities/admin-user";
 import { ROUTES } from "@/shared/config";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
@@ -25,7 +27,7 @@ export const AdminUsersView = ({ filters, users }: AdminUsersViewProps) => {
   return (
     <div className="space-y-3 md:space-y-6">
       <section>
-        <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Пользователи</h1>
+        <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Покупатели <small className="shift-count md:hidden">{users.total}</small></h1>
         <p className="text-text-secondary mt-2 hidden md:block">
           Покупатели, контакты, активность, блокировки и статистика заказов.
         </p>
@@ -40,7 +42,7 @@ export const AdminUsersView = ({ filters, users }: AdminUsersViewProps) => {
       <UsersFilters filters={filters} />
 
       <section className="border-border bg-bg-primary shadow-soft overflow-hidden rounded-lg border">
-        <div className="border-border flex flex-wrap items-center justify-between gap-3 border-b p-4">
+        <div className="border-border hidden md:flex flex-wrap items-center justify-between gap-3 border-b p-4">
           <div>
             <h2 className="text-text-primary font-bold">Список покупателей</h2>
             <p className="text-text-secondary mt-1 text-sm">
@@ -53,7 +55,23 @@ export const AdminUsersView = ({ filters, users }: AdminUsersViewProps) => {
         </div>
 
         {users.items.length > 0 ? (
-          <div className="@container overflow-x-auto">
+          <>
+          <ul className="divide-y divide-border md:hidden">
+            {users.items.map(user => (
+              <li key={user.id} className="flex items-center gap-2 px-4">
+                <Link href={ROUTES.ADMIN_USER(user.id)} prefetch={false} className="min-w-0 flex-1 space-y-1 py-4 [overflow-wrap:anywhere]">
+                  <b>{user.name}</b>
+                  {user.is_blocked && <span className="ml-2 text-xs text-error">Заблокирован</span>}
+                  {!user.is_active && <span className="ml-2 text-xs text-text-muted">Неактивен</span>}
+                  <p className="text-sm">{formatPhoneMask(user.phone)}</p>
+                  <p className="text-xs text-text-muted">Заказов без отмен · {user.orders_count} · {toPriceFormat(user.total_spent)}</p>
+                </Link>
+                {user.phone && <a aria-label={`Позвонить · ${user.name}`} href={`tel:${user.phone.replace(/[^+0-9]/g, "")}`}
+                  className="grid size-11 place-items-center rounded-full bg-accent-light text-accent-primary"><Phone size={18} /></a>}
+              </li>
+            ))}
+          </ul>
+          <div className="@container hidden overflow-x-auto md:block">
             <table className="w-full border-collapse text-left @max-5xl:block">
               <thead className="@max-5xl:sr-only bg-bg-secondary text-text-muted text-xs uppercase">
                 <tr>
@@ -74,6 +92,7 @@ export const AdminUsersView = ({ filters, users }: AdminUsersViewProps) => {
               </tbody>
             </table>
           </div>
+          </>
         ) : (
           <p className="text-text-secondary p-5">По выбранным фильтрам пользователи не найдены.</p>
         )}
@@ -95,7 +114,10 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => {
 
 const UsersFilters = ({ filters }: { filters: AdminUserFilters }) => {
   return (
-    <AdminAutoFiltersForm mobileFilters={filters} action={ROUTES.ADMIN_USERS} resetHref={ROUTES.ADMIN_USERS}>
+    <AdminAutoFiltersForm shortcuts={[
+      { field: "is_active", value: "true", label: "Активные" },
+      { field: "is_blocked", value: "true", label: "Заблокированные" },
+    ]} mobileFilters={filters} action={ROUTES.ADMIN_USERS} resetHref={ROUTES.ADMIN_USERS}>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <label className="xl:col-span-2">
           <span className="mb-2 block text-sm font-bold">Поиск</span>

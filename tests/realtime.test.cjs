@@ -30,7 +30,12 @@ function mount({ admin = false, customer = "customer", pathname = "/catalog" } =
     frame(data) { this.onmessage({ data: JSON.stringify(data) }); }
     close() { this.closed = true; }
   }
+  const support = {};
+  vm.runInNewContext(ts.transpileModule(readFileSync(path.join(__dirname, "../src/shared/api/supportSocket.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, { exports: support, window });
   const imports = {
+    "@/shared/api/supportSocket": support,
     react: { useEffect: effect => { cleanup = effect(); } },
     "next/navigation": { useRouter: () => ({ refresh: () => calls.push("refresh") }) },
     "@/shared/api/endpoints": { API_BASE_URL: "" },
@@ -46,7 +51,7 @@ function mount({ admin = false, customer = "customer", pathname = "/catalog" } =
   exports.useRealtime(admin, false);
   sockets[0].onopen();
   sockets[0].frame({ ready: true });
-  return { document, calls, run, sockets, timers, cleanup,
+  return { document, calls, run, sockets, timers, cleanup, support,
     login(token) { customer = token; window.dispatchEvent(new Event("grocery-auth-changed")); } };
 }
 
@@ -104,4 +109,26 @@ test("watchdog restores fallback when heartbeats stop", () => {
   assert.equal(f.document.documentElement.dataset.live, undefined);
   f.cleanup();
   assert.equal(f.timers.size, 0);
+});
+
+test("support replies match requests and an interrupted write is never replayed", async () => {
+  const f = mount();
+  const ws = f.sockets[0];
+  const first = f.support.supportRequest("thread", "customer", {}, 41);
+  const id = ws.auth.request_id;
+  const second = f.support.supportRequest("reply", "customer", { message: "Спасибо" }, 41);
+  assert.equal(ws.auth.support, "reply");
+  assert.equal(ws.auth.feedback_id, 41);
+  assert.equal(ws.auth.token, undefined);
+  ws.frame({ request_id: ws.auth.request_id, data: { status: "new" } });
+  ws.frame({ request_id: id, data: { status: "resolved" } });
+  assert.equal((await second).status, "new");
+  assert.equal((await first).status, "resolved");
+  const write = f.support.supportRequest("create", "customer", { message: "Вопрос" });
+  f.login("next");
+  await assert.rejects(write, /прервано/);
+  f.sockets[1].onopen();
+  f.sockets[1].frame({ ready: true });
+  assert.deepEqual(f.sockets[1].auth, { token: "next" });
+  f.cleanup();
 });

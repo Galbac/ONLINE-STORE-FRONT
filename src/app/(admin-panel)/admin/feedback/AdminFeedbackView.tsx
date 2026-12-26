@@ -1,12 +1,14 @@
 "use client";
 
+import { supportRequest } from "@/shared/api/supportSocket";
+
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { Pagination, useListPagination, useListRequest } from "@/shared/ui/pagination";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { STATUS_OPTIONS, initialFilters, readFilters, feedbackParams } from "./filters";
 import { createPortal } from "react-dom";
 import { CheckCircle2, Mail, MessageSquare, Phone, Send, X } from "lucide-react";
-import { adminApiClient, getAdminErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
+import { getAdminErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
 import { Button } from "@/shared/ui";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
@@ -120,10 +122,10 @@ function AttachmentPreview({feedbackId, attachment}: {feedbackId: number; attach
   </div>;
 }
 
-export default function AdminFeedbackView({ initialData }: { initialData: FeedbackPage | null }) {
+export default function AdminFeedbackView() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(!initialData);
-  const [result, setResult] = useState<FeedbackPage | null>(initialData);
+  const [isLoading, setIsLoading] = useState(true);
+  const [result, setResult] = useState<FeedbackPage | null>(null);
   const [revision, setRevision] = useState(0);
   useLiveReload("staff-support", () => setRevision(value => value + 1));
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -163,9 +165,9 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const data = await adminApiClient.get<FeedbackPage>("/api/admin/feedback", {
+      const data = await supportRequest<FeedbackPage>("staff_list", token, {
         page, limit, ...feedbackParams(filters),
-      }, { Authorization: `Bearer ${token}` }, signal);
+      });
       if (signal?.aborted) return;
       if (page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
       else setResult(data);
@@ -178,7 +180,7 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
     }
   }, [page, limit, filters, invalidDates, setPage]);
 
-  useListRequest(loadFeedback, !!initialData, filters.search ? 250 : 0, revision);
+  useListRequest(loadFeedback, false, filters.search ? 250 : 0, revision);
 
   const applyStatus = (updated: FeedbackItem) => {
     setResult((previous) => previous && ({
@@ -196,10 +198,8 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
     setErrorMessage(null);
     startTransition(async () => {
       try {
-        const updated = await adminApiClient.post<{ message: string; send_email: boolean }, FeedbackItem>(
-          `/api/admin/feedback/${feedbackId}/reply`,
-          { message: replyText.trim(), send_email: sendEmail },
-          { Authorization: `Bearer ${token}` },
+        const updated = await supportRequest<FeedbackItem>(
+          "staff_reply", token, { message: replyText.trim(), send_email: sendEmail }, feedbackId,
         );
         applyStatus(updated);
         setReplyText("");
@@ -216,11 +216,7 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
     setErrorMessage(null);
     setPendingStatus({ id: feedbackId, status });
     try {
-      const updated = await adminApiClient.patch<{ status: FeedbackItem["status"] }, FeedbackItem>(
-        `/api/admin/feedback/${feedbackId}/status`,
-        { status },
-        { Authorization: `Bearer ${token}` },
-      );
+      const updated = await supportRequest<FeedbackItem>("staff_status", token, { status }, feedbackId);
       applyStatus(updated);
       if (updated.status === "resolved" && selectedId === feedbackId) {
         setSelectedId(null);
@@ -266,6 +262,11 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
                 placeholder="Номер обращения, имя, телефон, почта или текст"
                 onChange={(event) => changeFilters({ search: event.target.value })} />
             </label>
+            <details className="sm:col-span-2 xl:col-span-3" open={invalidDates || undefined}>
+              <summary className="cursor-pointer py-3 text-sm text-accent-primary">
+                Тема и даты {filters.subject || filters.from || filters.to ? "· Фильтр включён" : ""}
+              </summary>
+              <div className="grid gap-3 sm:grid-cols-3">
             <label className="min-w-0">
               Тема обращения
               <select className={fieldClass} value={filters.subject} onChange={(event) => changeFilters({ subject: event.target.value })}>
@@ -283,6 +284,8 @@ export default function AdminFeedbackView({ initialData }: { initialData: Feedba
               <input type="date" className={fieldClass} value={filters.to} min={filters.from} aria-invalid={invalidDates}
                 onChange={(event) => changeFilters({ to: event.target.value })} />
             </label>
+              </div>
+            </details>
           </div>
           {invalidDates && <p role="alert" className="text-sm text-rose-700">Дата начала должна быть не позже даты окончания.</p>}
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm">

@@ -22,6 +22,25 @@ interface AdminPromoCodeFormViewProps {
   promoCode?: AdminPromoCodeDetailResponse;
 }
 
+const validatePromoCode = (payload: AdminPromoCodePayload): string | null => {
+  const codeLength = Array.from(String(payload.code ?? "").toUpperCase()).length;
+  if (codeLength < 2 || codeLength > 50) {
+    return "Код должен содержать от 2 до 50 символов.";
+  }
+  if (
+    typeof payload.starts_at === "string" &&
+    typeof payload.ends_at === "string" &&
+    new Date(payload.starts_at).getTime() >= new Date(payload.ends_at).getTime()
+  ) {
+    return "Дата начала должна быть строго раньше даты окончания.";
+  }
+  const value = Number(payload.discount_value);
+  if (payload.discount_type === "percent" && (!Number.isFinite(value) || value < 1 || value > 100)) {
+    return "Размер процентной скидки должен быть от 1 до 100%.";
+  }
+  return null;
+};
+
 export const AdminPromoCodeFormView = ({
   categories,
   products,
@@ -31,6 +50,7 @@ export const AdminPromoCodeFormView = ({
   const isEditMode = Boolean(promoCode);
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const [selectedProductIds, setSelectedProductIds] = useState(
     () => new Set((promoCode?.products ?? []).map((product) => product.id)),
@@ -45,31 +65,12 @@ export const AdminPromoCodeFormView = ({
     const formData = new FormData(event.currentTarget);
     const payload = createPromoCodePayload(formData, promoCode?.show_in_app);
 
-    setIsPending(true);
+    const validationMessage = validatePromoCode(payload);
+    setValidationError(validationMessage);
     setError(null);
+    if (validationMessage) return;
 
-    const codeLength = Array.from(String(payload.code ?? "").toUpperCase()).length;
-    if (codeLength < 2 || codeLength > 50) {
-      setError("Код должен содержать от 2 до 50 символов.");
-      setIsPending(false);
-      return;
-    }
-    if (typeof payload.starts_at === "string" && typeof payload.ends_at === "string") {
-      if (new Date(payload.starts_at).getTime() >= new Date(payload.ends_at).getTime()) {
-        setError("Дата начала должна быть строго раньше даты окончания.");
-        setIsPending(false);
-        return;
-      }
-    }
-    if (payload.discount_type === "percent") {
-      const val = Number(payload.discount_value);
-      if (Number.isNaN(val) || val < 1 || val > 100) {
-        setError("Размер процентной скидки должен быть от 1 до 100%.");
-        setIsPending(false);
-        return;
-      }
-    }
-
+    setIsPending(true);
     const request =
       promoCode === undefined
         ? adminPromoCodeApi.create(payload)
@@ -108,9 +109,20 @@ export const AdminPromoCodeFormView = ({
         </h1>
       </section>
 
-      {error ? <Alert tone="error">{error}</Alert> : null}
+      {validationError || error ? <Alert tone="error">{validationError ?? error}</Alert> : null}
 
-      <form {...changes.bindings} className="space-y-6" onSubmit={changes.submit(handleSubmit)}>
+      <form
+        {...changes.bindings}
+        className="space-y-6"
+        onChange={event => {
+          changes.bindings.onChange();
+          if (validationError) {
+            const payload = createPromoCodePayload(new FormData(event.currentTarget), promoCode?.show_in_app);
+            setValidationError(validatePromoCode(payload));
+          }
+        }}
+        onSubmit={changes.submit(handleSubmit)}
+      >
         <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="space-y-6">
             <Card initiallyOpen title="Условия промокода">
@@ -131,7 +143,7 @@ export const AdminPromoCodeFormView = ({
                 <Input
                   defaultValue={promoCode?.discount_value}
                   label="Значение скидки"
-                  min="0"
+                  min="0.01"
                   name="discount_value"
                   required
                   step="0.01"
@@ -156,7 +168,7 @@ export const AdminPromoCodeFormView = ({
                 <Input
                   defaultValue={toStringValue(promoCode?.usage_limit)}
                   label="Общий лимит"
-                  min="0"
+                  min="1"
                   name="usage_limit"
                   step="1"
                   type="number"
@@ -164,7 +176,7 @@ export const AdminPromoCodeFormView = ({
                 <Input
                   defaultValue={toStringValue(promoCode?.user_usage_limit)}
                   label="Лимит на пользователя"
-                  min="0"
+                  min="1"
                   name="user_usage_limit"
                   step="1"
                   type="number"

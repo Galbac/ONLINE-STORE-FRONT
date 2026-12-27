@@ -91,6 +91,29 @@ function fixture(view) {
   };
 }
 
+test("order details always link back to history and only transient failures offer a retry", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../src/widgets/profile-orders/ui/ProfileOrderDetailsPage.tsx"), "utf8");
+  const imports = {
+    "react/jsx-runtime": require("react/jsx-runtime"),
+    "next/link": { default: "a" },
+    "@/shared/config": { ROUTES: { PROFILE_ORDERS: "/profile/orders" } },
+    "@/shared/ui": { Button: "button", Container: "div" },
+  };
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(source + "\nexport { ProfileOrderDetailsError };", {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 },
+  }).outputText, { exports, require: name => imports[name] || {} });
+  for (const unavailable of [true, false]) {
+    const markup = require("react-dom/server").renderToStaticMarkup(
+      exports.ProfileOrderDetailsError({ unavailable, onRetry() {} }),
+    );
+    assert.match(markup, /href="\/profile\/orders"/);
+    assert.equal(markup.includes("Повторить загрузку"), !unavailable);
+    assert.equal(markup.includes("Заказ недоступен"), unavailable);
+    assert.doesNotMatch(markup, /войти заново/i);
+  }
+});
+
 test("repeat from order history populates the cart from the detailed order endpoint", async () => {
   const f = fixture("ProfileOrdersView");
   await f.repeat();

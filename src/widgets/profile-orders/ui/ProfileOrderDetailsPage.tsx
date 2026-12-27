@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { orderApi, type OrderDetailResponse, type OrderStatusResponse, type OrderTrackingResponse } from "@/entities/order";
 import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { isApiErrorStatus } from "@/shared/api";
 import { ensureAccessToken, redirectToLogin } from "@/shared/api/client";
+import { ROUTES } from "@/shared/config";
 import {
   AuthGuard,
+  Button,
   PageLoading,
   clearStoredAuth,
   Container,
@@ -25,11 +28,12 @@ interface ProfileOrderDetailsPageState {
   paymentUnavailable: boolean;
   status: OrderStatusResponse | null;
   tracking: OrderTrackingResponse | null;
-  viewStatus: "loading" | "ready" | "error";
+  viewStatus: "loading" | "ready" | "unavailable" | "error";
 }
 
 export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProps) => {
   const pathname = usePathname();
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ProfileOrderDetailsPageState>({
     order: null,
     payment: null,
@@ -83,7 +87,8 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
           return;
         }
 
-        setState((currentState) => ({ ...currentState, viewStatus: "error" }));
+        const unavailable = isApiErrorStatus(error, 404) || isApiErrorStatus(error, 403);
+        setState((currentState) => ({ ...currentState, viewStatus: unavailable ? "unavailable" : "error" }));
       }
     };
 
@@ -92,7 +97,7 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
     return () => {
       isActive = false;
     };
-  }, [orderId, pathname]);
+  }, [orderId, pathname, attempt]);
 
   const content =
     state.viewStatus === "ready" && state.order && state.status ? (
@@ -107,7 +112,13 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
     ) : state.viewStatus === "loading" ? (
       <PageLoading />
     ) : (
-      <ProfileOrderDetailsError />
+      <ProfileOrderDetailsError
+        unavailable={state.viewStatus === "unavailable"}
+        onRetry={() => {
+          setState((current) => ({ ...current, viewStatus: "loading" }));
+          setAttempt((value) => value + 1);
+        }}
+      />
     );
 
   return (
@@ -118,13 +129,25 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
   );
 };
 
-const ProfileOrderDetailsError = () => {
+const ProfileOrderDetailsError = ({ unavailable, onRetry }: { unavailable: boolean; onRetry: () => void }) => {
   return (
     <main className="bg-bg-primary min-h-[70vh]">
       <Container className="py-10 md:py-14">
         <section className="border-border max-w-2xl rounded-lg border bg-white p-6 shadow-[0_14px_40px_rgb(20_28_18/0.06)] md:p-9">
-          <h1 className="text-text-primary text-3xl font-bold">Не удалось загрузить заказ</h1>
-          <p className="text-text-secondary mt-4 leading-7">Попробуйте обновить страницу или войти заново.</p>
+          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">
+            {unavailable ? "Заказ недоступен" : "Не удалось загрузить заказ"}
+          </h1>
+          <p role="alert" className="text-text-secondary mt-4 leading-7">
+            {unavailable
+              ? "Проверьте ссылку или выберите заказ из списка в своём профиле."
+              : "Попробуйте загрузить данные ещё раз."}
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            {!unavailable && <Button onClick={onRetry}>Повторить загрузку</Button>}
+            <Link className="inline-flex min-h-11 items-center font-semibold text-emerald-700 hover:underline" href={ROUTES.PROFILE_ORDERS}>
+              Мои заказы
+            </Link>
+          </div>
         </section>
       </Container>
     </main>

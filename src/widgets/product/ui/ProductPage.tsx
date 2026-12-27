@@ -32,20 +32,13 @@ import { ProductStoresStock } from "./ProductStoresStock";
 import { serializeJsonLd } from "../lib/serializeJsonLd";
 
 interface ProductPageProps {
-  slug: string;
+  product: ProductDetailResponse;
+  selectedStoreId: number | undefined;
 }
 
-export const ProductPage = async ({ slug }: ProductPageProps) => {
+export const ProductPage = async ({ product, selectedStoreId }: ProductPageProps) => {
   const accessToken = await getAccessToken();
-  const cookieStore = await cookies();
-  const selectedStoreId = Number(cookieStore.get("current_store_id")?.value);
-  const storeParams =
-    Number.isInteger(selectedStoreId) && selectedStoreId > 0 ? { store_id: selectedStoreId } : {};
-  const product = await productApi.getBySlug(slug, {
-    ...storeParams,
-    with_breadcrumbs: true,
-    with_similar: false,
-  });
+  const storeParams = selectedStoreId ? { store_id: selectedStoreId } : {};
 
   const [similarProducts, crossSellProducts, cart, favorites, reviewSummary, deliveryOptions, pickupPoints] = await Promise.all([
     productApi.getSimilar(product.id, {

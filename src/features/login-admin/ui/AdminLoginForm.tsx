@@ -6,11 +6,16 @@ import { adminAuthApi } from "@/entities/admin-auth";
 import { AdminApiError, clearStoredAdminAuth, storeAdminAuthTokens } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { getSafeInternalPath } from "@/shared/lib/safe-redirect";
-import { handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { normalizePhoneNumber } from "@/shared/lib/format/phone";
 
 interface AdminLoginFormValues {
   login: string;
   password: string;
+}
+
+interface LoginError {
+  field?: keyof AdminLoginFormValues;
+  message: string;
 }
 
 interface FormFieldProps {
@@ -27,7 +32,7 @@ const initialValues: AdminLoginFormValues = {
 export const AdminLoginForm = () => {
   const [isHydrated, setIsHydrated] = useState(false);
   const [values, setValues] = useState<AdminLoginFormValues>(initialValues);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [error, setError] = useState<LoginError | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [isPending, startTransition] = useTransition();
 
@@ -41,6 +46,7 @@ export const AdminLoginForm = () => {
   const isBusy = !isHydrated || isPending;
 
   const handleChange = (field: keyof AdminLoginFormValues, value: string): void => {
+    if (error && (!error.field || error.field === field)) setError(null);
     setValues((currentValues) => ({
       ...currentValues,
       [field]: value,
@@ -50,24 +56,21 @@ export const AdminLoginForm = () => {
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
 
-    const validationMessage = validateForm(values);
-
-    if (validationMessage) {
-      setErrorMessage(validationMessage);
+    const validationError = validateForm(values);
+    if (validationError) {
+      setError(validationError);
+      const input = event.currentTarget.elements.namedItem(validationError.field);
+      if (input instanceof HTMLInputElement) input.focus();
       return;
     }
 
     startTransition(async () => {
       try {
-        setErrorMessage(null);
-  
-        const trimmedLogin = values.login.trim();
-        const loginToSubmit = trimmedLogin.includes("@")
-          ? trimmedLogin.toLowerCase()
-          : normalizePhoneNumber(trimmedLogin);
+        setError(null);
+        const login = values.login.trim().toLowerCase();
 
         const response = await adminAuthApi.login({
-          login: loginToSubmit,
+          login: login.includes("@") || login === "admin" ? login : normalizePhoneNumber(login),
           password: values.password,
         });
 
@@ -83,8 +86,8 @@ export const AdminLoginForm = () => {
         const destination = (pathname === "/admin" || pathname.startsWith("/admin/")) && pathname !== ROUTES.ADMIN_LOGIN
           ? nextPath : ROUTES.ADMIN_DASHBOARD;
         window.location.assign(destination);
-      } catch (error) {
-          setErrorMessage(getAuthErrorMessage(error));
+      } catch (cause) {
+        setError({ message: getAuthErrorMessage(cause) });
       }
     });
   };
@@ -118,20 +121,13 @@ export const AdminLoginForm = () => {
               autoCapitalize="none"
               spellCheck={false}
               disabled={isBusy}
-              aria-invalid={Boolean(errorMessage)}
-              aria-describedby={errorMessage ? "admin-login-error" : undefined}
+              aria-invalid={error?.field === "login"}
+              aria-describedby={error?.field === "login" ? "admin-login-error" : undefined}
               name="login"
               placeholder="user@example.com или +7 (___) ___-__-__"
               type="text"
               value={values.login}
-              onChange={(event) => {
-                const val = event.target.value;
-                if (!val.includes("@") && (/^\+?\d/.test(val) || val.startsWith("+"))) {
-                  handleChange("login", handlePhoneInputChange(val, values.login));
-                } else {
-                  handleChange("login", val);
-                }
-              }}
+              onChange={(event) => handleChange("login", event.target.value)}
             />
             <UserRound className="text-slate-400 transition-colors group-focus-within:text-emerald-600 shrink-0" size={18} />
           </div>
@@ -143,8 +139,8 @@ export const AdminLoginForm = () => {
               className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
               autoComplete="current-password"
               disabled={isBusy}
-              aria-invalid={Boolean(errorMessage)}
-              aria-describedby={errorMessage ? "admin-login-error" : undefined}
+              aria-invalid={error?.field === "password"}
+              aria-describedby={error?.field === "password" ? "admin-login-error" : undefined}
               name="password"
               placeholder="Введите пароль"
               type={showPassword ? "text" : "password"}
@@ -166,10 +162,10 @@ export const AdminLoginForm = () => {
       </div>
 
       {/* Сообщения об ошибках */}
-      {errorMessage ? (
+      {error ? (
         <div id="admin-login-error" role="alert" className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200/80 bg-rose-50/80 px-3.5 py-2.5 text-xs font-medium text-rose-700 animate-in fade-in slide-in-from-top-1">
           <AlertCircle className="size-4 shrink-0 text-rose-500" />
-          <span>{errorMessage}</span>
+          <span>{error.message}</span>
         </div>
       ) : null}
 
@@ -206,13 +202,18 @@ const FormField = ({ children, label, required = false }: FormFieldProps) => {
   );
 };
 
-const validateForm = (values: AdminLoginFormValues): string | null => {
-  if (values.login.trim().length < 3) {
-    return "Введите email или телефон.";
+const validateForm = (values: AdminLoginFormValues): Required<LoginError> | null => {
+  const login = values.login.trim();
+  if (login.length < 3) {
+    return { field: "login", message: "Введите email или телефон." };
+  }
+  if (!login.includes("@") && login.toLowerCase() !== "admin" &&
+      (!/^\+?[\d ()-]+$/.test(login) || !/^\+?\d{5,15}$/.test(normalizePhoneNumber(login)))) {
+    return { field: "login", message: "Проверьте email или телефон." };
   }
 
   if (values.password.length < 1) {
-    return "Введите пароль.";
+    return { field: "password", message: "Введите пароль." };
   }
 
   return null;

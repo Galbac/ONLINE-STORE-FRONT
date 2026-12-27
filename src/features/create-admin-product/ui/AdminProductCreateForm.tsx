@@ -37,6 +37,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
   const changes = useFormChanges(null, selectedFiles.length > 0);
   const [created, setCreated] = useState<{ id: number; uploaded: number } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -52,8 +53,9 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
     const payload = created ? null : buildCreatePayload(new FormData(event.currentTarget));
     const validationMessage = payload && validatePayload(payload);
 
+    setValidationError(validationMessage);
     if (validationMessage) {
-      setErrorMessage(validationMessage);
+      setErrorMessage(null);
       setSuccessMessage(null);
       return;
     }
@@ -94,7 +96,15 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
   };
 
   return (
-    <form {...changes.bindings} className="shift-product space-y-6" onSubmit={changes.submit(handleSubmit)}>
+    <form
+      {...changes.bindings}
+      className="shift-product space-y-6"
+      onChange={event => {
+        changes.bindings.onChange();
+        if (validationError) setValidationError(validatePayload(buildCreatePayload(new FormData(event.currentTarget))));
+      }}
+      onSubmit={changes.submit(handleSubmit)}
+    >
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -128,8 +138,8 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
           </div>
         </div>
 
-        {errorMessage ? (
-          <p role="alert" className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-error">{errorMessage}</p>
+        {errorMessage || validationError ? (
+          <p role="alert" className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-error">{errorMessage ?? validationError}</p>
         ) : null}
         {successMessage ? (
           <p className="mt-5 rounded-lg bg-green-50 px-4 py-3 text-sm text-success">

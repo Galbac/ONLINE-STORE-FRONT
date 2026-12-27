@@ -44,6 +44,7 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const changes = useFormChanges(product.id, selectedFiles.length > 0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -58,8 +59,9 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
     const payload = buildUpdatePayload(formData);
     const validationMessage = validatePayload(payload);
 
+    setValidationError(validationMessage);
     if (validationMessage) {
-      setErrorMessage(validationMessage);
+      setErrorMessage(null);
       setSuccessMessage(null);
       return;
     }
@@ -193,7 +195,15 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
   };
 
   return (
-    <form {...changes.bindings} className="shift-product space-y-6" onSubmit={changes.submit(handleSubmit)}>
+    <form
+      {...changes.bindings}
+      className="shift-product space-y-6"
+      onChange={event => {
+        changes.bindings.onChange();
+        if (validationError) setValidationError(validatePayload(buildUpdatePayload(new FormData(event.currentTarget))));
+      }}
+      onSubmit={changes.submit(handleSubmit)}
+    >
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -236,8 +246,8 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
           </div>
         </div>
 
-        {errorMessage ? (
-          <p role="alert" className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-error">{errorMessage}</p>
+        {errorMessage || validationError ? (
+          <p role="alert" className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-error">{errorMessage ?? validationError}</p>
         ) : null}
         {successMessage ? (
           <p role="status" className="mt-5 rounded-lg bg-green-50 px-4 py-3 text-sm text-success">

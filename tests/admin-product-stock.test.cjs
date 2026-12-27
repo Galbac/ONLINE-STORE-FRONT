@@ -8,17 +8,24 @@ const ts = require("typescript");
 function formFixture(kind) {
   const calls = [];
   const tasks = [];
+  const states = [];
+  let cursor = 0;
+  function useState(initial) {
+    const index = cursor++;
+    if (index === states.length) states.push(initial);
+    return [states[index], value => { states[index] = value; }];
+  }
   const product = { id: 45, name: "Яблоки", slug: "apples", unit: "шт", price: "100", stock_quantity: "7", low_stock_threshold: "2", images: [], is_active: true, is_available: true };
   const api = Object.fromEntries(["create", "update", "updateStock", "updateAvailability"].map(method => [method, async (...args) => { calls.push({ method, args }); return product; }]));
   const noop = () => null;
   const imports = {
     "@/shared/ui/AdminSection": {},
-    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
+    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: { onChange: noop }, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/catalog-fields": {},
     "@/shared/ui/food-fields": { FoodFields: () => null },
     "@/shared/lib/food-info": require("./helpers/food-info.cjs"),
     "@/shared/ui/action-dialog": { confirmAction: async () => false },
-    react: { useState: initial => [initial, noop], useTransition: () => [false, callback => tasks.push(callback())] },
+    react: { useState, useTransition: () => [false, callback => tasks.push(callback())] },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "next/link": { default: noop },
     "lucide-react": new Proxy({}, { get: () => noop }),
@@ -39,13 +46,19 @@ function formFixture(kind) {
     FormData: class { constructor(values) { this.values = values; } get(key) { return this.values[key] ?? null; } },
     window: { location: { replace: url => calls.push({ method: "navigate", url }) } },
   });
-  const tree = module.exports[component]({ canUpdate: true, canDelete: true, categories: [], product, onSaved: async () => { calls.push({ method: "saved" }); } });
-  const form = tree.type === "form" ? tree : tree.props.children.find(child => child?.type === "form");
+  const render = () => {
+    cursor = 0;
+    const tree = module.exports[component]({ canUpdate: true, canDelete: true, categories: [], product, onSaved: async () => { calls.push({ method: "saved" }); } });
+    return tree.type === "form" ? tree : tree.props.children.find(child => child?.type === "form");
+  };
   const values = { name: "Яблоки", slug: "apples", unit: "шт", price: "100", category_id: "1", product_type: "piece", quantity_step: "1", min_quantity: "1", low_stock_threshold: "2", is_available: "true", is_active: "true", stock_quantity: "99" };
   return {
     calls,
+    api,
+    alert: () => render().props.children[0].props.children.find(child => child?.props?.role === "alert")?.props.children,
+    change: extra => render().props.onChange({ currentTarget: { ...values, ...extra } }),
     submit: async extra => {
-      form.props.onSubmit({ preventDefault() {}, currentTarget: { ...values, ...extra } });
+      render().props.onSubmit({ preventDefault() {}, currentTarget: { ...values, ...extra } });
       await Promise.all(tasks);
     },
   };
@@ -93,6 +106,24 @@ test("product forms reject a lower or equal old price and allow a real discount"
     assert.equal(f.calls[0].method, kind === "create" ? "create" : "update");
   }
 });
+
+for (const kind of ["create", "edit"]) {
+  test(kind + " rechecks invalid prices on correction without saving or losing a server error", async () => {
+    const f = formFixture(kind);
+    await f.submit({ old_price: "85" });
+    assert.match(f.alert(), /Цена до скидки/);
+    f.change({ old_price: "100" });
+    assert.match(f.alert(), /Цена до скидки/);
+    f.change({ old_price: "110" });
+    assert.equal(f.alert(), undefined);
+    assert.equal(f.calls.length, 0);
+    f.api[kind === "create" ? "create" : "update"] = async () => { throw new Error("server"); };
+    await f.submit({ old_price: "110" });
+    assert.equal(f.alert(), "error");
+    f.change({ old_price: "120" });
+    assert.equal(f.alert(), "error");
+  });
+}
 
 test("invalid creation data never sends a product mutation", async () => {
   const f = formFixture("create");

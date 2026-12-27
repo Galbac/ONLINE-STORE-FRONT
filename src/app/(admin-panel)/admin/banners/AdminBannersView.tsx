@@ -171,6 +171,8 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   const [isActive, setIsActive] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [validationAttempt, setValidationAttempt] = useState(0);
 
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [channels, setChannels] = useState(defaults);
@@ -211,6 +213,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   }
 
   const resetForm = () => {
+    setValidationAttempt(0);
     setFrames([]); setAdvertiser(""); setErid("");
     setStoreId(null);
     setChannels(defaults);
@@ -226,6 +229,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   };
 
   const handleEdit = (banner: BannerItem) => {
+    setValidationAttempt(0);
     setStoreId(banner.store_id ?? null);
     setFrames(banner.story_frames ?? []);
     setAdvertiser(banner.advertiser ?? ""); setErid(banner.erid ?? "");
@@ -259,13 +263,22 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
     if (error && showCreate) document.getElementById("banner-alert")?.scrollIntoView({ block: "center" });
   }, [error, showCreate]);
 
+  useEffect(() => {
+    if (!validationAttempt) return;
+    const alert = document.getElementById("banner-field-error");
+    const section = alert?.closest("details");
+    if (section) section.open = true;
+    alert?.focus({ preventScroll: true });
+    alert?.scrollIntoView({ block: "center" });
+  }, [validationAttempt]);
+
   const [isPending, startTransition] = useTransition();
 
   const loadBanners = useCallback(async (signal?: AbortSignal) => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
     setIsLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       const data = await adminApiClient.get<BannerList>("/api/admin/banners", {
         page, limit, q: query.trim() || undefined,
@@ -276,7 +289,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
       else setResult(data);
     } catch (error: unknown) {
       if (signal?.aborted) return;
-      setError(getAdminErrorMessage(error, "Не удалось загрузить баннеры"));
+      setLoadError(getAdminErrorMessage(error, "Не удалось загрузить баннеры"));
     } finally {
       if (!signal?.aborted) setIsLoading(false);
     }
@@ -286,40 +299,48 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   useListRequest(loadBanners, !!initialData, query ? 250 : 0, liveRevision);
   useLiveReload("banners", () => setLiveRevision(value => value + 1));
 
+  function validateBanner() {
+    if (!title.trim()) {
+      return { field: "title", message: "Введите заголовок баннера." };
+    }
+    if (!videoFile && videoUrl.trim() && !validStoryVideo(videoUrl.trim())) {
+      return { field: "video", message: "Укажите HTTPS-ссылку на MP4 или выберите видео из медиатеки." };
+    }
+    for (const [index, frame] of frames.entries()) {
+      if (!frame.file && !frame.image_url?.trim() && !frame.video_url?.trim()) {
+        return { field: `frame-${index}`, message: `Кадр ${index + 1} — добавьте фото или видео.` };
+      }
+      if (frame.video_url?.trim() && !validStoryVideo(frame.video_url.trim())) {
+        return { field: `frame-${index}`, message: `Кадр ${index + 1} — укажите ссылку на MP4 из медиатеки или по HTTPS.` };
+      }
+    }
+    if (!pushSent && hasPush && (!pushTitle.trim() || !pushBody.trim())) {
+      return { field: "push", message: "Заполните заголовок и текст пуша или очистите оба поля." };
+    }
+    if (!Object.values(channels).some(Boolean)) {
+      return { field: "channels", message: "Выберите хотя бы одно место показа баннера." };
+    }
+    if (start && end && new Date(start + "+03:00") >= new Date(end + "+03:00")) {
+      return { field: "dates", message: "Завершение показа должно быть позже начала." };
+    }
+    return null;
+  }
+
+  const issue = validationAttempt ? validateBanner() : null;
+  const fieldError = (field: string) => issue?.field === field
+    ? <p id="banner-field-error" tabIndex={-1} role="alert" className="text-error mt-2 text-sm font-medium">{issue.message}</p>
+    : null;
+
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     const token = getStoredAdminAccessToken();
     if (!token) return;
-    if (!title.trim()) {
-      setError("Введите заголовок баннера.");
+    if (validateBanner()) {
+      setError(null);
+      setValidationAttempt(validationAttempt + 1);
       return;
     }
-    if (!videoFile && videoUrl.trim() && !validStoryVideo(videoUrl.trim())) {
-      setError("Укажите HTTPS-ссылку на MP4 или выберите видео из медиатеки.");
-      return;
-    }
-    for (const [index, frame] of frames.entries()) {
-      if (!frame.file && !frame.image_url?.trim() && !frame.video_url?.trim()) {
-        setError(`Кадр ${index + 1} — добавьте фото или видео.`);
-        return;
-      }
-      if (frame.video_url?.trim() && !validStoryVideo(frame.video_url.trim())) {
-        setError(`Кадр ${index + 1} — укажите ссылку на MP4 из медиатеки или по HTTPS.`);
-        return;
-      }
-    }
-    if (!pushSent && hasPush && (!pushTitle.trim() || !pushBody.trim())) {
-      setError("Заполните заголовок и текст пуша или очистите оба поля.");
-      return;
-    }
-    if (!Object.values(channels).some(Boolean)) {
-      setError("Выберите хотя бы одно место показа баннера.");
-      return;
-    }
-    if (start && end && new Date(start + "+03:00") >= new Date(end + "+03:00")) {
-      setError("Завершение показа должно быть позже начала.");
-      return;
-    }
+    setValidationAttempt(0);
 
     return saveInTransition(startTransition, async () => {
       try {
@@ -439,7 +460,8 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
         </Button>
       </div>
 
-      {error ? <div id="banner-alert" role="alert" className="space-y-3 text-error"><p>{error}</p><Button disabled={isLoading || isPending} variant="secondary" onClick={() => void loadBanners()}>Повторить загрузку</Button></div> : null}
+      {loadError && <div role="alert" className="space-y-3 text-error"><p>{loadError}</p><Button disabled={isLoading || isPending} variant="secondary" onClick={() => void loadBanners()}>Повторить загрузку</Button></div>}
+      {error && <p id="banner-alert" role="alert" className="text-error">{error}</p>}
       {showCreate && (
         <form key={editingId ?? "new"} id="banner-editor" {...changes.bindings} onSubmit={changes.submit(handleCreate)} className="space-y-2 lg:space-y-4 lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:p-6 lg:shadow-xs">
           <h2 className="text-sm font-bold text-slate-900">{editingId === null ? "Новый баннер" : "Редактирование баннера"}</h2>
@@ -470,6 +492,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                 onChange={(e) => setTitle(e.target.value)}
                 required
               />
+              {fieldError("title")}
             </div>
             <div>
               <label htmlFor="banner-button" className="block text-xs font-semibold text-slate-700 mb-1">Текст кнопки</label>
@@ -546,6 +569,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               <label className="block text-xs font-semibold">Текст пуша
                 <textarea className={filterClass} name="push_body" maxLength={180} rows={3} value={pushBody} onChange={e => setPushBody(e.target.value)} />
               </label>
+              {fieldError("push")}
               {hasPush && !pushSent && <p className="text-sm font-medium text-amber-800">
                 {isActive ? "После начала показа баннера уведомление уйдёт автоматически." : "Рассылка начнётся после активации баннера в период показа."}
               </p>}
@@ -645,6 +669,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                 </label>
               ))}
             </div>
+            {fieldError("channels")}
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="min-w-0 text-xs font-semibold">Начало по Москве
                 <input type="datetime-local" step="1" name="starts_at" className={filterClass} value={start}
@@ -656,6 +681,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               </label>
             </div>
             <p className="text-xs text-slate-600">Оставьте даты пустыми для показа без ограничения по времени. Снимите отметку «Активен», чтобы приостановить все показы.</p>
+            {fieldError("dates")}
           </fieldset>
           </AdminSection>
           <AdminSection title={`Кадры истории · ${frames.length} из 20`} icon={Film}>
@@ -688,6 +714,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               const video = !!frame.video_url || frame.file?.type === "video/mp4";
               return (
                 <section key={i} className="min-w-0 space-y-3 rounded-xl bg-slate-50 p-3">
+                  {fieldError(`frame-${i}`)}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-sm font-bold">Кадр {i + 1} · {video ? "Видео" : "Фото"}</h4>
                     <div className="flex gap-2 text-sm font-semibold">
@@ -777,6 +804,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                   placeholder="https://…/story.mp4" onChange={(e) => setVideoUrl(e.target.value)} />
               </label>
             )}
+            {fieldError("video")}
             {(videoFile ? videoPreview : validStoryVideo(videoUrl.trim())) && (
               <video className="mx-auto max-h-80 w-full rounded-xl bg-black" controls muted playsInline
                 preload="metadata" src={videoFile ? videoPreview : videoUrl.trim()} aria-label="Предпросмотр истории" />

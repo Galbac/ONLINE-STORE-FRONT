@@ -91,6 +91,30 @@ test("whitespace-only banner title displays a validation error", () => {
   assert.equal(f.calls.length, 0);
 });
 
+test("banner validation does not offer to reload the list and clears on correction", async () => {
+  const f = fixture(true);
+  const nodes = () => f.nodes(f.render());
+  const field = name => nodes().find(n => n.props.name === name);
+  const alert = () => nodes().find(n => n.props.role === "alert");
+  for (const name of ["web_enabled", "hero_enabled", "stories_enabled"]) {
+    field(name).props.onChange({ target: { checked: false } });
+  }
+  await f.save();
+  assert.ok(alert());
+  assert.ok(!nodes().some(n => n.props.children === "Повторить загрузку"));
+  field("stories_enabled").props.onChange({ target: { checked: true } });
+  assert.equal(alert(), undefined);
+  field("starts_at").props.onChange({ target: { value: "2026-12-28T11:00" } });
+  field("ends_at").props.onChange({ target: { value: "2026-12-28T10:00" } });
+  await f.save();
+  assert.ok(alert());
+  assert.deepEqual(f.calls, []);
+  field("ends_at").props.onChange({ target: { value: "2026-12-28T12:00" } });
+  assert.equal(alert(), undefined);
+  await f.save();
+  assert.equal(f.patches.length, 1);
+});
+
 test("banner palette saves the selected color without requiring an image", async () => {
   const f = fixture(true);
   const picker = f.nodes(f.render()).find(node => node.props.id === "banner-bg-color");

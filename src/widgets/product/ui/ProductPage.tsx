@@ -19,7 +19,6 @@ import {
   type ProductDetailResponse,
 } from "@/entities/product";
 import { CatalogCartButton, CatalogFavoriteButton } from "@/features/catalog-product-actions";
-import { ProductPurchaseActions } from "@/features/product-purchase-actions";
 import { fallbackOnUnauthorized } from "@/shared/api";
 import { LEGAL_DOCUMENTS, ROUTES } from "@/shared/config";
 import { Container, ProductCard, BackButton } from "@/shared/ui";
@@ -28,7 +27,7 @@ import { ProductReviews } from "@/widgets/product-reviews";
 import { KizlyarDeliveryZonesModal } from "./KizlyarDeliveryZonesModal";
 import { ProductArticleCopy } from "./ProductArticleCopy";
 import { ProductGallery } from "./ProductGallery";
-import { ProductStoresStock } from "./ProductStoresStock";
+import { ProductOffer } from "./ProductOffer";
 import { serializeJsonLd } from "../lib/serializeJsonLd";
 
 interface ProductPageProps {
@@ -72,10 +71,6 @@ export const ProductPage = async ({ product, selectedStoreId }: ProductPageProps
 
   const displayTitle = product.name;
   const pickupPoint = pickupPoints?.items.find((point) => point.id === selectedStoreId) ?? pickupPoints?.items.find((point) => !point.is_warehouse) ?? null;
-  const stockQuantity = Number(product.stock_quantity);
-  const hasStock = product.is_available && Number.isFinite(stockQuantity) && stockQuantity > 0;
-  const hasLowStock = hasStock && isLowStock(product.stock_quantity);
-
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -177,52 +172,32 @@ export const ProductPage = async ({ product, selectedStoreId }: ProductPageProps
                 />
               </div>
 
-              {!product.stores_stock?.some(store => store.store_id === selectedStoreId) && (
-                <p className={hasLowStock || !hasStock ? "mt-6 text-sm font-semibold text-error" : "mt-6 text-sm font-semibold text-success"}>
-                  {hasStock ? "В наличии " + formatQuantity(product.stock_quantity) + " " + unitLabel(product.unit) : product.stock_display}
-                </p>
-              )}
-
-              <ProductUnitInfo product={product} />
-              <ProductStoresStock
-                storesStock={product.stores_stock}
-                initialStoreId={storeParams.store_id}
-                unit={unitLabel(product.unit)}
-              />
-
-              {product.is_halal === true ? (
-                <div className="my-3 flex items-center gap-3 rounded-2xl border border-emerald-300/80 bg-emerald-50/80 p-3.5 text-sm font-bold text-emerald-950">
-                  <span lang="ar">حلال</span> Халяль
-                </div>
-              ) : null}
-
-              {/* Freshness & Trust Guarantee */}
-              <div className="my-4 flex items-center gap-3.5 rounded-2xl border border-emerald-200/60 bg-gradient-to-r from-emerald-50/70 to-teal-50/40 p-4 shadow-2xs">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
-                  <ShieldCheck size={20} />
-                </span>
-                <div className="text-xs">
-                  <p className="font-bold text-slate-900">Информация о покупке</p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                    Условия покупки и возврата указаны в <Link className="underline" href={ROUTES.OFFER}>публичной оферте</Link>.
-                  </p>
-                </div>
-              </div>
-
-              <ProductPurchaseActions
-                discountPercent={product.discount_percent}
+              <ProductOffer
+                key={`${product.id}-${selectedStoreId}`}
+                initialProduct={product}
+                selectedStoreId={selectedStoreId}
                 initialFavorite={favoriteProductIds.has(product.id)}
                 initialCartItem={cart.items.find(item => item.product_id === product.id)}
-                isAvailable={product.is_available}
-                minQuantity={product.min_quantity}
-                oldPrice={product.old_price}
-                price={product.price}
-                productId={product.id}
-                productName={product.name}
-                quantityStep={product.quantity_step}
-                stockQuantity={product.stock_quantity}
-                unit={product.unit}
-              />
+              >
+                {product.is_halal === true ? (
+                  <div className="my-3 flex items-center gap-3 rounded-2xl border border-emerald-300/80 bg-emerald-50/80 p-3.5 text-sm font-bold text-emerald-950">
+                    <span lang="ar">حلال</span> Халяль
+                  </div>
+                ) : null}
+
+                {/* Freshness & Trust Guarantee */}
+                <div className="my-4 flex items-center gap-3.5 rounded-2xl border border-emerald-200/60 bg-gradient-to-r from-emerald-50/70 to-teal-50/40 p-4 shadow-2xs">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                    <ShieldCheck size={20} />
+                  </span>
+                  <div className="text-xs">
+                    <p className="font-bold text-slate-900">Информация о покупке</p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                      Условия покупки и возврата указаны в <Link className="underline" href={ROUTES.OFFER}>публичной оферте</Link>.
+                    </p>
+                  </div>
+                </div>
+              </ProductOffer>
 
               <ProductDescription product={product} deliveryOptions={deliveryOptions} pickupPoint={pickupPoint} />
             </div>
@@ -346,37 +321,6 @@ const ProductBreadcrumbs = ({ breadcrumbs, product }: ProductBreadcrumbsProps) =
   );
 };
 
-interface ProductUnitInfoProps {
-  product: ProductDetailResponse;
-}
-
-const ProductUnitInfo = ({ product }: ProductUnitInfoProps) => {
-  return (
-    <div className="my-5 grid grid-cols-3 gap-3 rounded-2xl border border-slate-100 bg-slate-50/50 p-3.5 shadow-2xs">
-      <div className="min-w-0 text-center">
-        <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">Единица</p>
-        <p className="mt-1 text-sm font-extrabold text-slate-800">{product.unit}</p>
-      </div>
-      <div className="min-w-0 border-x border-slate-200/80 px-2 text-center">
-        <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-          Мин. заказ
-        </p>
-        <p className="mt-1 text-sm font-extrabold text-slate-800">
-          {formatQuantity(product.min_quantity)} {unitLabel(product.unit)}
-        </p>
-      </div>
-      <div className="min-w-0 text-center">
-        <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-          Шаг заказа
-        </p>
-        <p className="mt-1 text-sm font-extrabold text-slate-800">
-          {formatQuantity(product.quantity_step)} {unitLabel(product.unit)}
-        </p>
-      </div>
-    </div>
-  );
-};
-
 interface ProductDescriptionProps {
   product: ProductDetailResponse;
   deliveryOptions: DeliveryOptionsResponse | null;
@@ -484,31 +428,8 @@ const Characteristic = ({ label, value }: CharacteristicProps) => {
   );
 };
 
-const isLowStock = (stockQuantity: string): boolean => {
-  const stock = Number(stockQuantity);
-
-  return Number.isFinite(stock) && stock > 0 && stock <= 6;
-};
-
 const getAccessToken = async (): Promise<string | undefined> => {
   const cookieStore = await cookies();
 
   return cookieStore.get("access_token")?.value;
-};
-
-const formatQuantity = (value: string): string => {
-  const parsed = Number(value);
-
-  if (!Number.isFinite(parsed)) {
-    return value;
-  }
-
-  return parsed.toLocaleString("ru-RU", { maximumFractionDigits: 3 });
-};
-
-const unitLabel = (unit?: string | null): string => {
-  if (!unit) return "";
-  const [, unitName] = unit.split(" ");
-
-  return unitName ?? unit;
 };

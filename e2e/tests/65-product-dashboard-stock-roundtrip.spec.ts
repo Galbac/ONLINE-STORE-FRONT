@@ -36,6 +36,7 @@ test('product creation, store stock, activation and deletion refresh dashboard i
       const form = page.locator('main form').filter({ has: page.locator('input[name=name]') }).first();
       await form.locator('[name=name]').fill(name);
       await form.locator('[name=slug]').fill(`audit-inventory-${suffix}`);
+      if (width < 1024) await form.locator('summary').filter({ hasText: 'Цена и остатки' }).click();
       await form.locator('[name=price]').fill('100');
       await expect(form.locator('[name=stock_quantity]')).toHaveCount(0);
       await form.locator('[name=low_stock_threshold]').fill('5');
@@ -53,6 +54,10 @@ test('product creation, store stock, activation and deletion refresh dashboard i
         expect(actual.low_stock_count).toBe(baseline.low_stock_count + lowDelta);
         await page.waitForLoadState('networkidle');
         await page.goto('/admin/dashboard');
+        if (width < 1024) {
+          await expect(page.getByRole('link', { name: /^Мало на складе/ })).toContainText(String(actual.low_stock_count));
+          await page.getByRole('button', { name: 'Аналитика и отчёты' }).click();
+        }
         const widget = page.locator('section').filter({ has: page.getByRole('heading', { name: /^Малый остаток/ }) });
         await expect(widget).toContainText(`${actual.low_stock_count} шт.`);
         await expect(widget.getByText(name, { exact: true })).toHaveCount(listed ? 1 : 0);
@@ -65,21 +70,34 @@ test('product creation, store stock, activation and deletion refresh dashboard i
         const stores = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Цены и остатки по магазинам', exact: true }) });
         const store = stores.locator('form').first();
         await store.locator('[name=stock_quantity]').first().fill(quantity);
+        await expect(page.locator('html')).toHaveAttribute('data-live', '1');
+        const catalogChanged = page.evaluate(() => new Promise<void>(resolve => {
+          document.addEventListener('grocery-live:catalog', () => resolve(), { once: true });
+        }));
         const saved = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.startsWith(`/api/admin/products/${id}/stores/`));
         await store.getByRole('button', { name: 'Сохранить цены и остатки', exact: true }).click();
         expect((await saved).status()).toBe(200);
+        await catalogChanged;
+        await expect(store.locator('[name=stock_quantity]').first()).toBeEnabled();
+        await expect(store.locator('[name=stock_quantity]').first()).toHaveValue(quantity);
         await check(`stock-${quantity}`, 1, quantity === '0' ? 1 : 0, quantity === '0');
       }
       for (const active of [false, true]) {
         await page.goto(`/admin/products/${id}`);
+        if (width < 1024) await form.locator('summary').filter({ hasText: 'Статусы' }).click();
         await form.locator('[name=is_active]').setChecked(active);
+        const saved = page.waitForResponse(response => response.request().method() === 'PATCH' &&
+          new URL(response.url()).pathname === `/api/admin/products/${id}/availability`);
         await form.locator('button[type=submit]').first().click();
-        await expect(form.getByRole('status')).toBeVisible();
+        expect((await saved).status()).toBe(200);
+        await expect(form.locator('[name=is_active]')).toBeEnabled();
+        await expect(form.locator('[name=is_active]')).toBeChecked({ checked: active });
         await check(active ? 'reactivated' : 'deactivated', active ? 1 : 0, active ? 1 : 0, active);
       }
       await page.goto(`/admin/products/${id}`);
       const removed = page.waitForResponse(response => response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/admin/products/${id}`);
       await page.locator('main').getByRole('button', { name: 'Удалить', exact: true }).click();
+      await page.getByRole('dialog', { name: 'Удалить товар?' }).getByRole('button', { name: 'Удалить' }).click();
       expect((await removed).status()).toBe(200);
       await expect(page).toHaveURL(/\/admin\/products$/);
       await page.waitForLoadState('networkidle');

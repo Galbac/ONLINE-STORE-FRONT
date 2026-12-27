@@ -57,6 +57,22 @@ const StoresForm = ({ stores, canUpdate, product, onSaved }: StoresProps & { sto
   const [message, setMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  const loadedProduct = useRef(product);
+  useEffect(() => {
+    if (isSaving || product === loadedProduct.current) return;
+    let active = true;
+    void adminProductApi.getStores(product.id, getStoredAdminAccessToken())
+      .then(items => {
+        if (!active) return;
+        loadedProduct.current = product;
+        setSaved(items);
+      })
+      .catch(() => {
+        if (active) setMessage("Не удалось обновить остатки магазинов.");
+      });
+    return () => { active = false; };
+  }, [product, isSaving]);
+
   const { rows, updates } = buildStoreRows(saved, drafts, product);
 
   const edit = (id: number, patch: StoreDraft) => {

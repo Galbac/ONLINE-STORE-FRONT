@@ -32,6 +32,7 @@ export function VerifyEmail({ onVerified }: { onVerified: () => void }) {
   return (
     <form
       className="space-y-2 text-sm"
+      onChange={() => setError("")}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();

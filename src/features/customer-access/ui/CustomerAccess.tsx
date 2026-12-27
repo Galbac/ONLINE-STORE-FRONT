@@ -278,7 +278,10 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
   };
 
   return (
-    <section className="mx-auto w-full max-w-md rounded-3xl bg-white py-6 text-slate-900 lg:max-w-none lg:border lg:border-slate-200 lg:p-8 lg:shadow-lg lg:shadow-slate-900/5">
+    <section
+      className="mx-auto w-full max-w-md rounded-3xl bg-white py-6 text-slate-900 lg:max-w-none lg:border lg:border-slate-200 lg:p-8 lg:shadow-lg lg:shadow-slate-900/5"
+      onChange={() => setError("")}
+    >
       {step === "register" ? (
         <PersonalDetails
           byEmail={byEmail}
@@ -357,13 +360,7 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
                   />
                 </label>
               ) : (
-                <Phone
-                  value={phone}
-                  change={(value) => {
-                    setPhone(value);
-                    setError("");
-                  }}
-                />
+                <Phone value={phone} change={setPhone} />
               )}
               {withPassword && <Password value={password} change={setPassword} />}
             </>

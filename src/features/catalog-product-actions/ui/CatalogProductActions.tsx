@@ -5,7 +5,7 @@ import { extractErrorMessage } from "@/shared/api";
 
 import { useEffect, useId, useState, useTransition } from "react";
 import { Heart, Minus, Plus, ShoppingCart } from "lucide-react";
-import { cartApi, getStockLimit, useCartStore, type CartResponse } from "@/entities/cart";
+import { cartApi, getDecreasedQuantity, getStockLimit, useCartStore, type CartResponse } from "@/entities/cart";
 import { useStoreBranch } from "@/entities/delivery";
 import { useFavoritesStore, useFavoritesHydrated } from "@/entities/favorite";
 import { cn } from "@/shared/config";
@@ -134,7 +134,7 @@ export const CatalogCartButton = ({
     if (!checkAuth()) return;
     triggerHaptic();
     const prevQty = quantity;
-    const nextQty = Math.max(0, (Math.round(quantity * 1000) - Math.round(step * 1000)) / 1000);
+    const nextQty = getDecreasedQuantity(quantity, step, minQty, storedItem?.stock_quantity);
     const isRemove = nextQty === 0 || nextQty < minQty;
     setQuantity(isRemove ? 0 : nextQty); // Optimistic instant update
 

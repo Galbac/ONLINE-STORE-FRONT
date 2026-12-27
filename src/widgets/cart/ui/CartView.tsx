@@ -20,6 +20,7 @@ import {
   Truck,
 } from "lucide-react";
 import {
+  getDecreasedQuantity,
   getStockLimit,
   StockLimitNotice,
   useCartStore,
@@ -94,6 +95,9 @@ export const CartView = ({ initialCart }: CartViewProps) => {
   }, [setFreeDeliveryThreshold]);
 
   const isBusy = isLoading || isPending || pendingAction !== null;
+  const warnings = cart.warnings?.filter(w => !cart.items.some(
+    item => item.product_id === w.product_id && item.stock_warning === w.message,
+  ));
   const hasItems = cart.items.length > 0;
   const hasAvailableItems = cart.items.some((item) => item.is_available);
   const appliedPromo = summary.promo_code ?? cart.promo_code?.code ?? null;
@@ -197,14 +201,14 @@ export const CartView = ({ initialCart }: CartViewProps) => {
               </section>
 
               {/* Предупреждения по товарам (если есть) */}
-              {cart.warnings && cart.warnings.length > 0 && (
+              {warnings && warnings.length > 0 && (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 shadow-xs">
                   <p className="mb-2 flex items-center gap-1.5 text-sm font-bold text-amber-900">
                     <AlertCircle size={16} className="text-amber-600" />
                     Ограничения по заказу:
                   </p>
                   <ul className="space-y-1.5 text-xs text-amber-800 sm:text-sm">
-                    {cart.warnings.map((w) => (
+                    {warnings.map((w) => (
                       <li key={w.product_id}>• {w.message}</li>
                     ))}
                   </ul>
@@ -374,9 +378,8 @@ const CartItemCard = ({
   const notice = inputError ?? limit?.label;
   const handleMinus = () => {
     setInputError(null);
-    const next = roundQty(quantity - step);
-    const minimum = Number(item.min_quantity ?? step);
-    onQuantityChange(next < minimum ? 0 : next);
+    setDraft(null);
+    onQuantityChange(getDecreasedQuantity(quantity, step, minimum, item.stock_quantity));
   };
 
   const handlePlus = () => {
@@ -438,7 +441,7 @@ const CartItemCard = ({
             )}
           </div>
 
-          {item.stock_warning && (
+          {item.stock_warning && !(limit && quantity > Number(item.stock_quantity)) && (
             <p className="mt-1 text-xs font-semibold text-amber-600">{item.stock_warning}</p>
           )}
         </div>

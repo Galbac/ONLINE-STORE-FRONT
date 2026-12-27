@@ -60,7 +60,10 @@ export function useRealtime(admin: boolean, disabled: boolean) {
         return;
       }
       if (credential) {
-        if (has("cart") || (has("catalog", "coupons") && ["/cart", "/checkout"].includes(path))) updateCart();
+        const cartVisible = path === "/cart" || path === "/checkout";
+        if (has("cart") || (has("catalog", "coupons") && (cartVisible || useCartStore.getState().cart.items.length > 0))) {
+          updateCart();
+        }
         if (has("favorites") || (has("catalog") && path.endsWith("/favorites"))) {
           void useFavoritesStore.getState().fetchFavorites({ background: true });
         }

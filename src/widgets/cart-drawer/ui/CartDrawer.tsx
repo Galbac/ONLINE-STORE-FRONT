@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Minus, Plus, ShoppingBag, Sparkles, Trash2, Truck, X } from "lucide-react";
-import { cartApi, getStockLimit, StockLimitNotice, useCartStore } from "@/entities/cart";
+import { cartApi, getDecreasedQuantity, getStockLimit, StockLimitNotice, useCartStore } from "@/entities/cart";
 import { productApi, type ProductShortResponse } from "@/entities/product";
 import { apiClient } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
@@ -266,7 +266,7 @@ export const CartDrawer = () => {
                       {item.is_available ? toPriceFormat(item.final_price) : "Нет в наличии · не в сумме"}
                     </p>
 
-                  {item.stock_warning && (
+                  {item.stock_warning && !(limit && quantity > Number(item.stock_quantity)) && (
                     <p className="mt-1 text-[11px] font-semibold text-amber-600 leading-tight">
                       {item.stock_warning}
                     </p>
@@ -279,9 +279,8 @@ export const CartDrawer = () => {
                         aria-label={`Уменьшить количество: ${item.name}`}
                         disabled={isPending || !item.is_available}
                         onClick={() => {
-                          const next = Math.max(0, Math.round((quantity - step) * 1000) / 1000);
                           const minimum = Number(item.min_quantity ?? step);
-                          handleUpdateQty(item.id, next < minimum ? 0 : next);
+                          handleUpdateQty(item.id, getDecreasedQuantity(quantity, step, minimum, item.stock_quantity));
                         }}
                         className="flex size-8 items-center justify-center rounded text-slate-600 disabled:opacity-40 hover:bg-white hover:text-slate-900 transition"
                       >

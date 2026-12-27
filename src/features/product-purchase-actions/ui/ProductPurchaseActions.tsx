@@ -6,7 +6,7 @@ import { extractErrorMessage } from "@/shared/api";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Heart, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
-import { type CartItemResponse, cartApi, getStockLimit, StockLimitNotice, useCartHydrated, useCartStore } from "@/entities/cart";
+import { type CartItemResponse, cartApi, getDecreasedQuantity, getStockLimit, StockLimitNotice, useCartHydrated, useCartStore } from "@/entities/cart";
 import { useStoreBranch } from "@/entities/delivery";
 import { StockAlertButton } from "@/features/catalog-product-actions";
 import { useFavoritesStore, useFavoritesHydrated } from "@/entities/favorite";
@@ -64,14 +64,15 @@ export const ProductPurchaseActions = ({
   const currentOldTotal = oldPrice ? calculateTotal(oldPrice, quantity) : null;
 
   const busy = isCartPending || isCartLoading;
-  const belowMinimum = normalizeQuantity(quantity - step) < min;
+  const decreased = getDecreasedQuantity(quantity, step, min, cartItem?.stock_quantity ?? stockQuantity);
+  const belowMinimum = decreased === 0;
   const limit = getStockLimit(quantity, step, stock, unitLabel(unit));
   const limitText = limit?.atStock && !cartItem ? "Вы выбрали весь остаток магазина" : limit?.label;
   const displayQuantity = quantity.toLocaleString("ru-RU", { maximumFractionDigits: 3 });
 
   const changeQuantity = (delta: number) => {
     if (busy || (delta > 0 && limit)) return;
-    const next = normalizeQuantity(quantity + delta);
+    const next = delta < 0 ? decreased : normalizeQuantity(quantity + delta);
     if (!cartItem) {
       setDraftQuantity(Math.max(min, next));
       return;

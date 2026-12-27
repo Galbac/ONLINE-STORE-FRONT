@@ -10,7 +10,7 @@ const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 });
 
-function mount({ admin = false, customer = "customer", pathname = "/catalog" } = {}) {
+function mount({ admin = false, customer = "customer", pathname = "/catalog", items = [] } = {}) {
   const sockets = [], calls = [], timers = new Map();
   let cleanup, timer = 0;
   const window = Object.assign(new EventTarget(), {
@@ -42,7 +42,7 @@ function mount({ admin = false, customer = "customer", pathname = "/catalog" } =
     "@/shared/api/client": {},
     "@/shared/api/adminClient": { getStoredAdminAccessToken: () => "operator" },
     "@/shared/ui": { getStoredAccessToken: () => customer, getStoredRefreshToken: () => null },
-    "@/entities/cart": { useCartStore: { getState: () => ({ fetchCart: () => calls.push("cart") }) } },
+    "@/entities/cart": { useCartStore: { getState: () => ({ cart: { items }, fetchCart: () => calls.push("cart") }) } },
     "@/entities/favorite": { useFavoritesStore: { getState: () => ({ fetchFavorites: () => calls.push("favorites") }) } },
   };
   const exports = {};
@@ -131,4 +131,17 @@ test("support replies match requests and an interrupted write is never replayed"
   f.sockets[1].frame({ ready: true });
   assert.deepEqual(f.sockets[1].auth, { token: "next" });
   f.cleanup();
+});
+
+test("store stock changes refresh the counters of items already in the cart", () => {
+  for (const pathname of ["/search", "/catalog", "/product/pear"]) {
+    for (const items of [[], [{ product_id: 7 }]]) {
+      const f = mount({ pathname, items });
+      f.sockets[0].frame({ topics: ["catalog"] });
+      f.sockets[0].frame({ topics: ["catalog"] });
+      f.run(300);
+      assert.deepEqual(f.calls, items.length ? ["cart", "refresh"] : ["refresh"]);
+      f.cleanup();
+    }
+  }
 });

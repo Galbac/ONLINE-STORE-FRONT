@@ -243,3 +243,20 @@ test("product page adds the initial minimum once, then edits or removes that lin
   ]);
   assert.equal(detail.quantity(), 1);
 });
+
+test("after a stock drop, minus selects a valid store quantity in catalog and product details", async () => {
+  for (const detail of [false, true]) {
+    const f = fixture(3, { quantityStep: "1", minQuantity: "1" }, "1.000");
+    const card = f.component(detail);
+    await card.click("minus");
+    assert.equal(card.quantity(), 1);
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.calls[0][2].quantity, 1);
+  }
+});
+
+test("decrease respects the minimum and step even with a partial remainder", () => {
+  assert.equal(stock.getDecreasedQuantity(1.15, 0.1, 0.15, "0.599"), 0.55);
+  assert.equal(stock.getDecreasedQuantity(1.15, 0.1, 0.15, "0.140"), 0);
+  assert.equal(stock.getDecreasedQuantity(1.15, 0.1, 0.15, null), 1.05);
+});

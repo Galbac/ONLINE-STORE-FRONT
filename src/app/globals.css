@@ -201,6 +201,11 @@ body:has([data-store-prompt="push"]) [data-store-prompt="install"] {
 }
 
 @media (max-width: 1023px) {
+  [data-store-prompt="cookie"] {
+    --cookie-bottom: var(--shift-bottom, calc(1rem + max(var(--mobile-nav-height, 0px), var(--sab))));
+    bottom: var(--cookie-bottom);
+    max-height: calc(100dvh - var(--cookie-bottom) - 1rem - var(--sat));
+  }
   .auth-viewport {
     --auth-height: calc(100dvh - var(--sat) - var(--store-header-height, 64px) - var(--sab));
     min-height: var(--auth-height);

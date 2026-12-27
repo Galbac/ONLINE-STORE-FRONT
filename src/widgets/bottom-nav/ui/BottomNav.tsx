@@ -28,7 +28,7 @@ export const BottomNav = () => {
     const root = document.documentElement;
     const updateHeight = () => root.style.setProperty("--mobile-nav-height", `${nav.getBoundingClientRect().height}px`);
     const observer = new ResizeObserver(updateHeight);
-    observer.observe(nav);
+    observer.observe(nav, { box: "border-box" });
     updateHeight();
     return () => {
       observer.disconnect();

@@ -16,10 +16,10 @@ for (const resource of ['zones', 'pickup-points']) {
     const headers = { Authorization: `Bearer ${token}` };
     const suffix = Date.now().toString();
     const name = `Delivery regression ${resource} ${suffix}`;
-    const expand = page.getByRole('button', { name: resource === 'zones' ? 'Создание зоны' : 'Создание точки' });
-    if (await expand.isVisible()) {
+    const expand = page.getByRole('button', { name: resource === 'zones' ? 'Создание зоны' : 'Добавить точку' });
+    if (resource === 'pickup-points' || await expand.isVisible()) {
       await expand.click();
-      await expect(expand).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('button[aria-controls=pickup-create-form], button[aria-controls=delivery-create-form]:visible')).toHaveAttribute('aria-expanded', 'true');
     }
     const form = page.locator('main form').filter({ has: page.locator('[name=name]') }).first();
     await form.locator('[name=name]').fill(name);
@@ -38,11 +38,12 @@ for (const resource of ['zones', 'pickup-points']) {
       const response = await created;
       expect(response.status()).toBe(201);
       id = (await response.json()).id;
-      await expect(form.locator('[name=name]')).toHaveValue('');
+      if (resource === 'zones') await expect(form.locator('[name=name]')).toHaveValue('');
+      else await expect(page.locator('#pickup-create-form')).toHaveCount(0);
       await expect(page.locator('main').getByText(resource === 'zones' ? 'Зона доставки создана.' : 'Точка самовывоза создана.', { exact: true })).toBeVisible();
       await expect(page.locator('main').getByText(/Cannot read|не удалось создать/i)).toHaveCount(0);
       const list = page.locator('section').filter({ has: page.getByRole('heading', { name: resource === 'zones' ? 'Список зон' : 'Список точек', exact: true }) });
-      const listing = await (await page.request.get('/api' + route + '?limit=20&page=1', { headers })).json();
+      const listing = await (await page.request.get('/api' + route + '?limit=10&page=1', { headers })).json();
       await expect(list).toContainText(`${listing.items.length} из ${listing.total}`);
       const row = page.getByRole('row').filter({ hasText: name });
       await expect(row).toBeVisible();
@@ -63,6 +64,7 @@ for (const resource of ['zones', 'pickup-points']) {
       else expect(actual[field]).toBe(value);
       const removed = page.waitForResponse(response => response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api${route}/${id}`);
       await row.getByRole('button', { name: 'Удалить', exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click();
       expect((await removed).status()).toBe(200);
       await expect(row).toHaveCount(0);
       const listedResponse = await page.request.get('/api' + route + '?q=' + suffix, { headers });
@@ -82,23 +84,27 @@ for (const resource of ['zones', 'pickup-points']) {
     await context.addInitScript(() => { if (window.top === window) localStorage.setItem('pobeda_cookie_consent', 'accepted'); });
     const suffix = Date.now().toString();
     const route = '/admin/delivery/' + resource;
-    const selectedCity = 'Отдельный фильтр ' + suffix;
-    await page.goto('/admin/login?next=' + encodeURIComponent(route + '?city=' + encodeURIComponent(selectedCity)));
+    await page.goto('/admin/login?next=' + encodeURIComponent(route));
     await page.locator('[name=login]:visible').fill('+79990000001');
     await page.locator('[name=password]:visible').fill('StrongPassword123');
     await page.locator('[type=submit]:visible').click();
     await page.waitForURL(url => url.pathname === route);
     const token = await page.evaluate(() => localStorage.getItem('admin_access_token') || sessionStorage.getItem('admin_access_token'));
     const headers = { Authorization: `Bearer ${token}` };
-    const expand = page.getByRole('button', { name: resource === 'zones' ? 'Создание зоны' : 'Создание точки' });
-    if (await expand.isVisible()) {
+    const available = await (await page.request.get('/api' + route, { headers })).json();
+    const selectedCity = available.cities[0];
+    expect(selectedCity).toBeTruthy();
+    const selected = await (await page.request.get('/api' + route + '?limit=10&city=' + encodeURIComponent(selectedCity), { headers })).json();
+    await page.goto(route + '?city=' + encodeURIComponent(selectedCity));
+    const expand = page.getByRole('button', { name: resource === 'zones' ? 'Создание зоны' : 'Добавить точку' });
+    if (resource === 'pickup-points' || await expand.isVisible()) {
       await expand.click();
-      await expect(expand).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('button[aria-controls=pickup-create-form], button[aria-controls=delivery-create-form]:visible')).toHaveAttribute('aria-expanded', 'true');
     }
     const form = page.locator('main form').filter({ has: page.locator('[name=name]') }).first();
     const name = 'Outside filter ' + suffix;
     await form.locator('[name=name]').fill(name);
-    await form.locator('[name=city]').fill('Кизляр');
+    await form.locator('[name=city]').fill('Тестовый город ' + suffix);
     if (resource === 'zones') {
       await form.locator('[name=delivery_price]').fill('10');
       await form.locator('[name=min_order_amount]').fill('0');
@@ -113,14 +119,15 @@ for (const resource of ['zones', 'pickup-points']) {
       const response = await created;
       expect(response.status()).toBe(201);
       id = (await response.json()).id;
-      await expect(form.locator('[name=name]')).toHaveValue('');
+      if (resource === 'zones') await expect(form.locator('[name=name]')).toHaveValue('');
+      else await expect(page.locator('#pickup-create-form')).toHaveCount(0);
       await expect(page.getByRole('row').filter({ hasText: name })).toHaveCount(0);
       const list = page.locator('section').filter({ has: page.getByRole('heading', { name: resource === 'zones' ? 'Список зон' : 'Список точек', exact: true }) });
-      await expect(list).toContainText('0 из 0');
+      await expect(list).toContainText(`${selected.items.length} из ${selected.total}`);
       const saved = await (await page.request.get('/api' + route + '?q=' + suffix, { headers })).json();
       expect(saved.items.some((item: { id: number }) => item.id === id)).toBe(true);
       await page.reload();
-      await expect(list).toContainText('0 из 0');
+      await expect(list).toContainText(`${selected.items.length} из ${selected.total}`);
       expect(new URL(page.url()).searchParams.get('city')).toBe(selectedCity);
     } finally {
       if (id !== undefined) expect((await page.request.delete(`/api${route}/${id}`, { headers })).status()).toBe(200);

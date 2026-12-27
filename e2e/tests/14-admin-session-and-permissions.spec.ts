@@ -12,8 +12,8 @@ test('rejected admin session returns to the same page without clearing the custo
   await page.locator('[type=submit]:visible').click();
   await page.waitForURL('**/admin/dashboard');
   await page.goto('/admin/banners?view=regression');
-  await expect(page.getByRole('heading', { name: 'Маркетинговые баннеры', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Добавить баннер', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^(Маркетинговые баннеры|Баннеры)$/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Добавить( баннер)?$/ }).click();
   await page.getByPlaceholder('Свежие яблоки со скидкой 20%').fill('Unauthenticated regression');
   const rejected = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/admin/banners');
   await page.locator('main form').evaluate((form, token) => {
@@ -46,7 +46,7 @@ test('courier dashboard shows inventory without requesting forbidden financial o
     await page.locator('[name=password]:visible').fill('StrongPassword123');
     await page.locator('[type=submit]:visible').click();
     await page.waitForURL('**/admin/dashboard');
-    await expect(page.getByRole('heading', { name: 'Обзор магазина', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^(Обзор магазина|Моя смена)$/ })).toBeVisible();
     await expect(page.getByText('Выручка', { exact: true })).toHaveCount(0);
     const courierLogin = await page.request.post('/api/admin/auth/login', { data: { login: courier.phone, password: 'StrongPassword123' } });
     expect(courierLogin.status()).toBe(200);

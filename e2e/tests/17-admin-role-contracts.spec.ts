@@ -19,6 +19,8 @@ test('manager sees permitted sections and cannot edit an administrator or select
     await page.locator('[type=submit]:visible').click();
     await page.waitForURL('**/admin/staff/' + admin.id);
     await expect(page.locator('main [name=name]')).toBeDisabled();
+    const danger = page.locator('summary:visible').filter({ hasText: 'Опасная зона' });
+    if (await danger.isVisible()) await danger.click();
     await expect(page.locator('main').getByRole('button', { name: 'Деактивировать', exact: true })).toBeDisabled();
     await expect(page.locator('main').getByRole('button', { name: 'Удалить', exact: true })).toHaveCount(0);
     await expect(page.locator('main [name=role]')).toHaveCount(0);
@@ -36,11 +38,11 @@ test('manager sees permitted sections and cannot edit an administrator or select
     await expect(navigation.getByRole('link', { name: 'Баннеры', exact: true })).toHaveCount(0);
     for (const resource of ['zones', 'pickup-points']) {
       await page.goto('/admin/delivery/' + resource);
-      const create = page.getByRole('button', { name: resource === 'zones' ? 'Создание зоны' : 'Создание точки' });
-      if (await create.isVisible()) {
+      const create = page.getByRole('button', { name: resource === 'zones' ? 'Создание зоны' : 'Добавить точку' });
+      if (resource === 'pickup-points' || await create.isVisible()) {
         await expect(create).toHaveAttribute('aria-expanded', 'false');
         await create.click();
-        await expect(create).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.locator('button[aria-controls=pickup-create-form], button[aria-controls=delivery-create-form]:visible')).toHaveAttribute('aria-expanded', 'true');
       }
       await expect(page.locator('main').getByRole('button', { name: 'Создать', exact: true })).toBeEnabled();
       await expect(page.locator('main').getByRole('button', { name: 'Редактировать', exact: true }).first()).toBeDisabled();

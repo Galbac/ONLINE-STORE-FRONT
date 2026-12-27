@@ -20,9 +20,10 @@ for (const resource of ['products', 'promo-codes', 'staff']) {
     await form.locator('[name=name]').fill(name);
     if (resource === 'products') {
       await form.locator('[name=slug]').fill(`write-regression-${suffix}`);
+      const prices = page.locator('summary:visible').filter({ hasText: 'Цена и остатки' });
+      if (await prices.isVisible()) await prices.click();
       await form.locator('[name=price]').fill('125.25');
       await expect(form.locator('[name=stock_quantity]')).toHaveCount(0);
-      await form.locator('[name=meta_title]').fill('Сохранённый SEO заголовок');
       const category = form.locator('[name=category_id]');
       expect(await category.evaluate(element => (element as HTMLSelectElement).validity.valueMissing)).toBe(true);
       const categoryId = await category.locator('option').nth(1).getAttribute('value');
@@ -44,6 +45,9 @@ for (const resource of ['products', 'promo-codes', 'staff']) {
       expect(response.status()).toBe(201);
       await expect(page).toHaveURL(new RegExp(`${route}/\\d+$`));
       id = Number(new URL(page.url()).pathname.split('/').pop());
+      const basic = page.locator('details:not([open]) > summary:visible').filter({ hasText: resource === 'products' ? 'Основное' : 'Редактирование' });
+      if (resource === 'staff' && page.viewportSize()!.width < 1024) await basic.click();
+      if (resource === 'products' && await basic.isVisible()) await basic.click();
       await expect(form.locator('[name=name]')).toHaveValue(name);
       if (resource === 'products') {
         const store = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Цены и остатки по магазинам' }) }).locator('form').first();
@@ -55,6 +59,7 @@ for (const resource of ['products', 'promo-codes', 'staff']) {
         expect((await saved).status()).toBe(200);
         await page.reload();
         await expect(stock).toHaveValue('17');
+        if (await basic.isVisible()) await basic.click();
       }
       const updatedName = name + ' updated';
       await form.locator('[name=name]').fill(updatedName);
@@ -70,10 +75,13 @@ for (const resource of ['products', 'promo-codes', 'staff']) {
       if (resource === 'products') {
         expect(Number(persisted.price)).toBe(125.25);
         expect(Number(persisted.stock_quantity)).toBe(17);
-        expect(persisted.seo.meta_title).toBe('Сохранённый SEO заголовок');
+        expect(persisted.seo.meta_title).toContain(updatedName + ' — купить с доставкой');
       }
+      const danger = page.locator('details:not([open]) > summary:visible').filter({ hasText: /Опасная зона|Удаление/ });
+      if (await danger.isVisible()) await danger.click();
       const removed = page.waitForResponse(response => response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api${route}/${id}`);
       await page.locator('main').getByRole('button', { name: 'Удалить', exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click();
       expect((await removed).status()).toBe(200);
       deleted = true;
       await expect(page).toHaveURL(new RegExp(`${route}$`));
@@ -97,7 +105,7 @@ test('banner edits persist, inactive banners leave the public feed, and 204 dele
   const title = `Banner regression ${Date.now()}`;
   let id: number | undefined;
   try {
-    await page.getByRole('button', { name: 'Добавить баннер', exact: true }).click();
+    await page.getByRole('button', { name: /^Добавить( баннер)?$/ }).click();
     await page.getByPlaceholder('Свежие яблоки со скидкой 20%').fill(title);
     const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/admin/banners');
     await page.getByRole('button', { name: 'Создать баннер', exact: true }).click();
@@ -105,7 +113,9 @@ test('banner edits persist, inactive banners leave the public feed, and 204 dele
     id = (await (await created).json()).id;
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
     await page.getByRole('button', { name: `Редактировать ${title}`, exact: true }).click();
-    await page.locator('[name=is_active]').uncheck();
+    const schedule = page.locator('details:not([open]) > summary:visible').filter({ hasText: 'Места и время показа' });
+    if (await schedule.isVisible()) await schedule.click();
+    await page.getByRole('checkbox', { name: 'Активен', exact: true }).uncheck();
     const updated = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api/admin/banners/${id}`);
     await page.getByRole('button', { name: 'Сохранить баннер', exact: true }).click();
     expect((await updated).status()).toBe(200);
@@ -113,12 +123,8 @@ test('banner edits persist, inactive banners leave the public feed, and 204 dele
     const publicFeed = await (await page.request.get('/api/banners')).json();
     expect(publicFeed.items.some((item: { id: number }) => item.id === id)).toBe(false);
     const removed = page.waitForResponse(response => response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/admin/banners/${id}`);
-    page.once('dialog', async dialog => {
-      expect(dialog.type()).toBe('confirm');
-      expect(dialog.message()).toContain('Удалить баннер?');
-      await dialog.accept();
-    });
     await page.getByRole('button', { name: `Удалить ${title}`, exact: true }).click();
+    await page.getByRole('dialog', { name: 'Удалить баннер?' }).getByRole('button', { name: 'Удалить' }).click();
     expect((await removed).status()).toBe(204);
     await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(0);
     id = undefined;

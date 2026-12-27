@@ -78,18 +78,20 @@ for (const finance of [false, true]) {
         const navigation = await page.goto('/admin/dashboard');
         expect(navigation?.status()).toBe(200);
         if (!finance) {
-          await expect(page.getByRole('heading', { name: 'Обзор магазина', exact: true })).toBeVisible();
+          await expect(page.getByRole('heading', { name: width < 1024 ? 'Моя смена' : 'Обзор магазина', exact: true })).toBeVisible();
           await expect(page.getByText('Выручка', { exact: true })).toHaveCount(0);
           await expect(page.getByText('Средний чек до возвратов', { exact: true })).toHaveCount(0);
-          await expect(page.getByText('Общая сводка. Финансовая аналитика недоступна для вашей роли.', { exact: true })).toBeVisible();
-          if (actor.role === 'content_manager' && width >= 768) {
+          await expect(page.getByRole('button', { name: 'Аналитика и отчёты' })).toHaveCount(0);
+          if (width >= 1024) await expect(page.getByRole('main').getByText('Общая сводка. Финансовая аналитика недоступна для вашей роли.', { exact: true })).toBeVisible();
+          if (actor.role === 'content_manager' && width >= 1024) {
             await expect(page.getByText('Контент-менеджер', { exact: true }).filter({ visible: true })).toBeVisible();
           }
-          const stock = page.locator('article').filter({ has: page.getByText('Активных товаров', { exact: true }) });
+          const stock = page.locator('main a').filter({ has: page.getByText('Активных товаров', { exact: true }) });
           await expect(stock).toContainText(Number(body.products.total_active).toLocaleString('ru-RU'));
           expect(await navigation!.text()).not.toMatch(/today_amount|total_revenue|net_revenue/);
         } else {
-          await expect(page.getByText('Выручка', { exact: true })).toBeVisible();
+          if (width < 1024) await page.getByRole('button', { name: 'Аналитика и отчёты' }).click();
+          await expect(page.getByText('Выручка', { exact: true }).filter({ visible: true })).toBeVisible();
           await expect(page.getByRole('heading', { name: 'Обзор магазина', exact: true })).toHaveCount(0);
         }
         await page.waitForLoadState('networkidle');

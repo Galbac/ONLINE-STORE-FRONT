@@ -100,6 +100,10 @@ export const AdminNotificationSettingsView = ({
 
       <form {...changes.bindings}
         className="border-border bg-bg-primary shadow-soft rounded-lg border p-5"
+        onChange={() => {
+          changes.bindings.onChange();
+          setError(null);
+        }}
         onSubmit={changes.submit(handleSettingsSubmit)}
       >
         <div className="mb-5 flex items-center gap-3">
@@ -128,6 +132,7 @@ export const AdminNotificationSettingsView = ({
             defaultValue={settings.email_sender_name}
             label="Имя отправителя"
             name="email_sender_name"
+            maxLength={255}
             required
           />
           <SelectBoolean
@@ -139,6 +144,7 @@ export const AdminNotificationSettingsView = ({
             defaultValue={settings.telegram_admin_chat_id ?? undefined}
             label="ID получателя в Telegram"
             name="telegram_admin_chat_id"
+            maxLength={100}
           />
         </div>
 
@@ -223,7 +229,7 @@ export const AdminNotificationSettingsView = ({
 
         {error ? <Alert>{error}</Alert> : null}
         <button
-          className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition aria-disabled:opacity-60"
+          className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-60"
           disabled={!changes.changed || isSaving}
           aria-busy={isSaving}
           data-quick-save
@@ -270,12 +276,14 @@ const SelectBoolean = ({
 const Input = ({
   defaultValue,
   label,
+  maxLength,
   name,
   required = false,
   type = "text",
 }: {
   defaultValue?: string | undefined;
   label: string;
+  maxLength?: number;
   name: string;
   required?: boolean;
   type?: string;
@@ -285,8 +293,11 @@ const Input = ({
     <input
       className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
       defaultValue={defaultValue}
+      maxLength={maxLength}
       name={name}
       required={required}
+      pattern={required ? ".*\\S.*" : undefined}
+      title={required ? "Укажите имя отправителя" : undefined}
       type={type}
     />
   </label>
@@ -302,13 +313,7 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => (
 const Alert = ({ children }: { children: ReactNode }) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const alert = ref.current;
-    if (!alert?.closest("form")?.contains(document.activeElement)) return;
-    const bounds = alert.getBoundingClientRect();
-    if (bounds.top < window.innerHeight && bounds.bottom > window.innerHeight) {
-      const submit = alert.nextElementSibling;
-      (submit instanceof HTMLButtonElement ? submit : alert).scrollIntoView({ block: "nearest", behavior: "instant" });
-    }
+    ref.current?.scrollIntoView({ block: "center", behavior: "instant" });
   }, [children]);
 
   return (

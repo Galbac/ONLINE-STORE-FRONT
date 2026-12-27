@@ -26,6 +26,27 @@ const load = (file, globals = {}, imports = {}) => {
   });
   return module.exports;
 };
+test("notification settings validate the sender and Telegram fields before submission", () => {
+  const react = require("react");
+  const { AdminNotificationSettingsView } = load("src/widgets/admin-notification-settings/ui/AdminNotificationSettingsView.tsx", {}, {
+    react, "react/jsx-runtime": require("react/jsx-runtime"), "lucide-react": require("lucide-react"),
+    "./PushPanel": { PushPanel: () => null },
+    "@/shared/lib/useFormChanges": { useFormChanges: () => ({ bindings: {}, submit: fn => fn }) },
+    "@/entities/admin-notification": {}, "@/shared/api": {}, "@/shared/lib/admin-order-sound": {},
+  });
+  const html = require("react-dom/server").renderToStaticMarkup(
+    react.createElement(AdminNotificationSettingsView, { settings: { admin_order_sound_volume: 0.5 } }),
+  );
+  const inputs = html.match(/<input\b[^>]*>/g);
+  const sender = inputs.find(tag => tag.includes('name="email_sender_name"'));
+  assert.match(sender, /required/);
+  assert.match(sender, /maxlength="255"/i);
+  const pattern = new RegExp(sender.match(/pattern="([^"]+)"/)[1]);
+  assert.equal(pattern.test("   "), false);
+  assert.equal(pattern.test(" Магазин "), true);
+  assert.match(inputs.find(tag => tag.includes('name="telegram_admin_chat_id"')), /maxlength="100"/i);
+});
+
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const deferred = () => {
   let resolve;

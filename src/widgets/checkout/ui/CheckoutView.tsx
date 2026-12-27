@@ -141,6 +141,7 @@ export const CheckoutView = ({
   const [selectedDate, setSelectedDate] = useState(timeSlots.date);
   const [selectedSlotId, setSelectedSlotId] = useState(firstAvailableSlot?.id ?? null);
   const [order, setOrder] = useState<OrderCreateResponse | null>(null);
+  const confirmationRef = useRef<HTMLHeadingElement>(null);
   const [payment, setPayment] = useState<PaymentCreateResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<React.ReactNode>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
@@ -625,6 +626,47 @@ export const CheckoutView = ({
     setNoticeMessage(null);
   }, [selectedStore?.id]);
 
+  useEffect(() => {
+    if (!order) return;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    confirmationRef.current?.focus({ preventScroll: true });
+  }, [order]);
+
+  if (order || (!cart.items.length && isPending)) {
+    return (
+      <main className="bg-bg-primary min-h-[65vh]">
+        <Container className="py-10 md:py-16">
+          <section role="status" className="border-border mx-auto max-w-lg rounded-2xl border bg-white p-6 text-center shadow-xs md:p-9">
+            {order ? (
+              <>
+                <PackageCheck aria-hidden className="mx-auto mb-4 size-14 rounded-2xl bg-emerald-50 p-3 text-emerald-700" />
+                <h1 ref={confirmationRef} tabIndex={-1} className="text-text-primary text-2xl font-bold outline-none">
+                  Заказ №{order.order_number} оформлен
+                </h1>
+                <p className="text-text-secondary mt-3">Сумма заказа {toPriceFormat(order.final_price)}</p>
+                <div className="mt-6 flex flex-wrap justify-center gap-3 text-sm font-bold">
+                  {payment?.payment_url ? (
+                    <a className="rounded-xl bg-emerald-700 px-5 py-3 text-white hover:bg-emerald-800" href={payment.payment_url}>
+                      Перейти к оплате
+                    </a>
+                  ) : null}
+                  <Link className="rounded-xl bg-emerald-50 px-5 py-3 text-emerald-800 hover:bg-emerald-100" href={ROUTES.PROFILE_ORDER(order.id)}>
+                    Открыть заказ
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <>
+                <Loader2 aria-hidden className="mx-auto mb-4 size-8 animate-spin text-emerald-700" />
+                <h1 className="text-text-primary text-2xl font-bold">Оформляем заказ…</h1>
+              </>
+            )}
+          </section>
+        </Container>
+      </main>
+    );
+  }
+
   if (!cart.items.length) return <EmptyCheckout />;
 
   return (
@@ -863,8 +905,6 @@ export const CheckoutView = ({
               onRemoveInvalidPromo={invalidPromo && !stockBlocked ? () => { void handleRemoveInvalidPromo(); } : undefined}
               isPaymentAvailable={isPaymentAvailable}
               isRepricing={isUpdatingTotal}
-              order={order}
-              payment={payment}
               summary={summary}
               itemsCount={itemsCount}
               itemsTotal={itemsTotal}
@@ -1280,8 +1320,6 @@ interface OrderSummaryProps {
   deliveryPrice: string | null;
   deliveryType: "delivery" | "pickup";
   isPending: boolean;
-  order: OrderCreateResponse | null;
-  payment: PaymentCreateResponse | null;
   summary: CartSummaryResponse;
   itemsCount: number;
   itemsTotal: number;
@@ -1305,8 +1343,6 @@ const OrderSummary = ({
   deliveryType,
   isPending,
   isRepricing,
-  order,
-  payment,
   summary,
   itemsCount,
   itemsTotal,
@@ -1484,8 +1520,7 @@ const OrderSummary = ({
           !deliveryCalculation.available ||
           deliveryPrice === null ||
           itemsCount === 0 ||
-          !isMinOrderMet ||
-          Boolean(order)
+          !isMinOrderMet
         }
       >
         {stockBlocked ? (
@@ -1499,8 +1534,6 @@ const OrderSummary = ({
           </span>
         ) : hasInvalidPromo ? (
           "Удалите недействительный промокод"
-        ) : order ? (
-          "Заказ создан"
         ) : itemsCount === 0 ? (
           "Корзина пуста"
         ) : !isMinOrderMet ? (
@@ -1509,20 +1542,6 @@ const OrderSummary = ({
           "Создать заказ"
         )}
       </Button>
-
-      {order ? (
-        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900">
-          <p className="font-bold">Заказ № {order.order_number} успешно оформлен!</p>
-          {payment?.payment_url ? (
-            <a
-              className="mt-1.5 block font-bold text-emerald-700 underline hover:text-emerald-800"
-              href={payment.payment_url}
-            >
-              Перейти к оплате онлайн →
-            </a>
-          ) : null}
-        </div>
-      ) : null}
 
       {/* Прогресс-бар бесплатной доставки */}
       {freeFrom !== null && freeFrom > 0 && deliveryType === "delivery" ? (

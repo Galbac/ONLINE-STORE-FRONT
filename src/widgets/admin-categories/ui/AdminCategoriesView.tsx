@@ -615,9 +615,10 @@ const CategoryForm = ({
   }, [errorMessage]);
 
   return (
-    <form {...changes.bindings}
-      className="border-border bg-bg-primary shadow-soft h-fit min-w-0 scroll-mt-24 rounded-lg border p-5 sm:p-6"
+    <form
       key={editingCategory?.id ?? "new-category"}
+      {...changes.bindings}
+      className="border-border bg-bg-primary shadow-soft h-fit min-w-0 scroll-mt-24 rounded-lg border p-5 sm:p-6"
       onChange={event => {
         changes.bindings.onChange();
         if (errorMessage) onRevalidate(event.currentTarget);

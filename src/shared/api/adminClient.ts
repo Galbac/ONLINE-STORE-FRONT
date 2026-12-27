@@ -156,7 +156,7 @@ class AdminApiClient {
       throw await this.createError(response);
     }
 
-    return (await response.json()) as TResponse;
+    return this.readResponse<TResponse>(response);
   }
 
   async getText(
@@ -224,7 +224,7 @@ class AdminApiClient {
     }
 
     notifyCountChange(url);
-    return (await response.json()) as TResponse;
+    return this.readResponse<TResponse>(response);
   }
 
   async postForm<TResponse>(
@@ -252,7 +252,7 @@ class AdminApiClient {
     }
 
     notifyCountChange(url);
-    return (await response.json()) as TResponse;
+    return this.readResponse<TResponse>(response);
   }
 
   async patch<TRequest, TResponse>(
@@ -280,7 +280,7 @@ class AdminApiClient {
       throw await this.createError(response);
     }
 
-    return (await response.json()) as TResponse;
+    return this.readResponse<TResponse>(response);
   }
 
   async delete<TResponse>(url: string, headers?: HeadersInit): Promise<TResponse> {
@@ -303,6 +303,10 @@ class AdminApiClient {
     }
 
     notifyCountChange(url);
+    return this.readResponse<TResponse>(response);
+  }
+
+  private async readResponse<TResponse>(response: Response): Promise<TResponse> {
     if (response.status === 204) return undefined as TResponse;
     return (await response.json()) as TResponse;
   }

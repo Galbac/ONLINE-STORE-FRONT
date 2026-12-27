@@ -17,6 +17,7 @@ import { buildCatalogHref, type CatalogUrlParams } from "../lib/catalogUrl";
 import { CatalogProductFeed } from "./CatalogProductFeed";
 
 interface CatalogPageProps {
+  categoryName?: string;
   searchParams: CatalogSearchParams;
 }
 
@@ -41,7 +42,7 @@ const sortOptions: Array<{ label: string; value: NonNullable<ProductListParams["
   { label: "По названию", value: "name_asc" },
 ];
 
-export const CatalogPage = async ({ searchParams }: CatalogPageProps) => {
+export const CatalogPage = async ({ searchParams, categoryName }: CatalogPageProps) => {
   const categoryId = toOptionalNumber(searchParams.category_id);
   const hasDiscount = searchParams.has_discount === "true";
   const minPrice = toOptionalPrice(searchParams.min_price);
@@ -138,8 +139,8 @@ export const CatalogPage = async ({ searchParams }: CatalogPageProps) => {
             <span className="font-medium text-slate-800">Каталог</span>
           </nav>
 
-          <h1 className="mb-6 text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">
-            Каталог товаров
+          <h1 className="mb-6 text-3xl font-black tracking-tight text-slate-900 [overflow-wrap:anywhere] sm:text-4xl">
+            {categoryName ?? "Каталог товаров"}
           </h1>
 
           <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]">

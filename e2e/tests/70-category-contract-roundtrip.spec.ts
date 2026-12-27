@@ -11,7 +11,7 @@ test.beforeEach(async ({ page, context, baseURL }) => {
   page.on('dialog', dialog => dialog.accept());
 });
 
-test('category saves retain SEO, description and real product counts; either or both SEO fields can be cleared and reloaded', async ({ page, consoleErrors }, testInfo) => {
+test('category saves generate SEO and keep product counts when the description changes', async ({ page, consoleErrors }, testInfo) => {
   test.setTimeout(90_000);
   await page.goto('/admin/categories');
   const accessToken = await page.evaluate(() => sessionStorage.getItem('admin_access_token'));
@@ -19,53 +19,65 @@ test('category saves retain SEO, description and real product counts; either or 
   const suffix = String(Date.now());
   const name = `Category contract UI ${suffix}`;
   const slug = `category-contract-ui-${suffix}`;
-  const form = page.locator('main form').filter({ has: page.locator('[name=meta_title]') });
+  const form = page.locator('main form').filter({ has: page.locator('[name=sort_order]') });
   let categoryId: number | undefined;
   let productId: number | undefined;
   try {
     await form.locator('[name=name]').fill(name);
     await form.locator('[name=slug]').fill(slug);
     await form.locator('[name=description]').fill('Описание сохраняется вместе с категорией');
-    await form.locator('[name=meta_title]').fill('Сохранённый SEO заголовок');
-    await form.locator('[name=meta_description]').fill('Сохранённое SEO описание');
     const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/admin/categories');
     await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
     const createdResponse = await created;
     expect(createdResponse.status()).toBe(201);
     const saved = await createdResponse.json();categoryId = saved.id;
-    expect(saved.seo).toEqual({ meta_title: 'Сохранённый SEO заголовок', meta_description: 'Сохранённое SEO описание' });
-    await expect(form.locator('[name=meta_title]')).toHaveValue('Сохранённый SEO заголовок');
+    expect(saved.seo.meta_title).toContain(name + ' с доставкой');
+    expect(saved.seo.meta_description).toBe('Описание сохраняется вместе с категорией');
     await expect(form.locator('[name=description]')).toHaveValue('Описание сохраняется вместе с категорией');
     const product = await page.request.post('/api/admin/products', { headers, data: { name: 'Category contract product '+suffix, slug: 'category-contract-product-'+suffix, category_id: categoryId, price: 100, stock_quantity: 10, unit: 'шт', product_type: 'piece', quantity_step: 1, min_quantity: 1, low_stock_threshold: 0 } });
     expect(product.status()).toBe(201);productId = (await product.json()).id;
     await page.reload();
-    const row = page.locator('tbody tr').filter({ has: page.getByText(slug, { exact: true }) });
     const edit = page.getByRole('button', { name: 'Редактировать '+name, exact: true });
-    await expect(edit).toHaveCount(1);await edit.click();
-    await expect(form.locator('[name=meta_title]')).toHaveValue('Сохранённый SEO заголовок');
-    await expect(row.locator('td').nth(2)).toHaveText('1');
-    for (const clearBoth of [false, true]) {
-      await form.locator('[name=meta_title]').fill('');
-      if (clearBoth) await form.locator('[name=meta_description]').fill('');
+    const row = page.getByRole('row').filter({ has: edit });
+    const reopen = async () => {
+      await page.locator('main input[name=q]').fill(slug);
+      await edit.click();
+      await expect(form.locator('[name=name]')).toHaveValue(name);
+      await expect(row.locator('td').nth(3)).toHaveText(/^(Товары\s*)?1$/);
+    };
+    await reopen();
+    for (const description of ['Новое описание', '']) {
+      await form.locator('[name=description]').fill(description);
       const changed = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api/admin/categories/${categoryId}`);
       await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
-      const response = await changed;expect(response.status()).toBe(200);
+      const response = await changed;
+      expect(response.status()).toBe(200);
       const body = await response.json();
       expect(body.products_count).toBe(1);
-      expect(body.description).toBe('Описание сохраняется вместе с категорией');
-      expect(body.seo?.meta_title ?? null).toBeNull();
-      expect(body.seo?.meta_description ?? null).toBe(clearBoth ? null : 'Сохранённое SEO описание');
-      expect(response.request().postDataJSON().seo).toEqual({ meta_title: null, meta_description: clearBoth ? null : 'Сохранённое SEO описание' });
-      await expect(row.locator('td').nth(2)).toHaveText('1');
-      await page.reload();await expect(edit).toHaveCount(1);await edit.click();
-      await expect(form.locator('[name=meta_title]')).toHaveValue('');
-      await expect(form.locator('[name=meta_description]')).toHaveValue(clearBoth ? '' : 'Сохранённое SEO описание');
-      await expect(row.locator('td').nth(2)).toHaveText('1');
+      expect(body.description ?? null).toBe(description || null);
+      expect(body.seo.meta_title).toBe(saved.seo.meta_title);
+      expect(body.seo.meta_description ?? null).toBe(description || null);
+      await page.reload();
+      await reopen();
+      await expect(form.locator('[name=description]')).toHaveValue(description);
+    }
+    // The API also supports clearing metadata independently of the generated web fields.
+    for (const meta_description of ['Сохранённое SEO описание', null]) {
+      const url = `/api/admin/categories/${categoryId}`;
+      const change = await page.request.patch(url, { headers, data: { seo: { meta_title: null, meta_description } } });
+      expect(change.status()).toBe(200);
+      const current = await page.request.get(url, { headers });
+      expect(current.status()).toBe(200);
+      const category = await current.json();
+      expect(category.seo?.meta_title ?? null).toBeNull();
+      expect(category.seo?.meta_description ?? null).toBe(meta_description);
+      expect(category.products_count).toBe(1);
     }
     await page.screenshot({ path: testInfo.outputPath('category-seo-cleared-count-preserved.png'), fullPage: true });
     expect((await page.request.delete(`/api/admin/products/${productId}`, { headers })).status()).toBe(200);productId = undefined;
     const deleted = page.waitForResponse(response => response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/admin/categories/${categoryId}`);
     await form.getByRole('button', { name: 'Удалить категорию', exact: true }).click();
+    await page.getByRole('dialog', { name: /^Удалить категорию/ }).getByRole('button', { name: 'Удалить' }).click();
     expect((await deleted).status()).toBe(200);categoryId = undefined;
     await expect(row).toHaveCount(0);
   } finally {
@@ -80,7 +92,7 @@ test('a one-character category name and maximum admin slug work in the client ca
   const token = await page.evaluate(() => sessionStorage.getItem('admin_access_token'));
   const headers = { Authorization: `Bearer ${token}` };
   const slug = `category-contract-long-${Date.now()}-`.padEnd(200, 'x');
-  const form = page.locator('main form').filter({ has: page.locator('[name=meta_title]') });
+  const form = page.locator('main form').filter({ has: page.locator('[name=sort_order]') });
   let categoryId: number | undefined;
   try {
     await form.locator('[name=name]').fill('Я');
@@ -108,12 +120,12 @@ test('invalid category sort order is rejected visibly without silently saving ze
   const token = await page.evaluate(() => sessionStorage.getItem('admin_access_token'));
   const headers = { Authorization: `Bearer ${token}` };
   const suffix = String(Date.now());
-  const form = page.locator('main form').filter({ has: page.locator('[name=meta_title]') });
+  const form = page.locator('main form').filter({ has: page.locator('[name=sort_order]') });
   await form.locator('[name=name]').fill('Category sort boundary '+suffix);
   await form.locator('[name=slug]').fill('category-sort-boundary-'+suffix);
   let posts = 0;
   page.on('request', request => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/admin/categories') posts++; });
-  for (const value of ['abc', '-1', '1.5', '2147483648']) {
+  for (const value of ['', 'abc', '-1', '1.5', '2147483648']) {
     await form.locator('[name=sort_order]').fill(value);
     await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
     await expect(form.getByRole('alert')).toBeInViewport();

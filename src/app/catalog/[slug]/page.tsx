@@ -40,5 +40,5 @@ export default async function Page({ params, searchParams }: PageProps) {
   const [{ slug }, resolvedSearchParams] = await Promise.all([params, searchParams]);
 
   const category = await getCategory(slug);
-  return <CatalogPage searchParams={{ ...resolvedSearchParams, category_id: String(category.id) }} />;
+  return <CatalogPage categoryName={category.name} searchParams={{ ...resolvedSearchParams, category_id: String(category.id) }} />;
 }

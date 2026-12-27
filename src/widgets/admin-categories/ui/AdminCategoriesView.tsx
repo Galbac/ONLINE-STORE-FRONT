@@ -653,10 +653,10 @@ const CategoryForm = ({
 
       <div className="mt-5 space-y-4">
         <FormField label="Название" required>
-          <TextInput onChange={editingCategory ? undefined : fillSlug} defaultValue={editingCategory?.name ?? ""} name="name" />
+          <TextInput onChange={editingCategory ? undefined : fillSlug} defaultValue={editingCategory?.name ?? ""} name="name" required maxLength={255} />
         </FormField>
         <FormField label="Адрес страницы" required>
-          <TextInput defaultValue={editingCategory?.slug ?? ""} name="slug" />
+          <TextInput defaultValue={editingCategory?.slug ?? ""} name="slug" maxLength={200} />
         </FormField>
         <FormField label="Родительская категория">
           <select
@@ -678,6 +678,7 @@ const CategoryForm = ({
           <TextInput
             defaultValue={String(editingCategory?.sort_order ?? categories.length)}
             inputMode="numeric"
+            data-validate-on-submit="true"
             name="sort_order"
           />
         </FormField>
@@ -775,7 +776,7 @@ const TextInput = ({ className, type = "text", ...props }: TextInputProps) => {
       )}
       type={type}
       {...props}
-      {...numberProps(props.name ?? "")}
+      {...(props.name === "slug" ? numberProps("slug") : {})}
     />
   );
 };
@@ -806,6 +807,7 @@ const IconButton = ({
 
 const buildPayload = (formData: FormData): AdminCategoryPayload => {
   const parentId = Number(getOptionalString(formData, "parent_id"));
+  const sortOrder = getRequiredString(formData, "sort_order");
   const suffix = ` с доставкой — ${STORE_SEO_TITLE}`;
   const metaTitle = getRequiredString(formData, "name").slice(0, 255 - suffix.length) + suffix;
   const metaDescription = getOptionalString(formData, "description")?.slice(0, 500) ?? null;
@@ -816,7 +818,7 @@ const buildPayload = (formData: FormData): AdminCategoryPayload => {
     name: getRequiredString(formData, "name"),
     parent_id: Number.isInteger(parentId) && parentId > 0 ? parentId : null,
     slug: getRequiredString(formData, "slug"),
-    sort_order: Number(getRequiredString(formData, "sort_order")),
+    sort_order: /^\d+$/.test(sortOrder) ? Number(sortOrder) : Number.NaN,
   };
 
   payload.seo = {

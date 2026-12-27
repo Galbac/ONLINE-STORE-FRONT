@@ -34,7 +34,7 @@ export function useFieldFeedback() {
     };
     const restrictNumber = (event: InputEvent) => {
       const field = event.target;
-      if (!(field instanceof HTMLInputElement) || !event.data) return;
+      if (!(field instanceof HTMLInputElement) || !event.data || field.dataset.validateOnSubmit) return;
       if (field.inputMode === "numeric" && /[^0-9]/.test(event.data) && field.type !== "tel") {
         event.preventDefault();
         return;

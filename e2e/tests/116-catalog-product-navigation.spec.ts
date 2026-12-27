@@ -2,7 +2,7 @@ import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
 
-test('scrolling catalog cards loads no product routes until a user follows a link', async ({ customer, consoleErrors }) => {
+test('scrolling catalog cards loads no product routes until a user follows a link', async ({ customer, consoleErrors, isMobile }) => {
   const { page } = customer;
   const requests: string[] = [];
   page.on('request', request => {
@@ -22,7 +22,8 @@ test('scrolling catalog cards loads no product routes until a user follows a lin
   expect(name).toBeTruthy();
   expect(requests).toEqual([]);
 
-  await link.click();
+  if (isMobile) await link.tap();
+  else await link.click();
   const title = page.getByRole('main').getByRole('heading', { level: 1 });
   await expect(title).toContainText(name);
   expect(new URL(page.url()).pathname).toBe(href);
@@ -44,7 +45,8 @@ test('guest catalog visit respects the mobile login flow and preserves the sorte
     expect(new URL(page.url()).pathname).toBe('/login');
     expect(new URL(page.url()).searchParams.get('next')).toBe(target);
     const main = page.getByRole('main');
-    for (const name of ['Войти', 'Регистрация']) {
+    await expect(main.getByRole('button', { name: 'Войти', exact: true })).toBeVisible();
+    for (const name of ['Регистрация', 'Забыли пароль?']) {
       const link = main.getByRole('link', { name, exact: true });
       await expect(link).toBeVisible();
       expect(new URL((await link.getAttribute('href'))!, page.url()).searchParams.get('next')).toBe(target);

@@ -26,15 +26,15 @@ test('staff duplicates, deactivation and role changes agree with existing browse
       const otherPhone = '+79' + String((phoneNumber + 1) % 1_000_000_000).padStart(9, '0');
       const email = `staff-session-${suffix}@example.com`;
       const name = `Проверка сессии сотрудника ${suffix}`;
+      await page.goto('/admin/staff/create');
       const created = await page.request.post('/api/admin/staff', { headers, data: { name, phone, email, role: 'manager', password: 'StrongPassword123' } });
       expect(created.status()).toBe(201);
       const staff = await created.json();
       owned.push(staff.id);
-      await page.goto('/admin/staff/create');
-      const form = page.locator('form').filter({ has: page.locator('[name=password]') });
+      const form = page.locator('form:visible').filter({ has: page.locator('[name=password]') });
       await form.locator('[name=name]').fill(`Дубликат ${suffix}`);
       await form.locator('[name=phone]').focus();
-      await expect(form.locator('[name=phone]')).toHaveValue('+7 (');
+      await expect(form.locator('[name=phone]')).toHaveAttribute('placeholder', '+7 (___) ___-__-__');
       await page.keyboard.insertText(phone);
       await expect(form.locator('[name=phone]')).toHaveValue(`+7 (${phone.slice(2, 5)}) ${phone.slice(5, 8)}-${phone.slice(8, 10)}-${phone.slice(10)}`);
       await form.locator('[name=email]').fill(`second-${email}`);
@@ -81,11 +81,23 @@ test('staff duplicates, deactivation and role changes agree with existing browse
         expect((await employee.request.get(`${origin}/api/admin/auth/me`, { headers: { Authorization: `Bearer ${session.access_token}` } })).status()).toBe(200);
 
         await page.goto(`/admin/staff/${staff.id}`);
+        if (width < 1024) await page.locator('summary:visible').filter({ hasText: 'Опасная зона' }).click();
+        if (width < 1024) await page.locator('summary:visible').filter({ hasText: 'Редактирование' }).click();
+        const editor = page.locator('form:visible').filter({ has: page.locator('[name=is_active]') });
+        const deactivate = page.getByRole('button', { name: 'Деактивировать', exact: true });
+        const nameField = editor.locator('[name=name]');
+        await expect(deactivate).toBeEnabled();
+        await nameField.fill(name + ' draft');
+        await expect(deactivate).toBeDisabled();
+        await expect(page.getByText('Перед деактивацией сохраните изменения', { exact: false })).toBeVisible();
+        await nameField.fill(name);
+        await expect(deactivate).toBeEnabled();
         const deactivated = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/admin/staff/${staff.id}`);
-        await page.getByRole('button', { name: 'Деактивировать', exact: true }).click();
+        await deactivate.click();
         expect((await deactivated).status()).toBe(200);
-        await expect(page.getByRole('button', { name: 'Деактивировать', exact: true })).toBeDisabled();
+        await expect(deactivate).toBeDisabled();
         expect((await employee.request.get(`${origin}/api/admin/auth/me`, { headers: { Authorization: `Bearer ${session.access_token}` } })).status()).toBe(403);
+        await page.waitForLoadState('networkidle');
         await employee.reload();
         await expect(employee).toHaveURL(/\/admin\/login/);
         await employee.waitForLoadState('networkidle');
@@ -93,7 +105,12 @@ test('staff duplicates, deactivation and role changes agree with existing browse
         expect((await employeeContext.cookies()).some(cookie => cookie.name === 'admin_access_token')).toBe(false);
         await employee.screenshot({ path: testInfo.outputPath(`deactivated-session-${width}.png`), fullPage: true });
 
-        const editor = page.locator('form').filter({ has: page.locator('[name=is_active]') });
+        await expect(editor.locator('[name=is_active]')).toHaveValue('false');
+        await editor.locator('[name=name]').fill(name + ' edit');
+        const renamed = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/admin/staff/${staff.id}`);
+        await editor.getByRole('button', { name: 'Сохранить', exact: true }).click();
+        expect((await (await renamed).json()).is_active).toBe(false);
+        await expect(editor.locator('[name=is_active]')).toHaveValue('false');
         await editor.locator('[name=is_active]').selectOption('true');
         const activated = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/admin/staff/${staff.id}`);
         await editor.getByRole('button', { name: 'Сохранить', exact: true }).click();
@@ -107,7 +124,8 @@ test('staff duplicates, deactivation and role changes agree with existing browse
         await employee.goto(`${origin}/admin/staff`);
         await expect(employee.getByRole('heading', { name: 'Сотрудники', exact: true })).toBeVisible();
 
-        const roleForm = page.locator('form').filter({ has: page.locator('[name=role]') });
+        if (width < 1024) await page.locator('summary:visible').filter({ hasText: 'Смена роли' }).click();
+        const roleForm = page.locator('form:visible').filter({ has: page.locator('[name=role]') });
         await roleForm.locator('[name=role]').selectOption('picker');
         const changed = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/admin/staff/${staff.id}/role`);
         await roleForm.getByRole('button', { name: 'Сменить роль', exact: true }).click();
@@ -116,6 +134,7 @@ test('staff duplicates, deactivation and role changes agree with existing browse
         const currentToken = await employee.evaluate(() => localStorage.getItem('admin_access_token') ?? sessionStorage.getItem('admin_access_token'));
         const denied = await employee.request.get(`${origin}/api/admin/staff`, { headers: { Authorization: `Bearer ${currentToken}` } });
         expect(denied.status()).toBe(403);
+        await page.waitForLoadState('networkidle');
         await employee.reload();
         await expect(employee.getByRole('heading', { name: 'Недостаточно прав', exact: true })).toBeVisible();
         await employee.screenshot({ path: testInfo.outputPath(`changed-role-${width}.png`), fullPage: true });

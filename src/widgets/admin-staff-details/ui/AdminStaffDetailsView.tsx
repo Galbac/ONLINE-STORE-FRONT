@@ -31,7 +31,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
   const router = useRouter();
   const [staff, setStaff] = useState(initialStaff);
   useEffect(() => { setStaff(initialStaff); }, [initialStaff]);
-  const changes = useFormChanges(staff.id);
+  const changes = useFormChanges(`${staff.id}:${staff.is_active}`);
   const roleChanges = useFormChanges(staff.role);
   const [selectedRoleCode, setSelectedRoleCode] = useState<string>(initialStaff.role);
   const [message, setMessage] = useState<string | null>(null);
@@ -211,6 +211,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
                 <span className="mb-2 block text-sm font-bold">Активность</span>
                 <select
                   className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
+                  key={String(staff.is_active)}
                   defaultValue={String(staff.is_active)}
                   name="is_active"
                 >
@@ -257,13 +258,16 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
             <div className="space-y-3">
               <button
                 className="border-border hover:bg-bg-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
-                disabled={pendingAction !== null || !staff.is_active || !canUpdate}
+                disabled={pendingAction !== null || !staff.is_active || !canUpdate || changes.changed}
                 onClick={handleDeactivate}
                 type="button"
               >
                 <UserX size={16} />
                 Деактивировать
               </button>
+              {staff.is_active && canUpdate && changes.changed && (
+                <p className="text-text-secondary text-sm">Перед деактивацией сохраните изменения в разделе «Редактирование».</p>
+              )}
               {canDelete ? <button
                 className="bg-error inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-60"
                 disabled={pendingAction !== null}

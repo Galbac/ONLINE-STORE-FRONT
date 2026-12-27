@@ -16,7 +16,7 @@ test('staff creation protects early input until its handlers are ready', async (
   await context.route('**/_next/static/chunks/**', async route => { await scripts; await route.continue(); });
   try {
     await page.goto('/admin/staff/create', { waitUntil: 'commit' });
-    const form = page.locator('form').filter({ has: page.locator('[name=password]') });
+    const form = page.locator('form:visible').filter({ has: page.locator('[name=password]') });
     await expect(form.locator('[name=name]')).toBeDisabled();
     await expect(form.locator('[name=password]')).toBeDisabled();
     release();

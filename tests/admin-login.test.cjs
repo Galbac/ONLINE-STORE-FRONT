@@ -17,6 +17,15 @@ function load(file, imports = {}, globals = {}) {
 
 const phone = load("shared/lib/format/phone.ts");
 
+test("создание и вход сотрудника допускают только номера с 5–15 цифрами", () => {
+  for (const text of ["", "+7 (994) ", "номер", "12345abc", "+1234567890123456"]) {
+    assert.equal(phone.isStaffPhone(text), false);
+  }
+  for (const text of ["12345", "+7 (999) 123-45-67", "8 999 123 45 67", "+123456789012345"]) {
+    assert.equal(phone.isStaffPhone(text), true);
+  }
+});
+
 function fixture() {
   const state = [], calls = [];
   let cursor = 0, task, focused;

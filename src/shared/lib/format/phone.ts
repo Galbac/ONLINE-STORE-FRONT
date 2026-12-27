@@ -152,3 +152,7 @@ export const isValidPhone = (phone: string | null | undefined): boolean => {
   const normalized = normalizePhoneNumber(phone);
   return /^\+7\d{10}$/.test(normalized);
 };
+
+// Для сотрудников API поддерживает также короткие и международные номера.
+export const isStaffPhone = (phone: string): boolean =>
+  /^\+?[\d ()-]+$/.test(phone.trim()) && /^\+?\d{5,15}$/.test(normalizePhoneNumber(phone));

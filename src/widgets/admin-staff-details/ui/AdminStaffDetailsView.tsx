@@ -17,7 +17,7 @@ import { ROUTES } from "@/shared/config";
 import type { AdminMeResponse } from "@/entities/admin-auth";
 import { getAdminErrorMessage } from "@/shared/api";
 import { PhoneInput } from "@/shared/ui/phone-input";
-import { formatPhoneMask, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { formatPhoneMask, isStaffPhone, normalizePhoneNumber } from "@/shared/lib/format/phone";
 
 interface AdminStaffDetailsViewProps {
   currentUser: AdminMeResponse;
@@ -74,13 +74,18 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
   const handleUpdate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
+    const phone = getRequiredFormValue(formData, "phone");
+    if (!isStaffPhone(phone)) {
+      setError("Проверьте номер телефона сотрудника. Введите от 5 до 15 цифр.");
+      return;
+    }
 
     return runAction("update", async () => {
       const response = await adminStaffApi.update(staff.id, {
         email: getNullableFormValue(formData, "email"),
         is_active: formData.get("is_active") === "true",
         name: getRequiredFormValue(formData, "name"),
-        phone: normalizePhoneNumber(getRequiredFormValue(formData, "phone")),
+        phone: normalizePhoneNumber(phone),
       });
 
       setStaff(response);
@@ -197,7 +202,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
 
         <div className="space-y-6">
           <Card title="Редактирование">
-            <form {...changes.bindings} className="space-y-3" onSubmit={changes.submit(handleUpdate)}>
+            <form {...changes.bindings} className="space-y-3" onChangeCapture={() => setError(null)} onSubmit={changes.submit(handleUpdate)}>
               <fieldset className="space-y-3" disabled={!canUpdate || pendingAction !== null}>
               <Input defaultValue={staff.name} label="Имя" name="name" required />
               <Input defaultValue={staff.phone} label="Телефон" name="phone" required />

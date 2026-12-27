@@ -6,7 +6,7 @@ import { adminAuthApi } from "@/entities/admin-auth";
 import { AdminApiError, clearStoredAdminAuth, storeAdminAuthTokens } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { getSafeInternalPath } from "@/shared/lib/safe-redirect";
-import { normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { isStaffPhone, normalizePhoneNumber } from "@/shared/lib/format/phone";
 
 interface AdminLoginFormValues {
   login: string;
@@ -207,8 +207,7 @@ const validateForm = (values: AdminLoginFormValues): Required<LoginError> | null
   if (login.length < 3) {
     return { field: "login", message: "Введите email или телефон." };
   }
-  if (!login.includes("@") && login.toLowerCase() !== "admin" &&
-      (!/^\+?[\d ()-]+$/.test(login) || !/^\+?\d{5,15}$/.test(normalizePhoneNumber(login)))) {
+  if (!login.includes("@") && login.toLowerCase() !== "admin" && !isStaffPhone(login)) {
     return { field: "login", message: "Проверьте email или телефон." };
   }
 

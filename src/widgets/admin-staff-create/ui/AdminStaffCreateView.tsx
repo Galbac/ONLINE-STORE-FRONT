@@ -9,7 +9,8 @@ import { adminStaffApi, permissionLabel, type AdminRoleResponse } from "@/entiti
 import { ROUTES } from "@/shared/config";
 import { getAdminErrorMessage } from "@/shared/api";
 import { PhoneInput } from "@/shared/ui/phone-input";
-import { normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { isStaffPhone, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { isValidPassword } from "@/shared/lib/password";
 
 interface AdminStaffCreateViewProps {
   roles: AdminRoleResponse[];
@@ -32,13 +33,22 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
     event.preventDefault();
     if (!isReady || isPending) return;
     const formData = new FormData(event.currentTarget);
+    const phone = getRequiredFormValue(formData, "phone");
     const password = formData.get("password");
+    if (!isStaffPhone(phone)) {
+      setError("Проверьте номер телефона сотрудника. Введите от 5 до 15 цифр.");
+      return;
+    }
     if (!selectedRole) {
       setError("Выберите роль сотрудника.");
       return;
     }
     if (typeof password !== "string" || Array.from(password).length > 255) {
       setError("Пароль должен содержать не более 255 символов.");
+      return;
+    }
+    if (!isValidPassword(password)) {
+      setError("Пароль должен содержать не менее 8 символов, цифру, заглавную и строчную буквы.");
       return;
     }
 
@@ -51,7 +61,7 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
         is_active: formData.get("is_active") === "true",
         name: getRequiredFormValue(formData, "name"),
         password,
-        phone: normalizePhoneNumber(getRequiredFormValue(formData, "phone")),
+        phone: normalizePhoneNumber(phone),
         role: selectedRole.code,
       })
       .then((staff) => {
@@ -88,6 +98,7 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
 
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <form {...changes.bindings}
+          onChangeCapture={() => setError(null)}
           aria-busy={!isReady || isPending}
           className="border-border bg-bg-primary shadow-soft rounded-lg border p-5"
           onSubmit={changes.submit(handleSubmit)}

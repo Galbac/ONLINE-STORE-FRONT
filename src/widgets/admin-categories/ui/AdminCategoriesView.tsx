@@ -59,9 +59,10 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
   );
   const [editingCategory, setEditingCategory] = useState<AdminCategoryDetailResponse | null>(null);
   const [newCategoryKey, setNewCategoryKey] = useState(0);
+  const [focusRequest, setFocusRequest] = useState(0);
   const [draggedCategoryId, setDraggedCategoryId] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
-  const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [selectedImage, setSelectedImage] = useState<{ file: File; id?: number } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [formErrorMessage, setFormErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -89,11 +90,35 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
     ? `${editingCategory.id}-${editingCategory.parent_id}-${editingCategory.sort_order}`
     : `new-${newCategoryKey}`;
   const changes = useFormChanges(formKey, !!selectedImage);
+  const formRef = changes.bindings.ref;
   const editingDraft = !!editingCategory && (changes.changed || !!selectedImage);
   const sortDisabled = isPending || editingDraft || filtering;
 
+  useEffect(() => {
+    if (!focusRequest) return;
+    const form = formRef.current;
+    const name = form?.querySelector<HTMLInputElement>('input[name="name"]');
+    if (!form || !name) return;
+    name.focus({ preventScroll: true });
+    const reveal = () => form.scrollIntoView({ block: "start", behavior: "instant" });
+    reveal();
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const onResize = () => {
+      if (document.activeElement !== name) return;
+      const bounds = name.getBoundingClientRect();
+      if (bounds.top < viewport.offsetTop || bounds.bottom > viewport.offsetTop + viewport.height) reveal();
+    };
+    viewport.addEventListener("resize", onResize);
+    return () => viewport.removeEventListener("resize", onResize);
+  }, [focusRequest, formRef]);
+
   const handleEdit = (categoryId: number): void => {
-    if (categoryId !== editingCategory?.id) guardNavigation(() => loadCategory(categoryId));
+    if (categoryId === editingCategory?.id) {
+      setFocusRequest(value => value + 1);
+      return;
+    }
+    guardNavigation(() => loadCategory(categoryId));
   };
 
   const loadCategory = (categoryId: number): void => {
@@ -101,6 +126,7 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
       try {
         const category = await adminCategoryApi.getById(categoryId, getStoredAdminAccessToken());
         setEditingCategory(category);
+        setFocusRequest(value => value + 1);
         setSelectedImage(null);
         setErrorMessage(null);
         setFormErrorMessage(null);
@@ -112,6 +138,7 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
 
   const handleNew = (): void => guardNavigation(() => {
     setNewCategoryKey(key => key + 1);
+    setFocusRequest(value => value + 1);
     setEditingCategory(null);
     setSelectedImage(null);
     setErrorMessage(null);
@@ -124,7 +151,7 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
     setErrorMessage(null);
     setFormErrorMessage(null);
     const payload = buildPayload(new FormData(event.currentTarget));
-    const validationMessage = validatePayload(payload);
+    const validationMessage = validatePayload(payload, editingCategory, categories);
 
     if (validationMessage) {
       setFormErrorMessage(validationMessage);
@@ -135,19 +162,21 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
     return saveInTransition(startTransition, async () => {
       try {
         const accessToken = getStoredAdminAccessToken();
-        const image = selectedImage
-          ? await adminCategoryApi.uploadImage(
-              {
-                entity_type: "category",
-                file: selectedImage,
-              },
+        if (selectedImage) {
+          let imageId = selectedImage.id;
+          if (imageId === undefined) {
+            const image = await adminCategoryApi.uploadImage(
+              { entity_type: "category", file: selectedImage.file },
               accessToken,
-            )
-          : null;
-        const requestPayload = image ? { ...payload, image_id: image.id } : payload;
+            );
+            imageId = image.id;
+            setSelectedImage({ file: selectedImage.file, id: image.id });
+          }
+          payload.image_id = imageId;
+        }
         const savedCategory = editingCategory
-          ? await adminCategoryApi.update(editingCategory.id, requestPayload, accessToken)
-          : await adminCategoryApi.create(requestPayload, accessToken);
+          ? await adminCategoryApi.update(editingCategory.id, payload, accessToken)
+          : await adminCategoryApi.create(payload, accessToken);
 
         setCategories((currentCategories) => upsertListCategory(currentCategories, savedCategory));
         setEditingCategory(savedCategory);
@@ -416,10 +445,11 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
           editingCategory={editingCategory}
           errorMessage={formErrorMessage}
           isPending={isPending}
-          selectedImage={selectedImage}
+          selectedImage={selectedImage?.file ?? null}
           onDelete={canDelete && editingCategory ? () => handleDelete(editingCategory) : undefined}
           onDeleteImage={handleDeleteImage}
-          onImageChange={setSelectedImage}
+          onImageChange={file => setSelectedImage(file ? { file } : null)}
+          onRevalidate={form => setFormErrorMessage(validatePayload(buildPayload(new FormData(form)), editingCategory, categories))}
           onSubmit={handleSubmit}
         />
       </section>
@@ -558,6 +588,7 @@ interface CategoryFormProps {
   onDelete: (() => void) | undefined;
   onDeleteImage: () => void;
   onImageChange: (file: File | null) => void;
+  onRevalidate: (form: HTMLFormElement) => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => Promise<boolean | void> | void;
 }
 
@@ -571,6 +602,7 @@ const CategoryForm = ({
   onDelete,
   onDeleteImage,
   onImageChange,
+  onRevalidate,
   onSubmit,
 }: CategoryFormProps) => {
   const errorRef = useRef<HTMLParagraphElement>(null);
@@ -584,8 +616,12 @@ const CategoryForm = ({
 
   return (
     <form {...changes.bindings}
-      className="border-border bg-bg-primary shadow-soft h-fit min-w-0 rounded-lg border p-5 sm:p-6"
+      className="border-border bg-bg-primary shadow-soft h-fit min-w-0 scroll-mt-24 rounded-lg border p-5 sm:p-6"
       key={editingCategory?.id ?? "new-category"}
+      onChange={event => {
+        changes.bindings.onChange();
+        if (errorMessage) onRevalidate(event.currentTarget);
+      }}
       onSubmit={changes.submit(onSubmit)}
     >
       <div className="flex items-start justify-between gap-3">
@@ -687,6 +723,7 @@ const CategoryForm = ({
               className="sr-only"
               type="file"
               accept="image/*"
+              disabled={isPending}
               onChange={(event) => onImageChange(event.target.files?.[0] ?? null)}
             />
           </label>
@@ -785,13 +822,21 @@ const buildPayload = (formData: FormData): AdminCategoryPayload => {
   return payload;
 };
 
-const validatePayload = (payload: AdminCategoryPayload): string | null => {
+const validatePayload = (
+  payload: AdminCategoryPayload,
+  editing: AdminCategoryDetailResponse | null,
+  categories: AdminCategoryListItemResponse[],
+): string | null => {
   if (payload.name.length < 1) {
     return "Введите название категории.";
   }
 
   if (payload.slug.length < 2) {
     return "Введите адрес страницы категории.";
+  }
+
+  if (editing && categories.some(item => item.id !== editing.id && item.slug === payload.slug.toLowerCase())) {
+    return "Этот адрес страницы уже занят другой категорией.";
   }
 
   if (!Number.isInteger(payload.sort_order) || payload.sort_order < 0 || payload.sort_order > 2147483647) {

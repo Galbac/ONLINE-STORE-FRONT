@@ -5,7 +5,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function fixture(initialCategories) {
+function fixture(initialCategories, api = {}) {
   const searchParams = new URLSearchParams();
   const setPage = (page, filters = {}) => {
     searchParams.set("page", String(page));
@@ -16,30 +16,50 @@ function fixture(initialCategories) {
   const calls = [];
   const tasks = [];
   const noop = () => null;
+  const focus = [];
+  const input = { focus: () => focus.push("name"), getBoundingClientRect: () => ({ top: 240, bottom: 284 }) };
+  const ref = { current: { querySelector: () => input, scrollIntoView: () => focus.push("scroll") } };
+  const viewport = {
+    offsetTop: 0, height: 640,
+    addEventListener(type, listener) { this[type] = listener; },
+    removeEventListener(type) { delete this[type]; },
+  };
+  let effectDeps, cleanup;
   const imports = {
     "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({
       page: Number(searchParams.get("page")) || 1, limit: 10, searchParams, setPage, changeLimit: noop,
     }) },
-    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: false, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
+    "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: { ref }, changed: false, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/catalog-fields": {},
     "@/shared/lib/useUnsavedChanges": { guardNavigation: proceed => proceed() },
     "@/shared/ui/action-dialog": { confirmAction: async () => false },
     react: { useState(initial) {
       const index = cursor++;
       if (!(index in state)) state[index] = initial;
-      return [state[index], value => { state[index] = value; }];
-    }, useTransition: () => [false, callback => tasks.push(callback())], useMemo: callback => callback(), useRef: () => ({ current: null }), useEffect: noop },
+      return [state[index], value => { state[index] = typeof value === "function" ? value(state[index]) : value; }];
+    }, useTransition: () => [false, callback => tasks.push(callback())], useMemo: callback => callback(), useRef: () => ({ current: null }),
+    useEffect(effect, deps) {
+      if (effectDeps && deps.every((dep, i) => dep === effectDeps[i])) return;
+      cleanup?.();
+      cleanup = effect();
+      effectDeps = deps;
+    } },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": new Proxy({}, { get: () => noop }),
     "@/entities/category": { CategoryThumbnail: noop },
-    "@/entities/admin-category": { adminCategoryApi: { sort: async (payload, token) => calls.push({ payload, token }) } },
+    "@/entities/admin-category": { adminCategoryApi: {
+      sort: async (payload, token) => calls.push({ payload, token }),
+      getById: async id => initialCategories.find(item => item.id === id), ...api,
+    } },
     "@/shared/api": { getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error" },
-    "@/shared/config": { cn: (...args) => args.filter(Boolean).join(" ") },
+    "@/shared/config": { cn: (...args) => args.filter(Boolean).join(" "), STORE_SEO_TITLE: "Магазин" },
   };
   const module = { exports: {} };
   const source = fs.readFileSync(path.join(__dirname, "../src/widgets/admin-categories/ui/AdminCategoriesView.tsx"), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText, {
     module, exports: module.exports,
+    window: { visualViewport: viewport }, document: { activeElement: input },
+    FormData: class { constructor(form) { return form; } },
     require: name => { assert.ok(name in imports, name); return imports[name]; },
   });
   function find(value) {
@@ -60,13 +80,71 @@ function fixture(initialCategories) {
     await Promise.all(tasks);
   }
   const change = (name, value) => render().find(node => node.props.name === name).props.onChange({ target: { value } });
-  return { calls, tasks, row, rows, drop, change, render, searchParams };
+  const editor = () => render().find(node => node.props.onImageChange).props;
+  return { calls, tasks, row, rows, drop, change, render, searchParams, editor, focus, viewport };
 }
 
 const categories = [
   { id: 11, name: "Первая", sort_order: 0, parent_id: null },
   { id: 12, name: "Вторая", sort_order: 1, parent_id: null },
 ];
+
+test("category editor opens on explicit actions and follows the Android keyboard", async () => {
+  const f = fixture(categories);
+  const create = f.render().find(node => node.type === "button" && node.props.children.includes("Новая категория"));
+  assert.deepEqual(f.focus, []);
+  create.props.onClick();
+  f.render();
+  f.render();
+  assert.deepEqual(f.focus, ["name", "scroll"]);
+  f.row(11).props.onEdit(11);
+  await Promise.all(f.tasks);
+  assert.equal(f.editor().editingCategory.id, 11);
+  f.row(11).props.onEdit(11);
+  f.render();
+  assert.deepEqual(f.focus, ["name", "scroll", "name", "scroll", "name", "scroll"]);
+  f.viewport.resize();
+  assert.equal(f.focus.length, 6);
+  f.viewport.height = 250;
+  f.viewport.resize();
+  assert.equal(f.focus.length, 7);
+});
+
+test("a duplicate category address does not upload a photo and retry reuses an uploaded file", async () => {
+  const items = categories.map(c => ({ ...c, slug: "cat-" + c.id }));
+  const updates = [];
+  let uploads = 0;
+  const f = fixture(items, {
+    uploadImage: async () => ({ id: ++uploads }),
+    update: async (id, payload) => {
+      updates.push(payload.image_id);
+      if (updates.length === 1) throw new Error("temporary failure");
+      return { ...payload, id };
+    },
+  });
+  f.row(11).props.onEdit(11);
+  await Promise.all(f.tasks);
+  const data = new FormData();
+  data.set("name", "Первая");
+  data.set("slug", "cat-12");
+  data.set("sort_order", "0");
+  f.editor().onImageChange({ name: "category.jpg" });
+  async function submit() {
+    f.editor().onSubmit({ preventDefault() {}, currentTarget: data });
+    await Promise.all(f.tasks);
+  }
+  await submit();
+  assert.equal(uploads, 0);
+  assert.match(f.editor().errorMessage, /адрес страницы/i);
+  data.set("slug", "cat-11");
+  f.editor().onRevalidate(data);
+  assert.equal(f.editor().errorMessage, null);
+  await submit();
+  await submit();
+  assert.equal(uploads, 1);
+  assert.deepEqual(updates, [1, 1]);
+  assert.equal(f.editor().errorMessage, null);
+});
 
 test("category filters combine across pages and preserve the full tree for sorting", () => {
   const items = Array.from({ length: 11 }, (_, i) => ({

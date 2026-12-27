@@ -32,7 +32,7 @@ export const QuickRepeatOrderBanner = ({ lastOrder }: { lastOrder: OrderShortRes
       try {
         const storeId = useStoreBranch.getState().selectedStore?.id;
         const previous = useCartStore.getState().cart;
-        const response = await orderApi.repeatProfile(lastOrder.id, { replace_cart: false }, token);
+        const response = await orderApi.repeat(lastOrder.id, { replace_cart: false }, token);
         if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
         useCartStore.getState().setCart(response.cart, previous);
         openCartDrawer(trigger, response.warnings.length ? formatRepeatOrderMessage(response) : undefined);

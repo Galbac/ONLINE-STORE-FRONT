@@ -119,8 +119,13 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingOrderId, setPendingOrderId] = useState<number | null>(null);
-  const [orderToCancel, setOrderToCancel] = useState<OrderShortResponse | null>(null);
+  const [cancelOrderId, setCancelOrderId] = useState<number | null>(null);
+  const orderToCancel = orders.find(order => order.id === cancelOrderId && canCustomerCancelOrder(order));
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (cancelOrderId !== null && !orderToCancel) setCancelOrderId(null);
+  }, [cancelOrderId, orderToCancel]);
 
   useEffect(() => {
     let isMounted = true;
@@ -230,7 +235,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
         setErrorMessage(null);
         const storeId = useStoreBranch.getState().selectedStore?.id;
         const previous = useCartStore.getState().cart;
-        const response = await orderApi.repeatProfile(
+        const response = await orderApi.repeat(
           order.id,
           { replace_cart: false },
           accessToken,
@@ -251,11 +256,11 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
 
   const handleCancelOrder = (order: OrderShortResponse): void => {
     if (!canCustomerCancelOrder(order)) return;
-    setOrderToCancel(order);
+    setCancelOrderId(order.id);
   };
 
   const confirmCancelOrder = (): void => {
-    if (!orderToCancel) return;
+    if (!orderToCancel || isPending) return;
     const order = orderToCancel;
     startTransition(async () => {
       try {
@@ -276,7 +281,6 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
         );
         setStatusMessage(response.message);
         setReloadKey(current => current + 1);
-        setOrderToCancel(null);
       } catch (err: unknown) {
         setErrorMessage(
           extractErrorMessage(
@@ -284,8 +288,8 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
             "Не удалось отменить заказ. Возможно, его статус уже изменился.",
           ),
         );
-        setOrderToCancel(null);
       } finally {
+        setCancelOrderId(null);
         setPendingOrderId(null);
       }
     });
@@ -479,7 +483,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
           <CancelOrderModal
             orderNumber={orderToCancel.order_number}
             isPending={isPending && pendingOrderId === orderToCancel.id}
-            onClose={() => setOrderToCancel(null)}
+            onClose={() => setCancelOrderId(null)}
             onConfirm={confirmCancelOrder}
           />
         ) : null}

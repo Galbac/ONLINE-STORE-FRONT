@@ -26,7 +26,7 @@ function fixture(warnings = []) {
     },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": { ArrowRight: "ArrowRight", RotateCcw: "RotateCcw" },
-    "@/entities/order": { ...formatter.exports, orderApi: { repeatProfile: async () => { if (fail) throw new Error("Товары заказа закончились"); return { cart: { items: [{ id: 1 }], items_count: 1, warnings: [], final_price: "100" }, warnings }; } } },
+    "@/entities/order": { ...formatter.exports, orderApi: { repeat: async () => { if (fail) throw new Error("Товары заказа закончились"); return { cart: { items: [{ id: 1 }], items_count: 1, warnings: [], final_price: "100" }, warnings }; } } },
     "@/shared/ui": { getStoredAccessToken: () => "test-token" },
     "@/entities/cart": { useCartStore },
     "@/entities/delivery": { useStoreBranch },

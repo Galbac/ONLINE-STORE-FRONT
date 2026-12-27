@@ -133,18 +133,6 @@ export const orderApi = {
     );
   },
 
-  repeatProfile: async (
-    orderId: number,
-    data: RepeatOrderRequest = { replace_cart: false },
-    accessToken?: string | null,
-  ): Promise<RepeatOrderResponse> => {
-    return apiClient.post<RepeatOrderRequest, RepeatOrderResponse>(
-      API_ENDPOINTS.PROFILE.ORDER_REPEAT(orderId),
-      data,
-      getAuthHeaders(accessToken),
-    );
-  },
-
   getTracking: async (orderId: number, accessToken?: string | null): Promise<OrderTrackingResponse> => {
     return apiClient.get<OrderTrackingResponse>(
       API_ENDPOINTS.ORDER.TRACKING(orderId),

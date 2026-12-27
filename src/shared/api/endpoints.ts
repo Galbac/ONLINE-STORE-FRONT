@@ -164,7 +164,6 @@ export const API_ENDPOINTS = {
     ADDRESSES: "/api/profile/addresses",
     ADDRESS_BY_ID: (addressId: number): string => `/api/profile/addresses/${addressId}`,
     ORDERS: "/api/profile/orders",
-    ORDER_REPEAT: (orderId: number): string => `/api/profile/orders/${orderId}/repeat`,
   },
   USER: {
     ME: "/api/users/me",

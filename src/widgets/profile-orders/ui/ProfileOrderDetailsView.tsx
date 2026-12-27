@@ -79,7 +79,7 @@ export const ProfileOrderDetailsView = ({
     !hasActivePayment &&
     (cancelPolicy?.current_status === (orderStatus.status || order.status)
       ? cancelPolicy.cancel_allowed_by_status ?? isOrderCancelable(orderStatus.status || order.status)
-      : isOrderCancelable(orderStatus.status || order.status)) &&
+      : cancelPolicy?.cancel_allowed_by_status !== false && isOrderCancelable(orderStatus.status || order.status)) &&
     !["paid", "succeeded", "success", "partial_refunded", "authorized", "waiting_for_capture"].includes((paymentStatus ?? "").toLowerCase());
   const canCancelPayment = hasActivePayment;
   const canPayOrder =
@@ -87,6 +87,10 @@ export const ProfileOrderDetailsView = ({
     ["online", "sbp"].includes((order.payment_method ?? "").toLowerCase()) &&
     ["pending_payment", "new"].includes((orderStatus.status || order.status).toLowerCase()) &&
     !["paid", "succeeded", "success", "refunded", "partial_refunded", "refund_pending", "authorized", "waiting_for_capture"].includes((paymentStatus ?? "").toLowerCase());
+
+  useEffect(() => {
+    if (isCancelModalOpen && !canCancelOrder) setIsCancelModalOpen(false);
+  }, [isCancelModalOpen, canCancelOrder]);
 
   useEffect(() => {
     if (!paymentUnavailable && paymentRetried.current) {
@@ -224,6 +228,7 @@ export const ProfileOrderDetailsView = ({
   };
 
   const handleCancelOrder = (): void => {
+    if (!canCancelOrder || isPending) return;
     const accessToken = getStoredAccessToken();
 
     startTransition(async () => {
@@ -251,13 +256,13 @@ export const ProfileOrderDetailsView = ({
           updated_at: response.order.cancelled_at ?? currentStatus.updated_at,
         }));
         setMessage(response.message);
-        setIsCancelModalOpen(false);
       } catch (err: unknown) {
         setMessage(null);
         setErrorMessage(
           extractErrorMessage(err, "Не удалось отменить заказ. Возможно, статус уже изменился."),
         );
       } finally {
+        setIsCancelModalOpen(false);
         setPendingAction(null);
       }
     });
@@ -673,7 +678,7 @@ export const ProfileOrderDetailsView = ({
             </section>
           </div>
         ) : null}
-        {isCancelModalOpen ? (
+        {isCancelModalOpen && canCancelOrder ? (
           <CancelOrderModal
             orderNumber={order.order_number}
             isPending={pendingAction === "cancel-order"}

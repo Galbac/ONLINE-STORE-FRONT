@@ -8,6 +8,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Plus, Star, ThumbsDown, ThumbsUp } from "lucide-react";
 import { apiClient, API_ENDPOINTS, extractErrorMessage } from "@/shared/api";
+import { formatReviewCount } from "@/shared/lib/format";
 import { Button, getStoredAccessToken } from "@/shared/ui";
 
 interface ReviewItem {
@@ -147,7 +148,13 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
     return () => { active = false; };
   }, [productId, reviewsRetry, page, limit, setPage]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const openForm = () => {
+    setErrorMsg("");
+    setSuccessMsg("");
+    setShowForm(true);
+  };
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const token = getStoredAccessToken();
     if (!token) {
@@ -160,6 +167,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
     }
     if (text.trim().length < 3) {
       setErrorMsg("Текст отзыва должен быть не менее 3 символов.");
+      e.currentTarget.querySelector("textarea")?.focus();
       return;
     }
 
@@ -200,21 +208,25 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
     </span>
   );
 
-  if (isLoadingReviews) {
+  if (isLoadingReviews && !showForm) {
     return <section role="status" aria-busy="true" className="sr-only">Загрузка отзывов…</section>;
   }
 
-  if (reviewsLoadError) {
+  const loadFailure = reviewsLoadError ? (
+    <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
+      <p>{reviewsLoadError}</p>
+      <Button variant="secondary" onClick={() => setReviewsRetry((current) => current + 1)}>
+        Повторить загрузку отзывов
+      </Button>
+    </div>
+  ) : null;
+
+  if (reviewsLoadError && !showForm) {
     return (
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="text-lg font-bold text-slate-900">Отзывы покупателей</h2>
         {successMsg ? <p role="status" className="text-sm text-emerald-800">{successMsg}</p> : null}
-        <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
-          <p>{reviewsLoadError}</p>
-          <Button variant="secondary" onClick={() => setReviewsRetry((current) => current + 1)}>
-            Повторить загрузку отзывов
-          </Button>
-        </div>
+        {loadFailure}
         {isAuthenticated && (!eligibilityLoaded || eligibilityError || !canReview) ? eligibilityFeedback : null}
       </section>
     );
@@ -237,7 +249,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
             eligibilityLoaded && canReview ? (
               <button
                 type="button"
-                onClick={() => setShowForm(true)}
+                onClick={openForm}
                 className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition active:scale-95 cursor-pointer"
               >
                 <Plus size={15} /> Написать первый отзыв
@@ -276,7 +288,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
                 ))}
               </div>
               <span className="text-lg font-black text-slate-900">{average.toFixed(1)}</span>
-              <span className="text-xs text-slate-400">• {total} отзывов</span>
+              <span className="text-xs text-slate-400">• {formatReviewCount(total)}</span>
             </div>
           ) : (
             <div className="flex items-center gap-2">
@@ -294,7 +306,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
             Скрыть форму
           </Button>
         ) : canReview ? (
-          <Button className="gap-2" onClick={() => setShowForm(true)}>
+          <Button className="gap-2" onClick={openForm}>
             <Plus size={16} /> Оставить отзыв
           </Button>
         ) : isAuthenticated ? (
@@ -346,7 +358,10 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
               rows={3}
               placeholder="Расскажите о вкусе, качестве и свежести..."
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                setErrorMsg("");
+              }}
               required
               maxLength={2000}
             />
@@ -404,8 +419,8 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
       )}
 
       {/* Reviews List */}
-      <div className="mt-8 space-y-4">
-        {reviews.length > 0 ? (
+      <div className="mt-8 space-y-4" aria-busy={isLoadingReviews}>
+        {loadFailure ?? (reviews.length > 0 ? (
           reviews.map((r) => (
             <div key={r.id} className="rounded-2xl border border-slate-100 bg-slate-50/50 p-5 space-y-2.5">
               <div className="flex items-center justify-between gap-3">
@@ -455,14 +470,14 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
             {!showForm && canReview ? (
               <button
                 type="button"
-                onClick={() => setShowForm(true)}
+                onClick={openForm}
                 className="text-xs font-bold text-emerald-700 bg-emerald-100/70 hover:bg-emerald-100 px-3.5 py-1.5 rounded-xl transition cursor-pointer"
               >
                 Написать первый отзыв
               </button>
             ) : null}
           </div>
-        )}
+        ))}
       </div>
       <Pagination className="mt-5" label="Страницы отзывов" page={page} pages={pages}
         limit={limit} onLimitChange={changeLimit} onPageChange={setPage} scrollTarget="product-reviews" disabled={isPending} />

@@ -1,4 +1,5 @@
 export { toPriceFormat } from "./toPriceFormat";
+export { formatReviewCount } from "./reviews";
 
 export * from "./status";
 

@@ -16,7 +16,7 @@ import {
 import { CatalogCartButton, StockAlertButton } from "@/features/catalog-product-actions";
 import { cn, ROUTES } from "@/shared/config";
 import { extractErrorMessage } from "@/shared/api";
-import { toPriceFormat } from "@/shared/lib/format";
+import { formatReviewCount, toPriceFormat } from "@/shared/lib/format";
 
 export interface QuickViewModalProps {
   product: ProductShortResponse;
@@ -228,7 +228,7 @@ const QuickViewContent = ({
               >
                 {!reviewSummary ? "Отзывы" : reviewSummary.total === 0
                   ? "Пока нет отзывов"
-                  : `${reviewSummary.total} ${getReviewWord(reviewSummary.total)}`}
+                  : formatReviewCount(reviewSummary.total)}
               </Link>
             </div>
             <div className="mt-2 flex items-center gap-2">
@@ -412,13 +412,6 @@ export const QuickViewButton = ({
       />
     </>
   );
-};
-
-const getReviewWord = (count: number): string => {
-  const category = new Intl.PluralRules("ru").select(count);
-  if (category === "one") return "отзыв";
-  if (category === "few") return "отзыва";
-  return "отзывов";
 };
 
 const formatStock = (stock: string | number): string => {

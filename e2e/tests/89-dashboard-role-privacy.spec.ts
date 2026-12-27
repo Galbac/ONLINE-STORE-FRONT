@@ -46,6 +46,7 @@ for (const finance of [false, true]) {
     test.setTimeout(120_000);
     const selected = actors.filter(actor => ['manager', 'admin'].includes(actor.role) === finance);
     await context.addInitScript(() => {
+      if (location.protocol === 'about:') return;
       const token = document.cookie.split('; ').find(cookie => cookie.startsWith('admin_access_token='))?.slice('admin_access_token='.length);
       if (token) sessionStorage.setItem('admin_access_token', decodeURIComponent(token));
       localStorage.setItem('pobeda_cookie_consent', 'accepted');
@@ -97,6 +98,8 @@ for (const finance of [false, true]) {
         await page.waitForLoadState('networkidle');
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
         await page.screenshot({ path: testInfo.outputPath(`dashboard-${actor.role}-${width}.png`), fullPage: true });
+        // Уходим до смены ширины и роли, чтобы предыдущая панель не загружала новые ссылки.
+        await page.goto('about:blank');
       }
     }
     expect(forbiddenRequests).toEqual([]);

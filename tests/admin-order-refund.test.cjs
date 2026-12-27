@@ -5,10 +5,9 @@ const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function fixture(confirmed = true, refreshFails = false, updateStatus) {
+function fixture(confirmed = true, refreshFails = false, updateStatus, status = updateStatus ? "assembled" : "completed") {
   const payment = { id: 8, currency: "RUB", amount: "5000.00", refundable_amount: "3765.44", status: "paid", refund_status: "partial_refunded" };
-  const order = { id: 9, order_number: "TEST-9", status: "completed", payment, customer: {}, items: [], status_history: [] };
-  if (updateStatus) order.status = "assembled";
+  const order = { id: 9, order_number: "TEST-9", status, payment, customer: {}, items: [], status_history: [] };
   const calls = [], prompts = [], slots = [];
   let cursor = 0, resets = 0;
   const react = {
@@ -59,6 +58,7 @@ function fixture(confirmed = true, refreshFails = false, updateStatus) {
   return {
     calls, prompts, get resets() { return resets; },
     statusComment,
+    cancelButton: () => flat(form("reason")).find(el => el.props?.children === "Отменить заказ"),
     async submitStatus(comment) {
       statusComment().onChange(comment);
       const currentTarget = { status: "ready_for_pickup", comment: statusComment().value };
@@ -73,6 +73,15 @@ function fixture(confirmed = true, refreshFails = false, updateStatus) {
     disabled: () => flat(form()).find(el => el.type === "fieldset").props.disabled,
   };
 }
+
+test("only orders that have not been handed over or cancelled expose the cancellation action", () => {
+  for (const status of ["confirmed", "delivering"]) {
+    assert.equal(fixture(true, false, undefined, status).cancelButton()?.props.disabled, false, status);
+  }
+  for (const status of ["delivered", "completed", "cancelled"]) {
+    assert.equal(fixture(true, false, undefined, status).cancelButton(), undefined, status);
+  }
+});
 
 test("a successful status change clears its comment even if the order refresh fails", async () => {
   let sent;

@@ -71,6 +71,7 @@ export const AdminOrderDetailsView = ({
       (order.delivery_type !== "pickup" || !["delivering", "delivered"].includes(status)) &&
       (order.delivery_type !== "delivery" || status !== "ready_for_pickup")
     ));
+  const canCancelOrder = !["delivered", "completed", "cancelled"].includes(order.status);
   const canEditComments = ["created", "paid", "pending_payment", "new", "confirmed", "awaiting_confirmation", "assembling", "assembled", "ready_for_pickup"].includes(order.status);
   const canConfirmOrder = ["created", "new", "awaiting_confirmation"].includes(order.status) ||
     (order.status === "pending_payment" && order.payment_method === "on_delivery" && order.payment_status !== "paid");
@@ -550,25 +551,28 @@ export const AdminOrderDetailsView = ({
             </form>
           </Card>
 
-          <Card active={pane === "process"} title="Отмена заказа">
-            <details><summary className="cursor-pointer py-2 font-semibold text-error">Указать причину отмены</summary>
-            <form className="space-y-3" onSubmit={handleCancelOrder}>
-              <Textarea label="Причина отмены" name="reason" />
-              {canCancelPayment ? (
-                <p className="text-text-secondary text-sm">
-                  Для отмены заказа сначала отмените активный платёж в разделе «Оплата».
-                </p>
-              ) : null}
-              <SubmitButton
-                tone="danger"
-                disabled={pendingAction === "cancel" || Boolean(canCancelPayment) || ["completed", "cancelled"].includes(order.status)}
-                icon={<X size={16} />}
-              >
-                Отменить заказ
-              </SubmitButton>
-            </form>
-            </details>
-          </Card>
+          {canCancelOrder && (
+            <Card active={pane === "process"} title="Отмена заказа">
+              <details>
+                <summary className="cursor-pointer py-2 font-semibold text-error">Указать причину отмены</summary>
+                <form className="space-y-3" onSubmit={handleCancelOrder}>
+                  <Textarea label="Причина отмены" name="reason" />
+                  {canCancelPayment ? (
+                    <p className="text-text-secondary text-sm">
+                      Для отмены заказа сначала отмените активный платёж в разделе «Оплата».
+                    </p>
+                  ) : null}
+                  <SubmitButton
+                    tone="danger"
+                    disabled={pendingAction === "cancel" || Boolean(canCancelPayment)}
+                    icon={<X size={16} />}
+                  >
+                    Отменить заказ
+                  </SubmitButton>
+                </form>
+              </details>
+            </Card>
+          )}
 
           <Card active={pane === "process"} title="1С">
             <div className="space-y-3">

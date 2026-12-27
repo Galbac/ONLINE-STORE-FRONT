@@ -24,7 +24,8 @@ function fixture(initialCategories, api = {}) {
     addEventListener(type, listener) { this[type] = listener; },
     removeEventListener(type) { delete this[type]; },
   };
-  let effectDeps, cleanup;
+  const effects = [];
+  let effectIndex = 0;
   const imports = {
     "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({
       page: Number(searchParams.get("page")) || 1, limit: 10, searchParams, setPage, changeLimit: noop,
@@ -39,10 +40,11 @@ function fixture(initialCategories, api = {}) {
       return [state[index], value => { state[index] = typeof value === "function" ? value(state[index]) : value; }];
     }, useTransition: () => [false, callback => tasks.push(callback())], useMemo: callback => callback(), useRef: () => ({ current: null }),
     useEffect(effect, deps) {
-      if (effectDeps && deps.every((dep, i) => dep === effectDeps[i])) return;
-      cleanup?.();
-      cleanup = effect();
-      effectDeps = deps;
+      const index = effectIndex++;
+      const previous = effects[index];
+      if (previous && deps.every((dep, i) => dep === previous.deps[i])) return;
+      previous?.cleanup?.();
+      effects[index] = { deps, cleanup: effect() };
     } },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": new Proxy({}, { get: () => noop }),
@@ -69,6 +71,7 @@ function fixture(initialCategories, api = {}) {
   }
   function render() {
     cursor = 0;
+    effectIndex = 0;
     return find(module.exports.AdminCategoriesView({ initialCategories, canDelete: true }));
   }
   const rows = () => render().filter(value => value.props.category);
@@ -81,7 +84,8 @@ function fixture(initialCategories, api = {}) {
   }
   const change = (name, value) => render().find(node => node.props.name === name).props.onChange({ target: { value } });
   const editor = () => render().find(node => node.props.onImageChange).props;
-  return { calls, tasks, row, rows, drop, change, render, searchParams, editor, focus, viewport };
+  const refresh = data => { initialCategories = data; render(); };
+  return { refresh, calls, tasks, row, rows, drop, change, render, searchParams, editor, focus, viewport };
 }
 
 const categories = [
@@ -208,4 +212,17 @@ test("nesting a row prevents cycles and allows returning to the top level", asyn
   assert.equal(row(12).props.depth, 0);
   assert.equal(row(12).props.category.parent_id, null);
   assert.equal(calls.length, 2);
+});
+
+test("server refresh replaces stale category rows without resetting the active editor", async () => {
+  const f = fixture(categories);
+  f.row(11).props.onEdit(11);
+  await Promise.all(f.tasks);
+  const editing = f.editor().editingCategory;
+  f.refresh([categories[0], { ...categories[1], name: "Обновлена с телефона", products_count: 3 }]);
+  assert.equal(f.row(12).props.category.name, "Обновлена с телефона");
+  assert.equal(f.row(12).props.category.products_count, 3);
+  assert.equal(f.editor().editingCategory, editing);
+  f.refresh([categories[0]]);
+  assert.equal(f.row(12), undefined);
 });

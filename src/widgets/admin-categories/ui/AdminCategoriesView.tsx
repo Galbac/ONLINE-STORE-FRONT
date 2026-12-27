@@ -95,6 +95,10 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
   const sortDisabled = isPending || editingDraft || filtering;
 
   useEffect(() => {
+    setCategories(sortCategories(initialCategories));
+  }, [initialCategories]);
+
+  useEffect(() => {
     if (!focusRequest) return;
     const form = formRef.current;
     const name = form?.querySelector<HTMLInputElement>('input[name="name"]');

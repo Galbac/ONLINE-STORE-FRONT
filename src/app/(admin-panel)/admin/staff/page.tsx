@@ -30,7 +30,7 @@ export default async function Page({ searchParams }: AdminStaffPageProps) {
     ]);
 
     const canDelete = user.role === "admin" || user.permissions.includes("admin:staff:delete");
-    return <AdminStaffView canDelete={canDelete} currentUserId={user.id} filters={filters} roles={rolesResponse.items} staff={staff} />;
+    return <AdminStaffView canDelete={canDelete} currentUserId={user.id} filters={filters} roles={rolesResponse.items.map(({ code, name }) => ({ code, name }))} staff={staff} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">

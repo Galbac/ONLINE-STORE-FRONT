@@ -4,11 +4,11 @@ import type { Page } from '@playwright/test';
 test.use({ serviceWorkers: 'block' });
 
 async function checkRows(page: Page, route: string, headers: Record<string, string>) {
-  await expect(page.locator('main form[method=get]')).toBeVisible();
+  await expect(page.locator('main form[method=get]:visible')).toBeVisible();
   const main = page.locator('main:visible');
   await expect(main).toHaveCount(1);
   const query = new URL(page.url()).searchParams;
-  query.set('limit', '20');
+  if (!query.has('limit')) query.set('limit', '10');
   const response = await page.request.get('/api' + route + '?' + query, { headers });
   expect(response.status()).toBe(200);
   const data: { items: { id: number }[]; total: number } = await response.json();
@@ -44,7 +44,7 @@ for (const [resource, filter, value] of [
     pending.ids = owned;
     pending.headers = headers;
     {
-      for (let index = 0; index < Math.max(1, 21 - current.total); index++) {
+      for (let index = 0; index < Math.max(1, 11 - current.total); index++) {
         const name = prefix + ' ' + index;
         const data = resource === 'staff'
           ? { name, phone: '+7988' + String((Number(suffix.slice(-7)) + index) % 10000000).padStart(7, '0'), password: 'StrongPassword123', role: 'courier', is_active: false }
@@ -65,10 +65,10 @@ for (const [resource, filter, value] of [
       await page.goto(route);
       await page.waitForLoadState('networkidle');
       await checkRows(page, route, headers);
-      const expand = page.getByRole('button', { name: 'Поиск и фильтры', exact: true });
+      const expand = page.getByRole('button', { name: 'Открыть фильтры', exact: true });
       if (await expand.isVisible()) {
         await expand.click();
-        await expect(expand).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.getByRole('button', { name: 'Свернуть фильтры', exact: true })).toHaveAttribute('aria-expanded', 'true');
       }
       await page.locator(`select[name=${filter}]`).selectOption(value);
       await page.waitForURL(url => url.searchParams.get(filter) === value);
@@ -78,21 +78,23 @@ for (const [resource, filter, value] of [
         await page.waitForURL(url => url.searchParams.get('is_active') === 'false');
         await checkRows(page, route, headers);
       }
-      await page.locator('input[name=q]').fill(prefix);
+      await page.locator('input[name=q]:visible').fill(prefix);
       await page.waitForURL(url => url.searchParams.get('q') === prefix);
       expect((await checkRows(page, route, headers)).items.map(item => item.id).sort((a, b) => a - b)).toEqual([...owned].sort((a, b) => a - b));
-      await page.locator('input[name=q]').fill('audit-no-such-record-' + suffix);
+      await page.locator('input[name=q]:visible').fill('audit-no-such-record-' + suffix);
       await page.waitForURL(url => url.searchParams.get('q')?.startsWith('audit-no-such-record-') === true);
       expect((await checkRows(page, route, headers)).items).toEqual([]);
       await page.goBack();
-      await expect(page.locator('input[name=q]')).toHaveValue(prefix);
+      await page.waitForURL(url => url.searchParams.get('q') === prefix);
+      await expect(page.locator('input[name=q]:visible')).toHaveValue(prefix);
       await checkRows(page, route, headers);
       await page.goForward();
+      await page.waitForURL(url => url.searchParams.get('q') === 'audit-no-such-record-' + suffix);
       expect((await checkRows(page, route, headers)).items).toEqual([]);
       await page.getByRole('link', { name: 'Сбросить фильтры', exact: true }).click();
       await page.waitForURL(url => url.pathname === route && !url.search);
       await checkRows(page, route, headers);
-      await page.getByRole('link', { name: 'Вперед', exact: true }).click();
+      await page.getByRole('button', { name: 'Следующая страница', exact: true }).click();
       await page.waitForURL(url => url.searchParams.get('page') === '2');
       expect((await checkRows(page, route, headers)).items.length).toBeGreaterThan(0);
       await page.reload();

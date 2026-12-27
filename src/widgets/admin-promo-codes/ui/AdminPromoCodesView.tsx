@@ -1,3 +1,5 @@
+"use client";
+
 import { AdminRowSummary } from "@/shared/ui/admin-table-cell/AdminRowSummary";
 import { PaginationFooter } from "@/shared/ui/pagination";
 import { DeletePromoButton } from "./DeletePromoButton";

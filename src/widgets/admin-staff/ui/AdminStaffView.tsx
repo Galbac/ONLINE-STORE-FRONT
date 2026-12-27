@@ -1,3 +1,5 @@
+"use client";
+
 import { AdminDeleteRowButton } from "@/features/admin-delete-row";
 import { AdminRowSummary } from "@/shared/ui/admin-table-cell/AdminRowSummary";
 import { PaginationFooter } from "@/shared/ui/pagination";
@@ -13,6 +15,8 @@ import type {
 import { ROUTES } from "@/shared/config";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 
+type RoleOption = Pick<AdminRoleResponse, "code" | "name">;
+
 export interface AdminStaffFilters {
   is_active: string;
   limit: string;
@@ -25,7 +29,7 @@ interface AdminStaffViewProps {
   canDelete: boolean;
   currentUserId: number;
   filters: AdminStaffFilters;
-  roles: AdminRoleResponse[];
+  roles: RoleOption[];
   staff: AdminStaffListResponse;
 }
 
@@ -108,7 +112,7 @@ const StaffFilters = ({
   roles,
 }: {
   filters: AdminStaffFilters;
-  roles: AdminRoleResponse[];
+  roles: RoleOption[];
 }) => {
   return (
     <AdminAutoFiltersForm mobileFilters={filters} action={ROUTES.ADMIN_STAFF} resetHref={ROUTES.ADMIN_STAFF}>
@@ -154,7 +158,7 @@ const StaffRow = ({
 }: {
   canDelete: boolean;
   lastOnPage: boolean;
-  roles: AdminRoleResponse[];
+  roles: RoleOption[];
   staffItem: AdminStaffListItemResponse;
 }) => {
   return (
@@ -263,7 +267,7 @@ const TableHeader = ({ children }: { children?: ReactNode }) => {
 };
 
 
-const getRoleName = (roles: AdminRoleResponse[], code: string): string => {
+const getRoleName = (roles: RoleOption[], code: string): string => {
   return roles.find((role) => role.code === code)?.name ?? code;
 };
 

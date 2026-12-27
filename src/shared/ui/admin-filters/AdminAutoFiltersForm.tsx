@@ -130,10 +130,20 @@ export const AdminAutoFiltersForm = ({
     const handlePageShow = () => {
       formRef.current?.reset();
     };
+    let restoreFrame = 0;
+    const handlePopState = () => {
+      cancelDebounce();
+      // Браузер может восстановить старые значения полей уже после popstate.
+      cancelAnimationFrame(restoreFrame);
+      restoreFrame = requestAnimationFrame(handlePageShow);
+    };
+    window.addEventListener("popstate", handlePopState);
     window.addEventListener("pageshow", handlePageShow);
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     if (navigation?.type === "back_forward") handlePageShow();
     return () => {
+      cancelAnimationFrame(restoreFrame);
+      window.removeEventListener("popstate", handlePopState);
       window.removeEventListener("pageshow", handlePageShow);
       cancelDebounce();
     };

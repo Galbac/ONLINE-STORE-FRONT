@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { adminOrderApi } from "@/entities/admin-order";
 import type { AdminOrderListParams } from "@/entities/admin-order";
 import { ROUTES } from "@/shared/config";
-import { AdminOrdersView, type AdminOrderFilters } from "@/widgets/admin-orders";
+import { AdminOrdersView, OrdersFilters, type AdminOrderFilters } from "@/widgets/admin-orders";
+import { dateFilterError } from "../dateFilterError";
 
 interface AdminOrdersPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -21,6 +22,14 @@ export default async function Page({ searchParams }: AdminOrdersPageProps) {
   }
 
   const filters = getFilters(await searchParams);
+  const showError = (message: string) => (
+    <section className="space-y-4">
+      <h1 className="text-text-primary text-2xl font-bold">Заказы</h1>
+      <OrdersFilters filters={filters} error={message} />
+    </section>
+  );
+  const invalidDates = dateFilterError(filters);
+  if (invalidDates) return showError(invalidDates);
 
   try {
     const params = getOrderListParams(filters);
@@ -28,14 +37,7 @@ export default async function Page({ searchParams }: AdminOrdersPageProps) {
 
     return <AdminOrdersView filters={filters} orders={orders} params={params} />;
   } catch {
-    return (
-      <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">
-        <h1 className="text-text-primary text-2xl font-bold">Заказы</h1>
-        <p className="text-text-secondary mt-3 leading-7">
-          Не удалось загрузить список заказов. Обновите страницу или войдите заново.
-        </p>
-      </section>
-    );
+    return showError("Не удалось загрузить список заказов. Обновите страницу или войдите заново.");
   }
 }
 

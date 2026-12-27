@@ -127,8 +127,8 @@ export const AdminOneCLogsView = ({ filters, logs }: AdminOneCLogsViewProps) => 
   );
 };
 
-const LogsFilters = ({ filters }: { filters: AdminOneCLogFilters }) => (
-  <AdminAutoFiltersForm mobileFilters={filters} shortcuts={[
+export const LogsFilters = ({ filters, error }: { filters: AdminOneCLogFilters; error?: string }) => (
+  <AdminAutoFiltersForm mobileFilters={filters} error={error} shortcuts={[
     { field: "status", value: "error", label: "Ошибки" },
     { field: "status", value: "started", label: "В работе" },
     { field: "entity_type", value: "stocks", label: "Остатки" },

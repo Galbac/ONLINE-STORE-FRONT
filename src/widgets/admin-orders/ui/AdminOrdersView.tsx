@@ -164,9 +164,9 @@ const SummaryCard = ({ label, value }: { label: string; value: string }) => {
   );
 };
 
-const OrdersFilters = ({ filters }: { filters: AdminOrderFilters }) => {
+export const OrdersFilters = ({ filters, error }: { filters: AdminOrderFilters; error?: string }) => {
   return (
-    <AdminAutoFiltersForm shortcuts={[
+    <AdminAutoFiltersForm error={error} shortcuts={[
       { field: "status", value: "new", label: "Новые" },
       { field: "status", value: "assembling", label: "Сборка" },
       { field: "status", value: "delivering", label: "В пути" },

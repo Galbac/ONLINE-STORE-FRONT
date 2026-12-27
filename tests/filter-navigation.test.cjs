@@ -22,6 +22,20 @@ function load(file, imports, context = {}) {
   return exports;
 }
 
+test("admin date filters allow open and same-day ranges and explain invalid dates", () => {
+  const { dateFilterError } = load("app/(admin-panel)/admin/dateFilterError.ts", {});
+  const check = (date_from, date_to) => dateFilterError({ date_from, date_to });
+  for (const range of [
+    ["", ""], ["2024-02-29", ""], ["", "2026-01-01"],
+    ["2026-12-27", "2026-12-27"], ["2026-12-31", "2027-01-01"],
+  ]) assert.equal(check(...range), undefined);
+  assert.match(check("2026-12-27", "2026-12-26"), /начала.*позже.*окончания/);
+  for (const date of ["2026-02-29", "2026-13-01", "0000-01-01", "abc", "2026-1-1"]) {
+    assert.match(check(date, ""), /дату начала/);
+    assert.match(check("", date), /дату окончания/);
+  }
+});
+
 test("a new server filter, sort order or page preserves the result boundary", () => {
   const params = new URLSearchParams({ q: "молоко" });
   const { QueryResults } = load("shared/ui/query-results/QueryResults.tsx", {

@@ -17,6 +17,7 @@ export interface AdminAutoFiltersFormProps {
   debounceMs?: number;
   shortcuts?: readonly { field: string; value: string; label: string }[];
   mobileFilters?: { page: string; q: string };
+  error?: string | undefined;
 }
 
 export const AdminAutoFiltersForm = ({
@@ -27,6 +28,7 @@ export const AdminAutoFiltersForm = ({
   showReset = true,
   debounceMs = 300,
   mobileFilters,
+  error,
   shortcuts,
 }: AdminAutoFiltersFormProps) => {
   const formRef = useRef<HTMLFormElement>(null);
@@ -34,7 +36,7 @@ export const AdminAutoFiltersForm = ({
   const activeCount = Object.entries(mobileFilters ?? {}).filter(
     ([key, value]) => key !== "q" && key !== "page" && key !== "limit" && typeof value === "string" && value.trim(),
   ).length;
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(Boolean(error));
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
@@ -178,6 +180,7 @@ export const AdminAutoFiltersForm = ({
 
       <div id={fieldsId} className={mobileFilters ? "shift-fields" : undefined}>
         {children}
+        {error && <p role="alert" className="mt-3 text-sm font-medium text-rose-700">{error}</p>}
         <div className="mt-3 flex flex-wrap justify-end gap-2 pt-1">
           {mobileFilters && <button type="button" className="rounded-xl bg-accent-primary px-4 text-sm font-bold text-white md:hidden"
             onClick={() => { cancelDebounce(); applyFilters(); setExpanded(false); }}>К результатам</button>}

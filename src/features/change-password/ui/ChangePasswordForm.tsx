@@ -38,6 +38,7 @@ export const ChangePasswordForm = ({ first = false } = {}) => {
   const [isPending, startTransition] = useTransition();
 
   const handleChange = (field: PasswordFieldName, value: string): void => {
+    setErrorMessage(null);
     setValues((currentValues) => ({
       ...currentValues,
       [field]: value,

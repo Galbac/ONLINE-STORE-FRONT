@@ -41,10 +41,6 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!token) {
-      setErrorMessage("Ссылка недействительна: отсутствует токен восстановления.");
-      return;
-    }
     if (!passwordValid) {
       setErrorMessage("Пароль не соответствует требованиям безопасности.");
       return;
@@ -97,6 +93,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
     <form {...changes.bindings}
       aria-busy={isBusy}
       className="space-y-6 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-10 max-w-lg mx-auto"
+      onChangeCapture={() => setErrorMessage(null)}
       onSubmit={changes.submit(handleSubmit)}
     >
       <div>
@@ -118,6 +115,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
               placeholder="Минимум 8 знаков"
               id="reset-password"
               name="new_password"
+              autoComplete="new-password"
               aria-invalid={!!errorMessage && !passwordValid}
               aria-describedby="reset-password-hint"
               value={values.password}
@@ -143,6 +141,7 @@ export const ResetPasswordForm = ({ token }: ResetPasswordFormProps) => {
               placeholder="Повторите новый пароль"
               id="reset-passwordConfirm"
               name="new_password_confirm"
+              autoComplete="new-password"
               aria-invalid={!!errorMessage && values.passwordConfirm !== values.password}
               value={values.passwordConfirm}
               onChange={(e) => setValues((prev) => ({ ...prev, passwordConfirm: e.target.value }))}

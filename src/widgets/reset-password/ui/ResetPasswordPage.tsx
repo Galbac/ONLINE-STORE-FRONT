@@ -47,13 +47,23 @@ export const ResetPasswordPage = ({ token }: ResetPasswordPageProps) => {
 
           <section>
             <h1 className="text-text-primary text-4xl font-bold">Сброс пароля</h1>
-            <p className="text-text-secondary mt-4 text-base">
-              Придумайте новый пароль для вашего аккаунта.
-            </p>
-
-            <div className="mt-16">
-              <ResetPasswordForm token={token} />
-            </div>
+            {token.trim() ? (
+              <>
+                <p className="text-text-secondary mt-4 text-base">
+                  Придумайте новый пароль для вашего аккаунта.
+                </p>
+                <div className="mt-16">
+                  <ResetPasswordForm token={token} />
+                </div>
+              </>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <p role="alert">Ссылка для сброса пароля неполная. Запросите новый код.</p>
+                <Link className="text-accent-primary inline-block font-bold underline" href={ROUTES.FORGOT_PASSWORD}>
+                  Восстановить доступ
+                </Link>
+              </div>
+            )}
           </section>
 
           <section className="border-border mt-20 grid gap-5 rounded-lg border p-6 shadow-[0_10px_28px_rgb(20_28_18/0.04)] md:grid-cols-2 lg:grid-cols-4">

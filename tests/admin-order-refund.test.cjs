@@ -5,9 +5,10 @@ const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function fixture(confirmed = true, refreshFails = false) {
+function fixture(confirmed = true, refreshFails = false, updateStatus) {
   const payment = { id: 8, currency: "RUB", amount: "5000.00", refundable_amount: "3765.44", status: "paid", refund_status: "partial_refunded" };
   const order = { id: 9, order_number: "TEST-9", status: "completed", payment, customer: {}, items: [], status_history: [] };
+  if (updateStatus) order.status = "assembled";
   const calls = [], prompts = [], slots = [];
   let cursor = 0, resets = 0;
   const react = {
@@ -24,12 +25,12 @@ function fixture(confirmed = true, refreshFails = false) {
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/action-dialog": { confirmAction: async prompt => { prompts.push(prompt); return confirmed; } },
     react, "react/jsx-runtime": require("react/jsx-runtime"), "next/link": "link", "lucide-react": {},
-    "@/entities/admin-order": { adminOrderApi: { getById: async () => {
+    "@/entities/admin-order": { adminOrderApi: { updateStatus, getById: async () => {
       if (refreshFails) throw new Error("offline");
       return { ...order, payment: { ...payment, refundable_amount: "0", refund_status: "refunded" } };
     } } },
     "@/entities/payment": { paymentApi: { refund: async (id, body) => { calls.push({ id, ...body }); return { message: "OK" }; } } },
-    "@/shared/api": { getStoredAdminAccessToken: () => "test" },
+    "@/shared/api": { getStoredAdminAccessToken: () => "test", getAdminErrorMessage: error => error.message },
     "@/shared/config": { ROUTES: { ADMIN_ORDER_PRINT: () => "/print" } },
     "@/shared/ui": {}, "@/shared/lib/hooks": { useIsHydrated: () => true, useVisibleRefresh: () => false },
     "@/shared/lib/format": new Proxy({}, { get: () => String }),
@@ -49,13 +50,21 @@ function fixture(confirmed = true, refreshFails = false) {
     if (!node || typeof node !== "object") return [];
     return [node, ...flat(node.props?.children)];
   }
-  const form = () => {
+  const form = (field = "amount") => {
     cursor = 0;
     return flat(module.exports.AdminOrderDetailsView({ initialOrder: order, initialPayment: null }))
-      .find(node => node.type === "form" && flat(node).some(el => el.props?.name === "amount"));
+      .find(node => node.type === "form" && flat(node).some(el => el.props?.name === field));
   };
+  const statusComment = () => flat(form("status")).find(el => el.props?.name === "comment").props;
   return {
     calls, prompts, get resets() { return resets; },
+    statusComment,
+    async submitStatus(comment) {
+      statusComment().onChange(comment);
+      const currentTarget = { status: "ready_for_pickup", comment: statusComment().value };
+      form("status").props.onSubmit({ preventDefault() {}, currentTarget });
+      await new Promise(resolve => setImmediate(resolve));
+    },
     async submit(amount) {
       const currentTarget = { amount, reason: "Тест", reset() { resets++; } };
       await form().props.onSubmit({ preventDefault() {}, currentTarget });
@@ -64,6 +73,32 @@ function fixture(confirmed = true, refreshFails = false) {
     disabled: () => flat(form()).find(el => el.type === "fieldset").props.disabled,
   };
 }
+
+test("a successful status change clears its comment even if the order refresh fails", async () => {
+  let sent;
+  const f = fixture(true, true, async (id, body) => {
+    sent = body.comment;
+    return { status: body.status };
+  });
+  await f.submitStatus("Можно выдавать");
+  assert.equal(sent, "Можно выдавать");
+  assert.equal(f.statusComment().value, "");
+});
+
+test("a rejected status change preserves its comment", async () => {
+  const f = fixture(true, false, async () => { throw new Error("offline"); });
+  await f.submitStatus("Можно выдавать");
+  assert.equal(f.statusComment().value, "Можно выдавать");
+});
+
+test("a successful status change preserves the next draft typed during the request", async () => {
+  const f = fixture(true, false, async (id, body) => {
+    f.statusComment().onChange("Выдано");
+    return { status: body.status };
+  });
+  await f.submitStatus("Можно выдавать");
+  assert.equal(f.statusComment().value, "Выдано");
+});
 
 test("refund rejects invalid precision, excess, zero and negative amounts before confirmation", async () => {
   const f = fixture();

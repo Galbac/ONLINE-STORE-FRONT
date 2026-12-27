@@ -62,6 +62,7 @@ export const AdminOrderDetailsView = ({
   const [pendingAction, setPendingAction] = useState<ActionName | null>(null);
   const [notifyCustomer, setNotifyCustomer] = useState(true);
   const [selectedStatus, setSelectedStatus] = useState(initialOrder.status);
+  const [statusComment, setStatusComment] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const availableStatuses = [order.status, ...(ORDER_STATUS_TRANSITIONS[order.status] ?? [])]
@@ -159,6 +160,7 @@ export const AdminOrderDetailsView = ({
         status,
         notify_customer: notifyCustomer,
       });
+      setStatusComment((draft) => draft === statusComment ? "" : draft);
       setOrder((currentOrder) => ({
         ...currentOrder,
         status: response.status,
@@ -541,7 +543,7 @@ export const AdminOrderDetailsView = ({
                   ))}
                 </select>
               </label>
-              <Textarea label="Комментарий к статусу" name="comment" />
+              <Textarea label="Комментарий к статусу" name="comment" value={statusComment} onChange={setStatusComment} />
               <SubmitButton disabled={pendingAction === "status" || selectedStatus === order.status} icon={<Save size={16} />}>
                 Сменить статус
               </SubmitButton>

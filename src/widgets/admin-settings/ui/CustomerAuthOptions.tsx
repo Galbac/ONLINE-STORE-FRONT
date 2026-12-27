@@ -25,13 +25,22 @@ function selectedMethods(form: FormData, channel: AuthChannel, key: keyof Channe
   return values;
 }
 
-export function hasAccessMethods(form: FormData) {
-  return (["website", "app"] as const).every((channel) => {
+export function accessMethodError(form: FormData) {
+  for (const channel of ["website", "app"] as const) {
+    const where = channel === "website" ? "Для сайта" : "Для приложения";
     const login = selectedMethods(form, channel, "login");
+    if (!login.length) {
+      return { field: channel + ".login", message: where + " выберите хотя бы один способ входа." };
+    }
+    if (!selectedMethods(form, channel, "registration").length) {
+      return { field: channel + ".registration", message: where + " выберите способ регистрации или включите вход по СМС или звонку." };
+    }
     const needsRecovery = login.some((method) => method === "phone_password" || method === "email_password");
-    return login.length > 0 && selectedMethods(form, channel, "registration").length > 0 &&
-      (!needsRecovery || selectedMethods(form, channel, "recovery").length > 0);
-  });
+    if (needsRecovery && !selectedMethods(form, channel, "recovery").length) {
+      return { field: channel + ".recovery", message: where + " выберите способ восстановления пароля." };
+    }
+  }
+  return null;
 }
 
 export function readCustomerAuth(form: FormData, previous: CustomerAuthSettings) {
@@ -50,7 +59,10 @@ export function readCustomerAuth(form: FormData, previous: CustomerAuthSettings)
   return changed ? result : undefined;
 }
 
-export function CustomerAuthOptions({ value }: { value: CustomerAuthSettings }) {
+export function CustomerAuthOptions({ value, error }: {
+  value: CustomerAuthSettings;
+  error: ReturnType<typeof accessMethodError>;
+}) {
   return (
     <section id="store-auth" tabIndex={-1} className="scroll-mt-24 space-y-3 md:col-span-2 xl:col-span-3">
       <h3 className="font-bold">Авторизация и регистрация</h3>
@@ -72,8 +84,13 @@ export function CustomerAuthOptions({ value }: { value: CustomerAuthSettings }) 
                 {channel === "website" ? "Сайт магазина" : "Приложение"}
               </h4>
               {groups.map(([key, title, labels]) => (
-                <fieldset key={key} className="mt-5">
+                <fieldset key={key} className="mt-5" aria-describedby={error?.field === channel + "." + key ? "store-auth-error" : undefined}>
                   <legend className="mb-2 text-xs font-bold text-slate-600">{title}</legend>
+                  {error?.field === channel + "." + key && (
+                    <p id="store-auth-error" role="alert" className="mb-2 text-sm font-medium text-rose-700">
+                      {error.message}
+                    </p>
+                  )}
                   <div className="grid gap-2 sm:grid-cols-2">
                     {Object.entries(labels).filter(([method]) => {
                       if (key !== "registration" || method === "email") return true;

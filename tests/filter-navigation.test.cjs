@@ -22,6 +22,33 @@ function load(file, imports, context = {}) {
   return exports;
 }
 
+test("adding a copy button does not make reverted form values look unsaved", () => {
+  let reset, changed;
+  class HTMLInputElement {
+    type = "checkbox";
+    checked = true;
+  }
+  const { useFormChanges } = load("shared/lib/useFormChanges.ts", {
+    "./useUnsavedChanges": { useUnsavedChanges() {} },
+    react: {
+      useRef: current => ({ current }),
+      useState: initial => [initial, value => { changed = value; }],
+      useLayoutEffect: callback => { reset = callback; },
+    },
+  }, { HTMLInputElement, HTMLSelectElement: class {}, HTMLTextAreaElement: class {}, queueMicrotask: fn => fn() });
+  const { bindings } = useFormChanges({});
+  const field = new HTMLInputElement();
+  bindings.ref.current = { elements: [field] };
+  reset();
+  bindings.ref.current.elements.push({ type: "button" });
+  field.checked = false;
+  bindings.onChange();
+  assert.equal(changed, true);
+  field.checked = true;
+  bindings.onChange();
+  assert.equal(changed, false);
+});
+
 test("admin date filters allow open and same-day ranges and explain invalid dates", () => {
   const { dateFilterError } = load("app/(admin-panel)/admin/dateFilterError.ts", {});
   const check = (date_from, date_to) => dateFilterError({ date_from, date_to });

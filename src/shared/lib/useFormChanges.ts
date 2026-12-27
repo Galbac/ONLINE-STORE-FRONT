@@ -9,7 +9,7 @@ function snapshot(form: HTMLFormElement) {
     if (field instanceof HTMLTextAreaElement) return field.value;
     if (!(field instanceof HTMLInputElement) || field.type === "file") return null;
     return field.type === "checkbox" || field.type === "radio" ? field.checked : field.value;
-  }));
+  }).filter(value => value !== null));
 }
 
 export type SaveResult = Promise<boolean | void> | void;

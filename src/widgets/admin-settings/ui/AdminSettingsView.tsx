@@ -13,7 +13,7 @@ import {
 } from "@/entities/admin-settings";
 import { AdminApiError, API_ENDPOINTS } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
-import { CustomerAuthOptions, hasAccessMethods, readCustomerAuth } from "./CustomerAuthOptions";
+import { CustomerAuthOptions, accessMethodError, readCustomerAuth } from "./CustomerAuthOptions";
 import { localizeErrorMessage } from "@/shared/lib/format";
 import { notifySettingsUpdated } from "@/entities/settings";
 import { AddressInput } from "@/features/address-search";
@@ -42,6 +42,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
   const [robokassaIsTest, setRobokassaIsTest] = useState<boolean>(Boolean(initialSettings.robokassa_is_test));
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<ReturnType<typeof accessMethodError>>(null);
   const [isPending, setIsPending] = useState(false);
   const [paymentRevision, setPaymentRevision] = useState(0);
 
@@ -53,13 +54,15 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
     setMessage(null);
     setError(null);
 
-    if (settings.customer_auth && !hasAccessMethods(formData)) {
+    const issue = settings.customer_auth ? accessMethodError(formData) : null;
+    setAuthError(issue);
+    if (issue) {
       setIsPending(false);
-      const auth = document.getElementById("store-auth");
-      const group = auth?.closest("details");
+      const field = event.currentTarget.querySelector<HTMLInputElement>(`input[name="${issue.field}"]`);
+      const group = field?.closest("details");
       if (group) group.open = true;
-      auth?.scrollIntoView({block: "start"});
-      setError("Выберите способы входа и регистрации для каждого канала. Для входа с паролем укажите способ восстановления.");
+      field?.focus({ preventScroll: true });
+      field?.closest("fieldset")?.scrollIntoView({ block: "center" });
       return;
     }
     const payload = getSettingsPayload(formData, settings, schedule);
@@ -113,6 +116,12 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
       <p className="text-sm font-medium text-text-muted lg:hidden">{settings.shop_name} · {settings.default_city}</p>
       <form id="store-info" tabIndex={-1} {...changes.bindings}
         className="shift-settings lg:rounded-lg lg:border lg:border-border lg:bg-bg-primary lg:p-5 lg:shadow-soft"
+        onChange={(event) => {
+          changes.bindings.onChange();
+          setError(null);
+          setMessage(null);
+          if (authError) setAuthError(accessMethodError(new FormData(event.currentTarget)));
+        }}
         onSubmit={changes.submit(handleSubmit)}
       >
         <AdminSection title="Магазин и контакты" icon={Store}>
@@ -227,7 +236,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         </AdminSection>
         {settings.customer_auth && (
           <AdminSection title="Вход и регистрация" icon={KeyRound}>
-            <CustomerAuthOptions value={settings.customer_auth} />
+            <CustomerAuthOptions value={settings.customer_auth} error={authError} />
           </AdminSection>
         )}
         <AdminSection title="Подтверждение телефона" icon={Phone}>

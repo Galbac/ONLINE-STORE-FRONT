@@ -30,7 +30,7 @@ const mobileHome = moduleFor("src/widgets/admin-settings/ui/MobileHomeEditor.tsx
   "@/shared/lib/pwa-install/appStores": moduleFor("src/shared/lib/pwa-install/appStores.ts", {}),
 });
 
-const { getSettingsPayload, hasAccessMethods } = moduleFor("src/widgets/admin-settings/ui/AdminSettingsView.tsx", {
+const { getSettingsPayload, accessMethodError } = moduleFor("src/widgets/admin-settings/ui/AdminSettingsView.tsx", {
   "@/features/address-search": {},
   "@/shared/ui/AdminSection": {},
   "@/shared/lib/useFormChanges": {}, "@/shared/ui/phone-input": {},
@@ -42,7 +42,7 @@ const { getSettingsPayload, hasAccessMethods } = moduleFor("src/widgets/admin-se
   }),
   "./MobileHomeEditor": mobileHome, "./WeeklyScheduleEditor": {}, "@/shared/config": { ROUTES: routes, ...moduleFor("src/shared/config/registration.ts", {}) },
   "@/shared/lib/format/phone": { normalizePhoneNumber: phone => phone ? "+" + phone.replace(/\D/g, "") : "" },
-}, "\nexport { getSettingsPayload, hasAccessMethods };\n");
+}, "\nexport { getSettingsPayload, accessMethodError };\n");
 
 test("admin save never submits document URLs even with legacy settings", () => {
   const data = new FormData();
@@ -192,10 +192,10 @@ test("phone sign-in also enables registration without a second checkbox", () => 
   data.set("website.recovery", "email");
   data.set("app.recovery", "email");
   data.set("app.login", "phone_password");
-  assert.equal(hasAccessMethods(data), false);
+  assert.equal(accessMethodError(data)?.field, "app.registration");
   for (const method of ["sms", "call"]) {
     data.set("app.login", method);
-    assert.equal(hasAccessMethods(data), true);
+    assert.equal(accessMethodError(data), null);
     const auth = plain(getSettingsPayload(data, settings, null).customer_auth);
     assert.deepEqual(auth.app.login, [method]);
     assert.deepEqual(auth.app.registration, [method]);
@@ -208,9 +208,22 @@ test("phone-only login does not require password recovery", () => {
   const data = new FormData();
   data.set("website.login", "call");
   data.set("app.login", "sms");
-  assert.equal(hasAccessMethods(data), true);
+  assert.equal(accessMethodError(data), null);
   data.append("app.login", "phone_password");
-  assert.equal(hasAccessMethods(data), false);
+  assert.equal(accessMethodError(data)?.field, "app.recovery");
   data.set("app.recovery", "sms");
-  assert.equal(hasAccessMethods(data), true);
+  assert.equal(accessMethodError(data), null);
+});
+
+test("access errors identify the first incomplete group and channel", () => {
+  const data = new FormData();
+  for (const [channel, label] of [["website", "сайта"], ["app", "приложения"]]) {
+    for (const [key, method] of [["login", "email_password"], ["registration", "email"], ["recovery", "call"]]) {
+      const error = accessMethodError(data);
+      assert.equal(error.field, channel + "." + key);
+      assert.ok(error.message.includes(label));
+      data.set(error.field, method);
+    }
+  }
+  assert.equal(accessMethodError(data), null);
 });

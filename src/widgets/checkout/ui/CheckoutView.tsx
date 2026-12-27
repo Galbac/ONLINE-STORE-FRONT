@@ -46,7 +46,7 @@ import { Button, Container } from "@/shared/ui";
 import { PhoneVerificationModal } from "@/widgets/profile/ui/PhoneVerificationModal";
 import { checkoutStockIssues, type StockIssue, type StockReport } from "../stockIssues";
 import { StockIssues } from "./StockIssues";
-import { bookingDeadline, canBook, deliveryQuoteState, type DeliveryQuote } from "../deliveryQuote";
+import { bookingDeadline, canBook, deliveryQuoteState, minimumFromError, type DeliveryQuote } from "../deliveryQuote";
 
 interface CheckoutViewProps {
   isRepricing?: boolean;
@@ -236,14 +236,19 @@ export const CheckoutView = ({
         if (active) setQuote({ key: quoteKey, attempt: deliveryRetry, calculation: response });
       } catch (error) {
         if (active) {
-          const message = extractErrorMessage(error, "Не удалось рассчитать стоимость получения заказа.");
-          setQuote({ key: quoteKey, attempt: deliveryRetry, error: message });
+          const minimum = error instanceof ApiError ? minimumFromError(error.data, itemsTotal) : undefined;
+          if (minimum !== undefined) {
+            setQuote({ key: quoteKey, attempt: deliveryRetry, minimum });
+          } else {
+            const message = extractErrorMessage(error, "Не удалось рассчитать стоимость получения заказа.");
+            setQuote({ key: quoteKey, attempt: deliveryRetry, error: message });
+          }
         }
       }
     };
     void loadQuote();
     return () => { active = false; };
-  }, [quoteKey, deliveryType, canCalculate, addressId, pickupId, orderAmount, deliveryRetry]);
+  }, [quoteKey, deliveryType, canCalculate, addressId, pickupId, orderAmount, itemsTotal, deliveryRetry]);
 
   const selectedSlot = useMemo(() => {
     if (slotsData.date !== selectedDate || slotsData.delivery_type !== deliveryType) return null;
@@ -519,7 +524,10 @@ export const CheckoutView = ({
         }
         router.push(`${ROUTES.CHECKOUT_SUCCESS}?${successParams.toString()}`);
       } catch (err: any) {
-        if (err instanceof ApiError && err.status === 403 && err.data?.code === "PHONE_VERIFICATION_REQUIRED") {
+        const minimum = err instanceof ApiError ? minimumFromError(err.data, itemsTotal) : undefined;
+        if (minimum !== undefined) {
+          setQuote({ key: quoteKey, attempt: deliveryRetry, minimum });
+        } else if (err instanceof ApiError && err.status === 403 && err.data?.code === "PHONE_VERIFICATION_REQUIRED") {
           setIsVerifyModalOpen(true);
           setErrorMessage("Необходимо подтвердить номер телефона перед созданием заказа.");
         } else if (err instanceof ApiError && err.status === 409 && err.data?.code === "DELIVERY_PRICE_CHANGED") {

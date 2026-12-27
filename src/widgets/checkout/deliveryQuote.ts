@@ -11,7 +11,17 @@ export function canBook(slot: DeliveryTimeSlotResponse, now = Date.now()) {
 export type DeliveryQuote = { key: string; attempt: number } & (
   | { calculation: DeliveryCalculateResponse; error?: never }
   | { error: string; calculation?: never }
+  | { minimum: number; calculation?: never; error?: never }
 );
+
+export function minimumFromError(data: unknown, itemsTotal: number) {
+  if (!data || typeof data !== "object" || !("code" in data) ||
+    data.code !== "MIN_ORDER_AMOUNT_NOT_MET" || !("min_amount" in data)) return;
+  const value = data.min_amount;
+  if (typeof value !== "number" && typeof value !== "string") return;
+  const minimum = Number(value);
+  return Number.isFinite(minimum) && minimum > itemsTotal ? minimum : undefined;
+}
 
 interface QuoteInput {
   key: string;
@@ -43,7 +53,9 @@ export function deliveryQuoteState({
     calculation,
     error: current?.error,
     outsideZone: calculation?.available === false,
-    minOrderAmount: Number(calculation?.min_order_amount ?? minimum),
+    minOrderAmount: !pending && current && "minimum" in current
+      ? current.minimum
+      : Number(calculation?.min_order_amount ?? minimum),
   };
 }
 

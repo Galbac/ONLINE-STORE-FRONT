@@ -48,6 +48,33 @@ test("below the minimum the checkout skips quotes, retries and zone warnings", (
   assert.equal(state({ itemsTotal: 1000 }).canCalculate, true);
 });
 
+test("a higher minimum applies only to the quoted address, method and amount", () => {
+  const minimum = quoteModule.minimumFromError({ code: "MIN_ORDER_AMOUNT_NOT_MET", min_amount: "1200.50" }, 1000);
+  assert.equal(minimum, 1200.5);
+  const result = { key: base.key, attempt: 0, minimum };
+  const view = state({ result });
+  assert.equal(view.minOrderAmount, 1200.5);
+  assert.equal(view.outsideZone, false);
+  assert.equal(view.pending, false);
+  assert.equal(view.error, undefined);
+  assert.equal(view.calculation, undefined);
+  for (const key of ["pickup", "other address", "new total"]) {
+    assert.equal(state({ result, key }).minOrderAmount, 1000);
+  }
+  assert.equal(state({ result, attempt: 1 }).minOrderAmount, 1000);
+});
+
+test("unrelated errors and invalid minimums keep normal error handling", () => {
+  const minimum = (min_amount, code = "MIN_ORDER_AMOUNT_NOT_MET") =>
+    quoteModule.minimumFromError({ code, min_amount }, 1000);
+  for (const invalid of [0, 1, 1000, "1000.00", "NaN", Infinity, null, [1500], {}, "bad"]) {
+    assert.equal(minimum(invalid), undefined);
+  }
+  assert.equal(minimum("1234", "OTHER"), undefined);
+  assert.equal(minimum(1000.01), 1000.01);
+  assert.equal(quoteModule.minimumFromError(null, 1000), undefined);
+});
+
 test("a retry keeps the original error visible until the new quote arrives", () => {
   for (const attempt of [0, 1]) {
     const view = state({ result: failed, attempt });

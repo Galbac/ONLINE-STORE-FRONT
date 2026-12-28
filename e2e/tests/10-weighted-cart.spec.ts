@@ -65,7 +65,7 @@ for (const scenario of [
       await page.goto('/cart');
       const row = page.locator('article').filter({ has: page.getByRole('link', { name: product.name, exact: true }) }).first();
       await expect(row).toBeVisible();
-      await expect(row.getByRole('status')).toHaveText(`${scenario.min} кг`);
+      await expect(row.getByRole('textbox', { name: `Количество — ${product.name}`, exact: true })).toHaveValue(scenario.min.replace('.', ','));
       if (scenario.min === '1.005') {
         let reject = true;
         await page.route('**/api/cart/items/*', route => route.request().method() === 'PATCH' && reject
@@ -74,7 +74,7 @@ for (const scenario of [
         const plus = row.getByRole('button', { name: `Увеличить количество ${product.name}`, exact: true });
         await plus.click();
         await expect(page.getByText('Количество временно не обновляется', { exact: true }).first()).toBeVisible();
-        await expect(row.getByRole('status')).toHaveText('1.005 кг');
+        await expect(row.getByRole('textbox', { name: `Количество — ${product.name}`, exact: true })).toHaveValue('1,005');
         reject = false;
         let release: () => void = () => {};
         const gate = new Promise<void>(resolve => { release = resolve; });
@@ -98,12 +98,12 @@ for (const scenario of [
         expect(update.request().postDataJSON().quantity).toBe(1.105);
         expect(update.status()).toBe(200);
         expect(Number((await update.json()).cart.items[0].quantity)).toBe(1.105);
-        await expect(row.getByRole('status')).toHaveText('1.105 кг');
+        await expect(row.getByRole('textbox', { name: `Количество — ${product.name}`, exact: true })).toHaveValue('1,105');
         await expect(row.locator('p[aria-live="polite"]')).toHaveText(/11,05\s*₽/);
         await expect(total).toHaveText(/8,84\s*₽/);
         await page.unroute('**/api/cart/summary*');
         await page.reload();
-        await expect(row.getByRole('status')).toHaveText('1.105 кг');
+        await expect(row.getByRole('textbox', { name: `Количество — ${product.name}`, exact: true })).toHaveValue('1,105');
       } else {
         await expect(row.locator('p[aria-live="polite"]')).toHaveText(/0,12\s*₽/);
       }
@@ -142,9 +142,9 @@ for (const scenario of [
         const afterRepeat = await (await page.request.get(cartPath, { headers: userHeaders })).json();
         expect(Number(afterRepeat.items[0].quantity)).toBe(1.005);
         await page.goto('/cart');
-        await expect(row.getByRole('status')).toHaveText('1.005 кг');
+        await expect(row.getByRole('textbox', { name: `Количество — ${product.name}`, exact: true })).toHaveValue('1,005');
         await page.reload();
-        await expect(row.getByRole('status')).toHaveText('1.005 кг');
+        await expect(row.getByRole('textbox', { name: `Количество — ${product.name}`, exact: true })).toHaveValue('1,005');
         await page.unroute('**/api/cart/items/*');
         let rejectDelete = true;
         await page.route('**/api/cart/items/*', route => route.request().method() === 'DELETE' && rejectDelete
@@ -153,7 +153,7 @@ for (const scenario of [
         const remove = row.getByRole('button', { name: `Удалить ${product.name} из корзины`, exact: true });
         await remove.click();
         await expect(page.getByText('Удаление временно недоступно', { exact: true }).first()).toBeVisible();
-        await expect(row.getByRole('status')).toHaveText('1.005 кг');
+        await expect(row.getByRole('textbox', { name: `Количество — ${product.name}`, exact: true })).toHaveValue('1,005');
         rejectDelete = false;
         await page.route('**/api/cart/summary*', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Summary unavailable' }) }));
         const removed = page.waitForResponse(response => response.request().method() === 'DELETE' && new URL(response.url()).pathname.startsWith('/api/cart/items/'));

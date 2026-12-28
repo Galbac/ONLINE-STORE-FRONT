@@ -41,7 +41,13 @@ test('address UI preserves the building and updates warmed admin details after e
       });
     }
     await adminPage.goto('/admin/users/3');
-    const section = adminPage.getByRole('heading', { name: 'Адреса', exact: true }).locator('..');
+    const section = adminPage.locator('details').filter({
+      has: adminPage.locator('summary').filter({ hasText: /^Адреса$/ }),
+    }).filter({ visible: true });
+    if ((adminPage.viewportSize()?.width ?? 1440) < 1024 && await section.getAttribute('open') === null) {
+      await section.locator('summary').click();
+    }
+    await expect(section).toHaveAttribute('open', '');
     await expect(section.locator('article')).toHaveCount(client.length);
     for (const id of owned) {
       const address = client.find((a: { id: number }) => a.id === id);
@@ -51,7 +57,7 @@ test('address UI preserves the building and updates warmed admin details after e
       await expect(card).toContainText(`домофон ${address.intercom}`);
       await expect(card.getByText('По умолчанию', { exact: true })).toHaveCount(address.is_default ? 1 : 0);
     }
-    const count = adminPage.locator('article').filter({ has: adminPage.getByText('Адресов', { exact: true }) });
+    const count = adminPage.locator('article').filter({ has: adminPage.getByText('Адресов', { exact: true }) }).filter({ visible: true });
     await expect(count).toContainText(String(client.length));
   };
   try {

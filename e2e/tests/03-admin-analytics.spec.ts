@@ -10,10 +10,14 @@ async function openAnalytics(page: Page): Promise<AdminAnalyticsResponse> {
     response.request().method() === 'GET' && response.url().includes('/api/admin/dashboard/analytics?'),
   );
   await page.goto('/admin/login');
+  const consent = page.getByRole('button', { name: 'Понятно', exact: true });
+  if (await consent.isVisible()) await consent.click();
   await page.locator('input[name="login"]:visible').fill('+79990000001');
   await page.locator('input[name="password"]:visible').fill('StrongPassword123');
   await page.locator('button[type="submit"]:visible').click();
   await page.waitForURL((url) => url.pathname === '/admin/dashboard');
+  const reports = page.getByRole('button', { name: 'Аналитика и отчёты', exact: true });
+  if ((page.viewportSize()?.width ?? 1440) < 1024) await reports.click();
   const response = await analyticsResponse;
   expect(response.status()).toBe(200);
   return response.json();
@@ -21,7 +25,7 @@ async function openAnalytics(page: Page): Promise<AdminAnalyticsResponse> {
 
 test('admin financial card agrees with API and empty periods show zero bars', async ({ page, consoleErrors }) => {
   const data = await openAnalytics(page);
-  const revenue = page.locator('article').filter({ has: page.getByText('Выручка', { exact: true }) });
+  const revenue = page.getByRole('link').filter({ has: page.getByText('Выручка', { exact: true }) });
   await expect(revenue).toBeVisible();
   const amount = (await revenue.locator('p').nth(1).innerText()).replace(/\s/g, '').replace(/[^\d,.-]/g, '').replace(',', '.');
   expect(Number(amount)).toBeCloseTo(Number(data.financial.net_revenue), 2);
@@ -43,7 +47,7 @@ test('admin financial card agrees with API and empty periods show zero bars', as
 
 test('failed analytics hides old metrics and retries the same period', async ({ page, consoleErrors }) => {
   await openAnalytics(page);
-  const revenue = page.locator('article').filter({ has: page.getByText('Выручка', { exact: true }) });
+  const revenue = page.getByRole('link').filter({ has: page.getByText('Выручка', { exact: true }) });
   await expect(revenue).toBeVisible();
   const route = '**/api/admin/dashboard/analytics?*';
   await page.route(route, (request) => request.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Аналитика временно недоступна' }) }));

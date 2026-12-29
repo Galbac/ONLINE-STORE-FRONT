@@ -29,8 +29,9 @@ test('published rich documents preserve lists, wrapped code, accessible tables a
       expect(saved.status()).toBe(200);
       expect((await saved.json()).content_html).toContain('<table>');
       for (const width of [390, 768, 1440]) {
-        await page.setViewportSize({ width, height: 1000 });
         await page.goto(`/${original.slug}`);
+        await page.setViewportSize({ width, height: 1000 });
+        await page.waitForLoadState('networkidle');
         const article = page.locator('main article');
         await expect(article.locator('h2')).toHaveCount(2);
         const lists = await article.locator('ul,ol').evaluateAll(elements => elements.map(element => ({ tag: element.tagName, style: getComputedStyle(element).listStyleType })));
@@ -66,9 +67,9 @@ test('published rich documents preserve lists, wrapped code, accessible tables a
         await links.nth(1).click();
         await expect(page).toHaveURL(new RegExp(`/${original.slug}#doc-sec-2$`));
         await page.goBack();
-        expect(new URL(page.url()).hash).toBe('');
+        await expect.poll(() => new URL(page.url()).hash).toBe('');
         await page.goForward();
-        expect(new URL(page.url()).hash).toBe('#doc-sec-2');
+        await expect.poll(() => new URL(page.url()).hash).toBe('#doc-sec-2');
         expect(await article.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
         const screenshot = await page.screenshot({ path: testInfo.outputPath(`${original.slug}-${width}-rich.png`), fullPage: true, scale: 'css', animations: 'disabled' });
         expect(screenshot.readUInt32BE(16)).toBeLessThanOrEqual(width + 1);
@@ -95,10 +96,11 @@ test('published rich documents preserve lists, wrapped code, accessible tables a
         expect(screenshot.readUInt32BE(16)).toBeLessThanOrEqual(width + 1);
       }
       await page.emulateMedia({ media: 'screen' });
-      await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto('/admin/legal-documents');
-      await page.locator('main nav button').filter({ has: page.getByText(original.title, { exact: true }) }).click();
-      await expect(page.getByRole('textbox', { name: 'Название документа', exact: true })).toHaveValue(original.title);
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.waitForLoadState('networkidle');
+      await page.locator('main:visible nav:visible button').filter({ has: page.getByText(original.title, { exact: true }) }).click();
+      await expect(page.getByRole('link', { name: 'Открыть на сайте' })).toHaveAttribute('href', '/' + original.slug);
       await page.getByRole('button', { name: 'Предпросмотр', exact: true }).click();
       const preview = page.getByText('Предпросмотр документа на сайте', { exact: true }).locator('..').locator('..').locator('.rich-text-content');
       for (const width of [390, 768, 1440]) {
@@ -133,8 +135,8 @@ test('published rich documents preserve lists, wrapped code, accessible tables a
     }
     expect(consoleErrors.errors).toEqual([]);
   } finally {
-    for (const { slug, title, description, content_html, is_active } of originals) {
-      expect((await page.request.patch(`/api/admin/legal-documents/${slug}`, { headers, data: { title, description, content_html, is_active } })).status()).toBe(200);
+    for (const { slug, description, content_html, is_active } of originals) {
+      expect((await page.request.patch(`/api/admin/legal-documents/${slug}`, { headers, data: { description, content_html, is_active } })).status()).toBe(200);
     }
   }
 });

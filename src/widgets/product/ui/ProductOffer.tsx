@@ -5,6 +5,8 @@ import type { CartItemResponse } from "@/entities/cart";
 import { productApi, type ProductDetailResponse } from "@/entities/product";
 import { ProductPurchaseActions } from "@/features/product-purchase-actions";
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
+import { ProductArticleCopy } from "./ProductArticleCopy";
+import { ProductGallery } from "./ProductGallery";
 import { ProductStoresStock } from "./ProductStoresStock";
 
 interface ProductOfferProps {
@@ -12,11 +14,12 @@ interface ProductOfferProps {
   selectedStoreId: number | undefined;
   initialFavorite: boolean;
   initialCartItem: CartItemResponse | undefined;
+  description: ReactNode;
   children: ReactNode;
 }
 
 export const ProductOffer = ({
-  initialProduct, selectedStoreId, initialFavorite, initialCartItem, children,
+  initialProduct, selectedStoreId, initialFavorite, initialCartItem, description, children,
 }: ProductOfferProps) => {
   const [revision, setRevision] = useState(0);
   const [liveProduct, setLiveProduct] = useState<ProductDetailResponse | null>(null);
@@ -45,35 +48,52 @@ export const ProductOffer = ({
 
   return (
     <>
-      {!product.stores_stock?.some(store => store.store_id === selectedStoreId) && (
-        <p className={hasLowStock || !hasStock ? "mt-6 text-sm font-semibold text-error" : "mt-6 text-sm font-semibold text-success"}>
-          {hasStock ? "В наличии " + formatQuantity(product.stock_quantity) + " " + unitLabel(product.unit) : product.stock_display}
+      <ProductGallery images={product.images} productName={product.name} />
+      <div className="min-w-0">
+        <p className="text-text-secondary mb-3 text-sm">
+          {product.category?.name ?? "Каталог"}
         </p>
-      )}
+        <h1 className="text-text-primary text-2xl leading-tight font-bold break-words sm:text-4xl">
+          {product.name}
+        </h1>
 
-      <ProductUnitInfo product={product} />
-      <ProductStoresStock
-        storesStock={product.stores_stock}
-        initialStoreId={selectedStoreId}
-        unit={unitLabel(product.unit)}
-      />
+        <div className="mt-4 flex items-center gap-2">
+          <ProductArticleCopy
+            article={product.article || product.id.toString().padStart(6, "0")}
+          />
+        </div>
 
-      {children}
+        {!product.stores_stock?.some(store => store.store_id === selectedStoreId) && (
+          <p className={hasLowStock || !hasStock ? "mt-6 text-sm font-semibold text-error" : "mt-6 text-sm font-semibold text-success"}>
+            {hasStock ? "В наличии " + formatQuantity(product.stock_quantity) + " " + unitLabel(product.unit) : product.stock_display}
+          </p>
+        )}
 
-      <ProductPurchaseActions
-        discountPercent={product.discount_percent}
-        initialFavorite={initialFavorite}
-        initialCartItem={initialCartItem}
-        isAvailable={product.is_available}
-        minQuantity={product.min_quantity}
-        oldPrice={product.old_price}
-        price={product.price}
-        productId={product.id}
-        productName={product.name}
-        quantityStep={product.quantity_step}
-        stockQuantity={product.stock_quantity}
-        unit={product.unit}
-      />
+        <ProductUnitInfo product={product} />
+        <ProductStoresStock
+          storesStock={product.stores_stock}
+          initialStoreId={selectedStoreId}
+          unit={unitLabel(product.unit)}
+        />
+
+        {children}
+
+        <ProductPurchaseActions
+          discountPercent={product.discount_percent}
+          initialFavorite={initialFavorite}
+          initialCartItem={initialCartItem}
+          isAvailable={product.is_available}
+          minQuantity={product.min_quantity}
+          oldPrice={product.old_price}
+          price={product.price}
+          productId={product.id}
+          productName={product.name}
+          quantityStep={product.quantity_step}
+          stockQuantity={product.stock_quantity}
+          unit={product.unit}
+        />
+        {description}
+      </div>
     </>
   );
 };

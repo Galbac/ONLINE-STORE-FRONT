@@ -1,7 +1,7 @@
 "use client";
 
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
-import { FormEvent, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -917,6 +917,9 @@ export const CheckoutView = ({
               itemsCount={itemsCount}
               itemsTotal={itemsTotal}
               minOrderAmount={minOrderAmount}
+              onRetryMinimum={canCalculate && !isCalculatingDelivery && !deliveryError
+                ? () => setDeliveryRetry(value => value + 1)
+                : undefined}
               pointsToSpend={pointsToSpend}
               marketingConsent={marketingConsent}
               onMarketingConsentChange={setMarketingConsent}
@@ -1332,6 +1335,7 @@ interface OrderSummaryProps {
   itemsCount: number;
   itemsTotal: number;
   minOrderAmount: number;
+  onRetryMinimum: (() => void) | undefined;
   marketingConsent: boolean;
   onMarketingConsentChange: (value: boolean) => void;
   pointsToSpend: number;
@@ -1355,6 +1359,7 @@ const OrderSummary = ({
   itemsCount,
   itemsTotal,
   minOrderAmount,
+  onRetryMinimum,
   marketingConsent,
   onMarketingConsentChange,
   pointsToSpend,
@@ -1363,13 +1368,10 @@ const OrderSummary = ({
   const feedbackRef = useRef<HTMLDivElement>(null);
   const hasInvalidPromo = Boolean(onRemoveInvalidPromo);
   const stockBlocked = stockIssues.length > 0;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!errorMessage && !noticeMessage) return;
-    const frame = window.requestAnimationFrame(() => {
-      feedbackRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
-      feedbackRef.current?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(frame);
+    feedbackRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    feedbackRef.current?.focus({ preventScroll: true });
   }, [errorMessage, noticeMessage]);
   const finalWithDelivery = Number(summary.final_price) - pointsToSpend + Number(deliveryPrice);
   const freeFrom = !isRepricing && deliveryCalculation.available && deliveryCalculation.free_delivery_from != null ? Number(deliveryCalculation.free_delivery_from) : null;
@@ -1476,7 +1478,7 @@ const OrderSummary = ({
       </div>
 
       {!stockBlocked && itemsTotal < minOrderAmount ? (
-        <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-950">
+        <div role="status" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-950">
           <div className="mb-1 flex items-center gap-1.5 font-bold text-amber-900">
             <AlertCircle size={15} className="shrink-0 text-amber-600" />
             <span>Минимальная сумма заказа — {toPriceFormat(minOrderAmount)}</span>
@@ -1489,12 +1491,16 @@ const OrderSummary = ({
             </strong>
             .
           </p>
-          <Link
-            href={ROUTES.CATALOG}
-            className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 hover:underline"
-          >
-            Добавить товары из каталога →
-          </Link>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 font-bold">
+            <Link href={ROUTES.CATALOG} className="py-2 text-emerald-800 hover:underline">
+              Добавить товары из каталога →
+            </Link>
+            {onRetryMinimum && (
+              <button type="button" onClick={onRetryMinimum} className="py-2 text-amber-950 underline underline-offset-2">
+                Повторить расчёт
+              </button>
+            )}
+          </div>
         </div>
       ) : null}
 
@@ -1515,11 +1521,13 @@ const OrderSummary = ({
       ) : null}
 
       <Button
-        className="mt-5 h-14 w-full cursor-pointer text-base font-bold shadow-md shadow-emerald-700/20"
+        className="mt-5 h-14 w-full cursor-pointer text-base font-bold shadow-md shadow-emerald-700/20 aria-disabled:cursor-wait aria-disabled:opacity-50"
         type="submit"
+        // A background cart check must block submission without dropping keyboard focus.
+        aria-disabled={checkingCart || undefined}
+        onClick={event => { if (checkingCart) event.preventDefault(); }}
         disabled={
           stockBlocked ||
-          checkingCart ||
           isRepricing ||
           isPending ||
           hasInvalidPromo ||

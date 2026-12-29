@@ -1,3 +1,4 @@
+import { openOrderPane, openOrderCancellation } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -42,11 +43,13 @@ test('admin order shows readable synchronization queue states without narrow-car
       orderId = order.id;
       await page.setViewportSize({ width, height: 1000 });
       const verify = async (status: string, label: string) => {
+        await page.waitForLoadState('networkidle');
         await page.reload();
+        await openOrderPane(page, 'Статус');
         await expect(page.getByRole('heading', { name: order.order_number, exact: true })).toBeVisible();
         const detail = await page.request.get(`/api/admin/orders/${order.id}`, { headers });
         expect((await detail.json()).sync_status).toBe(status);
-        await expect(page.locator('main:visible').getByText(label, { exact: true }).first()).toBeVisible();
+        await expect(page.locator('main:visible').getByText(label, { exact: true }).filter({ visible: true }).first()).toBeVisible();
         await expect(page.locator('main:visible')).not.toContainText(status);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
         await page.screenshot({ path: testInfo.outputPath(`sync-${status}-${width}.png`), fullPage: true });
@@ -55,6 +58,7 @@ test('admin order shows readable synchronization queue states without narrow-car
       await page.goto(`/admin/orders/${order.id}`);
       await page.waitForLoadState('networkidle');
       await verify('pending', 'В очереди');
+      await openOrderPane(page, 'Клиент');
       const comments = page.locator('main form').filter({ has: page.locator('[name=internal_comment]') });
       await comments.locator('[name=comment]').fill(`Проверка очереди ${width}`);
       const updated = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/admin/orders/${order.id}`);
@@ -66,6 +70,7 @@ test('admin order shows readable synchronization queue states without narrow-car
       await page.getByRole('button', { name: 'Сменить статус', exact: true }).click();
       expect((await statusUpdated).status()).toBe(200);
       await verify('pending_status_update', 'Ожидает передачи статуса');
+      await openOrderCancellation(page);
       const cancelled = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/admin/orders/${order.id}/cancel`);
       await page.getByRole('button', { name: 'Отменить заказ', exact: true }).click();
       expect((await cancelled).status()).toBe(200);

@@ -1,3 +1,4 @@
+import { openOrderPane } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -88,6 +89,7 @@ test('customer cancellation retries a failed action, updates whole-history count
   await expect(page.locator('main:visible')).toHaveCount(1);
   await expect(page.locator('main:visible')).toContainText(order.order_number);
   await expect(page.locator('main:visible')).toContainText(detail.cancel_reason);
+  await openOrderPane(page, 'Статус');
   const history = page.getByRole('heading', { name: 'История статусов', exact: true }).locator('..');
   await expect(history).toContainText(detail.cancel_reason);
   await page.screenshot({ path: testInfo.outputPath('customer-cancellation-admin.png'), fullPage: true });

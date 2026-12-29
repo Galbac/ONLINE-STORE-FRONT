@@ -23,7 +23,8 @@ function load(file, imports, context = {}) {
 }
 
 test("adding a copy button does not make reverted form values look unsaved", () => {
-  let reset, changed;
+  const layoutEffects = [];
+  let changed;
   class HTMLInputElement {
     type = "checkbox";
     checked = true;
@@ -33,13 +34,13 @@ test("adding a copy button does not make reverted form values look unsaved", () 
     react: {
       useRef: current => ({ current }),
       useState: initial => [initial, value => { changed = value; }],
-      useLayoutEffect: callback => { reset = callback; },
+      useLayoutEffect: callback => { layoutEffects.push(callback); },
     },
   }, { HTMLInputElement, HTMLSelectElement: class {}, HTMLTextAreaElement: class {}, queueMicrotask: fn => fn() });
   const { bindings } = useFormChanges({});
   const field = new HTMLInputElement();
   bindings.ref.current = { elements: [field] };
-  reset();
+  layoutEffects.forEach(effect => effect());
   bindings.ref.current.elements.push({ type: "button" });
   field.checked = false;
   bindings.onChange();
@@ -270,6 +271,67 @@ test("pagination keeps a bounded window, both ends and the selected page", () =>
   assert.deepEqual([...pageNumbers(2, 3)], [1, 2, 3]);
 });
 
+test("live product lists cancel work on server updates, ignore stale loads and preserve the last good data", async () => {
+  const document = new EventTarget();
+  const timers = new Set();
+  const effects = [];
+  const requests = [];
+  let state = null;
+  const { useLiveFallback } = load("shared/lib/hooks/useLiveReload.ts", {
+    react: {
+      useState: () => [state, value => { state = value; }],
+      useEffect: fn => effects.push(fn),
+      useRef: current => ({ current }),
+    },
+  }, {
+    AbortController, document,
+    window: {
+      setTimeout: fn => { timers.add(fn); return fn; },
+      clearTimeout: fn => timers.delete(fn),
+    },
+  });
+  const update = (topic = "catalog") => document.dispatchEvent(
+    Object.assign(new Event("grocery-live"), { detail: new Set([topic]) }),
+  );
+  const flush = () => {
+    assert.equal(timers.size, 1);
+    const [timer] = timers;
+    timers.clear();
+    return timer();
+  };
+  const render = initial => useLiveFallback("catalog coupons", initial, signal =>
+    new Promise((resolve, reject) => requests.push({ signal, resolve, reject })));
+  const original = [1];
+  assert.equal(render(original), original);
+  const cleanup = effects.splice(0).map(fn => fn()).filter(Boolean);
+  update("orders");
+  assert.equal(timers.size, 0);
+  update();
+  cleanup[0]();
+  assert.equal(timers.size, 0);
+  update();
+  update("coupons");
+  const slow = flush();
+  update();
+  assert.ok(requests[0].signal.aborted);
+  const fast = flush();
+  requests[1].resolve([2]);
+  await fast;
+  requests[0].resolve([3]);
+  await slow;
+  assert.deepEqual(render(original), [2]);
+  update();
+  const offline = flush();
+  requests[2].reject(new Error("offline"));
+  await offline;
+  assert.deepEqual(render(original), [2]);
+  assert.deepEqual(render([4]), [4]);
+  update();
+  cleanup.forEach(fn => fn());
+  update();
+  assert.equal(timers.size, 0);
+});
+
 test("catalog automatically appends unique products and stops at the last batch", async () => {
   const calls = [];
   const slots = [];
@@ -277,7 +339,7 @@ test("catalog automatically appends unique products and stops at the last batch"
   let cursor, intersect;
   const noop = () => null;
   const { CatalogProductFeed } = load("widgets/catalog/ui/CatalogProductFeed.tsx", {
-    "@/shared/lib/hooks/useLiveReload": { useLiveReload: () => {} },
+    "@/shared/lib/hooks/useLiveReload": { useLiveReload: () => {}, useLiveFallback: (_, initial) => initial },
     react: {
       useState(initial) {
         const index = cursor++;

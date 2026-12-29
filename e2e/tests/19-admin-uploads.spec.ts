@@ -13,7 +13,7 @@ test('image upload validates content, displays the stored file, survives lookup 
   await page.waitForURL('**/admin/uploads');
   const token = await page.evaluate(() => localStorage.getItem('admin_access_token') || sessionStorage.getItem('admin_access_token'));
   const headers = { Authorization: `Bearer ${token}` };
-  const file = page.locator('input[type=file]');
+  const file = page.locator('main:visible').getByLabel('Загрузить изображение', { exact: true }).or(page.locator('main:visible').getByLabel('Выбрать другой файл', { exact: true }));
   await expect(file).toBeEnabled();
   const upload = page.getByRole('button', { name: 'Загрузить', exact: true });
   let uploadRequests = 0;
@@ -40,8 +40,8 @@ test('image upload validates content, displays the stored file, survives lookup 
     id = saved.id;
     expect(saved.mime_type).toMatch(/^image\//);
     expect(saved.size).toBeGreaterThan(0);
-    await expect(page.getByLabel('ID файла', { exact: true })).toHaveValue(String(id));
-    const information = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Информация о файле', exact: true }) });
+    const information = page.locator('main:visible #media-details');
+    await expect(information.getByRole('heading')).toHaveText('Информация о файле № ' + id);
     await expect(information).toContainText('icon-192x192.png');
     const image = information.locator('img');
     await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -49,24 +49,25 @@ test('image upload validates content, displays the stored file, survives lookup 
     expect(stored.status()).toBe(200);
     expect(stored.headers()['content-type']).toMatch(/^image\//);
     await page.reload();
-    await page.getByLabel('ID файла', { exact: true }).fill(String(id));
-    await page.getByRole('button', { name: 'Найти', exact: true }).click();
+    await page.locator('main:visible').getByPlaceholder('Имя файла').fill('icon-192x192.png');
+    const storedFile = page.locator('main:visible').getByRole('button', { name: new RegExp('icon-192x192.png № ' + id + ' ') });
+    await storedFile.click();
+    await expect(information.getByRole('heading')).toHaveText('Информация о файле № ' + id);
     await expect(information).toContainText('icon-192x192.png');
     await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     await page.screenshot({ path: testInfo.outputPath('stored-image.png'), fullPage: true });
     const removed = page.waitForResponse(response => response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/admin/uploads/${id}`);
-    page.once('dialog', async dialog => {
-      expect(dialog.type()).toBe('confirm');
-      expect(dialog.message()).toContain('Удалить файл из хранилища?');
-      await dialog.accept();
-    });
     await page.getByRole('button', { name: 'Удалить файл', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: /Удалить файл из хранилища/ });
+    await dialog.getByRole('button', { name: 'Удалить', exact: true }).click();
     expect((await removed).status()).toBe(200);
     await expect(information.locator('img')).toHaveCount(0);
     expect((await page.request.get(`/api/uploads/${id}`, { headers })).status()).toBe(404);
     id = undefined;
-    await page.getByRole('button', { name: 'Найти', exact: true }).click();
-    await expect(page.locator('main').getByRole('alert')).toBeVisible();
+    await expect(storedFile).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /^Файлы/ })).toBeVisible();
+    await expect(storedFile).toHaveCount(0);
   } finally {
     if (id !== undefined) await page.request.delete(`/api/admin/uploads/${id}`, { headers });
   }
@@ -95,10 +96,10 @@ test('content manager can upload and inspect images but cannot delete them', asy
     await page.locator('[name=password]:visible').fill('StrongPassword123');
     await page.locator('[type=submit]:visible').click();
     await page.waitForURL('**/admin/uploads');
-    await expect(page.getByRole('button', { name: 'Загрузить', exact: true })).toBeEnabled();
-    await page.getByLabel('ID файла', { exact: true }).fill(String(id));
-    await page.getByRole('button', { name: 'Найти', exact: true }).click();
-    await expect(page.locator('main').getByText('permission-fixture.png', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Загрузить изображение', exact: true })).toBeEnabled();
+    await page.locator('main:visible').getByPlaceholder('Имя файла').fill('permission-fixture.png');
+    await page.locator('main:visible').getByRole('button', { name: new RegExp('permission-fixture.png № ' + id + ' ') }).click();
+    await expect(page.locator('main:visible #media-details')).toContainText('permission-fixture.png');
     await expect(page.getByRole('button', { name: 'Удалить файл', exact: true })).toHaveCount(0);
     const token = await page.evaluate(() => localStorage.getItem('admin_access_token') || sessionStorage.getItem('admin_access_token'));
     expect((await page.request.delete(`/api/admin/uploads/${id}`, { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(403);
@@ -109,7 +110,8 @@ test('content manager can upload and inspect images but cannot delete them', asy
     await expect(page.getByRole('link', { name: 'Создать товар', exact: true })).toHaveCount(0);
     await page.goto('/admin/products/' + productId);
     await expect(page.locator('main [name=name]')).toBeDisabled();
-    await expect(page.locator('main').getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+    await expect(page.locator('main:visible form').filter({ has: page.locator('[name=slug]') })
+      .locator('button[data-quick-save]')).toBeDisabled();
     await expect(page.locator('main button').filter({ hasText: /^Удалить$/ })).toHaveCount(0);
     const removeImages = page.locator('main button[aria-label="Удалить"]');
     for (const button of await removeImages.all()) await expect(button).toBeDisabled();

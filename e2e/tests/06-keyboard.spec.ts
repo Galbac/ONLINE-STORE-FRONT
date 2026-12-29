@@ -6,8 +6,8 @@ test.use({ serviceWorkers: 'block' });
 
 async function login(page: Page) {
   await page.goto('/login?mode=form&next=/profile');
-  await page.locator('input[name="login"]:visible').fill('+79990000003');
-  await page.locator('input[name="password"]:visible').fill('StrongPassword123');
+  await page.getByLabel('Номер телефона', { exact: true }).fill('+79990000003');
+  await page.getByLabel('Пароль', { exact: true }).fill('StrongPassword123');
   await page.locator('button[type="submit"]:visible').click();
   await page.waitForURL(url => url.pathname === '/profile');
 }
@@ -45,6 +45,8 @@ test('login redirects accept internal paths and reject external authorities', ()
 
 test('admin navigation supports keyboard operation and releases the mobile focus trap', async ({ page, isMobile }) => {
   await page.goto('/admin/login');
+  const consent = page.getByRole('button', { name: 'Понятно', exact: true });
+  await consent.click();
   await page.locator('[name=login]:visible').fill('+79990000001');
   await page.locator('[name=password]:visible').fill('StrongPassword123');
   await page.locator('[type=submit]:visible').click();
@@ -71,11 +73,12 @@ test('admin navigation supports keyboard operation and releases the mobile focus
 
 test('loyalty API failure shows an error and retry instead of an invented balance', async ({ page }) => {
   await login(page);
-  await page.route('**/api/profile/loyalty', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Бонусный счёт временно недоступен' }) }));
+  const loyalty = (url: URL) => url.pathname === '/api/profile/loyalty';
+  await page.route(loyalty, route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Бонусный счёт временно недоступен' }) }));
   await page.goto('/profile/loyalty');
   await expect(page.locator('main [role="alert"]')).toContainText('Бонусный счёт временно недоступен');
   await expect(page.getByText('Базовый', { exact: true })).toHaveCount(0);
-  await page.unroute('**/api/profile/loyalty');
+  await page.unroute(loyalty);
   const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/profile/loyalty');
   await page.getByRole('button', { name: 'Повторить загрузку', exact: true }).click();
   expect((await response).status()).toBe(200);

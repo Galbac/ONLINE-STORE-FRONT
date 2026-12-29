@@ -18,7 +18,7 @@ interface CartPageState {
   status: "loading" | "ready" | "error";
 }
 
-export const CartPage = () => {
+export const CartPage = ({ couponId = null }: { couponId?: number | null }) => {
   const selectedStoreId = useStoreBranch((state) => state.selectedStore?.id);
   const pathname = usePathname();
   const router = useRouter();
@@ -47,7 +47,7 @@ export const CartPage = () => {
 
         if (isApiErrorStatus(error, 401)) {
           clearStoredAuth();
-          router.replace(getLoginRedirectHref(pathname || "/cart"));
+          router.replace(getLoginRedirectHref(couponId ? "/cart?coupon=" + couponId : pathname || "/cart"));
           return;
         }
 
@@ -60,13 +60,13 @@ export const CartPage = () => {
     return () => {
       isActive = false;
     };
-  }, [attempt, pathname, router, selectedStoreId]);
+  }, [attempt, pathname, router, selectedStoreId, couponId]);
 
   return (
     <>
       <AuthGuard fallback={<PageLoading />}>
         {state.status === "ready" ? (
-          <CartView initialCart={state.cart} />
+          <CartView key={couponId} initialCart={state.cart} couponId={couponId} />
         ) : state.status === "loading" ? (
           <PageLoading />
         ) : (

@@ -136,6 +136,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
           <Link
             className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
             href={ROUTES.ADMIN_STAFF}
+            prefetch={false}
           >
             <ArrowLeft size={16} />
             Сотрудники

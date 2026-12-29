@@ -16,14 +16,15 @@ test('the deployed service worker displays valid push payloads and safely handle
   });
   for (const [raw, expectedTitle, expectedBody, expectedUrl] of [
     [JSON.stringify({ title: 'Заказ обновлён', body: 'Можно получать', url: '/profile/orders/7' }), 'Заказ обновлён', 'Можно получать', '/profile/orders/7'],
-    ['Обычный текст', 'Супермаркет «Победа»', 'Обычный текст', '/'],
-    ['"JSON строка"', 'Супермаркет «Победа»', 'JSON строка', '/'],
-    ...['null', '[]', '42', 'true', '{}'].map(raw => [raw, 'Супермаркет «Победа»', 'Новое уведомление о вашем заказе', '/']),
+    [JSON.stringify({ title: 'Заходите на дегустацию', body: 'В 14:00 в субботу', data: { url: '/profile/notifications?notice=23' } }), 'Заходите на дегустацию', 'В 14:00 в субботу', '/profile/notifications?notice=23'],
+    ['Обычный текст', 'Победа', 'Обычный текст', '/profile/notifications'],
+    ['"JSON строка"', 'Победа', 'JSON строка', '/profile/notifications'],
+    ...['null', '[]', '42', 'true', '{}'].map(raw => [raw, 'Победа', '', '/profile/notifications']),
   ]) {
     const pending: Promise<unknown>[] = [];
     handlers.get('push')!({ data: { json: () => JSON.parse(raw!), text: () => raw }, waitUntil: (task: Promise<unknown>) => pending.push(task) });
     await Promise.all(pending);
     expect(notifications.at(-1)).toMatchObject({ title: expectedTitle, options: { body: expectedBody, data: { url: expectedUrl } } });
   }
-  expect(notifications).toHaveLength(8);
+  expect(notifications).toHaveLength(9);
 });

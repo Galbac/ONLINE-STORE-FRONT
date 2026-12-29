@@ -7,6 +7,7 @@ const ts = require("typescript");
 
 function guard(askToSave) {
   const cleanups = [];
+  const window = new EventTarget();
   const imports = {
     react: {
       useRef: current => ({ current }),
@@ -18,9 +19,20 @@ function guard(askToSave) {
   const code = fs.readFileSync(path.join(__dirname, "../src/shared/lib/useUnsavedChanges.ts"), "utf8");
   vm.runInNewContext(ts.transpileModule(code, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText, { exports, require: name => imports[name] });
-  return { ...exports, unmount: () => cleanups.forEach(cleanup => cleanup?.()) };
+  }).outputText, { exports, window, require: name => imports[name] });
+  return { ...exports, window, unmount: () => cleanups.forEach(cleanup => cleanup?.()) };
 }
+
+test("refresh warns only while an unsaved editor is mounted", () => {
+  const editor = guard(assert.fail);
+  const refresh = () => editor.window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  editor.useUnsavedChanges(false, assert.fail);
+  assert.equal(refresh(), true);
+  editor.useUnsavedChanges(true, assert.fail);
+  assert.equal(refresh(), false);
+  editor.unmount();
+  assert.equal(refresh(), true);
+});
 
 test("unchanged and unmounted editors do not block navigation", async () => {
   const editor = guard(() => assert.fail("unexpected prompt"));

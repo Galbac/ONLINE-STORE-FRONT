@@ -25,6 +25,14 @@ export const middleware = (request: NextRequest) => {
   }
   const { pathname } = requestUrl;
 
+  if (pathname === ROUTES.REGISTER_VERIFY && (request.method === "GET" || request.method === "HEAD")) {
+    requestUrl.pathname = ROUTES.REGISTER;
+    requestUrl.search = "";
+    return NextResponse.redirect(requestUrl, {
+      headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
+    });
+  }
+
   if (pathname === ROUTES.PAYMENT_SUCCESS || pathname === ROUTES.PAYMENT_FAIL) {
     // A provider return is navigation only. Payment status comes from the order API.
     requestUrl.pathname = ROUTES.PROFILE_ORDERS;

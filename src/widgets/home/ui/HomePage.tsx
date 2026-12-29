@@ -22,12 +22,12 @@ import { deliveryApi } from "@/entities/delivery";
 import { discountApi, type DiscountShortResponse } from "@/entities/discount";
 import { emptyFavoritesResponse, favoriteApi } from "@/entities/favorite";
 import { orderApi } from "@/entities/order";
-import { productApi, type ProductShortResponse } from "@/entities/product";
-import { CatalogCartButton, CatalogFavoriteButton } from "@/features/catalog-product-actions";
+import { productApi } from "@/entities/product";
 import { apiClient, fallbackOnUnauthorized } from "@/shared/api";
 import { ROUTES, STORE_SEO_NAME } from "@/shared/config";
-import { Container, ProductCard, Section } from "@/shared/ui";
+import { Container, Section } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
+import { ProductSection } from "./ProductSection";
 import { QuickRepeatOrderBanner } from "./QuickRepeatOrderBanner";
 
 export const HomePage = async () => {
@@ -77,7 +77,7 @@ export const HomePage = async () => {
 
   return (
     <>
-      <main className="space-y-8 pb-20 md:space-y-12 md:pb-8">
+      <main data-store-id={storeId ?? ""} className="space-y-8 pb-20 md:space-y-12 md:pb-8">
         <h1 className="sr-only md:hidden">Магазин «{STORE_SEO_NAME}»</h1>
         <Container className="hidden pt-6 md:block">
           <Hero
@@ -113,31 +113,27 @@ export const HomePage = async () => {
           </Container>
         ) : null}
 
-        {(popularProducts?.items?.length ?? 0) > 0 ? (
-          <Container>
-            <ProductSection
-              cartProductIds={cartProductIds}
-              favoriteProductIds={favoriteProductIds}
-              products={popularProducts.items}
-              title="Популярные товары"
-              href={ROUTES.CATALOG}
-              badge="Хиты продаж"
-            />
-          </Container>
-        ) : null}
+        <ProductSection
+          source="popular"
+          storeId={storeId}
+          cartProductIds={cartProductIds}
+          favoriteProductIds={favoriteProductIds}
+          products={popularProducts.items}
+          title="Популярные товары"
+          href={ROUTES.CATALOG}
+          badge="Хиты продаж"
+        />
 
-        {(discountedProducts?.items?.length ?? 0) > 0 ? (
-          <Container>
-            <ProductSection
-              cartProductIds={cartProductIds}
-              favoriteProductIds={favoriteProductIds}
-              products={discountedProducts.items}
-              title="Товары со скидкой"
-              href="/catalog?has_discount=true"
-              badge="Выгодные цены"
-            />
-          </Container>
-        ) : null}
+        <ProductSection
+          source="discounted"
+          storeId={storeId}
+          cartProductIds={cartProductIds}
+          favoriteProductIds={favoriteProductIds}
+          products={discountedProducts.items}
+          title="Товары со скидкой"
+          href="/catalog?has_discount=true"
+          badge="Выгодные цены"
+        />
 
         {/* 2-колоночный сплит-блок доставки и самовывоза */}
         <Container>
@@ -156,18 +152,16 @@ export const HomePage = async () => {
           />
         </Container>
 
-        {(newProducts?.items?.length ?? 0) > 0 ? (
-          <Container>
-            <ProductSection
-              cartProductIds={cartProductIds}
-              favoriteProductIds={favoriteProductIds}
-              products={newProducts.items}
-              title="Новинки каталога"
-              href="/catalog?sort=newest"
-              badge="Новые поступления"
-            />
-          </Container>
-        ) : null}
+        <ProductSection
+          source="new"
+          storeId={storeId}
+          cartProductIds={cartProductIds}
+          favoriteProductIds={favoriteProductIds}
+          products={newProducts.items}
+          title="Новинки каталога"
+          href="/catalog?sort=newest"
+          badge="Новые поступления"
+        />
       </main>
       <Footer />
     </>
@@ -348,61 +342,6 @@ const PromoStrip = ({ discounts }: PromoStripProps) => {
         </article>
       ))}
     </section>
-  );
-};
-
-interface ProductSectionProps {
-  title: string;
-  href: string;
-  products: ProductShortResponse[];
-  cartProductIds: Set<number>;
-  favoriteProductIds: Set<number>;
-  badge?: string;
-}
-
-const ProductSection = ({
-  badge,
-  cartProductIds,
-  favoriteProductIds,
-  href,
-  products,
-  title,
-}: ProductSectionProps) => {
-  return (
-    <Section href={href} title={title}>
-      {badge ? (
-        <span className="-mt-3 mb-4 inline-block text-xs font-semibold text-emerald-700">
-          {badge}
-        </span>
-      ) : null}
-      <div className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">
-        {products.slice(0, 8).map((product) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            initialInCart={cartProductIds.has(product.id)}
-            cartControl={
-              <CatalogCartButton
-                className="h-10 w-full font-bold"
-                initialInCart={cartProductIds.has(product.id)}
-                productId={product.id}
-                productName={(product.name ?? "").trim()}
-                minQuantity={product.min_quantity}
-                quantityStep={product.quantity_step}
-                unit={product.unit}
-              />
-            }
-            favoriteControl={
-              <CatalogFavoriteButton
-                initialFavorite={favoriteProductIds.has(product.id)}
-                productId={product.id}
-                productName={(product.name ?? "").trim()}
-              />
-            }
-          />
-        ))}
-      </div>
-    </Section>
   );
 };
 

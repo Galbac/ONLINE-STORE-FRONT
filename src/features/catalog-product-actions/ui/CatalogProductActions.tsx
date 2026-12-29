@@ -256,7 +256,9 @@ export const CatalogFavoriteButton = ({
     e.stopPropagation();
 
     startTransition(async () => {
-      await toggleFavoriteById(productId, productName);
+      const ok = await toggleFavoriteById(productId, productName);
+      const { errorMessage } = useFavoritesStore.getState();
+      if (!ok && errorMessage) toast.error(errorMessage);
     });
   };
 
@@ -271,6 +273,7 @@ export const CatalogFavoriteButton = ({
       type="button"
       disabled={isPending}
       onClick={handleToggleFavorite}
+      aria-pressed={isFavorite}
       aria-label={
         isFavorite ? `Убрать ${productName} из избранного` : `Добавить ${productName} в избранное`
       }

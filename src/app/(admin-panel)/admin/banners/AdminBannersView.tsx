@@ -289,6 +289,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
       else setResult(data);
     } catch (error: unknown) {
       if (signal?.aborted) return;
+      setResult(null);
       setLoadError(getAdminErrorMessage(error, "Не удалось загрузить баннеры"));
     } finally {
       if (!signal?.aborted) setIsLoading(false);
@@ -891,7 +892,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
         </div>
       </section>
 
-      {result?.total === 0 && (
+      {!isLoading && !loadError && result?.total === 0 && (
         <p className="border-border bg-bg-primary text-text-secondary rounded-xl border p-8 text-center text-sm">
           {filtered ? "По выбранным фильтрам баннеров нет" : "Баннеров пока нет"}
         </p>

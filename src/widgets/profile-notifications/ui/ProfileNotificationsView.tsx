@@ -59,6 +59,57 @@ const emptyNotifications: NotificationListResponse = {
 };
 
 export const ProfileNotificationsView = () => {
+  const notice = useSearchParams().get("notice");
+  if (notice === null) return <NotificationList />;
+  return <NotificationDetails key={notice} id={Number(notice)} />;
+};
+
+function NotificationDetails({ id }: { id: number }) {
+  const [message, setMessage] = useState<NotificationResponse>();
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!Number.isSafeInteger(id) || id < 1) {
+      setError("Некорректная ссылка на уведомление.");
+      return;
+    }
+    let active = true;
+    notificationApi.markAsRead(id, getStoredAccessToken()).then(item => {
+      if (!active) return;
+      setMessage(item);
+      window.dispatchEvent(new CustomEvent("customer-notifications-changed"));
+    }).catch(reason => {
+      if (active) setError(extractErrorMessage(reason, "Не удалось открыть уведомление."));
+    });
+    return () => { active = false; };
+  }, [id, retry]);
+
+  return (
+    <main className="bg-bg-primary min-h-[60vh]">
+      <Container className="py-8">
+        <Link href={ROUTES.PROFILE_NOTIFICATIONS} className="text-accent-primary inline-flex min-h-11 items-center gap-2 font-semibold">
+          <ChevronRight size={18} className="rotate-180" /> Все уведомления
+        </Link>
+        {message ? (
+          <article className="bg-bg-secondary mt-4 max-w-2xl space-y-4 rounded-2xl p-5 [overflow-wrap:anywhere] md:p-8">
+            <BellRing size={28} className="text-accent-primary" />
+            <h1 className="text-text-primary text-2xl font-bold">{message.title}</h1>
+            <time dateTime={message.created_at} className="text-text-secondary block text-sm">{formatDateTime(message.created_at)}</time>
+            <p className="whitespace-pre-wrap text-base leading-relaxed">{message.message}</p>
+            {message.order_id && <Link className="text-accent-primary inline-flex min-h-11 items-center font-bold" href={"/profile/orders/" + message.order_id}>Открыть заказ <ChevronRight size={18} /></Link>}
+          </article>
+        ) : error ? (
+          <div role="alert" className="mt-4 space-y-3">
+            <p>{error}</p>
+            <button type="button" className="text-accent-primary min-h-11 font-semibold" onClick={() => { setError(""); setRetry(value => value + 1); }}>Повторить</button>
+          </div>
+        ) : <p role="status">Открываем уведомление…</p>}
+      </Container>
+    </main>
+  );
+}
+
+const NotificationList = () => {
   const [isMounted, setIsMounted] = useState(false);
   const [notifications, setNotifications] = useState<NotificationResponse[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -486,6 +537,7 @@ export const ProfileNotificationsView = () => {
                 </Link>
 
                 <Link
+                  prefetch={false}
                   href={ROUTES.PROFILE_ORDERS}
                   className="min-h-[44px] w-full sm:w-auto px-6 py-2.5 rounded-xl border border-slate-200 hover:border-emerald-300 bg-white hover:bg-emerald-50/50 text-slate-700 hover:text-emerald-700 font-bold text-sm shadow-sm transition-all duration-200 active:scale-[0.98] inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
@@ -606,6 +658,7 @@ const NotificationItem = ({
           )}
           {(notification.order_id != null || notification.type.includes("order")) && (
             <Link
+              prefetch={false}
               href={notification.order_id != null ? ROUTES.PROFILE_ORDER(notification.order_id) : ROUTES.PROFILE_ORDERS}
               className="inline-flex items-center gap-1 font-bold text-emerald-600 hover:text-emerald-700 min-h-[32px]"
             >

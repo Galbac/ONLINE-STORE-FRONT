@@ -25,8 +25,6 @@ import { Container, ProductCard, BackButton } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
 import { ProductReviews } from "@/widgets/product-reviews";
 import { KizlyarDeliveryZonesModal } from "./KizlyarDeliveryZonesModal";
-import { ProductArticleCopy } from "./ProductArticleCopy";
-import { ProductGallery } from "./ProductGallery";
 import { ProductOffer } from "./ProductOffer";
 import { serializeJsonLd } from "../lib/serializeJsonLd";
 
@@ -69,7 +67,6 @@ export const ProductPage = async ({ product, selectedStoreId }: ProductPageProps
   const relatedProducts = similarProducts.items;
   const crossSellItems = crossSellProducts.items || [];
 
-  const displayTitle = product.name;
   const pickupPoint = pickupPoints?.items.find((point) => point.id === selectedStoreId) ?? pickupPoints?.items.find((point) => !point.is_warehouse) ?? null;
   const jsonLd = {
     "@context": "https://schema.org",
@@ -144,7 +141,7 @@ export const ProductPage = async ({ product, selectedStoreId }: ProductPageProps
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
       />
-      <main className="pb-20 md:pb-8">
+      <main data-store-id={selectedStoreId ?? ""} className="pb-20 md:pb-8">
         <ProductViewTracker productId={product.id} />
         <Container className="py-6">
           <div className="mb-4 flex items-center justify-between gap-4">
@@ -157,50 +154,33 @@ export const ProductPage = async ({ product, selectedStoreId }: ProductPageProps
           </div>
 
           <section className="grid grid-cols-1 gap-6 sm:gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(420px,0.95fr)]">
-            <ProductGallery images={product.images} productName={product.name} />
-            <div className="min-w-0">
-              <p className="text-text-secondary mb-3 text-sm">
-                {product.category?.name ?? "Каталог"}
-              </p>
-              <h1 className="text-text-primary text-2xl leading-tight font-bold break-words sm:text-4xl">
-                {displayTitle}
-              </h1>
-
-              <div className="mt-4 flex items-center gap-2">
-                <ProductArticleCopy
-                  article={product.article || product.id.toString().padStart(6, "0")}
-                />
-              </div>
-
-              <ProductOffer
-                key={`${product.id}-${selectedStoreId}`}
-                initialProduct={product}
-                selectedStoreId={selectedStoreId}
-                initialFavorite={favoriteProductIds.has(product.id)}
-                initialCartItem={cart.items.find(item => item.product_id === product.id)}
-              >
-                {product.is_halal === true ? (
-                  <div className="my-3 flex items-center gap-3 rounded-2xl border border-emerald-300/80 bg-emerald-50/80 p-3.5 text-sm font-bold text-emerald-950">
-                    <span lang="ar">حلال</span> Халяль
-                  </div>
-                ) : null}
-
-                {/* Freshness & Trust Guarantee */}
-                <div className="my-4 flex items-center gap-3.5 rounded-2xl border border-emerald-200/60 bg-gradient-to-r from-emerald-50/70 to-teal-50/40 p-4 shadow-2xs">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
-                    <ShieldCheck size={20} />
-                  </span>
-                  <div className="text-xs">
-                    <p className="font-bold text-slate-900">Информация о покупке</p>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                      Условия покупки и возврата указаны в <Link className="underline" href={ROUTES.OFFER}>публичной оферте</Link>.
-                    </p>
-                  </div>
+            <ProductOffer
+              key={`${product.id}-${selectedStoreId}`}
+              initialProduct={product}
+              description={<ProductDescription product={product} deliveryOptions={deliveryOptions} pickupPoint={pickupPoint} />}
+              selectedStoreId={selectedStoreId}
+              initialFavorite={favoriteProductIds.has(product.id)}
+              initialCartItem={cart.items.find(item => item.product_id === product.id)}
+            >
+              {product.is_halal === true ? (
+                <div className="my-3 flex items-center gap-3 rounded-2xl border border-emerald-300/80 bg-emerald-50/80 p-3.5 text-sm font-bold text-emerald-950">
+                  <span lang="ar">حلال</span> Халяль
                 </div>
-              </ProductOffer>
+              ) : null}
 
-              <ProductDescription product={product} deliveryOptions={deliveryOptions} pickupPoint={pickupPoint} />
-            </div>
+              {/* Freshness & Trust Guarantee */}
+              <div className="my-4 flex items-center gap-3.5 rounded-2xl border border-emerald-200/60 bg-gradient-to-r from-emerald-50/70 to-teal-50/40 p-4 shadow-2xs">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                  <ShieldCheck size={20} />
+                </span>
+                <div className="text-xs">
+                  <p className="font-bold text-slate-900">Информация о покупке</p>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                    Условия покупки и возврата указаны в <Link className="underline" href={ROUTES.OFFER}>публичной оферте</Link>.
+                  </p>
+                </div>
+              </div>
+            </ProductOffer>
           </section>
 
           <div id="reviews" className="mt-12 scroll-mt-[var(--store-header-height)]">

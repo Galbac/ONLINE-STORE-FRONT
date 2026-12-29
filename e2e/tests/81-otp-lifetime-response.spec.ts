@@ -10,37 +10,45 @@ test('OTP lifetime uses the API response, survives reload and updates after rese
     localStorage.setItem('grocery_push_banner_dismissed', String(Date.now()));
   });
   let sent = 0;
-  await context.route('**/api/auth/register/send-otp', route => {
+  await context.route('**/api/auth/access-start', route => {
     sent++;
-    return route.fulfill({ json: { email: 'otp-lifetime@example.com', message: 'Код отправлен', expires_in: sent === 1 ? 90 : 42, cooldown_seconds: 60 } });
+    return route.fulfill({ json: {
+      challenge_id: String(sent).repeat(40), call_phone: null,
+      expires_in: sent === 1 ? 90 : 42, resend_after_seconds: 60,
+    } });
   });
-  await page.clock.install();
-  await page.goto('/register');
+  await page.clock.install({ time: new Date() });
+  // Keep Next hydration and the header requests on a running clock.
+  await page.goto('/register', { waitUntil: 'networkidle' });
   const form = page.locator('main:visible form');
-  await form.locator('[name=name]').fill('OTP lifetime audit');
-  const phone = form.locator('[name=phone]');
-  await phone.fill('+79948006789');
-  for (const [name, value] of Object.entries({ email: 'otp-lifetime@example.com', password: 'StrongPassword123', confirmPassword: 'StrongPassword123' })) await form.locator('[name='+name+']').fill(value);
-  await form.locator('#reg-agreement').check();
-  await form.locator('button[type=submit]').click();
-  await page.waitForURL('**/register/verify');
-  await expect(page.locator('main:visible').getByText('Срок действия кода: 90 сек. с момента отправки.', { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('grocery_reg_draft')!).otpExpiresIn)).toBe(90);
-  await page.waitForLoadState('networkidle');
-  await page.reload();
-  await expect(page.locator('main:visible').getByText('Срок действия кода: 90 сек. с момента отправки.', { exact: true })).toBeVisible();
-  await page.clock.runFor(61_000);
-  await page.getByRole('button', { name: 'Отправить код ещё раз', exact: true }).click();
-  await expect(page.locator('main:visible').getByText('Срок действия кода: 42 сек. с момента отправки.', { exact: true })).toBeVisible();
-  expect(sent).toBe(2);
-  await page.waitForLoadState('networkidle');
-  await page.reload();
+  await form.getByRole('textbox', { name: 'Электронная почта' }).fill('otp-lifetime@example.com');
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  await form.getByRole('button', { name: 'Получить код' }).click();
+  await expect(form).toContainText('Код действует ещё 90 с');
+  await form.getByRole('textbox', { name: 'Код подтверждения' }).fill('123456');
+  await page.clock.fastForward(11_000);
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(form).toContainText('Код действует ещё 79 с');
+  await expect(form.getByRole('textbox', { name: 'Код подтверждения' })).toHaveValue('');
+  await expect(form.getByRole('button', { name: 'Повторный запрос через 49 с' })).toBeDisabled();
+  await page.clock.fastForward(50_000);
+  await form.getByRole('button', { name: 'Запросить повторно' }).click();
+  await expect(form).toContainText('Код действует ещё 42 с');
+  await page.reload({ waitUntil: 'networkidle' });
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
-    await expect(page.locator('main:visible').getByText('Срок действия кода: 42 сек. с момента отправки.', { exact: true })).toBeVisible();
-    await expect(page.locator('main:visible')).not.toContainText('10 минут');
+    await expect(form).toContainText('Код действует ещё 42 с');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath('otp-lifetime-'+width+'.png'), fullPage: true });
+    await page.screenshot({ path: testInfo.outputPath('otp-lifetime-' + width + '.png'), fullPage: true });
   }
+  await page.clock.fastForward(43_000);
+  await expect(form).toContainText('Срок действия кода истёк');
+  await expect(form.getByRole('button', { name: 'Продолжить' })).toBeDisabled();
+  await expect(form.getByRole('button', { name: 'Повторный запрос через 17 с' })).toBeDisabled();
+  await page.clock.fastForward(17_000);
+  await expect(form.getByRole('button', { name: 'Запросить повторно' })).toBeEnabled();
+  await page.reload();
+  await expect(form.getByRole('textbox', { name: 'Электронная почта' })).toHaveValue('');
+  expect(sent).toBe(2);
   expect(consoleErrors.errors).toEqual([]);
 });

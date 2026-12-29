@@ -28,8 +28,8 @@ test('successful account deletion clears the HttpOnly browser session before gue
     localStorage.setItem('pwa_dismissed', String(Date.now()));
   });
   await page.goto('/login?mode=form&next=/profile');
-  await page.locator('main:visible [name=login]').fill('+79990000003');
-  await page.locator('main:visible [name=password]').fill('StrongPassword123');
+  await page.getByRole('textbox', { name: 'Номер телефона' }).fill('+79990000003');
+  await page.locator('main:visible input[type=password]').fill('StrongPassword123');
   await page.locator('main:visible [type=submit]').click();
   await page.waitForURL(url => url.pathname === '/profile');
   const refresh = (await context.cookies()).find(cookie => cookie.name === 'grocery_refresh_token');

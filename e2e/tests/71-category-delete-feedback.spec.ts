@@ -8,7 +8,6 @@ test.beforeEach(async ({ page, context, baseURL }) => {
   const token = (await auth.json()).access_token as string;
   await context.addCookies([{ name: 'admin_access_token', value: token, url: new URL(baseURL!).origin }]);
   await context.addInitScript(token => { sessionStorage.setItem('admin_access_token', token); localStorage.setItem('pobeda_cookie_consent', 'accepted'); localStorage.setItem('pwa_dismissed', String(Date.now())); }, token);
-  page.on('dialog', dialog => dialog.accept());
 });
 
 for (const inUse of [false, true]) {
@@ -23,7 +22,7 @@ for (const inUse of [false, true]) {
       const name = 'Category deletion feedback '+suffix;
       let categoryId: number | undefined;
       const products: number[] = [];
-      const form = page.locator('main form').filter({ has: page.locator('[name=meta_title]') });
+      const form = page.locator('main:visible form').filter({ has: page.locator('[name=sort_order]') });
       try {
         const response = await page.request.post('/api/admin/categories', { headers, data: { name, slug: 'category-delete-feedback-'+suffix } });
         expect(response.status()).toBe(201);categoryId = (await response.json()).id;
@@ -42,6 +41,7 @@ for (const inUse of [false, true]) {
         }
         const deleted = page.waitForResponse(response => response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/admin/categories/${categoryId}`);
         await form.getByRole('button', { name: 'Удалить категорию', exact: true }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click();
         expect((await deleted).status()).toBe(inUse ? 409 : 200);
         if (inUse) {
           await expect(form.getByRole('alert')).toContainText('В категории есть товары');

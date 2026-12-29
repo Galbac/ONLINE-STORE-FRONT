@@ -1,3 +1,4 @@
+import { openOrderPane } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 import type { Locator } from '@playwright/test';
 
@@ -76,6 +77,7 @@ test('admin order action errors are announced in the viewport and preserve the r
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/admin/orders/${id}`);
+    await openOrderPane(page, 'Клиент');
     const form = page.locator('main form').filter({ has: page.locator('[name=internal_comment]') });
     await form.locator('[name=internal_comment]').fill('Сохраняемый черновик');
     await form.getByRole('button', { name: 'Сохранить', exact: true }).click();

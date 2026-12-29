@@ -6,8 +6,11 @@ import type {
 } from "../types";
 
 export const legalDocumentApi = {
-  getPublic: async (slug: string): Promise<LegalDocument> => {
-    return apiClient.get<LegalDocument>(API_ENDPOINTS.LEGAL_DOCUMENT.BY_SLUG(slug));
+  getPublic: async (slug: string, signal?: AbortSignal): Promise<LegalDocument> => {
+    return apiClient.get<LegalDocument>(API_ENDPOINTS.LEGAL_DOCUMENT.BY_SLUG(slug), undefined, undefined, {
+      cache: "no-store",
+      ...(signal && { signal }),
+    });
   },
 
   getAdminList: async (accessToken?: string | null): Promise<AdminLegalDocumentListItem[]> => {

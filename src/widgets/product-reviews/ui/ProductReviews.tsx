@@ -174,15 +174,18 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
     startTransition(async () => {
       try {
         setErrorMsg("");
-        await apiClient.post(
+        const data = { rating, text: text.trim(), pros: pros.trim() || null, cons: cons.trim() || null };
+        const review = await apiClient.post<typeof data, { is_approved: boolean }>(
           API_ENDPOINTS.REVIEW.BY_PRODUCT(productId),
-          { rating, text: text.trim(), pros: pros.trim() || null, cons: cons.trim() || null },
+          data,
           { Authorization: `Bearer ${token}` },
         );
         if (typeof window !== "undefined") {
           localStorage.removeItem(`pending_review_${productId}`);
         }
-        setSuccessMsg("Спасибо! Ваш отзыв опубликован.");
+        setSuccessMsg(review.is_approved === false
+          ? "Отзыв сохранён и скрыт от других покупателей."
+          : "Спасибо! Ваш отзыв опубликован.");
         setText("");
         setPros("");
         setCons("");
@@ -266,6 +269,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
             </Link>
           )}
         </div>
+        {successMsg ? <p role="status" className="mt-3 text-sm text-emerald-800">{successMsg}</p> : null}
       </section>
     );
   }

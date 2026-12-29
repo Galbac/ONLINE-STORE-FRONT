@@ -51,9 +51,12 @@ test('inventory summary follows product activation after warmed reads and page r
         await page.goto('/admin/dashboard');
         await page.waitForLoadState('networkidle');
         for (const [label, count] of [['Активных товаров', summary.products.total_active], ['Мало на складе', summary.products.low_stock_count]] as const) {
-          const card = page.locator('article').filter({ has: page.getByText(label, { exact: true }) });
+          const mobile = width < 1024;
+          const title = mobile && label === 'Активных товаров' ? 'Активные товары' : label;
+          const card = page.getByRole('main').getByRole('link').filter({ hasText: title });
           await expect(card).toBeVisible();
-          expect((await card.locator('p').nth(1).innerText()).replace(/\s/g, '')).toBe(String(count));
+          const value = mobile ? card.locator('b') : card.locator('p').nth(1);
+          await expect.poll(async () => (await value.innerText()).replace(/\s/g, '')).toBe(String(count));
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
         await page.screenshot({ path: testInfo.outputPath(`inventory-${width}-${active ? 'active' : 'inactive'}.png`), fullPage: true });

@@ -5,7 +5,8 @@ import { supportRequest } from "@/shared/api/supportSocket";
 import { TicketThread, type Thread } from "./TicketThread";
 import { Select } from "@/shared/ui/select";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { Suspense, useEffect, useRef, useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -28,7 +29,7 @@ import {
 import { ensureAccessToken, extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
 import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
-import { Button, Container } from "@/shared/ui";
+import { AuthGuard, Button, Container, PageLoading } from "@/shared/ui";
 import { useStoreBranch } from "@/entities/delivery";
 import { useDynamicStoreInfo } from "@/entities/settings";
 import { Footer } from "@/widgets/footer";
@@ -87,6 +88,34 @@ interface FeedbackResponsePayload extends Thread {
 }
 
 export default function FeedbackPage() {
+  return <Suspense fallback={<PageLoading />}><FeedbackContent /></Suspense>;
+}
+
+function FeedbackContent() {
+  const ticket = useSearchParams().get("ticket");
+  if (ticket === null) return <FeedbackForm />;
+  const id = Number(ticket);
+  return (
+    <>
+      <AuthGuard fallback={<PageLoading />}>
+        <main className="mx-auto min-h-[65vh] max-w-2xl space-y-4 px-4 py-6 [overflow-wrap:anywhere]">
+          <Link href={ROUTES.FEEDBACK} className="text-accent-primary inline-flex min-h-11 items-center gap-2 font-semibold">
+            <ArrowLeft size={18} /> Связаться с поддержкой
+          </Link>
+          {Number.isSafeInteger(id) && id > 0 ? (
+            <>
+              <h1 className="text-2xl font-bold">Обращение #POB-{String(id).padStart(6, "0")}</h1>
+              <TicketThread key={id} ticketId={id} />
+            </>
+          ) : <p role="alert">Некорректная ссылка на обращение.</p>}
+        </main>
+      </AuthGuard>
+      <Footer />
+    </>
+  );
+}
+
+function FeedbackForm() {
   const { phone: storePhone, phoneHref: storePhoneHref, email: storeEmail, city, workingHours } = useDynamicStoreInfo();
   const point = useStoreBranch(state => state.selectedStore);
   const storeCity = point?.city || city;
@@ -374,7 +403,7 @@ export default function FeedbackPage() {
                   {copyState === "failed" && (
                     <p role="alert" className="text-sm text-rose-700">Не удалось скопировать номер. Выделите его и скопируйте вручную.</p>
                   )}
-                  {submittedTicket.thread ? <TicketThread initial={submittedTicket.thread} /> : (
+                  {submittedTicket.thread ? <TicketThread ticketId={submittedTicket.thread.id} initial={submittedTicket.thread} /> : (
                   <div className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/90 to-indigo-50/50 p-4 sm:p-5 space-y-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-blue-900">
                       <Mail size={16} className="text-blue-600 shrink-0" />

@@ -1,9 +1,9 @@
 "use client";
 
-import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
+import { useLiveFallback, useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
-import { productApi, type ProductListParams, type ProductListResponse } from "@/entities/product";
+import { productApi, type ProductListParams, type ProductListResponse, type ProductSearchParams } from "@/entities/product";
 import { CatalogCartButton, CatalogFavoriteButton } from "@/features/catalog-product-actions";
 import { cn } from "@/shared/config";
 import { ProductCard, type ProductViewMode } from "@/shared/ui";
@@ -15,54 +15,63 @@ let lastVisit: {
   extraPages: ProductListResponse[];
 } | null = null;
 
-interface CatalogProductFeedProps {
+type CatalogProductFeedProps = (
+  | { search: true; params: ProductSearchParams }
+  | { search?: false; params: ProductListParams }
+) & {
   initialProducts: ProductListResponse;
-  params: ProductListParams;
   viewMode: ProductViewMode;
   cartProductIds: number[];
   favoriteProductIds: number[];
-}
+};
 
 export const CatalogProductFeed = ({
   initialProducts,
   params,
+  search,
   viewMode,
   cartProductIds,
   favoriteProductIds,
 }: CatalogProductFeedProps) => {
   const key = JSON.stringify([params, viewMode]);
+  const first = useLiveFallback("catalog coupons", initialProducts, async signal => {
+    const page = search ? await productApi.search(params, signal) : await productApi.getList(params, signal);
+    if (page.page !== initialProducts.page) throw new Error("Неверная страница каталога");
+    return page;
+  });
   const [extraPages, setExtraPages] = useState<ProductListResponse[]>([]);
-  const last = extraPages.at(-1) ?? initialProducts;
-  const hasMore = last.items.length > 0 && last.page < last.pages;
+  const last = extraPages.at(-1) ?? first;
+  const hasMore = !search && last.items.length > 0 && last.page < last.pages;
   const products = useMemo(() => {
-    const byId = new Map(initialProducts.items.map(item => [item.id, item]));
+    const byId = new Map(first.items.map(item => [item.id, item]));
     for (const batch of extraPages) {
       for (const item of batch.items) {
         if (!byId.has(item.id)) byId.set(item.id, item);
       }
     }
     return [...byId.values()];
-  }, [initialProducts, extraPages]);
+  }, [first, extraPages]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const pending = useRef<AbortController | null>(null);
 
   useLayoutEffect(() => {
+    if (search) return;
     const saved = lastVisit;
     lastVisit = null;
     if (!saved || key !== saved.key || history.state?.catalogVisit !== saved.visit) return;
     setExtraPages(saved.extraPages);
     requestAnimationFrame(() => window.scrollTo({ top: saved.top, behavior: "instant" }));
-  }, [key]);
+  }, [key, search]);
 
   const reload = useRef<AbortController | null>(null);
   useEffect(() => () => {
     pending.current?.abort();
     reload.current?.abort();
   }, []);
-  useLiveReload("catalog", () => {
-    if (!extraPages.length) return;
+  useLiveReload("catalog coupons", () => {
+    if (search || !extraPages.length) return;
     reload.current?.abort();
     const controller = new AbortController();
     reload.current = controller;
@@ -77,7 +86,7 @@ export const CatalogProductFeed = ({
   });
 
   const loadMore = useCallback(async () => {
-    if (pending.current || !hasMore) return;
+    if (search || pending.current || !hasMore) return;
     const controller = new AbortController();
     pending.current = controller;
     setLoading(true);
@@ -94,7 +103,7 @@ export const CatalogProductFeed = ({
       pending.current = null;
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [hasMore, last.page, params]);
+  }, [hasMore, last.page, params, search]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -110,7 +119,10 @@ export const CatalogProductFeed = ({
     return () => observer.disconnect();
   }, [error, hasMore, loading, loadMore]);
 
-  const gridClassName = cn(
+  const gridClassName = search ? cn(
+    "mt-4 grid gap-4",
+    viewMode === "grid" ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-1",
+  ) : cn(
     "mt-5 grid gap-3.5 sm:gap-4",
     viewMode === "grid" ? "grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" : "grid-cols-1",
   );
@@ -120,7 +132,7 @@ export const CatalogProductFeed = ({
   return (
     <>
       <div className={gridClassName} aria-busy={loading} onClickCapture={event => {
-        if (!event.metaKey && !event.ctrlKey && event.target instanceof Element && event.target.closest('a[href^="/product/"]')) {
+        if (!search && !event.metaKey && !event.ctrlKey && event.target instanceof Element && event.target.closest('a[href^="/product/"]')) {
           const visit = Date.now();
           history.replaceState({ ...history.state, catalogVisit: visit }, "");
           lastVisit = { visit, key, top: window.scrollY, extraPages };
@@ -134,7 +146,7 @@ export const CatalogProductFeed = ({
             initialInCart={cartIds.has(product.id)}
             cartControl={
               <CatalogCartButton
-                className="h-10 w-full font-bold"
+                {...(!search && { className: "h-10 w-full font-bold" })}
                 initialInCart={cartIds.has(product.id)}
                 productId={product.id}
                 productName={(product.name ?? "").trim()}

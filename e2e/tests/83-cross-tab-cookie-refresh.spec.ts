@@ -47,9 +47,10 @@ test(`${staleStorage ? 'delayed cookie and storage visibility: ' : staleCookie ?
         await tab.waitForLoadState('networkidle');
         expect(await tab.evaluate(() => typeof navigator.locks?.request)).toBe('function');
       }
-      const invalid = 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjB9.audit';
-      await page.evaluate(token => { localStorage.setItem('access_token', token); }, invalid);
-      await context.addCookies([{ name: 'access_token', value: invalid, url: new URL(baseURL!).origin }]);
+      // Reject the first write in each tab at the service boundary. A locally expired
+      // credential would be refreshed proactively before either write was attempted.
+      const invalid = await page.evaluate(() => localStorage.getItem('access_token'));
+      if (!invalid) throw new Error('The customer session is missing');
       if (staleCookie) for (const tab of [page, second]) await tab.evaluate(invalid => {
         let prototype: object | null = document;
         let descriptor: PropertyDescriptor | undefined;
@@ -99,12 +100,10 @@ test(`${staleStorage ? 'delayed cookie and storage visibility: ' : staleCookie ?
       };
       context.on('request', onRequest);context.on('response', onResponse);
       await context.route('**/api/session/refresh', async route => { refreshes++; await bothActions; await route.continue(); });
-      if (delayedUnauthorized) await context.route('**/api/users/marketing-consent', async route => {
+      await context.route('**/api/users/marketing-consent', async route => {
         if (route.request().method() === 'PATCH' && route.request().headers().authorization === 'Bearer ' + invalid) {
-          const delayed = ++invalidRoutes === 2;
-          const response = await route.fetch();
-          if (delayed) await firstWrite;
-          return route.fulfill({ response });
+          if (delayedUnauthorized && ++invalidRoutes === 2) await firstWrite;
+          return route.fulfill({ status: 401, json: { detail: 'Сеанс истёк' } });
         }
         return route.continue();
       });
@@ -116,9 +115,11 @@ test(`${staleStorage ? 'delayed cookie and storage visibility: ' : staleCookie ?
           await expect(tab.locator('main:visible input[type=checkbox]')).toBeChecked({ checked: !baseline });
           await expect(tab.locator('main:visible [role=alert]')).toHaveCount(0);
           await tab.waitForLoadState('networkidle');
+          await expect(tab.locator('html')).toHaveAttribute('data-live', '1');
           await tab.reload();
           await expect(tab.locator('main:visible input[type=checkbox]')).toBeChecked({ checked: !baseline });
           await tab.waitForLoadState('networkidle');
+          await expect(tab.locator('html')).toHaveAttribute('data-live', '1');
           await tab.screenshot({ path: testInfo.outputPath(`cross-tab-${width}-${index}.png`), fullPage: true });
         }
         const actual = await page.request.get('/api/users/me', { headers });
@@ -126,7 +127,7 @@ test(`${staleStorage ? 'delayed cookie and storage visibility: ' : staleCookie ?
         outcomes.push({ width, tabs: 2, delayed_unauthorized: delayedUnauthorized, delayed_cookie_visibility: staleCookie, delayed_storage_visibility: staleStorage, invalid_access_requests: initialRequests, refresh_requests: refreshes, successful_writes: successfulWrites.length, UI_and_API_persistence: true });
       } finally {
         release();releaseDelayed();await context.unroute('**/api/session/refresh');
-        if (delayedUnauthorized) await context.unroute('**/api/users/marketing-consent');
+        await context.unroute('**/api/users/marketing-consent');
         context.off('request', onRequest);context.off('response', onResponse);
       }
     }

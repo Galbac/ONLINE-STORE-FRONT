@@ -7,7 +7,7 @@ import { FoodFields } from "@/shared/ui/food-fields";
 import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
 import { FilePreview, UnitSelect, numberProps } from "@/shared/ui/catalog-fields";
 import { confirmAction } from "@/shared/ui/action-dialog";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ImagePlus, Save, Trash2, X } from "lucide-react";
 import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
@@ -48,6 +48,10 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  useEffect(() => {
+    setImages(sortImages(product.images ?? []));
+  }, [product.images]);
+
   const handleFilesChange = (event: React.ChangeEvent<HTMLInputElement>): void => {
     setSelectedFiles(Array.from(event.target.files ?? []));
     event.target.value = "";
@@ -55,9 +59,8 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>, leaving: boolean) => {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const payload = buildUpdatePayload(formData);
-    const validationMessage = validatePayload(payload);
+    const payload = changes.changed ? buildUpdatePayload(new FormData(event.currentTarget)) : null;
+    const validationMessage = payload ? validatePayload(payload) : null;
 
     setValidationError(validationMessage);
     if (validationMessage) {
@@ -73,16 +76,17 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
         setErrorMessage(null);
         setSuccessMessage(null);
 
-        await adminProductApi.update(product.id, payload, accessToken);
-        await adminProductApi.updateAvailability(
-          product.id,
-          {
-            is_available: payload.is_available ?? product.is_available,
-          },
-          accessToken,
-        );
-
-        await onSaved(leaving);
+        if (payload) {
+          await adminProductApi.update(product.id, payload, accessToken);
+          await adminProductApi.updateAvailability(
+            product.id,
+            {
+              is_available: payload.is_available ?? product.is_available,
+            },
+            accessToken,
+          );
+          await onSaved(leaving);
+        }
         for (let index = 0; index < selectedFiles.length; index += 1) {
           const file = selectedFiles[index];
           if (!file) {
@@ -97,7 +101,9 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
             },
             accessToken,
           );
-          setImages(current => sortImages([...current, uploaded]));
+          setImages(current => current.some(image => image.id === uploaded.id)
+            ? current
+            : sortImages([...current, uploaded]));
           setSelectedFiles(current => current.filter(selected => selected !== file));
         }
 
@@ -376,7 +382,10 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
                     className="border-border flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
                     key={`${file.name}-${file.size}`}
                   >
-                    <FilePreview file={file} />
+                    <div className="min-w-0 flex-1">
+                      <FilePreview file={file} />
+                      <p className="mt-1 text-sm font-medium wrap-anywhere">{file.name}</p>
+                    </div>
                     <span className="text-text-muted shrink-0">{formatFileSize(file.size)}</span>
                   </div>
                 ))}

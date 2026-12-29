@@ -1,3 +1,4 @@
+import { openAdminSection } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -52,7 +53,7 @@ test('admin customer details contain long names and email within the card at eve
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto('/admin/users/3');
-      const card = page.getByRole('heading', { name: 'Данные пользователя', exact: true }).locator('..');
+      const card = await openAdminSection(page, 'Данные пользователя');
       await expect(card).toBeVisible();
       expect(await card.evaluate(element => {
         const box = element.getBoundingClientRect();
@@ -125,7 +126,7 @@ test('profile restores fresh data after returning to an interrupted request', as
 
 test('profile requests private destinations only after navigation', async ({ customer, consoleErrors }) => {
   const { page } = customer;
-  const destinations = ['/profile/change-password', '/profile/loyalty'];
+  const destinations = ['/profile/change-password', '/profile/notifications'];
   const requests: string[] = [];
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
@@ -134,15 +135,15 @@ test('profile requests private destinations only after navigation', async ({ cus
   await page.goto('/profile');
   const main = page.getByRole('main');
   const password = main.locator('a[href="/profile/change-password"]').first();
-  const loyalty = main.locator('a[href="/profile/loyalty"]').first();
+  const notifications = page.locator('a[href="/profile/notifications"]:visible').first();
   await expect(password).toBeVisible();
-  await loyalty.scrollIntoViewIfNeeded();
+  await notifications.scrollIntoViewIfNeeded();
   await page.waitForLoadState('networkidle');
   expect(requests).toEqual([]);
   await password.click();
   await expect(page).toHaveURL(url => url.pathname === '/profile/change-password');
   await expect(page.locator('input[name="current_password"]:visible')).toBeEnabled();
   expect(requests).toContain('/profile/change-password');
-  expect(requests).not.toContain('/profile/loyalty');
+  expect(requests).not.toContain('/profile/notifications');
   expect(consoleErrors.errors).toEqual([]);
 });

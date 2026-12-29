@@ -24,9 +24,11 @@ function fixture(initialCategories, api = {}) {
     addEventListener(type, listener) { this[type] = listener; },
     removeEventListener(type) { delete this[type]; },
   };
+  let reload;
   const effects = [];
   let effectIndex = 0;
   const imports = {
+    "@/shared/lib/hooks/useLiveReload": { useLiveReload: (_, fn) => { reload = fn; } },
     "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({
       page: Number(searchParams.get("page")) || 1, limit: 10, searchParams, setPage, changeLimit: noop,
     }) },
@@ -61,6 +63,7 @@ function fixture(initialCategories, api = {}) {
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText, {
     module, exports: module.exports,
     window: { visualViewport: viewport }, document: { activeElement: input },
+    AbortController,
     FormData: class { constructor(form) { return form; } },
     require: name => { assert.ok(name in imports, name); return imports[name]; },
   });
@@ -85,13 +88,34 @@ function fixture(initialCategories, api = {}) {
   const change = (name, value) => render().find(node => node.props.name === name).props.onChange({ target: { value } });
   const editor = () => render().find(node => node.props.onImageChange).props;
   const refresh = data => { initialCategories = data; render(); };
-  return { refresh, calls, tasks, row, rows, drop, change, render, searchParams, editor, focus, viewport };
+  return { reload: () => reload(), refresh, calls, tasks, row, rows, drop, change, render, searchParams, editor, focus, viewport };
 }
 
 const categories = [
   { id: 11, name: "Первая", sort_order: 0, parent_id: null },
   { id: 12, name: "Вторая", sort_order: 1, parent_id: null },
 ];
+
+test("background category changes update the list without replacing the editor or applying older results", async () => {
+  const requests = [];
+  const f = fixture(categories, {
+    getAll: (token, signal) => new Promise(resolve => requests.push({ token, signal, resolve })),
+  });
+  f.render();
+  f.row(11).props.onEdit(11);
+  await Promise.all(f.tasks);
+  f.render();
+  const old = f.reload();
+  const recent = f.reload();
+  assert.equal(requests[1].token, "test-token");
+  assert.ok(requests[0].signal.aborted);
+  requests[1].resolve([{ ...categories[0], name: "Обновлённая" }, categories[1]]);
+  await recent;
+  requests[0].resolve(categories);
+  await old;
+  assert.equal(f.row(11).props.category.name, "Обновлённая");
+  assert.equal(f.editor().editingCategory.name, "Первая");
+});
 
 test("category editor opens on explicit actions and follows the Android keyboard", async () => {
   const f = fixture(categories);

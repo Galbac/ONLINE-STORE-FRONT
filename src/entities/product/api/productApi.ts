@@ -66,13 +66,13 @@ export const productApi = {
     }, undefined, signal ? { signal } : undefined);
   },
 
-  getPopular: async (storeId?: number): Promise<ProductPopularResponse> => {
+  getPopular: async (storeId?: number, signal?: AbortSignal): Promise<ProductPopularResponse> => {
     return apiClient.get<ProductPopularResponse>(API_ENDPOINTS.PRODUCT.POPULAR, {
       limit: 8,
       period_days: 30,
       in_stock: true,
       store_id: storeId ?? getCurrentStoreId(),
-    });
+    }, undefined, signal ? { signal } : undefined);
   },
 
   getDiscounted: async (storeId?: number): Promise<ProductDiscountedResponse> => {
@@ -85,15 +85,15 @@ export const productApi = {
     });
   },
 
-  getNew: async (storeId?: number): Promise<ProductNewResponse> => {
+  getNew: async (storeId?: number, signal?: AbortSignal): Promise<ProductNewResponse> => {
     return apiClient.get<ProductNewResponse>(API_ENDPOINTS.PRODUCT.NEW, {
       limit: 8,
       in_stock: true,
       store_id: storeId ?? getCurrentStoreId(),
-    });
+    }, undefined, signal ? { signal } : undefined);
   },
 
-  search: async (params: ProductSearchParams = {}): Promise<ProductSearchResponse> => {
+  search: async (params: ProductSearchParams = {}, signal?: AbortSignal): Promise<ProductSearchResponse> => {
     return apiClient.get<ProductSearchResponse>(API_ENDPOINTS.PRODUCT.SEARCH, {
       q: params.q,
       page: params.page ?? 1,
@@ -110,7 +110,7 @@ export const productApi = {
       tag: params.tag,
       article: params.article,
       sort: params.sort ?? "relevance",
-    });
+    }, undefined, signal ? { signal } : undefined);
   },
 
   getBySlug: async (

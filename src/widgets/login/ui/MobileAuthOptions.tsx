@@ -28,12 +28,14 @@ export const MobileAuthOptions = () => {
         <div className="flex w-full flex-col gap-3">
           <Link
             className="flex min-h-14 items-center justify-center rounded-2xl bg-emerald-600 px-6 text-base font-bold text-white transition hover:bg-emerald-700 active:scale-[0.98]"
+            prefetch={false}
             href={`${ROUTES.LOGIN}?mode=form${nextQuery}`}
           >
             Войти
           </Link>
           <Link
             className="flex min-h-14 items-center justify-center rounded-2xl border border-emerald-700 px-6 text-base font-bold text-emerald-700 transition hover:bg-emerald-50 active:scale-[0.98]"
+            prefetch={false}
             href={`${ROUTES.REGISTER}${nextPath ? `?next=${encodeURIComponent(nextPath)}` : ""}`}
           >
             Регистрация

@@ -27,8 +27,9 @@ test('hourly chart renders real zero heights, proportional positive bars and key
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/admin/dashboard');
+    if (width < 1024) await page.getByRole('button', { name: 'Аналитика и отчёты', exact: true }).click();
     for (const date of ['2000-03-01', '2000-03-02']) {
-      await page.locator('button').filter({ has: page.locator('svg.lucide-calendar') }).click();
+      await page.locator('main:visible button[aria-expanded]:visible').filter({ has: page.locator('svg.lucide-calendar') }).click();
       await page.locator('#dashboard-date-from').fill(date);
       await page.locator('#dashboard-date-to').fill(date);
       const received = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/dashboard/analytics' && new URL(response.url()).searchParams.get('date_from') === date);

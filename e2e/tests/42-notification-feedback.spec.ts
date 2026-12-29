@@ -23,6 +23,7 @@ test('Telegram errors and retry results stay inside the submitted card and the v
       reject = true;
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/admin/notifications/settings');
+      await page.locator('main:visible').getByText('Проверка каналов', { exact: true }).click();
       const card = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Тест Telegram', exact: true }) });
       await card.getByRole('textbox', { name: 'Chat ID', exact: true }).fill('audit-chat-e2e');
       const submit = card.getByRole('button', { name: 'Отправить Telegram', exact: true });
@@ -80,6 +81,7 @@ test('concurrent email and Telegram requests keep their own feedback when respon
   });
   await context.route('**/api/admin/notifications/test-telegram', route => route.fulfill({ status: 502, json: { detail: 'Ошибка только Telegram' } }));
   await page.goto('/admin/notifications/settings');
+  await page.locator('main:visible').getByText('Проверка каналов', { exact: true }).click();
   const email = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Тест email', exact: true }) });
   const telegram = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Тест Telegram', exact: true }) });
   try {
@@ -102,5 +104,75 @@ test('concurrent email and Telegram requests keep their own feedback when respon
     expect(emailRequests).toBe(1);
   } finally {
     release();
+  }
+});
+
+test('push campaign text, audience and target are confirmed before dispatch', async ({ page, context }) => {
+  const calls: Array<Record<string, unknown>> = [];
+  await context.route('**/api/admin/notifications/push', route => route.fulfill({ json: {
+    options: { cart_minutes: 120, prices: true, stock: true, loyalty: true, support: true, coupons: true },
+    fcm: true, web: true, devices: 2, browsers: 1, customers: 1, audience: 2, pending: 0, sent: 0, failed: 0,
+  } }));
+  await context.route('**/api/admin/notifications/push/campaign', route => {
+    calls.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202, json: { queued: 2, image: null } });
+  });
+  await page.setViewportSize({ width: 320, height: 670 });
+  await page.goto('/admin/notifications/settings');
+  const form = page.locator('form').filter({ hasText: 'Рассылка покупателям' });
+  const title = form.getByLabel('Заголовок');
+  const message = form.getByLabel('Сообщение');
+  const target = form.getByRole('combobox');
+  const submit = form.getByRole('button', { name: 'Отправить рассылку', exact: true });
+  await expect(title).toHaveValue('');
+  await expect(message).toHaveValue('');
+  await expect(target).toHaveValue('message');
+  await expect(submit).toBeDisabled();
+  const subject = 'Дегустация в пекарне';
+  const text = 'Ждём вас в пятницу к 16 часам.\nМожно прийти с детьми!';
+  await title.fill("🎈".repeat(65));
+  await message.fill("🎉".repeat(180));
+  await expect(submit).toBeEnabled();
+  await expect(title).toHaveValue("🎈".repeat(65));
+  await expect(message).toHaveValue("🎉".repeat(180));
+  await message.fill("🎉".repeat(181));
+  await expect(submit).toBeDisabled();
+  await expect(message).toHaveAttribute("aria-invalid", "true");
+  await title.fill(subject);
+  await message.fill(text);
+  await target.selectOption('product');
+  await expect(submit).toBeDisabled();
+  await target.selectOption('discounts');
+  await submit.click();
+  const dialog = page.getByRole('dialog');
+  for (const value of [subject, text, 'Получателей с согласием — 1', 'Устройств — 2', 'Скидки']) {
+    await expect(dialog).toContainText(value);
+  }
+  await dialog.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(calls).toHaveLength(0);
+  await expect(message).toHaveValue(text);
+  await target.selectOption('message');
+  await submit.click();
+  await expect(dialog).toContainText('Текст уведомления');
+  await dialog.getByRole('button', { name: 'Подтвердить', exact: true }).click();
+  await expect(form.getByRole('status')).toContainText('Добавлено в очередь устройств — 2');
+  expect(calls).toEqual([expect.objectContaining({
+    request_id: expect.any(String), title: subject, body: text, destination: 'message', product_id: null,
+  })]);
+  await expect(title).toHaveValue('');
+  await expect(message).toHaveValue('');
+  await expect(submit).toBeDisabled();
+
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 670 });
+    if (width < 1024) await page.getByLabel('Открыть меню навигации').click();
+    const panel = page.locator('summary[aria-label="Уведомления сотрудника"]:visible');
+    await panel.click();
+    const content = panel.locator('..').locator('div').first();
+    await expect(content).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(content).toBeHidden();
+    if (width < 1024) await page.getByLabel('Закрыть меню').click();
   }
 });

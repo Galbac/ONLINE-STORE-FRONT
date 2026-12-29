@@ -2,7 +2,7 @@
 import { CatalogFavoriteButton } from "@/features/catalog-product-actions";
 
 import { FormEvent, useEffect, useLayoutEffect, useState, useTransition } from "react";
-import Image from "next/image";
+import { Thumbnail } from "@/shared/ui/thumbnail/Thumbnail";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -38,6 +38,7 @@ import { Container, PageLoading } from "@/shared/ui";
 
 interface CartViewProps {
   initialCart?: CartResponse;
+  couponId?: number | null;
 }
 
 const quantityStepByType: Record<string, number> = {
@@ -45,7 +46,7 @@ const quantityStepByType: Record<string, number> = {
   weighted: 0.1,
 };
 
-export const CartView = ({ initialCart }: CartViewProps) => {
+export const CartView = ({ initialCart, couponId }: CartViewProps) => {
   const isHydrated = useIsHydrated();
   const {
     cart,
@@ -65,7 +66,34 @@ export const CartView = ({ initialCart }: CartViewProps) => {
   } = useCartStore();
 
   const [promoCodeInput, setPromoCodeInput] = useState("");
+  const [couponHint, setCouponHint] = useState("");
+  useEffect(() => {
+    if (!couponId) return;
+    let active = true;
+    apiClient.get<{ items: { name: string | null; code: string; min_order_amount: string | null }[] }>(
+      "/api/profile/coupons", { coupon_id: couponId, limit: 1 },
+    ).then(({ items }) => {
+      if (!active) return;
+      const offer = items[0];
+      if (!offer) {
+        setCouponHint("Купон из уведомления больше недоступен.");
+        return;
+      }
+      setPromoCodeInput(current => current || offer.code);
+      const minimum = Number(offer.min_order_amount);
+      setCouponHint((offer.name ? offer.name + " · " : "") + "Промокод " + offer.code
+        + (minimum > 0 ? " на заказ от " + toPriceFormat(minimum) : ""));
+    }).catch(() => {
+      if (active) setCouponHint("Не удалось проверить купон. Обновите страницу или введите промокод вручную.");
+    });
+    return () => { active = false; };
+  }, [couponId]);
   const [promoMessage, setPromoMessage] = useState<string | null>(null);
+  const promoBasis = JSON.stringify([
+    cart.id, cart.final_price,
+    cart.items.map(item => [item.product_id, item.quantity, item.is_available]),
+  ]);
+  useEffect(() => { setPromoMessage(null); }, [promoBasis]);
   const promoEnabled = useStoreSettings((state) => state.settings?.promo_codes_enabled ?? false);
   const [isPending] = useTransition();
 
@@ -99,6 +127,11 @@ export const CartView = ({ initialCart }: CartViewProps) => {
     item => item.product_id === w.product_id && item.stock_warning === w.message,
   ));
   const hasItems = cart.items.length > 0;
+  useEffect(() => {
+    if (hasItems && promoEnabled && (couponId || window.location.hash === "#promo-code")) {
+      document.getElementById("promo-code")?.scrollIntoView({ block: "center" });
+    }
+  }, [couponId, hasItems, promoEnabled]);
   const hasAvailableItems = cart.items.some((item) => item.is_available);
   const appliedPromo = summary.promo_code ?? cart.promo_code?.code ?? null;
 
@@ -113,11 +146,10 @@ export const CartView = ({ initialCart }: CartViewProps) => {
       setPromoMessage("Введите промокод от 2 символов");
       return;
     }
+    setPromoMessage(null);
     const res = await applyPromoCode(code);
-    setPromoMessage(res.message);
-    if (res.success) {
-      setPromoCodeInput("");
-    }
+    if (res.success) setPromoCodeInput("");
+    else setPromoMessage(res.message);
   };
 
   const handleRemovePromo = async () => {
@@ -218,6 +250,7 @@ export const CartView = ({ initialCart }: CartViewProps) => {
               {/* Блок промокода */}
               {(promoEnabled || appliedPromo || cart.promo_code_invalid) && (
                 <section
+                  id="promo-code"
                   aria-labelledby="promo-heading"
                   className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs"
                 >
@@ -225,6 +258,7 @@ export const CartView = ({ initialCart }: CartViewProps) => {
                     Промокод на скидку
                   </h2>
 
+                  {couponHint && <p role="status" className="mb-3 text-sm font-semibold text-emerald-800 [overflow-wrap:anywhere]">{couponHint}</p>}
                   {cart.promo_code_invalid ? (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-950">
                       <p role="status">Промокод больше не действует. Итог пересчитан без него.</p>
@@ -270,7 +304,11 @@ export const CartView = ({ initialCart }: CartViewProps) => {
                         <input
                           type="text"
                           value={promoCodeInput}
-                          onChange={(e) => setPromoCodeInput(e.target.value.toUpperCase())}
+                          onChange={(e) => {
+                            setPromoCodeInput(e.target.value.toUpperCase());
+                            setPromoMessage(null);
+                          }}
+                          aria-describedby={promoMessage ? "promo-message" : undefined}
                           placeholder="Введите промокод"
                           disabled={isBusy}
                           className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 text-sm font-semibold tracking-wider uppercase transition-colors placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none"
@@ -288,7 +326,7 @@ export const CartView = ({ initialCart }: CartViewProps) => {
                   )}
 
                   {promoMessage && !appliedPromo && (
-                    <p className="mt-2.5 text-xs font-medium text-slate-500">{promoMessage}</p>
+                    <p id="promo-message" role="status" className="mt-2.5 text-sm font-medium text-slate-700">{promoMessage}</p>
                   )}
                 </section>
               )}
@@ -335,7 +373,10 @@ export const CartView = ({ initialCart }: CartViewProps) => {
           </div>
         ) : (
           /* Пустое состояние корзины со ссылками на категории */
-          <EmptyCartState />
+          <>
+            {couponHint && <p id="promo-code" role="status" className="mb-4 rounded-xl bg-emerald-50 px-5 py-4 text-center font-bold text-emerald-800 [overflow-wrap:anywhere]">{couponHint}</p>}
+            <EmptyCartState />
+          </>
         )}
       </Container>
     </main>
@@ -404,18 +445,14 @@ const CartItemCard = ({
           aria-label={item.name}
           className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50 shadow-2xs md:size-24"
         >
-          {item.preview_image_url ? (
-            <Image
-              src={item.preview_image_url}
-              alt={item.name}
-              fill
-              unoptimized
-              sizes="112px"
-              className="object-cover transition-transform duration-300 group-hover:scale-105"
-            />
-          ) : (
+          <Thumbnail
+            src={item.preview_image_url}
+            size={96}
+            unoptimized
+            className="transition-transform duration-300 group-hover:scale-105"
+          >
             <ShoppingBag className="size-10 text-emerald-600/70" />
-          )}
+          </Thumbnail>
         </Link>
 
         {/* Название, цена за единицу и наличие */}
@@ -589,6 +626,7 @@ const FreeDeliveryProgressBar = ({
           className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-500 ease-out"
           style={{ width: percent + "%" }}
           role="progressbar"
+          aria-label="Прогресс к бесплатной доставке"
           aria-valuenow={percent}
           aria-valuemin={0}
           aria-valuemax={100}

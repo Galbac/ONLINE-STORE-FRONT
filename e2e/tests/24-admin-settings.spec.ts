@@ -1,3 +1,4 @@
+import { openAdminSection } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -20,7 +21,6 @@ test('general settings changes preserve credentials of both payment providers an
   const original = await (await page.request.get('/api/admin/settings', { headers })).json();
   const fields = ['shop_name', 'phone', 'email', 'address', 'default_city', 'currency', 'delivery_enabled', 'pickup_enabled', 'online_payment_enabled', 'pay_on_delivery_enabled', 'min_order_amount', 'maintenance_mode', 'working_hours', 'schedule', 'payment_provider', 'robokassa_merchant_login', 'robokassa_password_1', 'robokassa_password_2', 'robokassa_is_test', 'yookassa_shop_id', 'yookassa_secret_key'];
   const legalFields = ['privacy_policy_url', 'user_agreement_url', 'personal_data_consent_url'];
-  fields.push(...legalFields);
   const forced = original.robokassa_test_forced;
   expect(typeof forced).toBe('boolean');
   const secrets = ['robokassa_password_1', 'robokassa_password_2', 'yookassa_secret_key'];
@@ -41,13 +41,15 @@ test('general settings changes preserve credentials of both payment providers an
       }
     }
   };
-  const initial = await page.request.patch('/api/admin/settings', { headers, data: { ...credentials, payment_provider: 'yookassa', privacy_policy_url: null } });
+  const initial = await page.request.patch('/api/admin/settings', { headers, data: { ...credentials, payment_provider: 'yookassa' } });
   expect(initial.status()).toBe(200);
   assertCredentials(await initial.json());
   await context.addCookies([{ name: 'admin_access_token', value: token, url: new URL(baseURL!).origin }]);
   await context.addInitScript(token => { if (top === window) { sessionStorage.setItem('admin_access_token', token); localStorage.setItem('pobeda_cookie_consent', 'accepted'); } }, token);
   await page.goto('/admin/settings');
   await page.waitForLoadState('networkidle');
+  await openAdminSection(page, 'Платёжный шлюз');
+  await openAdminSection(page, 'Магазин и контакты');
   const keyInput = page.locator('[name=yookassa_secret_key]');
   await expect(keyInput).toHaveValue('');
   await expect(keyInput).toHaveAttribute('placeholder', 'Значение сохранено');
@@ -63,16 +65,17 @@ test('general settings changes preserve credentials of both payment providers an
   expect(savedResponse.status()).toBe(200);
   for (const key of secrets) expect(savedResponse.request().postDataJSON()).not.toHaveProperty(key);
   assertCredentials(await savedResponse.json());
-  await expect(page.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+  await expect(page.locator('main:visible button[data-quick-save]')).toBeDisabled();
   await expect(page.getByText('Общие настройки сохранены.', { exact: true })).toHaveCount(0);
   for (const key of legalFields) expect(savedResponse.request().postDataJSON()).not.toHaveProperty(key);
   expect(savedResponse.request().postDataJSON()).not.toHaveProperty('robokassa_is_test');
   const current = await (await page.request.get('/api/admin/settings', { headers })).json();
   assertCredentials(current);
-  expect(current.privacy_policy_url).toBeNull();
+  expect(current.privacy_policy_url).toBe('/privacy');
   expect(current.shop_name).toBe(name);
   expect(current.email).toBe('settings-audit@example.com');
   await page.reload();
+  await openAdminSection(page, 'Платёжный шлюз');
   await expect(page.locator('[name=shop_name]')).toHaveValue(name);
   await page.locator('[name=payment_provider]').selectOption('robokassa');
   await expect(page.locator('[name=robokassa_merchant_login]')).toHaveValue(credentials.robokassa_merchant_login);
@@ -122,6 +125,7 @@ test('general settings changes preserve credentials of both payment providers an
   await expect(first).toHaveValue('');
   await expect(clear).toHaveCount(0);
   await page.reload();
+  await openAdminSection(page, 'Платёжный шлюз');
   await expect(first).toHaveAttribute('placeholder', 'Значение сохранено');
   await expect(second).toHaveAttribute('placeholder', 'Введите значение');
   await expect(first).toBeVisible();
@@ -143,6 +147,7 @@ test('general settings changes preserve credentials of both payment providers an
       await page.screenshot({ path: testInfo.outputPath('payment-mode-' + width + '.png'), scale: 'css', animations: 'disabled' });
     }
   }
+  await openAdminSection(page, 'График работы');
   const sunday = page.getByRole('checkbox', { name: 'Выходной день, Воскресенье', exact: true });
   await sunday.check();
   await expect(page.getByLabel('Время открытия: Воскресенье', { exact: true })).toHaveCount(0);
@@ -158,6 +163,7 @@ test('general settings changes preserve credentials of both payment providers an
   for (const day of scheduled.schedule) expect(day).toMatchObject({ open_time: '00:00', close_time: '24:00', is_day_off: false });
   expect(scheduled.working_hours).toBe('Круглосуточно (24/7)');
   await page.reload();
+  await openAdminSection(page, 'График работы');
   await expect(page.getByRole('textbox', { name: 'Время закрытия: Понедельник', exact: true })).toHaveValue('24:00');
   await page.goto('/privacy');
   await expect(page.locator('a[href="mailto:settings-audit@example.com"]').last()).toBeVisible();

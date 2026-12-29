@@ -226,11 +226,7 @@ export const useCartStore = create<CartState>()(
           return { success: true, message: response.message || "Промокод применен" };
         } catch (error: unknown) {
           const message = extractErrorMessage(error, "Не удалось применить промокод");
-          set({
-            pendingAction: null,
-            errorMessage: message,
-          });
-          toast.error(message);
+          set({ pendingAction: null });
           return { success: false, message };
         }
       },

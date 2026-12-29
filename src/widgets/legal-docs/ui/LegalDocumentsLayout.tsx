@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, useEffect, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, FileText, ShieldCheck } from "lucide-react";
 import { useDynamicStoreInfo } from "@/entities/settings";
@@ -85,11 +84,9 @@ export function LegalDocumentsLayout({ children }: { children: ReactNode }) {
             {LEGAL_DOCS_NAV.map((navItem) => {
               const isActive = navItem.slug === current?.slug;
               return (
-                <Link
-                  prefetch={false}
+                <a
                   key={navItem.slug}
                   href={navItem.href}
-                  scroll={false}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
                     "inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-all active:scale-95",
@@ -111,7 +108,7 @@ export function LegalDocumentsLayout({ children }: { children: ReactNode }) {
                       {navItem.badge}
                     </span>
                   )}
-                </Link>
+                </a>
               );
             })}
           </div>
@@ -133,11 +130,9 @@ export function LegalDocumentsLayout({ children }: { children: ReactNode }) {
                 {LEGAL_DOCS_NAV.map((item) => {
                   const isCurrent = item.slug === current?.slug;
                   return (
-                    <Link
-                      prefetch={false}
+                    <a
                       key={item.slug}
                       href={item.href}
-                      scroll={false}
                       aria-current={isCurrent ? "page" : undefined}
                       className={cn(
                         "group flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors",
@@ -168,7 +163,7 @@ export function LegalDocumentsLayout({ children }: { children: ReactNode }) {
                           {item.badge}
                         </span>
                       )}
-                    </Link>
+                    </a>
                   );
                 })}
               </nav>

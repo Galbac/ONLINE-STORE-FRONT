@@ -2,7 +2,7 @@ import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
 
-test('legal document switches and reloads protect unsaved drafts and discard only on confirmation', async ({ page, context, baseURL, consoleErrors }) => {
+test('legal document switches and reloads protect unsaved drafts and discard only on confirmation', async ({ page, context, baseURL, browserName, consoleErrors }) => {
   test.setTimeout(90000);
   const response = await page.request.post('/api/auth/login', { data: { login: '+79990000001', password: 'StrongPassword123' } });
   expect(response.status()).toBe(200);
@@ -20,37 +20,47 @@ test('legal document switches and reloads protect unsaved drafts and discard onl
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/admin/legal-documents');
     await page.waitForLoadState('networkidle');
-    const title = page.getByRole('textbox', { name: 'Название документа', exact: true });
-    const tabs = page.locator('main nav');
-    await expect(title).toBeVisible();
-    const initial = await title.inputValue();
+    const description = page.getByRole('textbox', { name: 'Краткое описание документа', exact: true });
+    const tabs = page.locator('main:visible nav:visible');
+    await expect(description).toBeVisible();
+    const initial = await description.inputValue();
     const selected = await tabs.locator('[aria-pressed=true]').innerText();
     const draft = `Unsaved legal draft ${width}`;
-    await title.fill(draft);
-    const dialogs: string[] = [];
-    const dismiss = async (dialog: import('@playwright/test').Dialog) => { dialogs.push(dialog.type()); await dialog.dismiss(); };
-    page.on('dialog', dismiss);
-    await tabs.locator('[aria-pressed=false]').first().click();
-    await expect(title).toHaveValue(draft);
-    expect(await tabs.locator('[aria-pressed=true]').innerText()).toBe(selected);
-    expect(dialogs).toEqual(['confirm']);
-    await tabs.locator('[aria-pressed=true]').click();
-    expect(dialogs).toEqual(['confirm']);
-    const beforeUnload = page.waitForEvent('dialog', { timeout: 5000 });
-    await page.getByRole('textbox', { name: 'Название документа', exact: true }).click();
-    const reload = page.reload({ timeout: 2000 }).then(() => false, () => true);
-    expect((await beforeUnload).type()).toBe('beforeunload');
-    expect(await reload).toBe(true);
-    await expect(title).toHaveValue(draft);
-    page.off('dialog', dismiss);
-    await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
-    await expect(title).toHaveValue(initial);
-    await title.fill(draft);
-    page.once('dialog', dialog => dialog.accept());
+    await description.fill(draft);
+    const dialog = page.getByRole('dialog', { name: 'Сохранить изменения?' });
     const other = tabs.locator('[aria-pressed=false]').first();
     const otherTitle = await other.innerText();
     await other.click();
-    await expect(title).toHaveValue(otherTitle);
+    await dialog.getByRole('button', { name: 'Остаться' }).click();
+    await expect(description).toHaveValue(draft);
+    await expect(tabs.locator('[aria-pressed=true]')).toHaveText(selected);
+    await tabs.locator('[aria-pressed=true]').click();
+    await expect(dialog).toHaveCount(0);
+    if (browserName === 'chromium') {
+      const beforeUnload = page.waitForEvent('dialog', { timeout: 5000 });
+      const reload = page.reload({ timeout: 3000 }).then(() => false, () => true);
+      const warning = await beforeUnload;
+      await warning.dismiss();
+      expect(warning.type()).toBe('beforeunload');
+      expect(await reload).toBe(true);
+    } else {
+      expect(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(false);
+    }
+    await expect(description).toHaveValue(draft);
+    const reset = page.getByRole('button', { name: 'Сбросить', exact: true });
+    await reset.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Отмена' }).click();
+    await expect(description).toHaveValue(draft);
+    await reset.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить' }).click();
+    await expect(description).toHaveValue(initial);
+    expect(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
+    await description.fill(draft);
+    await other.click();
+    await dialog.getByRole('button', { name: 'Уйти без сохранения' }).click();
+    await expect(tabs.locator('[aria-pressed=true]')).toHaveText(otherTitle);
+    await expect(description).toBeVisible();
+    await expect(description).not.toHaveValue(draft);
     await expect(page.getByRole('button', { name: 'Сбросить', exact: true })).toHaveCount(0);
     await page.reload();
     await page.waitForLoadState('networkidle');

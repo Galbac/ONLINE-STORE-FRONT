@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { ROUTES } from "@/shared/config";
 import { supportRequest } from "@/shared/api/supportSocket";
 
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
@@ -122,7 +124,7 @@ function AttachmentPreview({feedbackId, attachment}: {feedbackId: number; attach
   </div>;
 }
 
-export default function AdminFeedbackView() {
+export default function AdminFeedbackView({ ticket }: { ticket: number | undefined }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [result, setResult] = useState<FeedbackPage | null>(null);
@@ -137,12 +139,12 @@ export default function AdminFeedbackView() {
   const replyTooShort = Array.from(replyText.trim()).length < 2;
 
   const { page, setPage, limit, changeLimit, searchParams } = useListPagination();
-  const [filters, setFilters] = useState<typeof initialFilters>(() => readFilters(searchParams));
+  const [filters, setFilters] = useState<typeof initialFilters>(() => ticket ? initialFilters : readFilters(searchParams));
   const invalidDates = Boolean(filters.from && filters.to && filters.from > filters.to);
   const visible = invalidDates ? [] : result?.items ?? [];
   const counts = invalidDates ? {} : result?.status_counts ?? {};
   const matchingCount = Object.values(counts).reduce((sum, n) => sum + n, 0);
-  const pagination = !invalidDates && (
+  const pagination = !ticket && !invalidDates && (
     <Pagination label="Страницы обращений" page={result?.page ?? page} pages={result?.pages ?? 0}
       disabled={isLoading || isPending} limit={result?.limit ?? limit} onLimitChange={changeLimit} onPageChange={setPage} keepPosition />
   );
@@ -166,7 +168,7 @@ export default function AdminFeedbackView() {
     setErrorMessage(null);
     try {
       const data = await supportRequest<FeedbackPage>("staff_list", token, {
-        page, limit, ...feedbackParams(filters),
+        page, limit, feedback_id: ticket, ...feedbackParams(filters),
       });
       if (signal?.aborted) return;
       if (page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
@@ -178,7 +180,7 @@ export default function AdminFeedbackView() {
     } finally {
       if (!signal?.aborted) setIsLoading(false);
     }
-  }, [page, limit, filters, invalidDates, setPage]);
+  }, [page, limit, filters, invalidDates, setPage, ticket]);
 
   useListRequest(loadFeedback, false, filters.search ? 250 : 0, revision);
 
@@ -239,7 +241,8 @@ export default function AdminFeedbackView() {
       {errorMessage ? <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700"><p>{errorMessage}</p><Button disabled={isLoading || isPending} variant="secondary" onClick={() => void loadFeedback()}>Повторить загрузку</Button></div> : null}
       {isLoading && !result ? <p role="status" className="sr-only">Загрузка обращений…</p> : null}
 
-      {(result?.overall_total ?? 0) > 0 && (
+      {ticket && <Link className="text-accent-primary inline-flex min-h-11 items-center text-sm font-semibold" href={ROUTES.ADMIN_FEEDBACK}>Показать все обращения</Link>}
+      {!ticket && (result?.overall_total ?? 0) > 0 && (
         <section id="feedback-filters" aria-busy={isLoading} aria-label="Фильтры обращений" className="scroll-mt-24 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
           <div className="flex flex-wrap gap-2">
             {STATUS_OPTIONS.map(([status, label]) => (
@@ -426,7 +429,7 @@ export default function AdminFeedbackView() {
             </article>
           ))
         ) : isLoading && !result ? null : (
-          <div className="py-12 text-center text-xs text-slate-400">{(result?.overall_total ?? 0) > 0 ? "По выбранным фильтрам обращений нет" : errorMessage ? "Данные обращений недоступны" : "Обращений пока нет"}</div>
+          <div className="py-12 text-center text-xs text-slate-400">{ticket && !errorMessage ? "Обращение из уведомления недоступно." : (result?.overall_total ?? 0) > 0 ? "По выбранным фильтрам обращений нет" : errorMessage ? "Данные обращений недоступны" : "Обращений пока нет"}</div>
         )}
       </div>
       {pagination}

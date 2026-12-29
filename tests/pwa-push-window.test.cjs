@@ -82,3 +82,16 @@ test("push shows the campaign photo over HTTPS and preserves the product link", 
   assert.equal(shown[0].options.data.url, "/product/apple");
   assert.equal(shown[1].options.image, undefined);
 });
+
+test("links retain the selected message, ticket, order and coupon across roles", async () => {
+  for (const route of ["/profile/notifications?notice=32", "/feedback?ticket=14", "/cart?coupon=9#promo-code"]) {
+    const target = origin + route;
+    assert.deepEqual(await fixture(["/admin/orders/8", "/profile/notifications?notice=2"])(route), [
+      ["close"], ["navigate", "/profile/notifications?notice=2", target], ["focus", target],
+    ]);
+  }
+  for (const route of ["/admin/feedback?ticket=55", "/admin/orders/assembly?order=3", "/admin/orders/courier?order=8"]) {
+    assert.deepEqual(await fixture(["/profile", "/admin/orders/7"])(route), [["close"], ["open", origin + route]]);
+    assert.deepEqual(await fixture(["/profile", route])(route), [["close"], ["focus", route]]);
+  }
+});

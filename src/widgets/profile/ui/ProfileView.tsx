@@ -81,7 +81,7 @@ export const ProfileView = ({ profile, user: initialUser }: ProfileViewProps) =>
     <main className="bg-bg-primary min-h-[70vh] animate-in fade-in-0 duration-200">
       <Container className="py-4 md:py-8">
         <nav className="text-text-secondary mb-8 hidden items-center gap-2 text-sm lg:flex">
-          <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
+          <Link className="hover:text-accent-primary" href={ROUTES.HOME} prefetch={false}>
             Главная
           </Link>
           <span>/</span>
@@ -457,6 +457,7 @@ const StatsCard = ({ stats, lastOrderDate }: StatsCardProps) => {
           </p>
           <Link
             href={ROUTES.CATALOG}
+            prefetch={false}
             className="mt-5 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 text-xs font-bold text-white shadow-sm shadow-emerald-700/20 hover:bg-emerald-700 active:scale-95 transition"
           >
             Перейти в каталог

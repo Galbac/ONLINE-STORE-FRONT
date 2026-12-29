@@ -118,7 +118,31 @@ test('checkout removes an invalid promo explicitly, handles removal failure and 
       const submit = summary.getByRole('button', { name: 'Создать заказ', exact: true });
       await expect(submit).toBeEnabled();
       await expect(notice).toBeFocused();
-      await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+      const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+      if (width === 390) {
+        const matchesCart = (url: URL) => url.pathname === '/api/cart';
+        let resume!: () => void;
+        const gate = new Promise<void>(resolve => { resume = resolve; });
+        await page.route(matchesCart, async route => { await gate; await route.continue(); });
+        try {
+          const request = page.waitForRequest(req => matchesCart(new URL(req.url())));
+          await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+          await request;
+          await expect(submit).toBeDisabled();
+          await page.keyboard.press(tab);
+          await expect(submit).toBeFocused();
+          const prior = orderAttempts;
+          await page.keyboard.press('Enter');
+          expect(orderAttempts).toBe(prior);
+          await expect(notice).toBeVisible();
+        } finally {
+          resume();
+          await page.unroute(matchesCart);
+        }
+      } else {
+        await page.keyboard.press(tab);
+      }
+      await expect(submit).toBeEnabled();
       await expect(submit).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(summary.getByRole('alert')).toContainText('Контрольный запрос после восстановления');

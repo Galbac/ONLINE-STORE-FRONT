@@ -40,11 +40,23 @@ for (const method of ['delivery', 'pickup'] as const) {
     await context.route('**/api/orders', route => { orders += 1; return route.fulfill({ status: 400, json: { detail: 'Неожиданное создание заказа' } }); });
     await page.goto('/checkout');
     const submit = page.getByRole('button', { name: 'Создать заказ', exact: true });
+    if (method === 'pickup') {
+      await expect(page.getByRole('heading', { name: 'Сейчас нет доступных способов получения' })).toBeVisible();
+      await expect(page.getByText('Товары остались в корзине.', { exact: false })).toBeVisible();
+      await expect(submit).toHaveCount(0);
+      await page.getByRole('button', { name: 'Обновить страницу' }).click();
+      await page.waitForLoadState('networkidle');
+      await expect(page.getByRole('heading', { name: 'Сейчас нет доступных способов получения' })).toBeVisible();
+      expect(quotes).toEqual([]);
+      expect(orders).toBe(0);
+      expect(consoleErrors.errors).toEqual([]);
+      return;
+    }
     await expect(submit).toBeVisible();
     await page.waitForLoadState('networkidle');
     expect(quotes).toEqual([]);
     await expect(submit).toBeDisabled();
-    await expect(page.getByRole('status').filter({ hasText: method === 'delivery' ? 'Добавьте или выберите адрес доставки.' : 'Выберите пункт самовывоза.' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Добавьте или выберите адрес доставки.' })).toBeVisible();
     expect(quotes).toEqual([]);
     expect(orders).toBe(0);
     expect(consoleErrors.errors).toEqual([]);

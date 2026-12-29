@@ -8,18 +8,19 @@ import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 
 export interface Thread {
   id: number;
+  subject: string;
+  message: string;
   status: string;
   replies: { id: number; message: string; from_support: boolean }[];
 }
 
-export function TicketThread({ initial }: { initial: Thread }) {
+export function TicketThread({ initial, ticketId }: { initial?: Thread; ticketId: number }) {
   const [thread, setThread] = useState(initial);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [revision, setRevision] = useState(0);
   const sequence = useRef(0);
-  const ticketId = initial.id;
   const refresh = () => setRevision(n => n + 1);
   useLiveReload("support", refresh);
 
@@ -36,11 +37,22 @@ export function TicketThread({ initial }: { initial: Thread }) {
     return () => controller.abort();
   }, [ticketId, revision]);
 
+  if (!thread) return error ? (
+    <div role="alert">
+      <p>{error}</p>
+      <button type="button" className="text-accent-primary min-h-11 font-bold" onClick={() => { setError(""); refresh(); }}>Повторить</button>
+    </div>
+  ) : <p role="status">Загружаем переписку…</p>;
+
   return (
     <section className="space-y-3 rounded-2xl border border-slate-200 p-4" aria-label="Переписка с поддержкой">
       <div className="flex items-center justify-between gap-2 text-sm">
         <strong>{thread.status === "resolved" ? "Решено" : thread.status === "in_progress" ? "В работе" : "Обращение принято"}</strong>
         <button type="button" className="min-h-11 font-semibold text-emerald-700" onClick={refresh}>Обновить</button>
+      </div>
+      <div className="rounded-xl bg-emerald-50 p-3">
+        <h2 className="font-bold">{thread.subject}</h2>
+        <p className="mt-1 whitespace-pre-wrap text-sm">{thread.message}</p>
       </div>
       <div aria-live="polite" className="space-y-2">
         {thread.replies.map(reply => (
@@ -58,7 +70,7 @@ export function TicketThread({ initial }: { initial: Thread }) {
         setError("");
         try {
           const updated = await supportRequest<Thread>("reply", (await ensureAccessToken()) ?? "", { message: draft.trim() }, ticketId);
-          setThread(current => current.replies.length > updated.replies.length ? current : updated);
+          setThread(current => current && current.replies.length > updated.replies.length ? current : updated);
           setDraft("");
           refresh();
         } catch (reason) {

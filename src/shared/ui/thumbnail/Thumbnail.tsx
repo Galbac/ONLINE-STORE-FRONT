@@ -8,9 +8,11 @@ interface ThumbnailProps {
   size: number;
   children: ReactNode;
   fit?: "contain" | "cover";
+  className?: string;
+  unoptimized?: boolean;
 }
 
-export const Thumbnail = ({ src, size, children, fit = "cover" }: ThumbnailProps) => {
+export const Thumbnail = ({ src, size, children, fit = "cover", className = "", unoptimized = false }: ThumbnailProps) => {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const url = src?.trim();
 
@@ -19,7 +21,8 @@ export const Thumbnail = ({ src, size, children, fit = "cover" }: ThumbnailProps
   return (
     <Image
       alt=""
-      className={fit === "contain" ? "size-full object-contain" : "size-full object-cover"}
+      className={["size-full", fit === "contain" ? "object-contain" : "object-cover", className].join(" ").trim()}
+      unoptimized={unoptimized}
       width={size}
       height={size}
       src={url}

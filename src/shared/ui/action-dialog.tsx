@@ -20,7 +20,7 @@ function ask(message: string, initial?: string) {
       <form method="dialog" className="space-y-5" ref={element => {
         if (element && !dialog.open) dialog.showModal();
       }}>
-        <p className="text-base font-bold">{message}</p>
+        <p className="whitespace-pre-line text-base font-bold [overflow-wrap:anywhere]">{message}</p>
         {initial !== undefined && <input aria-label="Ссылка" autoFocus defaultValue={initial} className="w-full rounded-lg border p-3" />}
         <div className="flex justify-end gap-3 text-sm font-bold">
           <button type="button" className="rounded-xl border px-4 py-2" onClick={() => dialog.close()}>Отмена</button>

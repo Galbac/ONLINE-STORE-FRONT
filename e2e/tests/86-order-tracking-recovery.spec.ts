@@ -1,4 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test';
+import { findOrderFixture } from '../helpers/order-fixture';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -10,18 +11,7 @@ async function prepare(page: Page, context: BrowserContext, baseURL: string) {
   expect(login.status()).toBe(200);
   const token = (await login.json()).access_token as string;
   const headers = { Authorization: `Bearer ${token}` };
-  const orders = await page.request.get('/api/profile/orders?limit=100', { headers });
-  expect(orders.status()).toBe(200);
-  let id: number | undefined;
-  for (const candidate of (await orders.json()).items) {
-    const detail = await page.request.get(`/api/orders/${candidate.id}`, { headers });
-    expect(detail.status()).toBe(200);
-    if (!(await detail.json()).payment) {
-      id = candidate.id as number;
-      break;
-    }
-  }
-  expect(id, 'Tracking fixture must not depend on an external payment provider').toBeDefined();
+  const { id } = await findOrderFixture(page.request, headers, 'on_delivery');
   const response = await page.request.get(`/api/orders/${id}/tracking`, { headers });
   expect(response.status()).toBe(200);
   const tracking = await response.json();

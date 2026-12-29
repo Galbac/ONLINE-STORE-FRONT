@@ -129,7 +129,7 @@ export const CatalogPage = async ({ searchParams, categoryName }: CatalogPagePro
 
   return (
     <>
-      <main className="pb-24 md:pb-12">
+      <main data-store-id={storeId ?? ""} className="pb-24 md:pb-12">
         <Container className="py-6">
           <nav className="mb-5 flex items-center gap-2 text-sm text-slate-500">
             <Link className="transition hover:text-emerald-700" href={ROUTES.HOME}>

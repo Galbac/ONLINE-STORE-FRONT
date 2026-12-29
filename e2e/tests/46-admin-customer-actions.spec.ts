@@ -1,3 +1,4 @@
+import { openAdminSection } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -29,7 +30,7 @@ test('customer edits report errors and retries beside the form without losing ke
     reject = true;
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/admin/users/3');
-    const card = page.getByRole('heading', { name: 'Редактирование', exact: true }).locator('..');
+    const card = await openAdminSection(page, 'Редактирование');
     await card.getByRole('textbox', { name: 'Имя', exact: true }).fill('Проверка формы ' + width);
     const submit = card.getByRole('button', { name: 'Сохранить', exact: true });
     await submit.focus();
@@ -85,7 +86,8 @@ test('blocking accepts an omitted reason, serializes mutations and keeps block a
     try {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/admin/users/3');
-      const card = page.getByRole('heading', { name: 'Блокировка', exact: true }).locator('..');
+      const edit = await openAdminSection(page, 'Редактирование');
+      const card = await openAdminSection(page, 'Блокировка');
       const reason = card.getByRole('textbox', { name: 'Причина блокировки', exact: true });
       await reason.fill('x'.repeat(501));
       await expect(reason).toHaveValue('x'.repeat(500));
@@ -95,7 +97,6 @@ test('blocking accepts an omitted reason, serializes mutations and keeps block a
       await page.keyboard.press('Enter');
       await requested;
       await expect(block).toHaveAttribute('aria-disabled', 'true');
-      const edit = page.getByRole('heading', { name: 'Редактирование', exact: true }).locator('..');
       await expect(edit.getByRole('button', { name: 'Сохранить', exact: true })).toHaveAttribute('aria-disabled', 'true');
       await card.locator('form').evaluate(form => { (form as HTMLFormElement).requestSubmit(); (form as HTMLFormElement).requestSubmit(); });
       await edit.locator('form').evaluate(form => (form as HTMLFormElement).requestSubmit());

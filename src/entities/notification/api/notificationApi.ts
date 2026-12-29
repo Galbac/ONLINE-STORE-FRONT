@@ -40,9 +40,11 @@ export const notificationApi = {
   markAsRead: async (
     notificationId: number,
     accessToken?: string | null,
+    orderId?: number,
   ): Promise<NotificationResponse> => {
+    const path = API_ENDPOINTS.NOTIFICATION.READ_BY_ID(notificationId);
     return apiClient.patch<undefined, NotificationResponse>(
-      API_ENDPOINTS.NOTIFICATION.READ_BY_ID(notificationId),
+      orderId ? path + "?order_id=" + orderId : path,
       undefined,
       getAuthHeaders(accessToken),
     );

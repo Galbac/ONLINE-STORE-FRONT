@@ -14,7 +14,7 @@ export const discountApi = {
     });
   },
 
-  getProducts: async (params: DiscountProductsParams = {}): Promise<DiscountProductsResponse> => {
+  getProducts: async (params: DiscountProductsParams = {}, signal?: AbortSignal): Promise<DiscountProductsResponse> => {
     return apiClient.get<DiscountProductsResponse>(API_ENDPOINTS.DISCOUNT.PRODUCTS, {
       category_id: params.category_id,
       in_stock: params.in_stock ?? true,
@@ -22,6 +22,6 @@ export const discountApi = {
       limit: params.limit ?? 8,
       page: params.page ?? 1,
       sort: params.sort ?? "discount_desc",
-    });
+    }, undefined, signal ? { signal } : undefined);
   },
 };

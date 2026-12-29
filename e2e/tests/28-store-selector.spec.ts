@@ -10,9 +10,9 @@ test('store selector reserves its size while loading and supports keyboard selec
   await context.addInitScript(() => { localStorage.setItem('pobeda_cookie_consent', 'accepted'); localStorage.setItem('pwa_dismissed', String(Date.now())); });
   await context.route('**/api/delivery/pickup-points*', async route => { await ready; await route.fulfill({ json: { items: stores, total: 2, limit: 100, offset: 0 } }); });
   await page.goto('/login', { waitUntil: 'domcontentloaded' });
-  const authLogo = page.locator(isMobile ? 'main img' : 'header img').first();
+  const authLogo = page.locator('header img:visible').first();
   await expect.poll(() => authLogo.evaluate(element => { const image = element as HTMLImageElement; return image.complete && image.naturalWidth > 0; })).toBe(true);
-  const trigger = page.getByTitle('Выбрать филиал магазина', { exact: true }).filter({ visible: true });
+  const trigger = page.locator('header button[aria-busy]:visible');
   await expect(trigger).toBeVisible();
   await expect(trigger).toBeDisabled();
   const before = await trigger.boundingBox();
@@ -28,13 +28,13 @@ test('store selector reserves its size while loading and supports keyboard selec
   await expect(second).toBeVisible();
   const dialog = page.getByRole('dialog', { name: 'Филиалы магазина', exact: true });
   await expect(dialog.getByRole('button', { name: 'Закрыть', exact: true })).toBeFocused();
-  expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden');
+  expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe(isMobile ? 'hidden' : '');
   await page.keyboard.press('Shift+Tab'); // wrap to the last store
   await expect(second).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(trigger).toContainText(stores[1].name);
   await expect(trigger).toBeFocused();
-  expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden');
+  expect(await page.evaluate(() => document.documentElement.style.overflow)).not.toBe('hidden');
   expect((await context.cookies()).find(cookie => cookie.name === 'current_store_id')?.value).toBe(String(stores[1].id));
   await page.reload();
   await expect(trigger).toContainText(stores[1].name);
@@ -49,7 +49,13 @@ test('store selector reserves its size while loading and supports keyboard selec
 test('single store remains visible without offering an unavailable selection', async ({ page, context }) => {
   await context.route('**/api/delivery/pickup-points*', route => route.fulfill({ json: { items: [stores[0]], total: 1, limit: 100, offset: 0 } }));
   await page.goto('/login');
-  const trigger = page.getByTitle('Выбрать филиал магазина', { exact: true }).filter({ visible: true });
+  const trigger = page.locator('header button[aria-busy]:visible');
   await expect(trigger).toContainText(stores[0].name);
-  await expect(trigger).toBeDisabled();
+  await expect(trigger).toHaveAccessibleName(`Информация о магазине — ${stores[0].name}`);
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Информация о магазине' });
+  await expect(dialog).toContainText(stores[0].address);
+  await expect(dialog.getByRole('button', { name: /Тестовый филиал/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Закрыть' }).click();
+  await expect(dialog).toBeHidden();
 });

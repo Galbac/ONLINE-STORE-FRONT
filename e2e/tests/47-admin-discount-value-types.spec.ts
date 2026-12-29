@@ -1,3 +1,4 @@
+import { openAdminSection } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -48,8 +49,10 @@ for (const [valueType, value] of [['fixed_price', '600.00'], ['fixed_amount', '6
         await expect(form.locator('[name=discount_value]')).toHaveValue(value);
         await expect(form.locator('[name=is_active]')).toHaveValue('false');
         const renamed = `Discount type ${stamp} ${width}`;
+        const originalName = await form.locator('[name=name]').inputValue();
         await form.locator('[name=name]').fill(renamed);
         refreshGate = new Promise<void>(resolve => { releaseRefresh = resolve; });
+        await openAdminSection(page, 'Статус');
         const refreshed = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'GET');
         const activated = page.waitForResponse(r => new URL(r.url()).pathname === path + '/activate');
         await page.getByRole('button', { name: 'Активировать', exact: true }).click();
@@ -59,9 +62,15 @@ for (const [valueType, value] of [['fixed_price', '600.00'], ['fixed_amount', '6
         refreshGate = Promise.resolve();
         expect(await (await refreshed).finished()).toBeNull();
         await expect(form.locator('[name=name]')).toHaveValue(renamed);
+        const save = form.getByRole('button', { name: 'Сохранить', exact: true });
+        await expect(save).toBeEnabled();
+        await form.locator('[name=name]').fill(originalName);
+        await expect(save).toBeDisabled();
+        await form.locator('[name=name]').fill(renamed);
+        await expect(save).toBeEnabled();
         const response = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'PATCH');
         const navigation = page.waitForEvent('framenavigated', frame => frame === page.mainFrame() && new URL(frame.url()).pathname === `/admin/discounts/${discountId}`);
-        await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
+        await save.click();
         const saved = await response;
         expect(saved.status()).toBe(200);
         expect(saved.request().postDataJSON()).toMatchObject({ discount_type: valueType, discount_value: value, is_active: true, name: renamed });
@@ -72,6 +81,7 @@ for (const [valueType, value] of [['fixed_price', '600.00'], ['fixed_amount', '6
         const detail = await page.request.get(path, { headers });
         expect(detail.status()).toBe(200);
         expect(await detail.json()).toMatchObject({ discount_type: valueType, discount_value: value, name: renamed, is_active: true, products: [expect.objectContaining({ id: productId })] });
+        await openAdminSection(page, 'Статус');
         const deactivated = page.waitForResponse(r => new URL(r.url()).pathname === path + '/deactivate');
         refreshGate = new Promise<void>(resolve => { releaseRefresh = resolve; });
         const refreshedAfterDeactivate = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'GET');

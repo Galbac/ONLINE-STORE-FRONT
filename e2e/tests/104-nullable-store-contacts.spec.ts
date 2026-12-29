@@ -38,6 +38,7 @@ for (const width of [390, 768, 1440]) {
         expect(saved.email).toBe(state.email);
         for (const route of ['/', '/feedback', '/privacy', '/profile']) {
           await page.goto(route);
+          await expect(page.locator('html')).toHaveAttribute('data-live', '1');
           await page.waitForLoadState('networkidle');
           const phones = page.locator('a[href^="tel:"]'), emails = page.locator('a[href^="mailto:"]');
           if (state.phone === null) await expect(phones).toHaveCount(0);

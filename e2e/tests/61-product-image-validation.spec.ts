@@ -1,3 +1,4 @@
+import { openAdminSection } from '../helpers/admin-section';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from '../helpers/test-base';
@@ -30,7 +31,8 @@ test('product images reject damaged files visibly, recover with real WebP and de
     for (const width of [390, 768, 1440]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(`/admin/products/${product.id}`);
-      const form = page.locator('main form').filter({ has: page.locator('[name=slug]') });
+      await openAdminSection(page, 'Изображения');
+      const form = page.locator('main:visible form').filter({ has: page.locator('[name=slug]') });
       const previews = form.locator('div[style*="background-image"]');
       const input = form.locator('input[type=file]');
       for (const invalid of [
@@ -72,6 +74,7 @@ test('product images reject damaged files visibly, recover with real WebP and de
       }, image.url)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath(`${width}-valid-webp.png`), fullPage: true });
       await page.reload();
+      await openAdminSection(page, 'Изображения');
       await expect(previews).toHaveCount(1);
       const publicProduct = await (await page.request.get(`/api/products/${product.id}`)).json();
       expect(publicProduct.images[0].url).toBe(image.url);

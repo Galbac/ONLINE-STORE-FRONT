@@ -31,7 +31,7 @@ test('all pickup pages load before the saved store is restored and searchable', 
     await route.fulfill({ json: { items: stores.slice(offset, offset + limit), total: stores.length, limit, offset } });
   });
   await page.goto('/login', { waitUntil: 'domcontentloaded' });
-  const trigger = page.getByTitle('Выбрать филиал магазина', { exact: true }).filter({ visible: true });
+  const trigger = page.locator('header button[aria-busy]:visible');
   await expect.poll(() => offsets.includes(100)).toBe(true);
   await expect(trigger).toBeDisabled();
   expect((await context.cookies()).find(cookie => cookie.name === 'current_store_id')?.value).toBe(String(selectedStore.id));
@@ -74,7 +74,7 @@ test('a failed later page preserves the saved store and retry recovers the full 
   await page.goto('/login');
   await expect.poll(() => consoleErrors.errors.length).toBeGreaterThan(0);
   await page.waitForLoadState('networkidle');
-  const trigger = page.getByTitle('Выбрать филиал магазина', { exact: true }).filter({ visible: true });
+  const trigger = page.locator('header button[aria-busy]:visible');
   await expect(trigger).toBeEnabled();
   expect((await context.cookies()).find(cookie => cookie.name === 'current_store_id')?.value).toBe(String(selectedStore.id));
   expect(consoleErrors.errors).toHaveLength(rejected);
@@ -83,7 +83,7 @@ test('a failed later page preserves the saved store and retry recovers the full 
   await trigger.click();
   const dialog = page.getByRole('dialog', { name: 'Филиалы магазина', exact: true });
   await expect(dialog.getByRole('alert')).toContainText('Не удалось загрузить магазины');
-  await page.screenshot({ path: testInfo.outputPath('pickup-load-error.png'), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('pickup-load-error.png') });
   fail = false;
   await dialog.getByRole('button', { name: 'Повторить загрузку', exact: true }).click();
   await expect(trigger).toBeEnabled();
@@ -92,7 +92,7 @@ test('a failed later page preserves the saved store and retry recovers the full 
   await expect(dialog.getByPlaceholder('Поиск филиала по адресу...')).toBeFocused();
   await dialog.getByPlaceholder('Поиск филиала по адресу...').fill(selectedStore.name);
   await expect(dialog.getByRole('button').filter({ has: page.getByText(selectedStore.name, { exact: true }) })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('pickup-retry-recovered.png'), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('pickup-retry-recovered.png') });
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await page.setViewportSize({ width: page.viewportSize()!.width > 640 ? 390 : 1440, height: 900 });
@@ -123,7 +123,7 @@ test('leaving a page cancels pickup loading and a restored page retries the whol
       window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
     });
     await expect.poll(() => offsets).toEqual([0, 100, 0, 100]);
-    const trigger = page.getByTitle('Выбрать филиал магазина', { exact: true }).filter({ visible: true });
+    const trigger = page.locator('header button[aria-busy]:visible');
     await expect(trigger).toBeEnabled();
     await expect(trigger).toContainText(stores[0]!.name);
   } finally {
@@ -143,7 +143,7 @@ for (const transient of [true, false]) {
       return route.fulfill({ json: { items: [selectedStore, stores[0]], total: 2, limit: 100, offset: 0 } });
     });
     await page.goto('/login');
-    const trigger = page.getByTitle('Выбрать филиал магазина', { exact: true }).filter({ visible: true });
+    const trigger = page.locator('header button[aria-busy]:visible');
     await expect.poll(() => calls).toBe(2);
     await expect(trigger).toBeEnabled();
     if (!transient) {

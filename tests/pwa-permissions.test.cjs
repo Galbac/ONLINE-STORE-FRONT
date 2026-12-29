@@ -417,3 +417,50 @@ test("unsupported push and unavailable storage still allow the PWA sound setup",
   assert.doesNotThrow(result.dismissBanner);
   assert.equal(states[5], true);
 });
+
+test("staff push registration and logout leave the customer subscription alone", async () => {
+  const calls = [];
+  const origin = "https://shop.example";
+  const root = { scope: origin + "/", pushManager: { getSubscription: () => calls.push("customer") } };
+  const subscription = {
+    endpoint: "https://push.example/staff",
+    toJSON: () => ({ keys: { p256dh: "test", auth: "key" } }),
+    unsubscribe: async () => { calls.push("removed"); return true; },
+  };
+  let current = root;
+  const api = load("src/shared/lib/push-notifications.ts", {
+    URL, Notification: { permission: "granted" },
+    window: { PushManager: {}, Notification: {}, location: { origin }, setTimeout, clearTimeout, dispatchEvent() {} },
+    navigator: { userAgent: "test", serviceWorker: {
+      getRegistration: async () => current,
+      ready: Promise.resolve(root),
+      register: async (_, options) => {
+        calls.push(options.scope);
+        current = { scope: origin + options.scope, active: { state: "activated" },
+          pushManager: { getSubscription: async () => subscription } };
+        return current;
+      },
+    } },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  }, {
+    "@/shared/api/client": { ensureAccessToken: () => calls.push("customer_auth") },
+    "@/shared/api/adminClient": {
+      getStoredAdminAccessToken: () => "staff",
+      adminApiClient: {
+        post: async (route, data) => calls.push([route, data.endpoint]),
+        get: async () => ({ enabled: true, is_subscribed: true }),
+      },
+    },
+  });
+  assert.equal(await api.getPushSubscription("staff"), null);
+  assert.equal(await api.unsubscribeFromPush("staff"), true);
+  assert.deepEqual(calls, []);
+  assert.equal((await api.subscribeToPush("staff")).success, true);
+  assert.equal(await api.unsubscribeFromPush("staff"), true);
+  assert.deepEqual(calls, [
+    "/admin/push-device/",
+    ["/api/notifications/push/subscribe", subscription.endpoint],
+    ["/api/notifications/push/unsubscribe", subscription.endpoint],
+    "removed",
+  ]);
+});

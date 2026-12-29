@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { extractErrorMessage } from "@/shared/api";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import Image from "next/image";
+import { Thumbnail } from "@/shared/ui/thumbnail/Thumbnail";
 import Link from "next/link";
 import { ArrowRight, Minus, Plus, ShoppingBag, Sparkles, Trash2, Truck, X } from "lucide-react";
 import { cartApi, getDecreasedQuantity, getStockLimit, StockLimitNotice, useCartStore } from "@/entities/cart";
@@ -238,19 +238,16 @@ export const CartDrawer = () => {
                     onClick={() => setIsOpen(false)}
                     className="relative flex size-14 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-50 overflow-hidden hover:opacity-90 transition cursor-pointer shadow-2xs"
                     title={item.name}
+                    aria-label={item.name}
                   >
-                    {item.preview_image_url ? (
-                      <Image
-                        src={item.preview_image_url}
-                        alt={item.name}
-                        width={56}
-                        height={56}
-                        unoptimized
-                        className="h-full w-full object-cover transition-transform duration-200 group-hover/card:scale-105"
-                      />
-                    ) : (
+                    <Thumbnail
+                      src={item.preview_image_url}
+                      size={56}
+                      unoptimized
+                      className="transition-transform duration-200 group-hover/card:scale-105"
+                    >
                       <ShoppingBag size={20} className="text-emerald-600/70" />
-                    )}
+                    </Thumbnail>
                   </Link>
 
                   <div className="min-w-0 flex-1">
@@ -359,19 +356,16 @@ export const CartDrawer = () => {
                       onClick={() => setIsOpen(false)}
                       className="relative flex h-16 w-full items-center justify-center rounded-lg border border-slate-100 bg-slate-50 overflow-hidden mb-1.5 hover:opacity-90 transition cursor-pointer"
                       title={product.name}
+                      aria-label={product.name}
                     >
-                      {product.preview_image_url ? (
-                        <Image
-                          src={product.preview_image_url}
-                          alt={product.name}
-                          width={64}
-                          height={64}
-                          unoptimized
-                          className="h-full w-full object-cover transition-transform duration-200 group-hover/sugg:scale-105"
-                        />
-                      ) : (
+                      <Thumbnail
+                        src={product.preview_image_url}
+                        size={64}
+                        unoptimized
+                        className="transition-transform duration-200 group-hover/sugg:scale-105"
+                      >
                         <ShoppingBag size={18} className="text-emerald-600/70" />
-                      )}
+                      </Thumbnail>
                     </Link>
                     <Link
                       href={suggestionHref}

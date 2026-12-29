@@ -2,8 +2,8 @@ import { test, expect } from '../helpers/test-base';
 
 test('PWA serves an offline screen without caching personal pages or API responses', async ({ page, context }) => {
   await page.goto('/login?mode=form&next=/');
-  await page.locator('input[name="login"]:visible').fill('+79990000003');
-  await page.locator('input[name="password"]:visible').fill('StrongPassword123');
+  await page.getByLabel('Номер телефона', { exact: true }).fill('+79990000003');
+  await page.getByLabel('Пароль', { exact: true }).fill('StrongPassword123');
   await page.locator('button[type="submit"]:visible').click();
   await page.waitForURL(url => url.pathname === '/');
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });

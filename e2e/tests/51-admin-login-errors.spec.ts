@@ -40,7 +40,7 @@ test('admin login rejects bad credentials and customer roles, preserves the cust
   await attempt('+79990000001', 200);
   await page.waitForURL('**/admin/orders');
   await page.waitForLoadState('networkidle');
-  await expect(page.getByRole('heading', { name: 'Заказы', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Заказы(?:\s+\d+)?$/, level: 1 })).toBeVisible();
   expect(await page.evaluate(token => localStorage.getItem('access_token') === token, customerToken)).toBe(true);
   expect(consoleErrors.errors).toEqual([]);
 });

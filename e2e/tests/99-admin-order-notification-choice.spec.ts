@@ -1,3 +1,4 @@
+import { openOrderPane, openOrderCancellation } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -37,6 +38,7 @@ test('admin notification checkbox controls confirmation, status changes and canc
     activeOrderId = order.id;
     await page.goto(`/admin/orders/${order.id}`);
     await expect(page.getByRole('heading', { name: order.order_number, exact: true })).toBeVisible();
+    await openOrderPane(page, 'Статус');
     return order;
   };
   const notificationCount = async () => {
@@ -59,6 +61,7 @@ test('admin notification checkbox controls confirmation, status changes and canc
           const statusInput = page.locator('select[name=status]').filter({ visible: true });
           await expect(statusInput).toHaveCount(1);
           if (status) await statusInput.selectOption(status);
+          if (operation === 'cancel') await openOrderCancellation(page);
           const before = await notificationCount();
           const response = page.waitForResponse(r => r.request().method() === (operation === 'status' ? 'PATCH' : 'POST') && new URL(r.url()).pathname === `/api/admin/orders/${order.id}/${operation}`);
           const name = { confirm: 'Подтвердить', status: 'Сменить статус', cancel: 'Отменить заказ' }[operation];
@@ -77,9 +80,11 @@ test('admin notification checkbox controls confirmation, status changes and canc
         activeOrderId = undefined;
         expect(await notificationCount()).toBe(initialCount + 2);
         await expect(checkbox).toBeDisabled();
+        await page.waitForLoadState('networkidle');
         await page.reload();
+        await openOrderPane(page, 'Статус');
         await expect(checkbox).toBeDisabled();
-        await expect(page.getByRole('button', { name: 'Отменить заказ', exact: true })).toBeDisabled();
+        await expect(page.locator('.shift-order button').filter({ hasText: 'Отменить заказ' })).toHaveCount(0);
         expect(await notificationCount()).toBe(initialCount + 2);
         await page.evaluate(() => window.scrollTo(0, 0));
         await expect(page.getByRole('heading', { name: order.order_number, exact: true })).toBeInViewport({ ratio: 1 });

@@ -41,6 +41,11 @@ test('order comments, confirmation and cancellation agree with customer data and
     await page.locator('[name=password]:visible').fill('StrongPassword123');
     await page.locator('[type=submit]:visible').click();
     await page.waitForURL('**/admin/orders/' + id);
+    const openPane = async (name: string) => {
+      const tab = page.getByRole('button', { name, exact: true });
+      if (await tab.isVisible()) await tab.click();
+    };
+    await openPane('Клиент');
     const comments = page.locator('main form').filter({ has: page.locator('[name=internal_comment]') });
     const publicComment = 'Комментарий клиенту ' + suffix;
     const privateComment = 'Служебная информация ' + suffix;
@@ -53,6 +58,7 @@ test('order comments, confirmation and cancellation agree with customer data and
     };
     await save(200);
     await page.reload();
+    await openPane('Клиент');
     await expect(comments.locator('[name=internal_comment]')).toHaveValue(privateComment);
     await expect(comments.locator('[name=comment]')).toHaveValue(publicComment);
     expect((await getOrder()).internal_comment).toBe(privateComment);
@@ -61,6 +67,7 @@ test('order comments, confirmation and cancellation agree with customer data and
     await expect(page.locator('main').getByRole('alert')).toBeVisible();
     expect((await getOrder()).internal_comment).toBe(privateComment);
     await page.reload();
+    await openPane('Клиент');
     await comments.locator('[name=comment]').fill(publicComment + ' обновлён');
     await save(200);
     expect((await getOrder()).internal_comment).toBe(privateComment);
@@ -72,16 +79,18 @@ test('order comments, confirmation and cancellation agree with customer data and
     const gate = new Promise<void>(resolve => { release = resolve; });
     const confirmRoute = `**/api/admin/orders/${id}/confirm`;
     await page.route(confirmRoute, async route => { await gate; await route.continue(); });
+    await openPane('Статус');
     const confirmed = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/admin/orders/${id}/confirm`);
     await page.getByRole('button', { name: 'Подтвердить', exact: true }).click();
     try {
-      await expect(comments.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
-      await expect(page.getByRole('button', { name: 'Отменить заказ', exact: true })).toBeDisabled();
+      await expect(comments.getByRole('button', { name: 'Сохранить', exact: true, includeHidden: true })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Отменить заказ', exact: true, includeHidden: true })).toBeDisabled();
     } finally { release(); }
     expect((await confirmed).status()).toBe(200);
     await page.unroute(confirmRoute);
     await expect.poll(async () => (await getOrder()).status).toBe('confirmed');
     await page.reload();
+    await openPane('Статус');
     const sync = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/admin/orders/${id}/sync-1c`);
     await page.getByRole('button', { name: 'Синхронизация 1С', exact: true }).click();
     const syncResponse = await sync;
@@ -100,6 +109,8 @@ test('order comments, confirmation and cancellation agree with customer data and
     }
     expect((await getOrder()).status).toBe('confirmed');
 
+    await openPane('Статус');
+    await page.getByRole('main').getByText('Указать причину отмены', { exact: true }).click();
     const cancellation = page.locator('main form').filter({ has: page.getByRole('button', { name: 'Отменить заказ', exact: true }) });
     const reason = 'Контрольная отмена ' + suffix;
     await cancellation.locator('[name=reason]').fill(reason);
@@ -116,7 +127,7 @@ test('order comments, confirmation and cancellation agree with customer data and
     const stock = stocks.find((item: { store_id: number }) => item.store_id === store.id);
     expect(Number(stock.stock_quantity)).toBe(10);
     expect(Number(stock.reserved_quantity)).toBe(0);
-    await expect(cancellation.getByRole('button', { name: 'Отменить заказ', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Отменить заказ', exact: true, includeHidden: true })).toHaveCount(0);
     const rejected = await page.request.post(`/api/admin/orders/${id}/cancel`, { headers: admin, data: { reason } });
     expect(rejected.status()).toBe(400);
     expect((await rejected.json()).detail).toContain('Заказ уже отменён');

@@ -8,6 +8,11 @@ export interface ListPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
+export function notificationTarget(value: string | string[] | undefined) {
+  const id = typeof value === "string" ? Number(value) : NaN;
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
 export async function loadAdminList<T extends { pages: number }>(
   url: string,
   searchParams: ListPageProps["searchParams"],

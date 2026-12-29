@@ -21,6 +21,8 @@ async function initialize({ items = [], selected = null, cookie = "", pathname =
   const imports = {
     react: {
       useEffect: effect => effects.push(effect),
+      useCallback: callback => callback,
+      useRef: current => ({ current }),
       useState: initial => [initial, () => {}],
       useTransition: () => [false, callback => callback()],
     },
@@ -34,6 +36,7 @@ async function initialize({ items = [], selected = null, cookie = "", pathname =
   const source = readFileSync(path.join(__dirname, "../src/widgets/header/ui/StoreBranchSelector.tsx"), "utf8");
   const exports = {};
   const window = {
+    location: { href: pathname },
     requestIdleCallback(callback) { callback(); return 1; },
     cancelIdleCallback() {}, clearTimeout() {},
     addEventListener(name, callback) { listeners[name] = callback; },
@@ -44,10 +47,10 @@ async function initialize({ items = [], selected = null, cookie = "", pathname =
   }).outputText, { exports, document, window, AbortController, console: { error() {} },
     require: name => imports[name] || {} });
   exports.useStoreBranchOptions();
-  const cleanup = effects[0]();
+  const cleanups = effects.map(effect => effect());
   if (aborted) listeners.pagehide();
   await new Promise(resolve => setImmediate(resolve));
-  cleanup();
+  for (const cleanup of cleanups) cleanup?.();
   return { selected: state.selectedStore, cookie: document.cookie, clears, refreshes };
 }
 

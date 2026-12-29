@@ -5,8 +5,8 @@ test.describe('1. Homepage & Layout Checks', () => {
     if (isMobile) {
       const authPage = await page.context().newPage();
       await authPage.goto('/login?mode=form&next=/');
-      await authPage.locator('input[name="login"]:visible').fill('+79990000003');
-      await authPage.locator('input[name="password"]:visible').fill('StrongPassword123');
+      await authPage.getByLabel('Номер телефона', { exact: true }).fill('+79990000003');
+      await authPage.getByLabel('Пароль', { exact: true }).fill('StrongPassword123');
       await authPage.locator('button[type="submit"]:visible').click();
       await authPage.waitForURL((url) => url.pathname === '/');
       await authPage.waitForLoadState('networkidle');

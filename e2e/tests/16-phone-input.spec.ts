@@ -6,7 +6,8 @@ test('pasting a full replacement phone preserves every digit; deleting a mask se
   const replaced = handlePhoneInputChange('+79900053164', current);
   expect(replaced).toBe('+7 (990) 005-31-64');
   expect(normalizePhoneNumber(replaced)).toBe('+79900053164');
-  expect(handlePhoneInputChange(current.replace('-', ''), current)).toBe('+7 (991) 000-53-1');
+  expect(handlePhoneInputChange(current.replace('-', ''), current)).toBe('+7 (991) 005-31-6');
+  expect(handlePhoneInputChange('+79910005316', current)).toBe(current);
 });
 
 

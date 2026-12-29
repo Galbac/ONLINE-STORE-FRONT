@@ -5,7 +5,11 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
 function snapshot(form: HTMLFormElement) {
   return JSON.stringify(Array.from(form.elements).map(field => {
-    if (field instanceof HTMLSelectElement) return Array.from(field.selectedOptions, o => o.value);
+    if (field instanceof HTMLSelectElement) {
+      // A separate action can persist this select without saving the rest of the draft.
+      if (field.dataset.savedValue !== undefined) return field.value !== field.dataset.savedValue;
+      return Array.from(field.selectedOptions, o => o.value);
+    }
     if (field instanceof HTMLTextAreaElement) return field.value;
     if (!(field instanceof HTMLInputElement) || field.type === "file") return null;
     return field.type === "checkbox" || field.type === "radio" ? field.checked : field.value;
@@ -26,7 +30,7 @@ export function saveInTransition<T extends boolean | void>(
 
 type Submit = (event: FormEvent<HTMLFormElement>, leaving: boolean) => SaveResult;
 
-export function useFormChanges(saved: unknown, extraChanges = false) {
+export function useFormChanges(saved: unknown, extraChanges = false, savedField?: unknown) {
   const ref = useRef<HTMLFormElement>(null);
   const baseline = useRef("");
   const [changed, setChanged] = useState(false);
@@ -41,6 +45,10 @@ export function useFormChanges(saved: unknown, extraChanges = false) {
   const check = () => {
     if (ref.current) setChanged(snapshot(ref.current) !== baseline.current);
   };
+
+  useLayoutEffect(() => {
+    if (savedField !== undefined) check();
+  }, [savedField]);
 
   useUnsavedChanges(changed || extraChanges, async () => {
     if (pending.current) return pending.current;

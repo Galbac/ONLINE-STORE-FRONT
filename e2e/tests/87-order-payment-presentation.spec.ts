@@ -1,4 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test';
+import { findOrderFixture } from '../helpers/order-fixture';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -8,16 +9,7 @@ async function prepare(page: Page, context: BrowserContext, baseURL: string) {
   expect(login.status()).toBe(200);
   const token = (await login.json()).access_token as string;
   const headers = { Authorization: `Bearer ${token}` };
-  const list = await page.request.get('/api/profile/orders?limit=100', { headers });
-  expect(list.status()).toBe(200);
-  let order;
-  for (const candidate of (await list.json()).items) {
-    const detail = await page.request.get(`/api/orders/${candidate.id}`, { headers });
-    expect(detail.status()).toBe(200);
-    const value = await detail.json();
-    if (!value.payment) { order = value; break; }
-  }
-  expect(order, 'A local order without external payment dependency is required').toBeDefined();
+  const order = await findOrderFixture(page.request, headers, 'on_delivery');
   const status = await page.request.get(`/api/orders/${order.id}/status`, { headers });
   expect(status.status()).toBe(200);
   await context.addCookies([{ name: 'access_token', value: token, url: new URL(baseURL).origin }]);

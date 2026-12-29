@@ -305,7 +305,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
       <Container className="py-6 md:py-8">
         {/* Хлебные крошки: Мои заказы */}
         <nav className="text-text-secondary mb-6 flex flex-wrap items-center gap-2 text-sm">
-          <Link className="hover:text-accent-primary transition-colors" href={ROUTES.HOME}>
+          <Link className="hover:text-accent-primary transition-colors" href={ROUTES.HOME} prefetch={false}>
             Главная
           </Link>
           <span>/</span>
@@ -474,6 +474,7 @@ export const ProfileOrdersView = ({ initialOrders }: ProfileOrdersViewProps) => 
           </div>
           <Link
             className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-100 px-4 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-200 active:scale-95"
+            prefetch={false}
             href={ROUTES.FEEDBACK}
           >
             <span>Связаться с поддержкой</span>
@@ -532,6 +533,7 @@ const OrderStatusStepper = ({ order }: { order: OrderShortResponse }) => {
           Заказ ожидает оплаты онлайн
         </span>
         <Link
+          prefetch={false}
           href={ROUTES.PROFILE_ORDER(order.id)}
           className="inline-flex items-center gap-1 font-extrabold text-amber-700 hover:text-amber-900 hover:underline"
         >
@@ -699,6 +701,7 @@ const OrderCard = ({ isPending, onCancel, onRepeat, order }: OrderCardProps) => 
           {isPendingPayment ? (
             <Link
               className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-bold text-white shadow-xs transition hover:bg-amber-600 active:scale-95"
+              prefetch={false}
               href={ROUTES.PROFILE_ORDER(order.id)}
             >
               <CreditCard size={14} />
@@ -728,6 +731,7 @@ const OrderCard = ({ isPending, onCancel, onRepeat, order }: OrderCardProps) => 
           ) : null}
           <Link
             className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-100 px-4 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-200 active:scale-95"
+            prefetch={false}
             href={ROUTES.PROFILE_ORDER(order.id)}
           >
             <span>Подробнее</span>
@@ -788,6 +792,7 @@ const EmptyOrdersFirstTime = () => {
         <Link
           className="inline-flex h-12 items-center justify-center rounded-xl bg-emerald-700 px-6 text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition hover:bg-emerald-800 active:scale-95"
           href={ROUTES.CATALOG}
+          prefetch={false}
         >
           Перейти в каталог
         </Link>

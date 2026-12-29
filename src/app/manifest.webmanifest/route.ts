@@ -2,8 +2,10 @@ import type { MetadataRoute } from "next";
 
 import { STORE_INFO } from "@/shared/config";
 
-export default function manifest(): MetadataRoute.Manifest {
-  return {
+export const dynamic = "force-static";
+
+export function GET() {
+  const manifest: MetadataRoute.Manifest = {
     name: `${STORE_INFO.name} — Доставка продуктов`,
     short_name: STORE_INFO.name,
     description: "Онлайн-супермаркет свежих продуктов с быстрой доставкой и самовывозом.",
@@ -48,4 +50,7 @@ export default function manifest(): MetadataRoute.Manifest {
       },
     ],
   };
+  return Response.json(manifest, {
+    headers: { "Content-Type": "application/manifest+json" },
+  });
 }

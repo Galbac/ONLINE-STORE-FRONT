@@ -17,7 +17,7 @@ function find(node, predicate) {
 function panel(confirm, failOnce = false) {
   const calls = [];
   const options = { cart_minutes: 120, prices: true, stock: true, loyalty: true, support: true, coupons: true };
-  const stats = { options, fcm: true, web: false, devices: 3, browsers: 0, audience: 2 };
+  const stats = { options, fcm: true, web: false, devices: 3, browsers: 0, audience: 2, customers: 1 };
   const state = [stats, options];
   let slot;
   const noop = () => null;
@@ -63,10 +63,10 @@ function panel(confirm, failOnce = false) {
     const campaign = find(root, node => node.props.stats === stats);
     return {options: find(root, node => node.type === "form"), form: campaign.type(campaign.props)};
   };
-  const fill = () => {
+  const fill = (title = "Яблоки", body = "Новая цена") => {
     const {form} = render();
-    find(form, node => node.props.maxLength === 65).props.onChange({target:{value:"Яблоки"}});
-    find(form, node => node.type === "textarea").props.onChange({target:{value:"Новая цена"}});
+    find(form, node => node.props["aria-describedby"] === "push-title-length").props.onChange({target:{value:title}});
+    find(form, node => node.type === "textarea").props.onChange({target:{value:body}});
   };
   const send = value => render().form.props.onSubmit({preventDefault:noop,nativeEvent:{
     submitter: value && {getAttribute: () => value},
@@ -98,4 +98,40 @@ test("cart reminders can be disabled without losing other settings", async () =>
   await render().options.props.onSubmit({preventDefault() {}});
   assert.equal(calls[0][1].cart_minutes,0);
   assert.equal(calls[0][1].prices,true);
+});
+
+test("campaign starts blank and sends only the operator's current text and destination", async () => {
+  const { render, fill, send, calls } = panel(true);
+  const title = () => find(render().form, node => node.props["aria-describedby"] === "push-title-length").props.value;
+  const body = () => find(render().form, node => node.type === "textarea").props.value;
+  const destination = () => find(render().form, node => node.type === "select").props;
+  assert.equal(title(), "");
+  assert.equal(body(), "");
+  assert.equal(destination().value, "message");
+  await send("campaign");
+  fill("   ", "Текст");
+  await send("campaign");
+  assert.equal(calls.length, 0);
+  fill("🎈".repeat(66), "Текст");
+  await send("campaign");
+  fill("Праздник", "🎈".repeat(181));
+  await send("campaign");
+  assert.equal(calls.length, 0);
+  fill("  Выставка открыта! ", "Заходите с 12:00.\nЖдём вас в субботу! 🎉");
+  await send("campaign");
+  assert.equal(calls[0][1].title, "Выставка открыта!");
+  assert.equal(calls[0][1].body, "Заходите с 12:00.\nЖдём вас в субботу! 🎉");
+  assert.equal(calls[0][1].destination, "message");
+  assert.equal(title(), "");
+  assert.equal(body(), "");
+  fill("Вечерние цены", "Скидки до закрытия магазина.");
+  destination().onChange({target: {value: "product"}});
+  await send("campaign");
+  assert.equal(calls.length, 1, "selecting a product is required");
+  destination().onChange({target: {value: "discounts"}});
+  await send("campaign");
+  assert.equal(calls[1][1].destination, "discounts");
+  assert.equal(calls[1][1].product_id, null);
+  assert.notEqual(calls[0][1].request_id, calls[1][1].request_id);
+  assert.equal(destination().value, "message");
 });

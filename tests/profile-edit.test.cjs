@@ -65,6 +65,9 @@ test("phone mask handles typing, paste and erasing separators without changing t
     for (let i = 0; i < 12 && value; i++) value = handlePhoneInputChange(value.slice(0, -1), value);
     assert.equal(value, "");
   }
+  const current = "+7 (999) 123-45-67";
+  assert.equal(handlePhoneInputChange(current.replace("-", ""), current), "+7 (999) 124-56-7");
+  assert.equal(handlePhoneInputChange("+79991234567", current), current);
   assert.equal(isValidPhone("+7 (999) 123-45-6"), false);
   assert.equal(normalizePhoneNumber("+7 (999) 123-45-6"), "+7999123456");
 });

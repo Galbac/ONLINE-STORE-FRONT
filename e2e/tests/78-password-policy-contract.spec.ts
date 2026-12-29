@@ -35,7 +35,9 @@ for (const operation of ['reset', 'change'] as const) {
           : { current_password: 'AuditWrongCurrentPassword123', new_password: password, new_password_confirm: password };
         const invalid = await page.request.post(path, { headers, data: body });
         expect(invalid.status()).toBe(400);
-        expect(JSON.stringify(await invalid.json())).toContain('Пароль слишком слабый');
+        expect((await invalid.json()).detail).toContainEqual(expect.objectContaining({
+          loc: ['body', 'new_password'], msg: 'Пароль должен содержать заглавную и строчную буквы и цифру',
+        }));
         await page.goto(operation === 'reset' ? '/reset-password?token=audit-policy-invalid-token' : '/profile/change-password');
         await page.setViewportSize({ width, height: 1000 });
         const form = page.locator('main:visible form');
@@ -50,7 +52,7 @@ for (const operation of ['reset', 'change'] as const) {
         }
         const before = requests;
         await form.locator('button[type=submit]').click();
-        await expect(form.getByRole('alert')).toContainText(operation === 'reset' ? 'Пароль не соответствует требованиям безопасности.' : 'Новый пароль должен содержать цифру, заглавную и строчную буквы.');
+        await expect(form.getByRole('alert')).toContainText(operation === 'reset' ? 'Пароль не соответствует требованиям безопасности.' : 'Минимум 8 символов, хотя бы одна цифра, заглавная и строчная буквы.');
         expect(requests).toBe(before);
         await expect(form.locator(operation === 'reset' ? '#reset-password' : '[name=new_password]')).toHaveValue(password);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

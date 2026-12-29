@@ -93,6 +93,7 @@ export const Header = ({ hideSearchOnMobile = false }: HeaderProps) => {
           <Link
             className="hidden h-11 items-center justify-center gap-2.5 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition-all duration-200 hover:scale-102 hover:bg-emerald-700 active:scale-95 lg:inline-flex shrink-0"
             href={ROUTES.CATALOG}
+            prefetch={false}
           >
             <LayoutGrid size={18} />
             Каталог

@@ -12,6 +12,7 @@ import { LayoutDashboard, Menu, Pin, Search, Store, X } from "lucide-react";
 
 import type { AdminMeResponse, AdminRoleResponse } from "@/entities/admin-auth";
 import { AdminOrderSoundControl, AdminOrderSoundMonitor } from "@/widgets/admin-order-sound";
+import { AdminPushControl } from "./AdminPushControl";
 import { AdminLogoutButton } from "@/features/logout-admin";
 import { cn, ROUTES, STORE_INFO } from "@/shared/config";
 import { adminNavigationGroups, adminNavigationItems } from "../config/navigation";
@@ -101,7 +102,15 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [menuSearch, setMenuSearch] = useState("");
   const [isMobileScreen, setIsMobileScreen] = useState(false);
-  const navigationRef = useModalFocus<HTMLDivElement>(isMobileScreen && isMobileMenuOpen, () => setIsMobileMenuOpen(false));
+  const navigationRef = useModalFocus<HTMLDivElement>(isMobileScreen && isMobileMenuOpen, () => {
+    const panel = navigationRef.current?.querySelector<HTMLDetailsElement>("details[data-push-panel][open]");
+    if (panel) {
+      panel.open = false;
+      panel.querySelector("summary")?.focus({ preventScroll: true });
+      return;
+    }
+    setIsMobileMenuOpen(false);
+  });
   useEffect(() => {
     const query = window.matchMedia("(max-width: 1023px)");
     const update = () => {
@@ -230,7 +239,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
             // Desktop: Permanently fixed on the left
             "lg:translate-x-0 lg:w-[270px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen lg:self-start lg:z-30",
             // Mobile: Slide-over drawer
-            "fixed bottom-0 left-0 w-full max-lg:h-[90dvh] max-lg:rounded-t-3xl max-lg:overflow-hidden shadow-2xl lg:shadow-none",
+            "fixed bottom-0 left-0 w-full max-lg:h-[90dvh] max-lg:rounded-t-3xl max-lg:overflow-clip shadow-2xl lg:shadow-none",
             isMobileMenuOpen ? "translate-x-0" : "max-lg:translate-y-full max-lg:invisible",
           )}
         >
@@ -332,8 +341,9 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
               </div>
             ))}
           </nav>
-          <div className="flex items-center justify-between gap-2 border-t border-slate-200 p-3 pb-[calc(var(--sab)+0.75rem)] lg:hidden">
+          <div className="relative flex items-center justify-between gap-2 border-t border-slate-200 p-3 pb-[calc(var(--sab)+0.75rem)] lg:hidden">
             <span className="truncate text-sm font-semibold text-slate-600">{roleLabel}</span>
+            {isMobileScreen && <AdminPushControl key={currentUser.id} />}
             {canMonitorNewOrders && <AdminOrderSoundControl />}
             <AdminLogoutButton className="min-h-11 shrink-0" />
           </div>
@@ -387,6 +397,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
                   <Store size={14} className="text-emerald-600" />
                   <span>В магазин</span>
                 </Link>
+                {!isMobileScreen && <AdminPushControl key={currentUser.id} />}
                 {canMonitorNewOrders && <AdminOrderSoundControl />}
                 <AdminLogoutButton />
               </div>

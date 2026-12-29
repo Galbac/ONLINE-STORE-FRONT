@@ -1,3 +1,4 @@
+import { openAdminSection } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -39,6 +40,7 @@ test('maximum address fields remain visible inside customer and admin cards', as
       await page.setViewportSize({ width, height: 1000 });
       for (const route of ['/profile/addresses', '/admin/users/3']) {
         await page.goto(route);
+        if (route.startsWith('/admin/')) await openAdminSection(page, 'Адреса');
         const card = page.locator(route === '/profile/addresses' ? '[role="dialog"] article' : 'main article').filter({ hasText: data.street });
         await expect(card).toHaveCount(1);
         await expect(card).toContainText(data.building);

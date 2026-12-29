@@ -3,7 +3,6 @@
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ChevronRight, PackageCheck, Wheat,
   AlertTriangle,
@@ -76,11 +75,20 @@ export const AdminDashboardView = ({
   canPick, canDeliver,
   canReadOrders = true,
   canReadSales = true,
-  dashboard,
-  lowStock,
+  dashboard: initialDashboard,
+  lowStock: initialLowStock,
   sales: initialSales,
   analytics: initialAnalytics,
 }: AdminDashboardViewProps) => {
+  const [overview, setOverview] = useState<{
+    source: AdminDashboardResponse;
+    dashboard: AdminDashboardResponse;
+    lowStock: AdminLowStockResponse | null;
+  }>();
+  const [overviewFailed, setOverviewFailed] = useState(false);
+  const { dashboard, lowStock } = overview?.source === initialDashboard
+    ? overview
+    : { dashboard: initialDashboard, lowStock: initialLowStock };
   const [activeTab, setActiveTab] = useState<TabType>("overview");
   const filters = useDashboardFilters("week");
 
@@ -95,11 +103,39 @@ export const AdminDashboardView = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadIndex, setReloadIndex] = useState(0);
   const [reports, setReports] = useState(false);
-  const router = useRouter();
-  useLiveReload("staff-orders staff-account catalog staff-moderation reviews", () => {
-    if (!reports && window.matchMedia("(max-width: 1023px)").matches) router.refresh();
-    setReloadIndex(value => value + 1);
-  });
+  const reload = () => setReloadIndex(value => value + 1);
+  useLiveReload("staff-orders catalog staff-moderation reviews", reload);
+
+  useEffect(() => {
+    if (!reloadIndex) return;
+    const token = getStoredAdminAccessToken();
+    if (!token) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const abort = () => controller.abort();
+    window.addEventListener("pagehide", abort);
+    void Promise.all([
+      adminDashboardApi.getSummary(token, signal),
+      initialLowStock ? adminDashboardApi.getLowStock({ limit: 6, offset: 0 }, token, signal) : null,
+    ]).then(([dashboard, lowStock]) => {
+      if (signal.aborted || token !== getStoredAdminAccessToken()) return;
+      setOverview({ source: initialDashboard, dashboard, lowStock });
+      setOverviewFailed(false);
+    }).catch(() => {
+      if (!signal.aborted && token === getStoredAdminAccessToken()) setOverviewFailed(true);
+    });
+    return () => {
+      abort();
+      window.removeEventListener("pagehide", abort);
+    };
+  }, [initialDashboard, initialLowStock, reloadIndex]);
+
+  const overviewWarning = overviewFailed && (
+    <div role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+      Не удалось обновить сводку. Показаны предыдущие данные.{" "}
+      <button type="button" className="font-semibold underline" onClick={reload}>Повторить</button>
+    </div>
+  );
 
   // Custom date range picker popover state
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
@@ -275,6 +311,7 @@ export const AdminDashboardView = ({
   if (!canReadSales) {
     return (
       <>
+      {overviewWarning}
       {shift}
       <div className="hidden space-y-6 lg:block">
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
@@ -292,6 +329,7 @@ export const AdminDashboardView = ({
 
   return (
     <>
+    {overviewWarning}
     {!reports && shift}
     <div className={reports ? "space-y-6" : "hidden space-y-6 lg:block"}>
       <button type="button" className="flex h-11 items-center gap-1 font-bold text-accent-primary lg:hidden"

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import Image from "next/image";
 
 import { useDynamicStoreInfo } from "@/entities/settings";
@@ -9,13 +8,12 @@ import { ROUTES } from "@/shared/config";
 
 export const Logo = () => {
   const { name } = useDynamicStoreInfo();
-  const pathname = usePathname();
 
   return (
     <Link
       className="group flex min-w-0 items-center gap-2 sm:gap-3 transition-transform duration-200 active:scale-95"
       href={ROUTES.HOME}
-      prefetch={pathname?.startsWith(ROUTES.CHECKOUT) ? false : null}
+      prefetch={false}
       aria-label={name}
     >
       <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-0.5 shadow-md shadow-slate-900/10 transition-all duration-300 group-hover:scale-105 group-hover:shadow-lg group-hover:shadow-slate-900/15 sm:size-10">

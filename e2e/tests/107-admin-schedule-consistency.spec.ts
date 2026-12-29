@@ -1,3 +1,4 @@
+import { openAdminSection } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -21,9 +22,11 @@ for (const width of [390, 768, 1440]) {
     try {
       await page.goto('/admin/settings');
       await page.waitForLoadState('networkidle');
+      await openAdminSection(page, 'График работы');
       await page.getByRole('button', { name: 'Ежедневно 08:00–22:00' }).click();
       await page.getByLabel('Время открытия: Понедельник', { exact: true }).fill('20:00');
       await page.getByLabel('Время закрытия: Понедельник', { exact: true }).fill('08:00');
+      await expect(page.getByLabel('Время закрытия: Понедельник', { exact: true })).toHaveValue('08:00');
       const patches: string[] = [];
       page.on('request', request => {
         if (new URL(request.url()).pathname === '/api/admin/settings' && request.method() === 'PATCH') patches.push(request.url());
@@ -48,10 +51,11 @@ for (const width of [390, 768, 1440]) {
       await page.getByRole('button', { name: 'Сохранить', exact: false }).click();
       expect((await saved).status()).toBe(200);
       expect(patches).toHaveLength(1);
-      await expect(page.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+      await expect(page.locator('#store-save')).toBeDisabled();
       await expect(page.getByText('Общие настройки сохранены.', { exact: true })).toHaveCount(0);
       await page.reload();
       await page.waitForLoadState('networkidle');
+      await openAdminSection(page, 'График работы');
       for (const day of original.schedule as { day_name: string }[]) {
         await expect(page.getByLabel(`Время открытия: ${day.day_name}`, { exact: true })).toHaveValue('00:00');
         await expect(page.getByLabel(`Время закрытия: ${day.day_name}`, { exact: true })).toHaveValue('24:00');

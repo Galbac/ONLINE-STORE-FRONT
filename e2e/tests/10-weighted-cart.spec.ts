@@ -112,6 +112,31 @@ for (const scenario of [
       await page.evaluate(() => window.scrollTo(0, 0));
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
       await page.screenshot({ path: testInfo.outputPath('weighted-cart.png'), fullPage: true });
+      if (scenario.min === '0.1') {
+        const promo = await page.request.post('/api/admin/promo-codes', { headers: adminHeaders, data: {
+          code: `MIN${Date.now()}`, name: 'Проверка порога промокода', discount_type: 'percent',
+          discount_value: '10', min_order_amount: '0.23',
+        } });
+        expect(promo.status()).toBe(201);
+        const data = await promo.json();
+        promoId = data.id;
+        const code = page.getByRole('textbox', { name: 'Код промокода' });
+        const apply = page.getByRole('button', { name: 'Применить', exact: true });
+        await code.fill(data.code);
+        const submit = () => page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/cart/apply-promo-code');
+        const denied = submit();
+        await apply.click();
+        expect((await denied).status()).toBe(400);
+        const reason = page.getByText('Промокод действует от 0,23 ₽. Добавьте товаров ещё на 0,11 ₽.', { exact: true });
+        await expect(reason).toBeVisible();
+        await row.getByRole('button', { name: `Увеличить количество ${product.name}`, exact: true }).click();
+        await expect(reason).toHaveCount(0);
+        await expect(code).toHaveValue(data.code);
+        const accepted = submit();
+        await apply.click();
+        expect((await accepted).status()).toBe(200);
+        await expect(page.getByRole('button', { name: 'Удалить применённый промокод' })).toBeVisible();
+      }
       if (scenario.min === '1.005') {
         await page.request.delete(cartPath, { headers: userHeaders });
         expect((await page.request.patch(`/api/admin/products/${product.id}/stores/${store.id}`, {

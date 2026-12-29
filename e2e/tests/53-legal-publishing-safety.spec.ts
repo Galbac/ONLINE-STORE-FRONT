@@ -37,14 +37,13 @@ test('all legal documents publish saved content safely, reload and respect visib
   try {
     for (const [index, original] of originals.entries()) {
       const marker = `LEGAL ${Date.now()} ${original.slug}`;
-      await page.setViewportSize({ width: [390, 768, 1440][index % 3]!, height: 1000 });
       await page.goto('/admin/legal-documents');
+      await page.setViewportSize({ width: [390, 768, 1440][index % 3]!, height: 1000 });
       await page.waitForLoadState('networkidle');
-      const tabs = page.locator('main nav');
+      const tabs = page.locator('main:visible nav:visible');
       const tab = tabs.locator('button').filter({ has: page.getByText(original.title, { exact: true }) });
       await tab.click();
-      await expect(page.getByRole('textbox', { name: 'URL документа', exact: true })).toHaveValue(`/${original.slug}`);
-      await page.getByRole('textbox', { name: 'Название документа', exact: true }).fill(marker);
+      await expect(page.getByRole('link', { name: 'Открыть на сайте' })).toHaveAttribute('href', '/' + original.slug);
       await page.getByRole('textbox', { name: 'Краткое описание документа', exact: true }).fill(`Описание ${marker}`);
       if (index === 0) {
         const editor = page.locator('[contenteditable=true]');
@@ -59,42 +58,48 @@ test('all legal documents publish saved content safely, reload and respect visib
       }
       await page.getByRole('button', { name: 'HTML', exact: true }).click();
       await page.getByPlaceholder('HTML-код документа...').fill(`<h2>${marker}</h2><p><strong>Условия сохранены</strong></p><img src="/favicon.svg" onload="window.__auditLegalHtmlExecuted=true"><a href="javascript:window.__auditLegalHtmlExecuted=true">Небезопасная ссылка</a>`);
-      await page.getByRole('checkbox', { name: 'Отображать документ на сайте (активен)', exact: true }).check();
+      await page.getByRole('checkbox', { name: /Показывать документ на сайте/ }).check();
       await page.getByRole('button', { name: 'Предпросмотр', exact: true }).click();
       await expect(page.locator('h2:visible').filter({ hasText: marker })).toBeVisible();
       expect(await page.locator('main [onload], main [onerror], main a[href^="javascript:"]').count()).toBe(0);
       expect(await page.evaluate(() => Boolean((window as Window & { __auditLegalHtmlExecuted?: boolean }).__auditLegalHtmlExecuted))).toBe(false);
       const updated = await save(original.slug);
-      expect(updated.title).toBe(marker);
+      expect(updated.title).toBe(original.title);
       expect(updated.content_html).toContain('<strong>Условия сохранены</strong>');
       for (const width of [390, 768, 1440]) {
-        await publicPage.setViewportSize({ width, height: 1000 });
         await publicPage.goto(`/${original.slug}`);
-        await expect(publicPage.getByRole('heading', { level: 1, name: marker, exact: true })).toBeVisible();
-        await expect(publicPage.getByText(`Описание ${marker}`, { exact: true })).toBeVisible();
-        await expect(publicPage.locator('strong').filter({ hasText: 'Условия сохранены' })).toBeVisible();
+        await publicPage.setViewportSize({ width, height: 1000 });
+        await publicPage.waitForLoadState('networkidle');
+        await expect(publicPage.getByRole('heading', { level: 2, name: marker, exact: true })).toBeVisible();
+        await expect(publicPage.getByRole('heading', { level: 1, name: original.title, exact: true })).toBeVisible();
+        await expect(publicPage.getByRole('article').getByText(`Описание ${marker}`, { exact: true })).toBeVisible();
+        await expect(publicPage.getByRole('article').locator('strong').filter({ hasText: 'Условия сохранены' })).toBeVisible();
         expect(await publicPage.locator('[onload], [onerror], a[href^="javascript:"]').count()).toBe(0);
         expect(await publicPage.evaluate(() => Boolean((window as Window & { __auditLegalHtmlExecuted?: boolean }).__auditLegalHtmlExecuted))).toBe(false);
         expect(await publicPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
         await publicPage.screenshot({ path: testInfo.outputPath(`${original.slug}-${width}.png`), fullPage: true });
         await publicPage.reload();
-        await expect(publicPage.getByRole('heading', { level: 1, name: marker, exact: true })).toBeVisible();
+        await expect(publicPage.getByRole('heading', { level: 2, name: marker, exact: true })).toBeVisible();
       }
-      await page.getByRole('checkbox', { name: 'Отображать документ на сайте (активен)', exact: true }).uncheck();
+      await expect(publicPage.locator('html')).toHaveAttribute('data-live', '1');
+      await page.getByRole('checkbox', { name: /Показывать документ на сайте/ }).uncheck();
       await save(original.slug);
-      expect((await page.request.get(`/api/legal-documents/${original.slug}`)).status()).toBe(404);
-      await publicPage.goto(`/${original.slug}`);
-      await expect(publicPage.getByRole('heading', { level: 1, name: marker, exact: true })).toHaveCount(0);
-      await page.getByRole('checkbox', { name: 'Отображать документ на сайте (активен)', exact: true }).check();
+      const hidden = await page.request.get('/api/legal-documents/' + original.slug);
+      expect(hidden.status()).toBe(200);
+      expect(await hidden.json()).toMatchObject({ is_active: false, content_html: '', description: null });
+      await publicPage.bringToFront();
+      await expect(publicPage.getByRole('article').getByText('Текст документа пока не опубликован.')).toBeVisible();
+      await expect(publicPage.getByRole('heading', { level: 2, name: marker, exact: true })).toHaveCount(0);
+      await page.getByRole('checkbox', { name: /Показывать документ на сайте/ }).check();
       await save(original.slug);
-      await publicPage.goto(`/${original.slug}`);
-      await expect(publicPage.getByRole('heading', { level: 1, name: marker, exact: true })).toBeVisible();
+      await publicPage.bringToFront();
+      await expect(publicPage.getByRole('heading', { level: 2, name: marker, exact: true })).toBeVisible();
     }
     expect(publicErrors).toEqual([]);
     expect(consoleErrors.errors).toEqual([]);
   } finally {
-    for (const { slug, title, description, content_html, is_active } of originals) {
-      expect((await page.request.patch(`/api/admin/legal-documents/${slug}`, { headers, data: { title, description, content_html, is_active } })).status()).toBe(200);
+    for (const { slug, description, content_html, is_active } of originals) {
+      expect((await page.request.patch(`/api/admin/legal-documents/${slug}`, { headers, data: { description, content_html, is_active } })).status()).toBe(200);
     }
     await publicPage.close();
   }

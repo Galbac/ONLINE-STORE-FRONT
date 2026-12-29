@@ -17,6 +17,7 @@ import { ROUTES, type AuthChannel, type LoginMethod } from "@/shared/config";
 import { normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { isValidPassword } from "@/shared/lib/password";
 import { isAppStandalone } from "@/shared/lib/pwa-install";
+import { safeSessionStorage } from "@/shared/lib/safe-storage";
 import { getSafeInternalPath } from "@/shared/lib/safe-redirect";
 import { getStoredAccessToken, storeAuthTokens } from "@/shared/ui";
 import { AccessMethods } from "./AccessMethods";
@@ -33,6 +34,7 @@ import { PersonalDetails } from "./PersonalDetails";
 
 type Mode = "login" | "registration" | "recovery";
 type Step = "start" | "confirm" | "bind" | "register" | "recovery" | "done";
+const pendingCode = "grocery_pending_code";
 const titles = {
   login: "Вход",
   registration: "Регистрация",
@@ -59,9 +61,11 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
   const [selected, setSelected] = useState<LoginMethod>();
   const [step, setStep] = useState<Step>("start");
   const [challenge, setChallenge] = useState<AccessChallenge>();
+  const restored = useRef(false);
   const checkCall = useRef<(() => void) | null>(null);
   const [checking, setChecking] = useState(false);
   const [remaining, setRemaining] = useState(0);
+  const [expiresIn, setExpiresIn] = useState(0);
   const [ticket, setTicket] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -126,7 +130,42 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
     policy?.registration.includes("email");
   const login = byEmail ? email.trim().toLowerCase() : normalizePhoneNumber(phone);
 
+  useEffect(() => {
+    if (!channel || !policy || restored.current) return;
+    restored.current = true;
+    const saved = safeSessionStorage.getItem(pendingCode);
+    if (!saved) return;
+    try {
+      const data = JSON.parse(saved);
+      const elapsed = Math.floor((Date.now() - data.sent) / 1000);
+      const lifetime = data.ttl - elapsed;
+      if (
+        (data.method === "sms" || data.method === "email") &&
+        data.channel === channel && data.page === pageMode &&
+        (policy[pageMode].includes(data.method) ||
+          (pageMode === "login" && policy.registration.includes(data.method))) &&
+        typeof data.login === "string" && typeof data.id === "string" &&
+        Number.isFinite(lifetime) && elapsed >= 0 && lifetime > 0 &&
+        Number.isFinite(data.cooldown)
+      ) {
+        const cooldown = Math.max(0, data.cooldown - elapsed);
+        setSelected(data.method);
+        if (data.method === "sms") setPhone(data.login);
+        else setEmail(data.login);
+        setExpiresIn(lifetime);
+        setRemaining(cooldown);
+        setChallenge({ challenge_id: data.id, call_phone: null, expires_in: lifetime, resend_after_seconds: cooldown });
+        setStep("confirm");
+        return;
+      }
+    } catch {
+      // Ignore an unreadable draft and start with a new code.
+    }
+    safeSessionStorage.removeItem(pendingCode);
+  }, [channel, pageMode, policy]);
+
   const reset = useCallback(() => {
+    safeSessionStorage.removeItem(pendingCode);
     setError("");
     setPassword("");
     setTicket("");
@@ -136,6 +175,7 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
     setStep("start");
   }, []);
   const proceed = useCallback((result: AccessResult) => {
+    safeSessionStorage.removeItem(pendingCode);
     if ("access_token" in result) return enter(result);
     if (result.step === "pending" || result.step === "verified") return;
     setTicket(result.ticket ?? "");
@@ -186,12 +226,16 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
   }, [challenge, step, busy, proceed, reset]);
 
   useEffect(() => {
-    if (step !== "confirm") return;
-    const until = Date.now() + (challenge?.resend_after_seconds ?? 60) * 1000;
+    if (step !== "confirm" || !challenge) return;
+    const started = Date.now();
     const timer = setInterval(() => {
-      const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
-      setRemaining(seconds);
-      if (!seconds) clearInterval(timer);
+      const elapsed = Math.floor((Date.now() - started) / 1000);
+      const cooldown = Math.max(0, (challenge.resend_after_seconds ?? 60) - elapsed);
+      const lifetime = Math.max(0, challenge.expires_in - elapsed);
+      setRemaining(cooldown);
+      setExpiresIn(lifetime);
+      if (!lifetime) safeSessionStorage.removeItem(pendingCode);
+      if (!cooldown && !lifetime) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
   }, [step, challenge]);
@@ -224,7 +268,7 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
     return (
       <div className="space-y-4">
         <p>Восстановление пароля отключено. Выберите доступный способ входа.</p>
-        <Link className={buttonClass} href={ROUTES.LOGIN + next}>
+        <Link prefetch={false} className={buttonClass} href={ROUTES.LOGIN + next}>
           Перейти ко входу
         </Link>
       </div>
@@ -254,15 +298,22 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
       method: via,
       purpose: mode === "recovery" ? "recovery" : "access",
     });
+    if (!response.call_phone) {
+      safeSessionStorage.setItem(pendingCode, JSON.stringify({
+        method: via, page: pageMode, channel, login, id: response.challenge_id,
+        sent: Date.now(), ttl: response.expires_in, cooldown: response.resend_after_seconds ?? 60,
+      }));
+    }
     setSelected(via);
     setChallenge(response);
     setCode("");
     setRemaining(response.resend_after_seconds ?? 60);
+    setExpiresIn(response.expires_in);
     setStep("confirm");
   };
   const submit = async (via: LoginMethod) => {
     if (step === "confirm" && challenge) {
-      if (!challenge.call_phone)
+      if (!challenge.call_phone && expiresIn > 0)
         proceed(await authApi.confirmAccess({ challenge_id: challenge.challenge_id, code }));
       return;
     }
@@ -294,7 +345,7 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
       ) : step === "done" ? (
         <div className="space-y-5">
           <h1 className="text-2xl font-bold">Пароль изменён</h1>
-          <Link className={buttonClass} href={ROUTES.LOGIN + next}>
+          <Link prefetch={false} className={buttonClass} href={ROUTES.LOGIN + next}>
             Войти в аккаунт
           </Link>
         </div>
@@ -388,6 +439,11 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
                   Отправили 6 цифр на {byEmail ? email : phone}
                 </p>
                 <Code value={code} change={setCode} />
+                <p className="text-center text-sm tabular-nums text-slate-600">
+                  {expiresIn > 0
+                    ? "Код действует ещё " + expiresIn + " с"
+                    : "Срок действия кода истёк. Запросите новый код."}
+                </p>
               </>
             ))}
           {step === "bind" && (
@@ -445,7 +501,7 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
               <button
                 type="submit"
                 className={bottomActions ? buttonClass + " mt-auto" : buttonClass}
-                disabled={busy}
+                disabled={busy || (step === "confirm" && !expiresIn)}
               >
                 {busy
                   ? "Подождите…"
@@ -499,7 +555,7 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
                   phoneStart &&
                   policy.login.every((m) => methods.includes(m))
                 ) && (
-                  <Link className={linkClass} href={ROUTES.LOGIN + next}>
+                  <Link prefetch={false} className={linkClass} href={ROUTES.LOGIN + next}>
                     Войти
                   </Link>
                 )}
@@ -519,13 +575,13 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
                 mode === "login" &&
                 (extraRegistration.length > 0 ||
                   (!phoneMethods.length && method !== "email" && !showBoth)) && (
-                  <Link className={linkClass} href={ROUTES.REGISTER + next}>
+                  <Link prefetch={false} className={linkClass} href={ROUTES.REGISTER + next}>
                     Регистрация
                   </Link>
                 )
               )}
               {(withPassword || step === "bind") && policy.recovery.length > 0 && (
-                <Link className={linkClass} href={ROUTES.FORGOT_PASSWORD + next}>
+                <Link prefetch={false} className={linkClass} href={ROUTES.FORGOT_PASSWORD + next}>
                   Забыли пароль?
                 </Link>
               )}

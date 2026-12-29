@@ -56,12 +56,14 @@ export interface PushDashboard {
   devices: number;
   browsers: number;
   audience: number;
+  customers: number;
   pending: number;
   sent: number;
   failed: number;
 }
 
 export interface PushCampaign {
+  destination: "message" | "home" | "catalog" | "discounts" | "product" | "loyalty" | "cart";
   request_id: string;
   title: string;
   body: string;

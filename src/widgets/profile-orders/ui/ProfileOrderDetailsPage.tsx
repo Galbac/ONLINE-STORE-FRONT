@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { notificationApi } from "@/entities/notification";
+import { usePathname, useSearchParams } from "next/navigation";
 import { orderApi, type OrderDetailResponse, type OrderStatusResponse, type OrderTrackingResponse } from "@/entities/order";
 import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
 import { isApiErrorStatus } from "@/shared/api";
@@ -13,6 +14,7 @@ import {
   Button,
   PageLoading,
   clearStoredAuth,
+  getStoredAccessToken,
   Container,
 } from "@/shared/ui";
 import { Footer } from "@/widgets/footer";
@@ -33,6 +35,7 @@ interface ProfileOrderDetailsPageState {
 
 export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProps) => {
   const pathname = usePathname();
+  const notice = useSearchParams().get("notice");
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ProfileOrderDetailsPageState>({
     order: null,
@@ -98,6 +101,18 @@ export const ProfileOrderDetailsPage = ({ orderId }: ProfileOrderDetailsPageProp
       isActive = false;
     };
   }, [orderId, pathname, attempt]);
+
+  useEffect(() => {
+    if (!notice || !/^[1-9]\d*$/.test(notice) || !Number.isSafeInteger(Number(notice))) return;
+    if (state.viewStatus !== "ready" || state.order?.id !== orderId) return;
+    let active = true;
+    void notificationApi.markAsRead(Number(notice), getStoredAccessToken(), orderId).then(() => {
+      if (active) window.dispatchEvent(new CustomEvent("customer-notifications-changed"));
+    }).catch(() => {
+      // Старое уведомление не должно мешать просмотру доступного заказа.
+    });
+    return () => { active = false; };
+  }, [notice, orderId, state.order?.id, state.viewStatus]);
 
   const content =
     state.viewStatus === "ready" && state.order && state.status ? (

@@ -1,6 +1,7 @@
 "use client";
 
 import { confirmNavigation, useUnsavedChanges } from "@/shared/lib/useUnsavedChanges";
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { saveInTransition } from "@/shared/lib/useFormChanges";
 import React, { useCallback, useEffect, useState, useTransition } from "react";
 import {
@@ -71,7 +72,6 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
         if (!active) return;
         setIsLoadingDoc(false);
         setError(getAdminErrorMessage(cause, "Не удалось загрузить документ."));
-        if (currentDoc) setSelectedSlug(currentDoc.slug);
       });
     return () => { active = false; };
   }, [selectedSlug, loadAttempt, currentDoc]);
@@ -90,7 +90,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
   };
 
   const handleSave = useCallback(async () => {
-    if (isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug) return false;
+    if (!hasChanges || isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug) return false;
     setError(null);
     return saveInTransition(startTransition, async () => {
       try {
@@ -121,7 +121,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
         return false;
       }
     });
-  }, [selectedSlug, description, contentHtml, isActive, isPending, isLoadingDoc, currentDoc]);
+  }, [selectedSlug, description, contentHtml, isActive, isPending, isLoadingDoc, currentDoc, hasChanges]);
 
   useUnsavedChanges(hasChanges, handleSave);
 
@@ -166,6 +166,21 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
             </a>
           )}
 
+          {hasChanges && currentDoc && (
+            <button
+              type="button"
+              disabled={isLoadingDoc || isPending}
+              className="border-border bg-bg-primary hover:bg-bg-secondary text-text-primary h-10 rounded-lg border px-3 text-xs font-semibold transition disabled:opacity-60"
+              onClick={async () => {
+                if (await confirmAction("Сбросить несохранённые изменения?")) {
+                  showDocument(currentDoc);
+                  setError(null);
+                }
+              }}
+            >
+              Сбросить
+            </button>
+          )}
           <button
             type="button"
             onClick={handleSave}
@@ -191,6 +206,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
               onClick={async () => {
                 if (doc.slug !== selectedSlug) {
                   if (!await confirmNavigation()) return;
+                  setCurrentDoc(null);
                   setSelectedSlug(doc.slug);
                   setIsLoadingDoc(true);
                 }
@@ -223,8 +239,11 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
         {!currentDoc ? <button type="button" className="font-bold underline" disabled={isLoadingDoc} onClick={() => setLoadAttempt(value => value + 1)}>Повторить загрузку</button> : null}
       </div> : null}
       {/* Editor & Metadata Form */}
+      {isLoadingDoc && !currentDoc ? (
+        <p role="status" className="text-sm text-text-secondary">Загружаем документ…</p>
+      ) : null}
       {currentDoc ? (
-        <div className="space-y-4" aria-busy={isLoadingDoc} inert={isLoadingDoc}>
+        <div className="space-y-4" aria-busy={isLoadingDoc || isPending} inert={isLoadingDoc || isPending}>
           <div className="border-border bg-bg-primary shadow-soft rounded-xl border p-4 sm:p-5 space-y-4">
             <div>
               <label className="block text-xs font-bold text-text-primary mb-1.5">
@@ -232,7 +251,8 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
               </label>
               <textarea
                 aria-label="Краткое описание документа"
-                  value={description}
+                maxLength={500}
+                value={description}
                 onChange={(e) => handleDescriptionChange(e.target.value)}
                 placeholder="Документ описывает основные условия заказа, оплаты, доставки, самовывоза, возврата..."
                 className="border-border focus:border-accent-primary bg-bg-secondary/40 text-text-primary min-h-16 w-full resize-y rounded-lg border px-3 py-2 text-xs leading-5 outline-none transition"

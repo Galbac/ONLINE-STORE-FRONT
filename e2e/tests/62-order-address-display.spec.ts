@@ -1,3 +1,4 @@
+import { openOrderPane } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -60,9 +61,13 @@ test('complete and nullable address response fields render without clipping in b
         await page.goto(target === 'customer' ? `/profile/orders/${id}` : `/admin/orders/${id}`);
         if (target === 'admin') {
           // The first admin render comes from SSR; a stubbed save triggers the client reader without changing the database.
-          const save = page.locator('form').filter({ has: page.locator('[name=internal_comment]') }).getByRole('button', { name: 'Сохранить', exact: true });
+          await openOrderPane(page, 'Клиент');
+          const form = page.locator('main:visible form').filter({ has: page.locator('[name=internal_comment]') });
+          await form.locator('[name=internal_comment]').fill('Проверка адреса');
+          const save = form.getByRole('button', { name: 'Сохранить', exact: true });
           await expect(save).toBeVisible();
           await save.click();
+          await expect(save).toBeDisabled();
         }
         const destination = page.locator(target === 'customer' ? 'main p' : 'main span').filter({ hasText: address.street });
         await expect(destination).toHaveCount(1);

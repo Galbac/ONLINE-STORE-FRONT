@@ -1,6 +1,7 @@
 "use client";
 
 import { Pagination, useListPagination } from "@/shared/ui/pagination";
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
 
 import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
@@ -94,9 +95,27 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
   const editingDraft = !!editingCategory && (changes.changed || !!selectedImage);
   const sortDisabled = isPending || editingDraft || filtering;
 
+  const refresh = useRef<AbortController | null>(null);
   useEffect(() => {
     setCategories(sortCategories(initialCategories));
+    return () => refresh.current?.abort();
   }, [initialCategories]);
+
+  useLiveReload("catalog", async () => {
+    refresh.current?.abort();
+    const controller = new AbortController();
+    refresh.current = controller;
+    const warning = "Не удалось обновить список категорий. Проверьте его перед сохранением.";
+    try {
+      const items = await adminCategoryApi.getAll(getStoredAdminAccessToken(), controller.signal);
+      if (controller.signal.aborted) return;
+      // Don't overwrite a more recent local save or the editor draft.
+      setCategories(current => current === categories ? sortCategories(items) : current);
+      setErrorMessage(message => message === warning ? null : message);
+    } catch {
+      if (!controller.signal.aborted) setErrorMessage(message => message ?? warning);
+    }
+  });
 
   useEffect(() => {
     if (!focusRequest) return;
@@ -130,6 +149,7 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
       try {
         const category = await adminCategoryApi.getById(categoryId, getStoredAdminAccessToken());
         setEditingCategory(category);
+        setSuccessMessage(null);
         setFocusRequest(value => value + 1);
         setSelectedImage(null);
         setErrorMessage(null);
@@ -185,7 +205,14 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
         setCategories((currentCategories) => upsertListCategory(currentCategories, savedCategory));
         setEditingCategory(savedCategory);
         setSelectedImage(null);
-        if (!editingCategory) setSuccessMessage("Категория создана.");
+        if (!editingCategory) {
+          setSuccessMessage(savedCategory.slug !== payload.slug
+            ? "Категория создана. Адрес страницы изменён на «" + savedCategory.slug + "»."
+            : "Категория создана.");
+          setFocusRequest(value => value + 1);
+        } else {
+          setSuccessMessage(null);
+        }
         setErrorMessage(null);
         setFormErrorMessage(null);
         return true;
@@ -212,7 +239,9 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
         }
         setSuccessMessage("Категория удалена.");
       } catch (err: unknown) {
-        setErrorMessage(getAdminErrorMessage(err, "Не удалось удалить категорию."));
+        const message = getAdminErrorMessage(err, "Не удалось удалить категорию.");
+        if (editingCategory?.id === target.id) setFormErrorMessage(message);
+        else setErrorMessage(message);
       }
     });
   };
@@ -312,8 +341,8 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
         {errorMessage ? (
           <p className="text-error mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm" role="alert">{errorMessage}</p>
         ) : null}
-        {successMessage ? (
-          <p className="text-success mt-5 rounded-lg bg-green-50 px-4 py-3 text-sm">
+        {successMessage && !editingCategory ? (
+          <p role="status" className="text-success mt-5 rounded-lg bg-green-50 px-4 py-3 text-sm">
             {successMessage}
           </p>
         ) : null}
@@ -448,6 +477,7 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
           categories={categories}
           editingCategory={editingCategory}
           errorMessage={formErrorMessage}
+          notice={editingCategory && !changes.changed ? successMessage : null}
           isPending={isPending}
           selectedImage={selectedImage?.file ?? null}
           onDelete={canDelete && editingCategory ? () => handleDelete(editingCategory) : undefined}
@@ -587,6 +617,7 @@ interface CategoryFormProps {
   categories: AdminCategoryListItemResponse[];
   editingCategory: AdminCategoryDetailResponse | null;
   errorMessage: string | null;
+  notice: string | null;
   isPending: boolean;
   selectedImage: File | null;
   onDelete: (() => void) | undefined;
@@ -601,6 +632,7 @@ const CategoryForm = ({
   categories,
   editingCategory,
   errorMessage,
+  notice,
   isPending,
   selectedImage,
   onDelete,
@@ -655,6 +687,7 @@ const CategoryForm = ({
         <FormField label="Название" required>
           <TextInput onChange={editingCategory ? undefined : fillSlug} defaultValue={editingCategory?.name ?? ""} name="name" required maxLength={255} />
         </FormField>
+        {notice && <p role="status" className="text-success rounded-lg bg-green-50 px-3 py-2 text-sm [overflow-wrap:anywhere]">{notice}</p>}
         <FormField label="Адрес страницы" required>
           <TextInput defaultValue={editingCategory?.slug ?? ""} name="slug" maxLength={200} />
         </FormField>

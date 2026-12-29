@@ -14,7 +14,7 @@ test.beforeAll(async ({ playwright }) => {
   if (!target) throw new Error('Requires GROCERY_AUDIT_API_URL for the dedicated local test API');
   const url = new URL(target);
   expect(['127.0.0.1', 'localhost']).toContain(url.hostname);
-  expect(['18009', '18019']).toContain(url.port);
+  expect(['18009', '18019', '18027', '18031']).toContain(url.port);
   api = await playwright.request.newContext({ baseURL: target });
   const login = await api.post('/api/admin/auth/login', { data: { login: '+79990000001', password: 'StrongPassword123' } });
   expect(login.status()).toBe(200);

@@ -15,12 +15,12 @@ import type {
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
 export const adminCategoryApi = {
-  getAll: async (accessToken?: string | null): Promise<AdminCategoryListResponse["items"]> => {
+  getAll: async (accessToken?: string | null, signal?: AbortSignal): Promise<AdminCategoryListResponse["items"]> => {
     const items: AdminCategoryListResponse["items"] = [];
     let page = 1;
     let pages = 1;
     do {
-      const response = await adminCategoryApi.getList({ limit: "100", page: String(page), include_deleted: "false" }, accessToken);
+      const response = await adminCategoryApi.getList({ limit: "100", page: String(page), include_deleted: "false" }, accessToken, signal);
       items.push(...response.items);
       pages = response.pages;
       page += 1;
@@ -42,11 +42,13 @@ export const adminCategoryApi = {
   getList: async (
     params: AdminCategoryListParams,
     accessToken?: string | null,
+    signal?: AbortSignal,
   ): Promise<AdminCategoryListResponse> => {
     return adminApiClient.get<AdminCategoryListResponse>(
       API_ENDPOINTS.ADMIN.CATEGORIES,
       toQueryParams(params),
       accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      signal,
     );
   },
 

@@ -84,18 +84,26 @@ export const AuthGuard = ({ children, fallback = null }: AuthGuardProps) => {
   useEffect(() => {
     let isCancelled = false;
 
+    const login = () => {
+      const path = pathname || ROUTES.PROFILE;
+      const hasNotice = path === ROUTES.PROFILE_NOTIFICATIONS || path.startsWith(ROUTES.PROFILE_ORDERS + "/");
+      const field = path === ROUTES.FEEDBACK ? "ticket" : hasNotice ? "notice" : path === ROUTES.CART ? "coupon" : null;
+      const id = field && new URLSearchParams(window.location.search).get(field);
+      const next = id && /^[1-9][0-9]*$/.test(id) ? path + "?" + field + "=" + id : path;
+      router.replace(getLoginRedirectHref(next));
+    };
     const checkAuthOrRefresh = async () => {
       try {
         const token = await ensureAccessToken();
-        if (!isCancelled && token) {
-          setIsAllowed(true);
-          setConnectionError(false);
-        }
+        if (isCancelled) return;
+        if (!token) return login();
+        setIsAllowed(true);
+        setConnectionError(false);
       } catch (error) {
         if (isCancelled) return;
         if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
           clearStoredAuth();
-          router.replace(getLoginRedirectHref(pathname || ROUTES.PROFILE));
+          login();
         } else {
           setConnectionError(true);
         }

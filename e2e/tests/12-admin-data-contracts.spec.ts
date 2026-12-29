@@ -1,3 +1,4 @@
+import { openAdminSection } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 import type { Page } from '@playwright/test';
 
@@ -40,7 +41,12 @@ test('category tree and product, discount and promo choices include records beyo
     expect(products.items.length).toBeGreaterThan(0);
     const product = products.items[0];
     await page.goto('/admin/categories');
-    await expect(page.locator('main tbody tr')).toHaveCount(all.total);
+    const rows = page.locator('main:visible tbody tr');
+    await page.getByLabel('Записей на странице').filter({ visible: true }).selectOption('100');
+    await expect(rows).toHaveCount(all.items.length);
+    await page.getByRole('button', { name: 'Следующая страница' }).click();
+    await expect(rows).toHaveCount(next.items.length);
+    await expect(rows).toContainText(next.items.map((item: { name: string }) => item.name));
     for (const route of ['/admin/products', '/admin/products/create']) {
       await page.goto(route);
       await expect(page.locator(`select[name=category_id] option[value="${category.id}"]`)).toHaveCount(1);
@@ -58,20 +64,23 @@ test('category tree and product, discount and promo choices include records beyo
 
 test('customer order history paginates through real API rows and preserves history on reload', async ({ page, consoleErrors }) => {
   const headers = await login(page);
-  const expected = await (await page.request.get('/api/admin/users/3/orders?limit=20&page=2', { headers })).json();
+  const expected = await (await page.request.get('/api/admin/users/3/orders?limit=10&page=2', { headers })).json();
   expect(expected.total).toBeGreaterThan(20);
   await page.goto('/admin/users/3');
+  const history = await openAdminSection(page, 'История заказов');
   const navigation = page.getByRole('navigation', { name: 'Страницы заказов покупателя' });
-  await navigation.getByRole('link', { name: 'Вперед', exact: true }).click();
+  await navigation.getByRole('button', { name: 'Следующая страница', exact: true }).click();
   await page.waitForURL(url => url.searchParams.get('page') === '2');
-  const history = page.getByRole('heading', { name: 'История заказов', exact: true }).locator('..');
+  await openAdminSection(page, 'История заказов');
   await expect.poll(() => history.locator('tbody a[href]').evaluateAll(links => [...new Set(links.map(link => Number(link.getAttribute('href')?.split('/').pop())))].sort((a, b) => a - b))).toEqual(expected.items.map((item: { id: number }) => item.id).sort((a: number, b: number) => a - b));
   await page.waitForLoadState('networkidle');
   await page.reload();
+  await openAdminSection(page, 'История заказов');
   await expect(history).toContainText('Страница 2');
-  await navigation.getByRole('link', { name: 'Назад', exact: true }).click();
+  await navigation.getByRole('button', { name: 'Предыдущая страница', exact: true }).click();
   await page.waitForURL(url => url.searchParams.get('page') === '1');
   await page.goBack();
+  await openAdminSection(page, 'История заказов');
   await expect(history).toContainText('Страница 2');
   expect(consoleErrors.errors).toEqual([]);
 });
@@ -84,7 +93,7 @@ test('failed category sorting keeps the order confirmed by the API', async ({ pa
   const before = await nodes.allTextContents();
   expect(before.length).toBeGreaterThan(1);
   await page.route('**/api/admin/categories/sort', route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Сортировка временно недоступна' }) }));
-  await page.getByRole('button', { name: 'Ниже', exact: true }).first().click();
+  await page.getByRole('button', { name: /^Ниже — / }).first().click();
   await expect(page.getByText('Сортировка временно недоступна', { exact: true })).toBeVisible();
   expect(await nodes.allTextContents()).toEqual(before);
   await page.reload();

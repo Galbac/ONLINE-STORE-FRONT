@@ -121,10 +121,10 @@ export function Code({ value, change }: { value: string; change: (value: string)
         inputMode="numeric"
         required
         pattern="[0-9]{6}"
-        maxLength={6}
+        data-validate-on-submit
         placeholder="000000"
         value={value}
-        onChange={(e) => change(e.target.value.replace(/\D/g, ""))}
+        onChange={(e) => change(e.target.value.replace(/\D/g, "").slice(0, 6))}
       />
     </label>
   );

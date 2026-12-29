@@ -26,7 +26,7 @@ export const AdminDiscountFormView = ({
   discount,
   products,
 }: AdminDiscountFormViewProps) => {
-  const changes = useFormChanges(discount);
+  const changes = useFormChanges(discount?.id, false, discount?.is_active);
   const isEditMode = Boolean(discount);
   const [targetType, setTargetType] = useState(discount?.type ?? "product");
   const [isPending, setIsPending] = useState(false);
@@ -153,6 +153,7 @@ export const AdminDiscountFormView = ({
                     key={String(discount?.is_active)}
                     className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
                     defaultValue={String(discount?.is_active ?? true)}
+                    data-saved-value={String(discount?.is_active ?? true)}
                     name="is_active"
                   >
                     <option value="true">Активна</option>

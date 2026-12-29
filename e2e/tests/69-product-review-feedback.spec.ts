@@ -21,15 +21,16 @@ test('review loading and eligibility failures stay distinct from empty reviews a
   expect(response.status()).toBe(200);
   const product = (await response.json()).items[0] as { id: number; slug: string };
   const path = `/api/products/${product.id}/reviews`;
+  const reviewsUrl = (url: URL) => url.pathname === path;
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     let release!: () => void;
     const pending = new Promise<void>(resolve => { release = resolve; });
     let failList = true;
     let failEligibility = true;
-    await context.route('**' + path, async route => {
+    await context.route(reviewsUrl, async route => {
       if (failList) { await pending; return route.fulfill({ status: 503, json: { detail: 'Отзывы временно недоступны' } }); }
-      return route.fulfill({ json: { items: [{ id: 990001, product_id: product.id, user_name: 'Покупатель', rating: 4, text: 'Проверенный отзыв', created_date: '2026-11-28T12:00:00+03:00' }], total: 1, average_rating: 4 } });
+      return route.fulfill({ json: { items: [{ id: 990001, product_id: product.id, user_name: 'Покупатель', rating: 4, text: 'Проверенный отзыв', created_date: '2026-11-28T12:00:00+03:00' }], total: 1, pages: 1, average_rating: 4 } });
     });
     await context.route('**' + path + '/eligibility', route => failEligibility ? route.fulfill({ status: 503, json: { detail: 'Проверка покупки временно недоступна' } }) : route.fulfill({ json: { can_review: true } }));
     await page.goto('/product/' + product.slug, { waitUntil: 'domcontentloaded' });
@@ -51,7 +52,7 @@ test('review loading and eligibility failures stay distinct from empty reviews a
     await expect(reviews.getByRole('button', { name: 'Оставить отзыв', exact: true })).toBeVisible();
     await expect(reviews.getByRole('alert')).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`${width}-recovered.png`), fullPage: true });
-    await context.unroute('**' + path);
+    await context.unroute(reviewsUrl);
     await context.unroute('**' + path + '/eligibility');
   }
   expect(consoleErrors.errors).toEqual([]);
@@ -63,6 +64,7 @@ test('review form exposes labels and rating, preserves rejected drafts and retri
   expect(response.status()).toBe(200);
   const product = (await response.json()).items[0] as { id: number; slug: string };
   const path = `/api/products/${product.id}/reviews`;
+  const reviewsUrl = (url: URL) => url.pathname === path;
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     const items = [{ id: 990001, product_id: product.id, user_name: 'Покупатель', rating: 4, text: 'Первый отзыв', created_date: '2026-11-28T12:00:00+03:00' }];
@@ -70,7 +72,7 @@ test('review form exposes labels and rating, preserves rejected drafts and retri
     let failPost = true;
     let failList = false;
     await context.route('**' + path + '/eligibility', route => route.fulfill({ json: { can_review: true } }));
-    await context.route('**' + path, async route => {
+    await context.route(reviewsUrl, async route => {
       if (route.request().method() === 'POST') {
         postCalls++;
         if (failPost) return route.fulfill({ status: 503, json: { detail: 'Не удалось сохранить отзыв' } });
@@ -82,7 +84,7 @@ test('review form exposes labels and rating, preserves rejected drafts and retri
         return route.fulfill({ status: 201, json: saved });
       }
       if (failList) return route.fulfill({ status: 503, json: { detail: 'Опубликовано, но список недоступен' } });
-      return route.fulfill({ json: { items, total: items.length, average_rating: items.reduce((sum, item) => sum + item.rating, 0) / items.length } });
+      return route.fulfill({ json: { items, total: items.length, pages: 1, average_rating: items.reduce((sum, item) => sum + item.rating, 0) / items.length } });
     });
     await page.goto('/product/' + product.slug, { waitUntil: 'domcontentloaded' });
     const reviews = page.getByRole('main').locator('#reviews');
@@ -130,7 +132,7 @@ test('review form exposes labels and rating, preserves rejected drafts and retri
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: testInfo.outputPath(`${width}-published.png`), fullPage: true });
-    await context.unroute('**' + path);
+    await context.unroute(reviewsUrl);
     await context.unroute('**' + path + '/eligibility');
   }
   expect(consoleErrors.errors).toEqual([]);
@@ -145,8 +147,8 @@ test('maximum-length review text, pros and cons remain readable inside customer 
   const pros = 'П'.repeat(500);
   const cons = 'Н'.repeat(500);
   const author = 'П'.repeat(98) + ' И.';
-  const body = { items: [{ id: 990010, product_id: product.id, user_id: 999, user_name: author, rating: 4, text: long, pros, cons, image_url: null, is_approved: true, created_date: '2026-11-28T12:00:00+03:00' }], total: 1, average_rating: 4 };
-  await context.route(`**/api/products/${product.id}/reviews`, route => route.fulfill({ json: body }));
+  const body = { items: [{ id: 990010, product_id: product.id, user_id: 999, user_name: author, rating: 4, text: long, pros, cons, image_url: null, is_approved: true, created_date: '2026-11-28T12:00:00+03:00' }], total: 1, pages: 1, average_rating: 4 };
+  await context.route(url => url.pathname === '/api/products/' + product.id + '/reviews', route => route.fulfill({ json: body }));
   const adminContext = await browser.newContext({ serviceWorkers: 'block' });
   const metrics: { actor: string; width: number; card: { width: number; scroll: number; right: number; authorRight: number }; paragraphs: { width: number; scroll: number; height: number }[] }[] = [];
   try {
@@ -172,6 +174,7 @@ test('maximum-length review text, pros and cons remain readable inside customer 
       await reviews.scrollIntoViewIfNeeded();
       await page.screenshot({ path: testInfo.outputPath(`${width}-customer-max-text.png`) });
       await admin.goto(new URL('/admin/reviews', baseURL!).href, { waitUntil: 'domcontentloaded' });
+      await admin.getByRole('button', { name: 'Одобренные', exact: true }).click();
       const card = admin.getByText(long, { exact: true }).locator('..');
       await expect(card.getByText(long, { exact: true })).toBeVisible();
       const adminParagraphs = card.locator('p').filter({ hasText: /L{2000}|П{500}|Н{500}/ });
@@ -185,4 +188,24 @@ test('maximum-length review text, pros and cons remain readable inside customer 
   } finally {
     await adminContext.close();
   }
+});
+
+test('a retried hidden review never reports publication or increases the public count', async ({ page, consoleErrors }) => {
+  const response = await page.request.get('/api/products?limit=1');
+  expect(response.status()).toBe(200);
+  const product = (await response.json()).items[0] as { id: number; slug: string };
+  const path = '/api/products/' + product.id + '/reviews';
+  await page.route('**' + path + '/eligibility', route => route.fulfill({ json: { can_review: true } }));
+  await page.route(url => url.pathname === path, route => route.request().method() === 'POST'
+    ? route.fulfill({ status: 201, json: { id: 991234, is_approved: false } })
+    : route.fulfill({ json: { items: [], total: 0, pages: 0, average_rating: 5 } }));
+  await page.goto('/product/' + product.slug);
+  const reviews = page.getByRole('main').locator('#reviews');
+  await reviews.getByRole('button', { name: 'Написать первый отзыв' }).click();
+  await reviews.getByPlaceholder('Расскажите о вкусе, качестве и свежести...').fill('Спелые персики');
+  await reviews.getByRole('button', { name: 'Опубликовать отзыв' }).click();
+  await expect(reviews.getByRole('status')).toContainText('Отзыв сохранён и скрыт от других покупателей.');
+  await expect(reviews).toContainText('Пока нет оценок');
+  await expect(reviews).not.toContainText('Ваш отзыв опубликован');
+  expect(consoleErrors.errors).toEqual([]);
 });

@@ -91,17 +91,19 @@ self.addEventListener("push", (event) => {
     }
   }
 
-  const title = data.title || "Супермаркет «Победа»";
+  const staff = self.registration.scope?.endsWith("/admin/push-device/");
+  const url = data.url || data.data?.url || (staff ? "/admin" : "/profile/notifications");
+  const title = data.title || (staff ? "Победа · Сотрудникам" : "Победа");
   const options = {
-    body: data.body || "Новое уведомление о вашем заказе",
+    body: data.body || "",
     icon: data.icon || "/icons/icon-192x192.png?v=20261129",
     ...(typeof data.image === "string" && data.image.startsWith("https://") ? { image: data.image } : {}),
     badge: data.badge || "/icons/badge-72x72.png?v=20261129",
-    tag: data.tag || "grocery-order-update",
+    tag: data.tag || "grocery:" + url,
     renotify: true,
     vibrate: [100, 50, 100],
     data: {
-      url: data.url || (data.data && data.data.url) || "/",
+      url,
       timestamp: Date.now(),
     },
     actions: [

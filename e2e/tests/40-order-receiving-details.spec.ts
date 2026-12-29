@@ -124,17 +124,22 @@ test('selected receiving date and interval survive checkout, reload and customer
   const expectedDate = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', dateStyle: 'long' }).format(new Date(result.request.delivery_date));
   for (const [view, path] of [['customer', `/profile/orders/${orderId}`], ['admin', `/admin/orders/${orderId}`]] as const) {
     await page.goto(path);
+    const interval = page.locator('main:visible').getByText(selectedLabel, { exact: true });
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       const main = page.locator('main:visible');
+      if (view === 'admin') {
+        const details = main.getByRole('button', { name: 'Клиент', exact: true });
+        if (await details.isVisible()) await details.click();
+      }
       await expect(main.getByText(expectedDate, { exact: true })).toBeVisible();
-      await expect(main.getByText(selectedLabel, { exact: true })).toBeVisible();
+      await expect(interval.filter({ visible: true }).first()).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath(`receiving-${view}-${width}.png`), fullPage: true });
     }
     await page.waitForLoadState('networkidle');
     await page.reload();
-    await expect(page.locator('main:visible').getByText(selectedLabel, { exact: true })).toBeVisible();
+    await expect(interval.filter({ visible: true }).first()).toBeVisible();
     await page.waitForLoadState('networkidle');
   }
   expect(consoleErrors.errors).toEqual([]);

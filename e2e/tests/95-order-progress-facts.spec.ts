@@ -52,3 +52,28 @@ test('order progress describes the actual receiving method and fulfillment stage
   }
   expect(consoleErrors.errors).toEqual([]);
 });
+
+test('order from a push reads only the notification linked to that order', async ({ customer, consoleErrors }) => {
+  const { page, headers } = customer;
+  const response = await page.request.get('/api/profile/orders?limit=1', { headers });
+  expect(response.status()).toBe(200);
+  const [order] = (await response.json()).items;
+  const reads: string[] = [];
+  await page.route('**/api/notifications/**', route => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    const url = new URL(route.request().url());
+    reads.push(url.pathname + url.search);
+    return route.fulfill({ json: { id: 4123, is_read: true, order_id: order.id } });
+  });
+  const path = '/profile/orders/' + order.id;
+  await page.goto(path + '?notice=4123');
+  const heading = page.getByRole('heading').filter({ hasText: order.order_number }).first();
+  await expect(heading).toBeVisible();
+  await expect.poll(() => reads).toEqual(['/api/notifications/4123/read?order_id=' + order.id]);
+  await page.goto(path + '?notice=broken');
+  await expect(heading).toBeVisible();
+  await page.goto(path);
+  await expect(heading).toBeVisible();
+  expect(reads).toHaveLength(1);
+  expect(consoleErrors.errors).toEqual([]);
+});

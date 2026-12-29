@@ -247,6 +247,7 @@ export const WeeklyScheduleEditor = ({
                     <input
                       type="text"
                       inputMode="numeric"
+                      data-validate-on-submit="true"
                       pattern="([01][0-9]|2[0-3]):[0-5][0-9]|24:00"
                       maxLength={5}
                       required

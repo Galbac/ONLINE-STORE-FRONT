@@ -115,12 +115,16 @@ test("anonymous mobile users can open install while customer and admin routes re
     },
   );
   const request = (pathname) => ({
+    method: "GET",
     nextUrl: { clone: () => new URL(`https://shop.example${pathname}`) },
     headers: new Headers({ host: "shop.example", "user-agent": "Mozilla iPhone Mobile" }),
     cookies: { get: () => undefined },
   });
   assert.equal(api.middleware(request("/install")).kind, "next");
   assert.equal(api.middleware(request("/install/app")).kind, "next");
+  const verify = api.middleware(request("/register/verify?code=123456&next=%2Fcart"));
+  assert.equal(verify.kind, "redirect");
+  assert.equal(verify.url.href, "https://shop.example/register");
   for (const pathname of ["/profile", "/cart", "/checkout", "/admin/orders"]) {
     assert.equal(api.middleware(request(pathname)).kind, "redirect", pathname);
   }

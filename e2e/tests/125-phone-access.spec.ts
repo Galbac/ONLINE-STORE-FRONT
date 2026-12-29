@@ -250,3 +250,15 @@ for (const standalone of [false, true]) {
     expect(starts).toHaveLength(0);
   });
 }
+
+test('legacy registration links redirect before rendering a page or forwarding a code', async ({ page, baseURL, consoleErrors }) => {
+  const url = '/register/verify?code=123456&next=%2Fcart';
+  const res = await page.request.get(url, { maxRedirects: 0 });
+  expect(res.status()).toBe(307);
+  expect(res.headers()['referrer-policy']).toBe('no-referrer');
+  expect(new URL(res.headers().location!, baseURL).href).toBe(new URL('/register', baseURL).href);
+  await page.goto(url);
+  await expect(page).toHaveURL(new URL('/register', baseURL).href);
+  await expect(page.locator('main form').first()).toBeVisible();
+  expect(consoleErrors.errors).toEqual([]);
+});

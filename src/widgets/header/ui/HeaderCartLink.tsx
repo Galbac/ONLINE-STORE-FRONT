@@ -44,6 +44,7 @@ export const HeaderCartLink = () => {
       className={`group relative hidden flex-col items-center justify-center rounded-xl p-2 text-xs font-semibold transition active:scale-95 lg:flex ${
         isActive ? "bg-emerald-50 text-emerald-700" : "text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
       }`}
+      prefetch={false}
       href={isAuth ? ROUTES.CART : `${ROUTES.LOGIN}?next=${encodeURIComponent(ROUTES.CART)}`}
       aria-label={hasItems ? `Корзина на ${toPriceFormat(cartTotal)}, позиций — ${itemsCount}` : "Корзина"}
     >

@@ -11,7 +11,7 @@ async function openAnalytics(page: Page): Promise<AdminAnalyticsResponse> {
   );
   await page.goto('/admin/login');
   const consent = page.getByRole('button', { name: 'Понятно', exact: true });
-  if (await consent.isVisible()) await consent.click();
+  await consent.click();
   await page.locator('input[name="login"]:visible').fill('+79990000001');
   await page.locator('input[name="password"]:visible').fill('StrongPassword123');
   await page.locator('button[type="submit"]:visible').click();
@@ -31,7 +31,7 @@ test('admin financial card agrees with API and empty periods show zero bars', as
   expect(Number(amount)).toBeCloseTo(Number(data.financial.net_revenue), 2);
   expect(Number(data.financial.net_revenue)).toBeCloseTo(Number(data.financial.total_revenue) - Number(data.financial.refunds_amount), 2);
 
-  await page.locator('button').filter({ has: page.locator('svg.lucide-calendar') }).click();
+  await page.getByRole('button', { name: 'Выбрать даты', exact: true }).click();
   await page.locator('#dashboard-date-from').fill('2099-01-01');
   await page.locator('#dashboard-date-to').fill('2099-01-01');
   const response = page.waitForResponse((r) => r.url().includes('/api/admin/dashboard/analytics?') && new URL(r.url()).searchParams.get('date_from') === '2099-01-01');
@@ -126,7 +126,7 @@ test('dashboard distinguishes zero rates from an empty period on the operations 
   expect(data.customers.period_buyers).toBeGreaterThan(0);
   await expect(value('Повторные покупатели')).toHaveText(percent(data.customers.repeat_purchase_rate));
   await expect(value('Доля отмен')).toHaveText(percent(data.operations!.cancel_rate_percent!));
-  await page.locator('button').filter({ has: page.locator('svg.lucide-calendar') }).click();
+  await page.getByRole('button', { name: 'Выбрать даты', exact: true }).click();
   await page.locator('#dashboard-date-from').fill('2099-01-02');
   await page.locator('#dashboard-date-to').fill('2099-01-02');
   await tab('Применить').click();
@@ -159,5 +159,26 @@ test('repeat purchase rate uses eligible buyers even when all payments were refu
     expect((await refreshed).status()).toBe(200);
     await expect(rate).toHaveText(expected);
   }
+  expect(consoleErrors.errors).toEqual([]);
+});
+
+test('dashboard refreshes its overview once and recovers from an unavailable summary', async ({ page, consoleErrors }) => {
+  await openAnalytics(page);
+  let requests = 0;
+  await page.route('**/api/admin/dashboard', route => {
+    if (++requests === 1) return route.fulfill({ status: 503, json: { detail: 'Перерыв связи' } });
+    return route.continue();
+  });
+  await page.evaluate(() => {
+    document.dispatchEvent(new CustomEvent('grocery-live', { detail: new Set(['catalog', 'staff-orders']) }));
+  });
+  const warning = page.getByRole('status').filter({ hasText: 'Не удалось обновить сводку' });
+  await expect(warning).toBeVisible();
+  expect(requests).toBe(1);
+  const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/admin/dashboard');
+  await warning.getByRole('button', { name: 'Повторить' }).click();
+  expect((await response).status()).toBe(200);
+  await expect(warning).toHaveCount(0);
+  expect(requests).toBe(2);
   expect(consoleErrors.errors).toEqual([]);
 });

@@ -213,7 +213,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
                 </select>
               </label>
               {feedbackAction === "update" ? feedback : null}
-              <SubmitButton disabled={!changes.changed || pendingAction !== null} icon={<Save size={16} />}>
+              <SubmitButton disabled={!changes.changed} busy={pendingAction !== null} icon={<Save size={16} />}>
                 Сохранить
               </SubmitButton>
             </form>
@@ -237,7 +237,7 @@ export const AdminUserDetailsView = ({ initialOrders, initialUser }: AdminUserDe
                 <form className="space-y-3" onSubmit={handleBlock}>
                   <Textarea label="Причина блокировки" name="reason" maxLength={500} />
                   <SubmitButton
-                    disabled={pendingAction !== null}
+                    busy={pendingAction !== null}
                     icon={<Lock size={16} />}
                     tone="danger"
                   >
@@ -418,12 +418,14 @@ const Textarea = ({ label, name, maxLength }: { label: string; name: string; max
 
 const SubmitButton = ({
   children,
-  disabled,
+  disabled = false,
+  busy,
   icon,
   tone = "primary",
 }: {
   children: ReactNode;
-  disabled: boolean;
+  disabled?: boolean;
+  busy: boolean;
   icon: ReactNode;
   tone?: "danger" | "primary";
 }) => {
@@ -436,6 +438,8 @@ const SubmitButton = ({
     <button
       className={`${className} inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition aria-disabled:opacity-60`}
       disabled={disabled}
+      aria-disabled={disabled || busy}
+      aria-busy={busy}
       type="submit"
     >
       {icon}
@@ -470,7 +474,7 @@ const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "succe
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const alert = ref.current;
-    const card = alert?.closest("section");
+    const card = alert?.closest("details, section");
     if (!alert || !card?.contains(document.activeElement)) return;
     const cardBounds = card.getBoundingClientRect();
     if (cardBounds.bottom <= 0 || cardBounds.top >= window.innerHeight) return;

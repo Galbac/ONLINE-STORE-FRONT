@@ -7,6 +7,7 @@ import { Bell, ImageOff, RefreshCw, X } from "lucide-react";
 import {
   adminNotificationApi as api,
   type PushDashboard,
+  type PushCampaign,
   type PushOptions,
 } from "@/entities/admin-notification";
 import { adminProductApi, type AdminProductListItemResponse } from "@/entities/admin-product";
@@ -142,7 +143,18 @@ export function PushPanel() {
   );
 }
 
+const destinations: Record<PushCampaign["destination"], string> = {
+  message: "Текст уведомления",
+  home: "Главная",
+  catalog: "Каталог",
+  discounts: "Скидки",
+  product: "Карточка товара",
+  loyalty: "История бонусов",
+  cart: "Корзина",
+};
+
 function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Promise<void> }) {
+  const [destination, setDestination] = useState<PushCampaign["destination"]>("message");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [image, setImage] = useState("");
@@ -156,7 +168,20 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
   const request = useRef("");
   const busy = useRef(false);
   const photo = image.trim() || product?.preview_image_url;
-  const disabled = sending || uploading || (!stats.fcm && !stats.web) || !!query.trim();
+  const titleLength = Array.from(title).length;
+  const bodyLength = Array.from(body).length;
+  const disabled = sending || uploading || titleLength > 65 || bodyLength > 180 || (!stats.fcm && !stats.web) || !title.trim() || !body.trim()
+    || (destination === "product" && !product);
+
+  function chooseDestination(value: PushCampaign["destination"]) {
+    setDestination(value);
+    setProduct(undefined);
+    setQuery("");
+    setItems([]);
+    setSearchState("");
+    request.current = "";
+    setResult("");
+  }
 
   useEffect(() => {
     if (!query.trim()) return;
@@ -206,10 +231,13 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
     if (busy.current || disabled || !title.trim() || !body.trim()) return;
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const test = submitter?.getAttribute("value") !== "campaign";
+    if (!test && !stats.audience) return;
     if (
       !test &&
       !(await confirmAction(
-        "Отправить «" + title.trim() + "» всем подписанным покупателям сейчас?",
+        "Отправить «" + title.trim() + "» сейчас?\n" + body.trim()
+        + "\nПолучателей с согласием — " + stats.customers + ". Устройств — " + stats.audience
+        + ".\nПо нажатию откроется «" + (product?.name || destinations[destination]) + "».",
       ))
     )
       return;
@@ -225,6 +253,7 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
           title: title.trim(),
           body: body.trim(),
           image: image.trim() || null,
+          destination,
           product_id: product?.id ?? null,
         },
         test ? "test" : "campaign",
@@ -240,6 +269,7 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
         setBody("");
         setImage("");
         setProduct(undefined);
+        setDestination("message");
         request.current = "";
       }
       await refresh();
@@ -261,29 +291,46 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
       }}
     >
       <fieldset disabled={sending || uploading} className="min-w-0 space-y-3 text-sm">
-        <legend className="mb-3 text-lg font-bold">Рекламная рассылка</legend>
-        <p>Получат покупатели с согласием на рассылку. Доступно устройств — {stats.audience}.</p>
+        <legend className="mb-3 text-lg font-bold">Рассылка покупателям</legend>
+        <p>Получат только покупатели с согласием на рассылку. Покупателей — {stats.customers}, устройств — {stats.audience}.</p>
         <label className="block">
           Заголовок
           <input
             required
-            maxLength={65}
+            aria-invalid={titleLength > 65}
             className={field}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            aria-describedby="push-title-length"
           />
         </label>
+        <p id="push-title-length" className={titleLength > 65 ? "text-right text-xs text-rose-700" : "text-text-secondary text-right text-xs"}>
+          {titleLength > 65 && "Сократите текст · "}{titleLength} / 65
+        </p>
         <label className="block">
           Сообщение
           <textarea
             required
-            maxLength={180}
+            aria-invalid={bodyLength > 180}
             className={field}
             value={body}
             onChange={(e) => setBody(e.target.value)}
+            aria-describedby="push-body-length"
           />
         </label>
-        {product ? (
+        <p id="push-body-length" className={bodyLength > 180 ? "text-right text-xs text-rose-700" : "text-text-secondary text-right text-xs"}>
+          {bodyLength > 180 && "Сократите текст · "}{bodyLength} / 180
+        </p>
+        <label className="block">
+          Куда перейти по нажатию
+          <select className={field} value={destination} onChange={e => chooseDestination(e.target.value as PushCampaign["destination"])}>
+            {Object.entries(destinations).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        {destination === "message" && (
+          <p className="text-text-secondary">Текст сохранится в уведомлениях покупателя.</p>
+        )}
+        {destination === "product" && (product ? (
           <button
             type="button"
             className="flex w-full items-center justify-between gap-2 rounded-lg border p-3 text-left"
@@ -300,6 +347,7 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
             Товар для перехода и фото
             <input
               type="search"
+              required
               className={field}
               value={query}
               placeholder="Поиск по названию"
@@ -310,7 +358,7 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
               }}
             />
           </label>
-        )}
+        ))}
         {query.trim() && (
           <div>
             <p role="status">{searchState}</p>
@@ -336,7 +384,7 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
           </div>
         )}
         <label className="block">
-          Своя картинка вместо фото товара
+          {product ? "Своя картинка вместо фото товара" : "Ссылка на изображение (необязательно)"}
           <input
             type="text"
             pattern="https://.+|/media/.+"

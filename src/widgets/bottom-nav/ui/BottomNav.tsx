@@ -163,7 +163,7 @@ export const BottomNav = () => {
               key={item.label}
               href={item.href}
               prefetch={
-                !isAuth || pathname === ROUTES.PROFILE || pathname.startsWith(ROUTES.CHECKOUT) || item.href.startsWith(ROUTES.PROFILE)
+                !isAuth || pathname.startsWith(ROUTES.PROFILE) || pathname.startsWith(ROUTES.CHECKOUT) || item.href.startsWith(ROUTES.PROFILE)
                   ? false
                   : null
               }

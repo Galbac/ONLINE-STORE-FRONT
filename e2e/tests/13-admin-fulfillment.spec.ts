@@ -65,18 +65,32 @@ test('picker can print and assemble; courier sees delivery instructions and comp
     expect(createdOrder.status()).toBe(201);
     const order = await createdOrder.json(); orderId = order.id;
     expect((await page.request.post(`/api/admin/orders/${orderId}/confirm`, { headers: admin, data: {} })).status()).toBe(200);
+    const findOrder = async (endpoint: string) => {
+      const row = page.getByRole('article').filter({
+        has: page.getByText('№' + order.order_number, { exact: true }),
+      });
+      const next = page.getByRole('button', { name: 'Следующая страница', exact: true });
+      await expect(page.getByRole('article').first()).toBeVisible();
+      while (!await row.isVisible() && await next.isVisible() && await next.isEnabled()) {
+        const loaded = page.waitForResponse(r => new URL(r.url()).pathname === endpoint);
+        await next.click();
+        expect((await loaded).status()).toBe(200);
+        await expect(page.getByRole('navigation', { name: 'Страницы', exact: true })).toHaveAttribute('aria-busy', 'false');
+      }
+      await expect(row).toBeVisible();
+      return row;
+    };
     await login(staff[0]!.phone, '/admin/orders/assembly');
-    const assembling = page.getByRole('article').filter({ has: page.getByText(`№${order.order_number}`, { exact: true }) });
-    await expect(assembling).toBeVisible();
+    const assembling = await findOrder('/api/admin/orders/assembly');
     const popup = context.waitForEvent('page');
     await assembling.getByRole('link', { name: 'Печать листа', exact: true }).click();
     const print = await popup;
-    await expect(print.frameLocator('iframe').locator('body')).toContainText(order.order_number);
-    await expect(print.frameLocator('iframe').locator('body')).toContainText(product.name);
-    expect((await print.locator('iframe').getAttribute('sandbox'))?.split(' ')).not.toContain('allow-scripts');
+    await expect(print.frameLocator('iframe:visible').locator('body')).toContainText(order.order_number);
+    await expect(print.frameLocator('iframe:visible').locator('body')).toContainText(product.name);
+    expect((await print.locator('iframe:visible').getAttribute('sandbox'))?.split(' ')).not.toContain('allow-scripts');
     await expect(print.getByRole('button', { name: 'Печать', exact: true })).toBeEnabled();
     await print.evaluate(() => {
-      const frame = document.querySelector('iframe')!;
+      const frame = Array.from(document.querySelectorAll('iframe')).find(node => node.getClientRects().length)!;
       const calls = { document: 0, frame: 0 };
       (window as unknown as { __printCalls: typeof calls }).__printCalls = calls;
       window.print = () => { calls.document++; };
@@ -91,15 +105,22 @@ test('picker can print and assemble; courier sees delivery instructions and comp
     await assembling.getByRole('button', { name: 'Начать сборку', exact: true }).click();
     await expect(assembling.getByRole('button', { name: 'Собрано', exact: true })).toBeVisible();
     await page.reload();
+    await findOrder('/api/admin/orders/assembly');
     await assembling.getByRole('button', { name: 'Собрано', exact: true }).click();
     await expect(assembling).toHaveCount(0);
-    const queueResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/orders/courier/queue');
     await login(staff[1]!.phone, '/admin/orders/courier');
-    const queue = await (await queueResponse).json();
-    const queued = queue.items.find((item: { id: number }) => item.id === orderId);
+    const delivery = await findOrder('/api/admin/orders/courier/queue');
+    const pagination = page.getByRole('navigation', { name: 'Страницы', exact: true });
+    const selected = pagination.locator('[aria-current=page]');
+    const current = await selected.count() ? await selected.innerText() : '1';
+    const limit = await pagination.getByRole('combobox').inputValue();
+    const queue = await page.request.get('/api/admin/orders/courier/queue?page=' + current + '&limit=' + limit, {
+      headers: await auth(staff[1]!.phone),
+    });
+    expect(queue.status()).toBe(200);
+    const queued = (await queue.json()).items.find((item: { id: number }) => item.id === orderId);
     expect(queued.address.street).toBe('Контрольная улица');
     expect(queued.address.intercom).toBe('159');
-    const delivery = page.getByRole('article').filter({ has: page.getByText(`№${order.order_number}`, { exact: true }) });
     await expect(delivery).toContainText('Контрольная улица');
     await expect(delivery).toContainText('домофон 159');
     await expect(delivery).toContainText('Вход со двора');
@@ -117,8 +138,23 @@ test('picker can print and assemble; courier sees delivery instructions and comp
     await delivery.getByRole('button', { name: 'Забрать заказ', exact: true }).click();
     await expect(delivery.getByRole('button', { name: 'Вручено покупателю', exact: true })).toBeVisible();
     await page.reload();
+    await findOrder('/api/admin/orders/courier/queue');
     await page.screenshot({ path: testInfo.outputPath('courier-delivery.png'), fullPage: true });
-    await delivery.getByRole('button', { name: 'Вручено покупателю', exact: true }).click();
+    const handover = delivery.getByRole('button', { name: 'Вручено покупателю', exact: true });
+    await handover.click();
+    const dialog = page.getByRole('alertdialog', { name: 'Подтвердить вручение' });
+    const due = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', minimumFractionDigits: 0 })
+      .format(Number(queued.final_price));
+    await expect(dialog).toContainText(due);
+    await expect(dialog.getByRole('button', { name: 'Назад' })).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath('courier-payment.png') });
+    await dialog.getByRole('button', { name: 'Назад' }).click();
+    await expect(dialog).not.toBeVisible();
+    const pending = await (await page.request.get('/api/admin/orders/' + orderId, { headers: admin })).json();
+    expect(pending.status).toBe('delivering');
+    expect(pending.payment_status).not.toBe('paid');
+    await handover.click();
+    await dialog.getByRole('button', { name: 'Оплата получена' }).click();
     await expect(delivery).toHaveCount(0);
     const persisted = await (await page.request.get(`/api/admin/orders/${orderId}`, { headers: admin })).json();
     expect(persisted.status).toBe('delivered');
@@ -130,9 +166,9 @@ test('picker can print and assemble; courier sees delivery instructions and comp
     expect(Number(stock.reserved_quantity)).toBe(0);
     const reviewText = `Проверенный отзыв после доставки ${suffix}`;
     await page.goto('/login?mode=form&next=' + encodeURIComponent('/product/' + product.slug));
-    await page.locator('[name=login]:visible').fill('+79990000003');
-    await page.locator('[name=password]:visible').fill('StrongPassword123');
-    await page.locator('[type=submit]:visible').click();
+    await page.getByRole('textbox', { name: 'Номер телефона' }).fill('+79990000003');
+    await page.getByLabel('Пароль', { exact: true }).fill('StrongPassword123');
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
     await page.waitForURL('**/product/' + product.slug);
     await page.getByRole('button', { name: 'Написать первый отзыв', exact: true }).click();
     await page.getByPlaceholder('Расскажите о вкусе, качестве и свежести...').fill(reviewText);
@@ -144,7 +180,7 @@ test('picker can print and assemble; courier sees delivery instructions and comp
     const review = await postedResponse.json();
     await expect(page.getByText(reviewText, { exact: true })).toBeVisible();
     await login('+79990000001', '/admin/reviews');
-    const reviewCard = page.getByText(reviewText, { exact: true }).locator('..');
+    const reviewCard = page.getByRole('main').getByText(reviewText, { exact: true }).locator('..');
     const hidden = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api/admin/reviews/${review.id}/moderate`);
     await reviewCard.getByRole('button', { name: 'Скрыть', exact: true }).click();
     expect((await hidden).status()).toBe(200);

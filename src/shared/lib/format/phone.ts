@@ -106,11 +106,11 @@ export const handlePhoneInputChange = (raw: string, currentValue: string = ""): 
   const rawDigits = raw.replace(/\D/g, "");
   const currentDigits = currentValue.replace(/\D/g, "");
 
-  // Если нажали Backspace и удалили символ разметки (количество цифр не изменилось)
-  if (raw.length < currentValue.length && currentValue.startsWith(raw) && rawDigits === currentDigits && rawDigits.length > 0) {
-    const lastDigitIndex = cleaned.search(/\d(?=[^\d]*$)/);
-    if (lastDigitIndex !== -1) {
-      cleaned = cleaned.slice(0, lastDigitIndex) + cleaned.slice(lastDigitIndex + 1);
+  // При удалении одного разделителя убираем цифру слева, сохраняя хвост номера.
+  if (raw.length + 1 === currentValue.length && rawDigits === currentDigits) {
+    const difference = [...currentValue].findIndex((char, i) => char !== raw[i]);
+    if (difference > 0 && currentValue.slice(difference + 1) === raw.slice(difference)) {
+      cleaned = raw.slice(0, difference).replace(/\d(?=\D*$)/, "") + raw.slice(difference);
     }
   }
 

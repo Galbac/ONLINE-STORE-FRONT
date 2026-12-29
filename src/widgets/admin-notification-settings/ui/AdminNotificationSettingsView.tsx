@@ -16,11 +16,13 @@ import {
 } from "@/shared/lib/admin-order-sound";
 
 interface AdminNotificationSettingsViewProps {
+  canTest: boolean;
   settings: AdminNotificationSettingsResponse;
 }
 
 export const AdminNotificationSettingsView = ({
   settings: initialSettings,
+  canTest,
 }: AdminNotificationSettingsViewProps) => {
   const [settings, setSettings] = useState(initialSettings);
   const changes = useFormChanges(settings);
@@ -239,10 +241,98 @@ export const AdminNotificationSettingsView = ({
           Сохранить
         </button>
       </form>
+      {canTest && (
+        <details className="border-border bg-bg-primary shadow-soft rounded-lg border p-4 sm:p-5">
+          <summary className="text-text-primary cursor-pointer font-bold">Проверка каналов</summary>
+          <p className="text-text-secondary mt-2 text-sm">
+            Тест отправит настоящее сообщение указанному получателю. Используются сохранённые настройки.
+          </p>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <ChannelTest channel="email" />
+            <ChannelTest channel="Telegram" />
+          </div>
+        </details>
+      )}
       <PushPanel />
     </div>
   );
 };
+
+function ChannelTest({ channel }: { channel: "email" | "Telegram" }) {
+  const email = channel === "email";
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending.current) return;
+    const data = new FormData(event.currentTarget);
+    const message = getNullableFormValue(data, "message");
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      const result = email
+        ? await adminNotificationApi.sendTestEmail({
+            email: getRequiredFormValue(data, "email"),
+            subject: getNullableFormValue(data, "subject"),
+            message,
+          })
+        : await adminNotificationApi.sendTestTelegram({ chat_id: getRequiredFormValue(data, "chat_id"), message });
+      setSuccess(result.message);
+    } catch (err) {
+      setError(getAdminErrorMessage(err, "Не удалось отправить сообщение. Проверьте настройки канала."));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="border-border bg-bg-secondary min-w-0 rounded-lg border p-4">
+      <h3 className="text-text-primary font-bold">Тест {channel}</h3>
+      <form
+        className="mt-4 space-y-4"
+        onSubmit={submit}
+        onChange={() => { setError(""); setSuccess(""); }}
+      >
+        <fieldset className="min-w-0 space-y-4" disabled={busy}>
+          {email ? (
+            <>
+              <Input label="Получатель" name="email" type="email" required />
+              <Input label="Тема" name="subject" maxLength={255} />
+            </>
+          ) : (
+            <Input label="Chat ID" name="chat_id" maxLength={100} required />
+          )}
+          <label className="block text-sm font-bold">
+            Сообщение
+            <textarea
+              className="border-border focus:border-accent-primary bg-bg-primary mt-2 block w-full rounded-lg border p-3 font-normal"
+              name="message"
+              rows={2}
+              maxLength={1000}
+              placeholder="По умолчанию отправим проверочное сообщение"
+            />
+          </label>
+        </fieldset>
+        {error && <Alert>{error}</Alert>}
+        {success && <p role="status" className="text-sm font-semibold break-words text-emerald-800">{success}</p>}
+        <button
+          className="bg-accent-primary text-accent-contrast hover:bg-accent-hover min-h-11 rounded-lg px-4 py-2 text-sm font-bold aria-disabled:opacity-60"
+          type="submit"
+          aria-disabled={busy}
+          aria-busy={busy}
+        >
+          Отправить {channel}
+        </button>
+      </form>
+    </article>
+  );
+}
 
 const SettingsGroup = ({ children, title }: { children: ReactNode; title: string }) => (
   <section className="border-border bg-bg-secondary rounded-lg border p-4">
@@ -297,7 +387,7 @@ const Input = ({
       name={name}
       required={required}
       pattern={required ? ".*\\S.*" : undefined}
-      title={required ? "Укажите имя отправителя" : undefined}
+      title={required ? label : undefined}
       type={type}
     />
   </label>

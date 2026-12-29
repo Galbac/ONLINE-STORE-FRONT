@@ -26,16 +26,14 @@ import { PushPermissionPrompt } from "@/shared/ui/push-permission-prompt";
 import { Header } from "@/components/layout/Header";
 import { NotificationSoundMonitor } from "@/widgets/notification-sound";
 
+const legalDocumentPaths = new Set(["/offer", "/privacy", "/personal-data-consent", "/cookies"]);
+const isLegalDocumentPath = (pathname: string) => legalDocumentPaths.has(pathname);
+
 interface AppProvidersProps {
   children: React.ReactNode;
 }
 
-const legalDocumentPaths = ["/offer", "/privacy", "/personal-data-consent", "/cookies"] as const;
 const legalDocumentReturnPathKey = "grocery-legal-document-return-path";
-
-const isLegalDocumentPath = (pathname: string): boolean => {
-  return legalDocumentPaths.includes(pathname as (typeof legalDocumentPaths)[number]);
-};
 
 export const AppProviders = ({ children }: AppProvidersProps) => {
   useFieldFeedback();
@@ -58,12 +56,7 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
     pathname.startsWith("/register/") ||
     pathname === "/forgot-password" ||
     pathname === "/reset-password";
-  const isAuthRoute =
-    isAccountRoute ||
-    pathname === "/personal-data-consent" ||
-    pathname === "/privacy" ||
-    pathname === "/offer" ||
-    pathname === "/cookies";
+  const isAuthRoute = isAccountRoute || isLegalDocumentPath(pathname);
   const showStoreHeader =
     !pathname?.startsWith("/admin");
 

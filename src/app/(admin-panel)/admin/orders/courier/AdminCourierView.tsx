@@ -1,9 +1,12 @@
 "use client";
 
+import Link from "next/link";
+import { ROUTES } from "@/shared/config";
 import { DeliveryPointLink } from "@/features/address-search";
 
 import { Pagination, useListPagination, useListRequest } from "@/shared/ui/pagination";
 import { useCallback, useState, useTransition } from "react";
+import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { useVisibleRefresh } from "@/shared/lib/hooks";
 import { Check, Phone, Truck } from "lucide-react";
 import { adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
@@ -19,6 +22,7 @@ interface CourierOrderItem {
   customer_phone: string;
   final_price: string | number;
   created_at: string;
+  payment_method?: string | null;
   payment_status?: string | null;
   address?: {
     has_photo?: boolean;
@@ -70,13 +74,19 @@ function AddressActions({ order }: { order: CourierOrderItem }) {
   </div>;
 }
 
-export default function AdminCourierView({ initialData }: { initialData: ListResult | null }) {
+export default function AdminCourierView({ initialData, orderId }: { initialData: ListResult | null; orderId: number | undefined }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [orders, setOrders] = useState<CourierOrderItem[] | null>(initialData?.items ?? null);
   const { page, setPage, limit, changeLimit } = useListPagination();
   const [pages, setPages] = useState(initialData?.pages ?? 0);
   const [isLoading, setIsLoading] = useState(!initialData);
   const [isPending, startTransition] = useTransition();
+  const [handover, setHandover] = useState<CourierOrderItem | null>(null);
+  const dialogRef = useModalFocus<HTMLDivElement>(!!handover, () => setHandover(null));
+  const current = orders?.find(order => order.id === handover?.id);
+  const unchanged = current && handover && current.status === handover.status &&
+    current.payment_method === handover.payment_method && current.payment_status === handover.payment_status &&
+    Number(current.final_price) === Number(handover.final_price);
 
   const loadQueue = useCallback(async (signal?: AbortSignal, background = false) => {
     const token = getStoredAdminAccessToken();
@@ -86,7 +96,7 @@ export default function AdminCourierView({ initialData }: { initialData: ListRes
       setErrorMessage(null);
     }
     try {
-      const data = await adminApiClient.get<ListResult>("/api/admin/orders/courier/queue", { page, limit }, {
+      const data = await adminApiClient.get<ListResult>("/api/admin/orders/courier/queue", { page, limit, order_id: orderId }, {
         Authorization: `Bearer ${token}`,
       }, signal);
       if (!signal?.aborted && token === getStoredAdminAccessToken()) {
@@ -102,7 +112,7 @@ export default function AdminCourierView({ initialData }: { initialData: ListRes
     } finally {
       if (!background && !signal?.aborted) setIsLoading(false);
     }
-  }, [page, limit, setPage]);
+  }, [page, limit, setPage, orderId]);
 
   useListRequest(loadQueue, !!initialData);
 
@@ -124,7 +134,10 @@ export default function AdminCourierView({ initialData }: { initialData: ListRes
     });
   };
 
-  const handleDelivered = (orderId: number) => {
+  const handleDelivered = () => {
+    if (!handover || !unchanged || isPending || isLoading) return;
+    const orderId = handover.id;
+    setHandover(null);
     const token = getStoredAdminAccessToken();
     if (!token) return;
     setErrorMessage(null);
@@ -153,6 +166,7 @@ export default function AdminCourierView({ initialData }: { initialData: ListRes
           </Button>
         )}
       </div>
+      {orderId && <Link className="text-accent-primary inline-flex min-h-11 items-center text-sm font-semibold" href={ROUTES.ADMIN_ORDERS_COURIER}>Показать всю очередь</Link>}
       {refreshFailed && !errorMessage && <p role="status" className="text-sm text-amber-800">Не удалось обновить очередь. Повторим автоматически.</p>}
 
       {errorMessage ? <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">
@@ -204,25 +218,53 @@ export default function AdminCourierView({ initialData }: { initialData: ListRes
                   >
                     <Truck size={14} /> Забрать заказ
                   </Button>
-                ) : (
+                ) : o.payment_method === "on_delivery" || o.payment_status === "paid" ? (
                   <Button
-                    onClick={() => handleDelivered(o.id)}
+                    onClick={() => setHandover(o)}
                     disabled={isPending || isLoading}
                     className="h-11 w-full gap-1.5 bg-emerald-600 px-4 text-xs hover:bg-emerald-700 sm:h-9 sm:w-auto"
                   >
                     <Check size={14} /> Вручено покупателю
                   </Button>
+                ) : (
+                  <span className="text-sm text-amber-800">Ожидаем подтверждения онлайн-оплаты</span>
                 )}
               </div>
             </article>
           ))
         ) : isLoading && !orders ? null : (
           <div className="py-12 text-center text-xs text-slate-400">
-            {errorMessage ? "Данные очереди недоступны" : "Все заказы доставлены!"}
+            {errorMessage ? "Данные очереди недоступны" : orderId ? "Заказ из уведомления больше не в вашей очереди." : "Все заказы доставлены!"}
           </div>
         )}
       </div>
-      <Pagination page={page} pages={pages} limit={limit} onLimitChange={changeLimit} onPageChange={setPage} disabled={isLoading || isPending} />
+      {handover && (
+        <div className="fixed inset-0 z-[100] grid place-items-center overflow-y-auto bg-black/40 p-4"
+          onClick={event => { if (event.target === event.currentTarget) setHandover(null); }}>
+          <div ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="handover-title"
+            aria-describedby="handover-details" tabIndex={-1}
+            className="w-full max-w-sm overflow-hidden rounded-3xl bg-white text-center shadow-xl">
+            <h2 id="handover-title" className="px-5 pt-5 text-lg font-bold">Подтвердить вручение</h2>
+            <div id="handover-details" className="space-y-2 px-5 py-4 text-sm">
+              <p className="break-all font-semibold">Заказ №{handover.order_number}</p>
+              {!unchanged ? <p>Заказ изменился. Проверьте данные ещё раз.</p>
+                : handover.payment_status === "paid" ? <p>Уже оплачен. Повторно брать оплату не нужно.</p>
+                : <p>Получите от покупателя <strong>{toPriceFormat(handover.final_price)}</strong>. После подтверждения заказ будет отмечен оплаченным.</p>}
+            </div>
+            <div className="flex flex-wrap border-t border-slate-200 text-sm font-semibold">
+              <button type="button" className="min-h-12 flex-1 px-4 py-2 text-slate-600 hover:bg-slate-50"
+                onClick={() => setHandover(null)}>Назад</button>
+              {unchanged && (
+                <button type="button" disabled={isPending || isLoading} onClick={handleDelivered}
+                  className="min-h-12 flex-[2] border-l border-slate-200 px-4 py-2 text-emerald-700 hover:bg-emerald-50">
+                  {handover.payment_status === "paid" ? "Подтвердить вручение" : "Оплата получена"}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {!orderId && <Pagination page={page} pages={pages} limit={limit} onLimitChange={changeLimit} onPageChange={setPage} disabled={isLoading || isPending} />}
     </div>
   );
 }

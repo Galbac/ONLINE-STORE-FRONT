@@ -1,3 +1,4 @@
+import { openAdminSection } from '../helpers/admin-section';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from '../helpers/test-base';
@@ -25,7 +26,8 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
     await page.locator('[type=submit]:visible').click();
     await page.waitForURL('**/admin/products/' + product.id);
     await page.waitForLoadState('networkidle');
-    const form = page.locator('main form').filter({ has: page.locator('[name=slug]') });
+    await openAdminSection(page, 'Изображения');
+    const form = page.locator('main:visible form').filter({ has: page.locator('[name=slug]') });
     const input = form.locator('input[type=file]');
     await expect(input).toBeEnabled();
     const png = await readFile(path.resolve(__dirname, '../../public/icons/icon-192x192.png'));
@@ -35,6 +37,14 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
     ]);
     await expect(form.getByText('second.png', { exact: true })).toBeVisible();
     const getProduct = () => page.request.get(`/api/admin/products/${product.id}`, { headers }).then(response => response.json());
+    const beforeUpload = await getProduct();
+    const changedFields: string[] = [];
+    page.on('request', request => {
+      const pathname = new URL(request.url()).pathname;
+      if (request.method() === 'PATCH' && [`/api/admin/products/${product.id}`, `/api/admin/products/${product.id}/availability`].includes(pathname)) {
+        changedFields.push(pathname);
+      }
+    });
     const previews = form.locator('div[style*="background-image"]');
     let uploadAttempts = 0;
     const uploadRoute = `**/api/admin/products/${product.id}/images`;
@@ -48,16 +58,45 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
     await expect(form.getByText('first.png', { exact: true })).toHaveCount(0);
     await expect(form.getByText('second.png', { exact: true })).toBeVisible();
     await page.unroute(uploadRoute);
+    const retried = page.waitForResponse(r => r.request().method() === 'POST'
+      && new URL(r.url()).pathname === '/api/admin/products/' + product.id + '/images');
     await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
-    await expect(form.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+    expect((await retried).status()).toBe(201);
+    await expect(previews).toHaveCount(2);
+    await expect(form.locator('button[data-quick-save]')).toBeDisabled();
     await expect(page.getByText('Товар обновлен.', { exact: true })).toHaveCount(0);
     const saved = await getProduct();
+    expect(changedFields).toEqual([]);
+    expect(saved.seo).toEqual(beforeUpload.seo);
+    expect(saved.is_available).toBe(beforeUpload.is_available);
     expect(saved.images).toHaveLength(2);
     files.push(...saved.images.map((image: { file_id: number }) => image.file_id));
     expect(files.every(id => Number.isSafeInteger(id) && id > 0)).toBe(true);
     expect((await page.request.delete(`/api/admin/uploads/${files[0]}`, { headers })).status()).toBe(409);
-    await expect(previews).toHaveCount(2);
     expect(await previews.first().getAttribute('style')).toContain(saved.images[0].url);
+    await openAdminSection(page, 'Основное');
+    const description = form.locator('[name=description]');
+    const original = await description.inputValue();
+    const draft = 'Новое описание без сохранения';
+    await description.fill(draft);
+    await openAdminSection(page, 'Изображения');
+    for (const order of [[1, 0], [0, 1]] as const) {
+      const external = await page.request.patch(`/api/admin/products/${product.id}/images/sort`, {
+        headers,
+        data: {
+          images: order.map((index, position) => ({
+            image_id: saved.images[index].id, is_main: position === 0, sort_order: position + 1,
+          })),
+        },
+      });
+      expect(external.status()).toBe(200);
+      await expect.poll(() => previews.first().getAttribute('style')).toContain(saved.images[order[0]].url);
+      await expect(description).toHaveValue(draft);
+    }
+    await openAdminSection(page, 'Основное');
+    await description.fill(original);
+    await openAdminSection(page, 'Изображения');
+    await expect(form.locator('button[data-quick-save]')).toBeDisabled();
     const sortRoute = `**/api/admin/products/${product.id}/images/sort`;
     await page.route(sortRoute, route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Сортировка временно недоступна' }) }));
     await form.getByRole('button', { name: 'Ниже', exact: true }).first().click();
@@ -70,6 +109,7 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
     expect((await sorted).status()).toBe(200);
     await expect.poll(() => previews.first().getAttribute('style')).toContain(saved.images[1].url);
     await page.reload();
+    await openAdminSection(page, 'Изображения');
     await expect.poll(() => previews.first().getAttribute('style')).toContain(saved.images[1].url);
     const publicProduct = await (await page.request.get(`/api/products/${product.id}`)).json();
     expect(publicProduct.images[0].url).toBe(saved.images[1].url);
@@ -80,6 +120,7 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
     await expect(previews).toHaveCount(1);
     await expect.poll(async () => (await page.request.get(`/api/uploads/${files[1]}`, { headers })).status()).toBe(404);
     await page.reload();
+    await openAdminSection(page, 'Изображения');
     const remaining = await getProduct();
     expect(remaining.images).toHaveLength(1);
     expect(remaining.images[0].id).toBe(saved.images[0].id);
@@ -94,14 +135,11 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
     expect((await page.request.get(`/api/uploads/${files[0]}`, { headers })).status()).toBe(200);
     await page.unroute(fileRoute);
     await page.goto('/admin/uploads');
-    await page.getByLabel('ID файла', { exact: true }).fill(String(files[0]));
-    await page.getByRole('button', { name: 'Найти', exact: true }).click();
-    page.once('dialog', async dialog => {
-      expect(dialog.type()).toBe('confirm');
-      expect(dialog.message()).toContain('Удалить файл из хранилища?');
-      await dialog.accept();
-    });
+    await page.locator('main:visible').getByPlaceholder('Имя файла').fill('first.png');
+    await page.locator('main:visible').getByRole('button', { name: new RegExp('first.png № ' + files[0] + ' ') }).click();
     await page.getByRole('button', { name: 'Удалить файл', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: /Удалить файл из хранилища/ });
+    await dialog.getByRole('button', { name: 'Удалить', exact: true }).click();
     await expect.poll(async () => (await page.request.get(`/api/uploads/${files[0]}`, { headers })).status()).toBe(404);
   } finally {
     const remaining = await (await page.request.get(`/api/admin/products/${product.id}`, { headers })).json();

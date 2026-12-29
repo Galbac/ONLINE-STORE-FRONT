@@ -1,3 +1,4 @@
+import { openAdminSection } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -14,11 +15,12 @@ for (const operation of ['create', 'update'] as const) {
     const store = (await (await page.request.get('/api/delivery/pickup-points?only_active=true')).json()).items[0] as { id: number };
     const origin = new URL(baseURL!).origin;
     await context.addCookies([{ name: 'admin_access_token', value: admin.access_token, url: origin }, { name: 'access_token', value: customer.access_token, url: origin }, { name: 'current_store_id', value: String(store.id), url: origin }]);
-    await context.addInitScript(({ adminToken, customerToken, store }) => {
+    await context.addInitScript(({ adminToken, customerToken, store, appOrigin }) => {
+      if (location.origin !== appOrigin) return;
       sessionStorage.setItem('admin_access_token', adminToken);localStorage.setItem('access_token', customerToken);
       localStorage.setItem('grocery_selected_store_branch', JSON.stringify({ state: { selectedStore: store }, version: 0 }));
       localStorage.setItem('pobeda_cookie_consent', 'accepted');localStorage.setItem('pwa_dismissed', String(Date.now()));localStorage.setItem('grocery_push_banner_dismissed', String(Date.now()));
-    }, { adminToken: admin.access_token, customerToken: customer.access_token, store });
+    }, { adminToken: admin.access_token, customerToken: customer.access_token, store, appOrigin: origin });
     try {
       for (const width of [390, 768, 1440]) {
         const suffix = Date.now();const slug = `membership-ui-${operation}-${suffix}`;
@@ -40,17 +42,21 @@ for (const operation of ['create', 'update'] as const) {
           if (original) expect((await (await page.request.get('/api/categories/'+original.id)).json()).products_count).toBe(1);
           await page.goto(operation === 'create' ? '/admin/products/create' : '/admin/products/'+productId);
           await page.setViewportSize({ width, height: 1000 });
-          const form = page.locator('main form').filter({ has: page.locator('[name=category_id]') });
+          await openAdminSection(page, 'Основное');
+          const form = page.locator('main:visible form').filter({ has: page.locator('[name=category_id]') });
           await form.locator('[name=name]').fill(name);await form.locator('[name=slug]').fill(slug);
-          await form.locator('[name=price]').fill('27.75');await expect(form.locator('[name=stock_quantity]')).toHaveCount(0);await form.locator('[name=meta_title]').fill('Preserved membership SEO');
+          await form.locator('[name=description]').fill('Preserved membership description');
+          await openAdminSection(page, 'Цена и остатки');
+          await form.locator('[name=price]').fill('27.75');
+          await expect(form.locator('[name=stock_quantity]')).toHaveCount(0);
           await form.locator('[name=category_id]').selectOption(String(stale.id));
           expect((await page.request.delete('/api/admin/categories/'+stale.id, { headers })).status()).toBe(200);
           const method = operation === 'create' ? 'POST' : 'PATCH';const path = '/api/admin/products'+(operation === 'create' ? '' : '/'+productId);
           const failed = page.waitForResponse(response => response.request().method() === method && new URL(response.url()).pathname === path);
-          await form.locator('button[type=submit]').first().click();const rejected = await failed;expect(rejected.status()).toBe(404);
+          await form.locator('button[type=submit]:visible').first().click();const rejected = await failed;expect(rejected.status()).toBe(404);
           const detail = (await rejected.json()).detail as string;expect(detail).toMatch(/Категория.*не найдена/i);
           await expect(form.getByText(detail, { exact: true })).toBeVisible();await expect(form.getByRole('alert')).toContainText(detail);
-          await expect(form.locator('[name=name]')).toHaveValue(name);await expect(form.locator('[name=price]')).toHaveValue('27.75');await expect(form.locator('[name=meta_title]')).toHaveValue('Preserved membership SEO');
+          await expect(form.locator('[name=name]')).toHaveValue(name);await expect(form.locator('[name=price]')).toHaveValue('27.75');await expect(form.locator('[name=description]')).toHaveValue('Preserved membership description');
           await expect(form.locator('[name=category_id]')).toHaveValue(String(stale.id));
           if (productId) {
             const unchanged = await (await page.request.get('/api/admin/products/'+productId, { headers })).json();expect(unchanged.category_id).toBe(original!.id);expect(Number(unchanged.price)).toBe(12.34);
@@ -60,24 +66,29 @@ for (const operation of ['create', 'update'] as const) {
           await page.screenshot({ path: testInfo.outputPath(operation+'-category-error-'+width+'.png'), fullPage: true });
           await form.locator('[name=category_id]').selectOption(String(target.id));
           const retry = page.waitForResponse(response => response.request().method() === method && new URL(response.url()).pathname === path);
-          await form.locator('button[type=submit]').first().click();const saved = await retry;expect(saved.status()).toBe(operation === 'create' ? 201 : 200);
+          await form.locator('button[type=submit]:visible').first().click();const saved = await retry;expect(saved.status()).toBe(operation === 'create' ? 201 : 200);
           if (operation === 'create') {
             await page.waitForURL(/\/admin\/products\/\d+$/);
             productId = Number(new URL(page.url()).pathname.split('/').pop());
           } else {
             expect((await saved.json()).id).toBe(productId);
-            await expect(form.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+            await expect(form.locator('button[data-quick-save][type=submit]')).toBeDisabled();
             await expect(page.getByText('Товар обновлен.', { exact: true })).toHaveCount(0);
           }
           await page.waitForLoadState('networkidle');
           await page.reload();await expect(form.locator('[name=category_id]')).toHaveValue(String(target.id));await expect(form.locator('[name=name]')).toHaveValue(name);await page.waitForLoadState('networkidle');
           const actual = await (await page.request.get('/api/admin/products/'+productId, { headers })).json();expect(actual.category_id).toBe(target.id);expect(Number(actual.price)).toBe(27.75);
+          expect(actual.description).toBe('Preserved membership description');
+          expect(actual.seo.meta_title).toContain(name);
           expect((await page.request.patch(`/api/admin/products/${productId}/stores/${store.id}`, { headers, data: { stock_quantity: 13, price: null } })).status()).toBe(200);
           expect((await (await page.request.get('/api/categories/'+target.id)).json()).products_count).toBe(1);
           if (original) expect((await (await page.request.get('/api/categories/'+original.id)).json()).products_count).toBe(0);
-          await page.goto('/product/'+slug);await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();await expect(page.locator('main nav')).toContainText(target.name);
-          await expect(page.locator('main').getByText('27,75 ₽', { exact: true }).first()).toBeVisible();await page.reload();await expect(page.locator('main nav')).toContainText(target.name);
-          await page.screenshot({ path: testInfo.outputPath(operation+'-client-category-'+width+'.png'), fullPage: true });await page.waitForLoadState('networkidle');
+          await page.goto('/product/'+slug);await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();await expect(page.locator('main:visible nav:visible')).toContainText(target.name);
+          await expect(page.locator('main:visible').getByText('27,75 ₽', { exact: true }).first()).toBeVisible();await page.reload();await expect(page.locator('main:visible nav:visible')).toContainText(target.name);
+          await page.screenshot({ path: testInfo.outputPath(operation+'-client-category-'+width+'.png'), fullPage: true });
+          await page.waitForLoadState('networkidle');
+          // Leave the verified page before deleting its fixtures and starting the next viewport.
+          await page.goto('about:blank');
         } finally {
           if (!productId) {
             const owned = await (await page.request.get('/api/admin/products?q='+suffix, { headers })).json();

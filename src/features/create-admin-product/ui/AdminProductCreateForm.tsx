@@ -278,7 +278,10 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
                     className="border-border flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
                     key={`${file.name}-${file.size}`}
                   >
-                    <FilePreview file={file} />
+                    <div className="min-w-0 flex-1">
+                      <FilePreview file={file} />
+                      <p className="mt-1 text-sm font-medium wrap-anywhere">{file.name}</p>
+                    </div>
                     <span className="text-text-muted shrink-0">{formatFileSize(file.size)}</span>
                   </div>
                 ))}

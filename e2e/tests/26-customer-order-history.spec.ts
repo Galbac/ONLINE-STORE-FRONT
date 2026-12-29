@@ -13,7 +13,7 @@ test('customer history searches beyond the first hundred orders and uses whole-h
   await context.route('**/api/profile/orders?*', route => {
     if (failed) return route.fulfill({ status: 503, json: { detail: 'Audit order history unavailable' } });
     const params = new URL(route.request().url()).searchParams;
-    const limit = Number(params.get('limit') || 20), offset = Number(params.get('offset') || 0);
+    const limit = Number(params.get('limit') || 10), offset = Number(params.get('offset') || 0);
     const q = (params.get('q') || '').replace('#', '').toLowerCase();
     const filtered = orders.filter(order => (!q || order.order_number.toLowerCase().includes(q) || String(order.id).includes(q)) && (!params.get('status_group') || (params.get('status_group') === 'completed' ? order.status === 'delivered' : params.get('status_group') === order.status)));
     return route.fulfill({ json: { items: filtered.slice(offset, offset + limit), total: filtered.length, limit, offset, status_counts: { cancelled: 120, delivered: 1 } } });
@@ -24,18 +24,18 @@ test('customer history searches beyond the first hundred orders and uses whole-h
   await expect(page.locator('main article').first().getByText('—', { exact: true })).toBeVisible();
   await expect(page.getByText('СБП (в 1 клик)', { exact: true })).toBeVisible();
   await expect(page.getByText('Банковской картой', { exact: true })).toHaveCount(0);
-  await expect(page.locator('main article').filter({ hasText: 'HISTORY-' })).toHaveCount(20);
-  await page.getByRole('button', { name: 'Следующая страница заказов', exact: true }).click();
+  await expect(page.locator('main article').filter({ hasText: 'HISTORY-' })).toHaveCount(10);
+  await page.getByRole('button', { name: 'Следующая страница', exact: true }).click();
   await page.waitForURL(url => url.searchParams.get('page') === '2');
-  await expect(page.getByText('HISTORY-021', { exact: true })).toBeVisible();
+  await expect(page.getByText('HISTORY-011', { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText('HISTORY-021', { exact: true })).toBeVisible();
+  await expect(page.getByText('HISTORY-011', { exact: true })).toBeVisible();
   await page.getByRole('textbox', { name: 'Поиск по номеру заказа', exact: true }).fill('HISTORY-121');
   await page.waitForURL(url => url.searchParams.get('q') === 'HISTORY-121' && !url.searchParams.has('page'));
   await expect(page.getByText('HISTORY-121', { exact: true })).toBeVisible();
   await expect(page.locator('main article').filter({ hasText: 'HISTORY-' })).toHaveCount(1);
   await page.goBack();
-  await expect(page.getByText('HISTORY-021', { exact: true })).toBeVisible();
+  await expect(page.getByText('HISTORY-011', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Выполненные/ }).click();
   await expect(page.getByText('HISTORY-121', { exact: true })).toBeVisible();
   failed = true;
@@ -53,7 +53,7 @@ test('failed first history loading shows unknown counters instead of invented ze
   const auth = await page.request.post('/api/auth/login', { data: { login: '+79990000003', password: 'StrongPassword123' } });
   expect(auth.status()).toBe(200);
   const token = (await auth.json()).access_token;
-  const expected = await (await page.request.get('/api/profile/orders?limit=20&offset=0', { headers: { Authorization: `Bearer ${token}` } })).json();
+  const expected = await (await page.request.get('/api/profile/orders?limit=10&offset=0', { headers: { Authorization: `Bearer ${token}` } })).json();
   expect(expected.total).toBeGreaterThan(0);
   await context.addCookies([{ name: 'access_token', value: token, url: new URL(baseURL!).origin }]);
   await context.addInitScript(token => { if (top === window) { localStorage.setItem('access_token', token); localStorage.setItem('pobeda_cookie_consent', 'accepted'); localStorage.setItem('pwa_dismissed', String(Date.now())); } }, token);

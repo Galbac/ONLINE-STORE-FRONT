@@ -12,11 +12,12 @@ import type {
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
 export const adminDashboardApi = {
-  getSummary: async (accessToken?: string | null): Promise<AdminDashboardResponse> => {
+  getSummary: async (accessToken?: string | null, signal?: AbortSignal): Promise<AdminDashboardResponse> => {
     return adminApiClient.get<AdminDashboardResponse>(
       API_ENDPOINTS.ADMIN.DASHBOARD,
       undefined,
       accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      signal,
     );
   },
 
@@ -34,11 +35,13 @@ export const adminDashboardApi = {
   getLowStock: async (
     params: AdminLowStockParams,
     accessToken?: string | null,
+    signal?: AbortSignal,
   ): Promise<AdminLowStockResponse> => {
     return adminApiClient.get<AdminLowStockResponse>(
       API_ENDPOINTS.ADMIN.DASHBOARD_LOW_STOCK,
       toLowStockQueryParams(params),
       accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      signal,
     );
   },
 

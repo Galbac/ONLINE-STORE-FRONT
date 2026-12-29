@@ -72,7 +72,7 @@ test('reading reports errors and retries; read all includes notifications beyond
     expect(notices.filter(item => !item.is_read)).toHaveLength(0);
     expect(allCalls).toBe(2);
     expect(singleCalls).toBe(2);
-    await page.getByRole('button', { name: 'Следующая страница уведомлений', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Страницы уведомлений' }).getByRole('button', { name: 'Следующая страница', exact: true }).click();
     await expect(page.getByText('Read action 21', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Отметить как прочитанное', exact: true })).toHaveCount(0);
     await page.reload();

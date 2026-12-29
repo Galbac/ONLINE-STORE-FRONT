@@ -53,6 +53,7 @@ test('editor undo and redo cannot restore fragments replaced in HTML mode or by 
     await expect(editor).toHaveText(`Current undo ${width}`);
     expect(await editor.innerHTML()).toBe(beforeUndo);
     await page.getByRole('button', { name: 'Сбросить', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить' }).click();
     await expect.poll(() => editor.innerHTML()).toBe(original);
     for (const title of ['Отменить (Ctrl+Z)', 'Повторить (Ctrl+Y)']) {
       await page.getByTitle(title, { exact: true }).click();

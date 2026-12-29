@@ -2,7 +2,7 @@ import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
 
-test('moving an item reports each partial failure and retries without duplicating favorites', async ({ customer, consoleErrors }, testInfo) => {
+test('saving a cart item to favorites and then removing it reports each failure without duplicates', async ({ customer, consoleErrors }, testInfo) => {
   const { page, headers, storeId } = customer;
   const get = async (path: string) => {
     const response = await page.request.get('/api/' + path, { headers });
@@ -39,29 +39,37 @@ test('moving an item reports each partial failure and retries without duplicatin
     }), { times: 1 });
     await page.goto('/cart');
     const main = page.getByRole('main');
-    const move = main.getByRole('button', { name: 'Переместить ' + item.name + ' в избранное', exact: true });
+    const move = main.getByRole('button', { name: 'Добавить ' + item.name + ' в избранное', exact: true });
+    const saved = main.getByRole('button', { name: 'Убрать ' + item.name + ' из избранного', exact: true });
+    const remove = main.getByRole('button', { name: 'Удалить ' + item.name + ' из корзины', exact: true });
     const error = main.getByRole('alert');
     await move.click();
-    await expect(error).toContainText('Избранное временно недоступно');
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Избранное временно недоступно' })).toBeVisible();
     await expect(move).toBeEnabled();
     expect(removed).toBe(0);
     expect(await favoriteCount()).toBe(0);
     await move.click();
+    await expect(saved).toBeEnabled();
+    await expect(saved).toHaveAttribute('aria-pressed', 'true');
+    expect(removed).toBe(0);
+    expect(await favoriteCount()).toBe(1);
+    await remove.click();
     await expect(error).toContainText('Не удалось убрать позицию из корзины');
-    await expect(move).toBeEnabled();
+    await expect(remove).toBeEnabled();
+    await expect(saved).toBeEnabled();
     expect(removed).toBe(1);
     expect(await favoriteCount()).toBe(1);
     await page.screenshot({ path: testInfo.outputPath('favorite-saved-cart-unchanged.png'), fullPage: true });
 
-    await move.click();
-    await expect(move).toHaveCount(0);
+    await remove.click();
+    await expect(remove).toHaveCount(0);
     await expect(error).toHaveCount(0);
     expect(removed).toBe(2);
     expect(await favoriteCount()).toBe(1);
     expect((await current()).items.map((row: { product_id: number }) => row.product_id)).toEqual(old);
     await page.reload();
     await expect(main.getByRole('heading', { name: 'Корзина', exact: true })).toBeVisible();
-    await expect(move).toHaveCount(0);
+    await expect(remove).toHaveCount(0);
     await page.goto('/profile/favorites');
     await expect(main.getByRole('button', { name: 'Убрать ' + item.name + ' из избранного', exact: true })).toBeVisible();
     expect(consoleErrors.errors).toEqual([]);

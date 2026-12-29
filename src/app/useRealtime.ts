@@ -26,6 +26,7 @@ export function useRealtime(admin: boolean, disabled: boolean) {
     let retry = 0;
     let watchdog = 0;
     let flushTimer = 0;
+    let navigationTimer = 0;
     let cartTimer = 0;
     let backoff = 1000;
     let credential = "";
@@ -35,6 +36,10 @@ export function useRealtime(admin: boolean, disabled: boolean) {
     function updateCart() {
       window.clearTimeout(cartTimer);
       if (!credential || token() !== credential) return;
+      if (navigationTimer || document.hidden) {
+        pending.add("cart");
+        return;
+      }
       const cart = useCartStore.getState();
       if (cart.pendingAction || cart.isLoading) cartTimer = window.setTimeout(updateCart, 500);
       else void cart.fetchCart(true);
@@ -42,7 +47,7 @@ export function useRealtime(admin: boolean, disabled: boolean) {
 
     function flush() {
       flushTimer = 0;
-      if (!pending.size || document.hidden || credential !== token()) return;
+      if (navigationTimer || !pending.size || document.hidden || credential !== token()) return;
       const topics = new Set(pending);
       pending.clear();
       const has = (...names: string[]) => names.some(name => topics.has(name));
@@ -51,8 +56,8 @@ export function useRealtime(admin: boolean, disabled: boolean) {
       document.dispatchEvent(new CustomEvent("grocery-live", { detail: topics }));
       if (admin) {
         window.dispatchEvent(new Event("admin:counts-updated"));
-        if ((has("catalog", "staff-orders", "staff-account") && ["/admin/dashboard", "/admin"].includes(path)) ||
-            (has("catalog") && /^\/admin\/(products|categories|discounts)$/.test(path)) ||
+        if ((has("staff-account") && ["/admin/dashboard", "/admin"].includes(path)) ||
+            (has("catalog") && /^\/admin\/(products|discounts)$/.test(path)) ||
             (has("staff-account", "staff-orders") && /^\/admin\/(users|staff)(\/\d+)?$/.test(path)) ||
             (has("integration") && path === "/admin/integration/1c/logs") ||
             (has("delivery") && path.startsWith("/admin/delivery")) ||
@@ -69,9 +74,9 @@ export function useRealtime(admin: boolean, disabled: boolean) {
         }
         if (has("notifications")) window.dispatchEvent(new Event("customer-notifications-changed"));
       }
-      if ((has("catalog", "reviews", "banners", "coupons") && /^\/(?:$|catalog|search|product\/)/.test(path))) router.refresh();
+      if (has("catalog", "reviews", "banners", "coupons") && /^\/(?:$|catalog|search|product\/)/.test(path)) router.refresh();
     }
-    function close() {
+    function close(force = false) {
       window.clearTimeout(retry);
       window.clearTimeout(watchdog);
       window.clearTimeout(flushTimer);
@@ -82,7 +87,13 @@ export function useRealtime(admin: boolean, disabled: boolean) {
       const old = socket;
       socket = undefined;
       if (old) supportClosed(old);
-      old?.close();
+      // Do not abort the handshake during navigation or a session switch.
+      // A superseded connection must close before it sends any credentials.
+      if (!force && old?.readyState === WebSocket.CONNECTING) {
+        old.onopen = () => old.close();
+      } else {
+        old?.close();
+      }
     }
     function schedule() {
       if (!active) return;
@@ -93,8 +104,14 @@ export function useRealtime(admin: boolean, disabled: boolean) {
     }
     function connect() {
       if (!active) return;
+      const nextToken = token();
+      // Authentication is sent only on open, so a login during the handshake can reuse this socket.
+      if (nextToken && socket && socket.readyState === WebSocket.CONNECTING) {
+        credential = nextToken;
+        return;
+      }
       close();
-      credential = token();
+      credential = nextToken;
       if (admin && !credential) return;
       if (!admin && !credential && getStoredRefreshToken()) {
         void ensureAccessToken().then(value => {
@@ -113,7 +130,7 @@ export function useRealtime(admin: boolean, disabled: boolean) {
       socket = ws;
       const reset = () => {
         window.clearTimeout(watchdog);
-        watchdog = window.setTimeout(() => { close(); schedule(); }, 50000);
+        watchdog = window.setTimeout(() => { close(true); schedule(); }, 50000);
       };
       reset();
       ws.onopen = () => {
@@ -150,26 +167,54 @@ export function useRealtime(admin: boolean, disabled: boolean) {
         if (!socket) schedule();
       };
     }
-    const change = () => { if (credential !== token()) connect(); };
+    const change = () => {
+      const next = token();
+      if (credential === next) return;
+      if (next && socket?.readyState === WebSocket.CONNECTING) {
+        credential = next;
+        return;
+      }
+      // Invalidate the previous account immediately. WebKit can drop a new handshake
+      // while closing the old socket and reloading the account in the same frame.
+      close();
+      credential = next;
+      if (document.visibilityState !== "hidden") retry = window.setTimeout(connect, 120);
+    };
     const resume = () => {
       if (document.hidden) return;
       if (!socket || credential !== token()) connect();
       else if (!flushTimer) flush();
     };
-    const suspend = () => { close(); catchUp = true; };
+    const clearNavigation = () => {
+      window.clearTimeout(navigationTimer);
+      navigationTimer = 0;
+    };
+    // WebKit rejects refresh requests between beforeunload and pagehide.
+    // Keep the batch if an unsaved form or a download cancels navigation.
+    const leaving = () => {
+      clearNavigation();
+      navigationTimer = window.setTimeout(() => {
+        navigationTimer = 0;
+        resume();
+      }, 1500);
+    };
+    const suspend = () => { clearNavigation(); close(); catchUp = true; };
     connect();
     window.addEventListener("grocery-auth-changed", change);
     window.addEventListener("storage", change);
     window.addEventListener("online", resume);
+    window.addEventListener("beforeunload", leaving);
     window.addEventListener("pagehide", suspend);
     window.addEventListener("pageshow", resume);
     document.addEventListener("visibilitychange", resume);
     return () => {
       active = false;
+      clearNavigation();
       close();
       window.removeEventListener("grocery-auth-changed", change);
       window.removeEventListener("storage", change);
       window.removeEventListener("online", resume);
+      window.removeEventListener("beforeunload", leaving);
       window.removeEventListener("pagehide", suspend);
       window.removeEventListener("pageshow", resume);
       document.removeEventListener("visibilitychange", resume);

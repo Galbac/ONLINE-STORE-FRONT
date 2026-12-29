@@ -96,7 +96,7 @@ test('checkout uses configured cities and confirmed quotes, clears failed quotes
   await page.getByRole('button', { name: /^Самовывоз/ }).click();
   await expect(submit).toBeEnabled();
   await expect(bill.getByText('Бесплатно', { exact: true })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Email (необязательно)', exact: true })).toHaveValue('');
+  await expect(page.getByRole('textbox', { name: 'Почта (необязательно)', exact: true })).toHaveValue('');
   let submitted: Record<string, unknown> | undefined;
   let submissions = 0;
   await context.route('**/api/orders*', route => {
@@ -114,10 +114,10 @@ test('checkout uses configured cities and confirmed quotes, clears failed quotes
   expect(submitted?.customer_email).toBeNull();
   expect(submitted?.delivery_type).toBe('pickup');
   expect(submitted?.pickup_point_id).toBe(store.id);
-  await page.getByRole('textbox', { name: 'Email (необязательно)', exact: true }).fill('invalid-email');
+  await page.getByRole('textbox', { name: 'Почта (необязательно)', exact: true }).fill('invalid-email');
   await submit.click();
   await expect(page.getByText('Заполните обязательные поля, выделенные красным.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: /^Email \(необязательно\)/ })).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('textbox', { name: /^Почта \(необязательно\)/ })).toHaveAttribute('aria-invalid', 'true');
   expect(submissions).toBe(1);
   deliveryEnabled = false;
   slotMethods = [];

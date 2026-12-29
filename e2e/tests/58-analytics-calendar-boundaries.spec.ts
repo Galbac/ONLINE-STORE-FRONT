@@ -15,8 +15,9 @@ test('analytics preserves early calendar years and shows API validation errors w
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/admin/dashboard');
+    if (width < 1024) await page.getByRole('button', { name: 'Аналитика и отчёты', exact: true }).click();
     await page.waitForLoadState('networkidle');
-    const calendar = page.locator('button').filter({ has: page.locator('svg.lucide-calendar') });
+    const calendar = page.locator('main:visible button[aria-expanded]:visible').filter({ has: page.locator('svg.lucide-calendar') });
     for (const [date, label, status] of [
       ['0001-01-01', '1 янв. 1 г. — 1 янв. 1 г.', 400],
       ['0001-01-02', '2 янв. 1 г. — 2 янв. 1 г.', 200],
@@ -31,7 +32,7 @@ test('analytics preserves early calendar years and shows API validation errors w
       const received = await response;
       expect(received.status()).toBe(status);
       await expect(calendar).toHaveText(label);
-      const revenue = page.locator('article').filter({ has: page.getByText('Выручка', { exact: true }) });
+      const revenue = page.getByRole('link', { name: /^Выручка / });
       if (status === 400) {
         await expect(page.locator('main [role=alert] p')).toHaveText('Неверные даты');
         await expect(revenue).toHaveCount(0);
@@ -44,7 +45,7 @@ test('analytics preserves early calendar years and shows API validation errors w
         expect(data.date_from).toBe(date);
         expect(data.date_to).toBe(date);
         expect(Number(data.financial.net_revenue)).toBe(0);
-        await expect(revenue.locator('p').nth(1)).toHaveText(/0\s*₽/);
+        await expect(revenue).toHaveAccessibleName(/^Выручка 0\s*₽/);
         await expect(page.locator('main [role=alert]')).toHaveCount(0);
       }
       await page.waitForLoadState('networkidle');

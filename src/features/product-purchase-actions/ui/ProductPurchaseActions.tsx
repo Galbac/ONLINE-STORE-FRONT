@@ -105,7 +105,7 @@ export const ProductPurchaseActions = ({
 
   const handleToggleFavorite = (): void => {
     startFavoriteTransition(async () => {
-      await toggleFavoriteById(productId, productName, {
+      const ok = await toggleFavoriteById(productId, productName, {
         price,
         old_price: oldPrice ?? null,
         discount_percent: discountPercent ?? null,
@@ -114,6 +114,8 @@ export const ProductPurchaseActions = ({
         quantity_step: quantityStep,
         is_available: isAvailable,
       });
+      const { errorMessage } = useFavoritesStore.getState();
+      if (!ok && errorMessage) toast.error(errorMessage);
     });
   };
 
@@ -213,6 +215,7 @@ export const ProductPurchaseActions = ({
         type="button"
         disabled={isFavoritePending}
         onClick={handleToggleFavorite}
+        aria-pressed={isFavorite}
       >
         <Heart fill={isFavorite ? "currentColor" : "none"} size={20} />
         {isFavorite ? "В избранном" : "В избранное"}

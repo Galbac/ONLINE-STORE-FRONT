@@ -2,7 +2,7 @@ import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
 
-for (const operation of ['registration', 'checkout'] as const) {
+for (const operation of ['login', 'checkout'] as const) {
   test(`${operation} preserves a full phone when filling an empty field and inserting after focus`, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
     const login = operation === 'checkout' ? await page.request.post('/api/auth/login', { data: { login: '+79990000003', password: 'StrongPassword123' } }) : null;
     if (login) expect(login.status()).toBe(200);
@@ -42,19 +42,19 @@ for (const operation of ['registration', 'checkout'] as const) {
         }
       }
       for (const width of [390, 768, 1440]) {
-        await page.goto(operation === 'registration' ? '/register' : '/checkout');
+        await page.goto(operation === 'login' ? '/login?mode=form' : '/checkout');
         await page.setViewportSize({ width, height: 1000 });
         const phone = page.locator('main:visible input[type=tel]');
-        const name = operation === 'registration'
-          ? page.locator('main:visible [name=name]')
+        const adjacentField = operation === 'login'
+          ? page.locator('main:visible input[type=password]')
           : page.locator('main:visible').getByRole('textbox', { name: /^Имя/ });
         await expect(phone).toBeVisible();
         await phone.fill('');
-        await name.fill('Phone preservation audit');
+        await adjacentField.fill('Phone preservation audit');
         await phone.fill('+79948001234');
         await expect(phone).toHaveValue('+7 (994) 800-12-34');
         await phone.fill('');
-        await name.focus();
+        await adjacentField.focus();
         await phone.focus();
         // insertText exercises native text insertion, without mocking the field or API.
         await page.keyboard.insertText('+79948005678');

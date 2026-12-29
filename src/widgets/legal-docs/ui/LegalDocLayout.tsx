@@ -221,7 +221,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
       </div>
 
       {/* Main Document Typography Paper */}
-      <article className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-10 shadow-sm print:border-none print:shadow-none print:p-0">
+      <article className="rounded-3xl border border-slate-200/80 bg-white p-4 min-[380px]:p-6 sm:p-10 shadow-sm print:border-none print:shadow-none print:p-0">
         {/* Document Header */}
         <header className="border-b border-slate-100 pb-6 print:border-b-0 print:pb-2">
           <div className="flex items-center gap-2">
@@ -232,7 +232,7 @@ export function LegalDocLayout({ document, contentHtml }: LegalDocLayoutProps) {
               Магазин «{name}»
             </span>
           </div>
-          <h1 className="mt-2.5 text-2xl sm:text-3xl font-black text-slate-900 tracking-tight print:hidden">
+          <h1 className="mt-2.5 text-xl min-[380px]:text-2xl sm:text-3xl font-black text-slate-900 tracking-tight print:hidden">
             {document.title}
           </h1>
           <p className="mt-3 text-xs sm:text-sm text-slate-500 leading-relaxed max-w-3xl">

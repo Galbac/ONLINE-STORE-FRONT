@@ -94,21 +94,20 @@ test('a customer cannot open notification test tools with a forged admin cookie'
   }
 });
 
-test('registration code digits have individual accessible labels and preserve keyboard input', async ({ page, context }) => {
-  await context.addInitScript(() => {
-    sessionStorage.setItem('grocery_reg_draft', JSON.stringify({ email: 'otp-render@example.com', name: 'Проверка подписи', password: 'StrongPassword123' }));
-    localStorage.setItem('pobeda_cookie_consent', 'accepted');
-    localStorage.setItem('pwa_dismissed', String(Date.now()));
-  });
-  await page.goto('/register/verify');
-  const first = page.getByRole('textbox', { name: 'Цифра 1 кода подтверждения', exact: true });
-  await expect(first).toBeVisible();
-  await first.focus();
-  await page.keyboard.type('1234');
-  for (const index of [1, 2, 3, 4]) await expect(page.getByRole('textbox', { name: `Цифра ${index} кода подтверждения`, exact: true })).toHaveValue(String(index));
+test('registration code has an accessible label and supports keyboard input and autofill', async ({ page }) => {
+  await page.goto('/register');
+  await page.getByRole('textbox', { name: 'Электронная почта' }).fill('otp-render-' + Date.now() + '@example.com');
+  await page.getByRole('button', { name: 'Получить код' }).click();
+  const code = page.getByRole('textbox', { name: 'Код подтверждения', exact: true });
+  await expect(code).toBeVisible();
+  await expect(code).toHaveAttribute('autocomplete', 'one-time-code');
+  await expect(code).toHaveAttribute('inputmode', 'numeric');
+  await code.focus();
+  await page.keyboard.type('1234567');
+  await expect(code).toHaveValue('123456');
 });
 
-test('staff-only mobile session opens the cart login on demand without background redirects', async ({ page, context, baseURL, consoleErrors, isMobile }) => {
+test('staff-only mobile session opens the cart login on demand without background redirects', async ({ page, context, baseURL, consoleErrors }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   const result = await page.request.post('/api/admin/auth/login', { data: { login: '+79990000001', password: 'StrongPassword123' } });
   expect(result.status()).toBe(200);
@@ -136,12 +135,8 @@ test('staff-only mobile session opens the cart login on demand without backgroun
     expect(preloads).toEqual([]);
     await cart.click();
     await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === '/cart');
-    if (isMobile) {
-      const options = page.getByRole('main');
-      await expect(options.getByRole('link', { name: 'Регистрация' })).toHaveAttribute('href', '/register?next=%2Fcart');
-      await options.getByRole('link', { name: 'Войти', exact: true }).click();
-      await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('mode') === 'form' && url.searchParams.get('next') === '/cart');
-    }
+    await expect(page.getByRole('main').getByRole('link', { name: 'Регистрация' })).toHaveAttribute('href', '/register?next=%2Fcart');
+    await expect(page.getByRole('textbox', { name: 'Номер телефона' })).toBeVisible();
     await expect(page.locator('input[type="password"]').first()).toBeVisible();
     expect(consoleErrors.errors).toEqual([]);
   } finally {

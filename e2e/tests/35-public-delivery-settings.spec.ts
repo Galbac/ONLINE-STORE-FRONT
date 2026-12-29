@@ -14,7 +14,8 @@ test('cart and drawer distinguish no free threshold, zero, a positive threshold,
     localStorage.setItem('pobeda_cart_store', JSON.stringify({ state: { freeDeliveryThreshold: 3000 }, version: 1 }));
   }, token);
   const summary = { items_count: 1, total_quantity: '1', subtotal: '5000', discount_amount: '0', promo_discount_amount: '0', final_price: '5000', delivery_price: null, has_warnings: false, warnings_count: 0, promo_code: null };
-  const cart = { ...summary, id: 97101, items: [{ id: 97101, product_id: 97101, name: 'Контрольный товар доставки', quantity: '1', unit: 'шт', price: '5000', total_price: '5000', final_price: '5000', is_available: true, stock_quantity: '10' }], warnings: [] };
+  const cart = { ...summary, id: 97101, items: [{ id: 97101, product_id: 97101, name: 'Контрольный товар доставки', preview_image_url: '/missing-product-97101.jpg', quantity: '1', unit: 'шт', price: '5000', total_price: '5000', final_price: '5000', is_available: true, stock_quantity: '10' }], warnings: [] };
+  await context.route('**/missing-product-97101.jpg', route => route.abort());
   await context.route('**/api/cart**', route => {
     const path = new URL(route.request().url()).pathname;
     return path === '/api/cart' ? route.fulfill({ json: cart }) : path === '/api/cart/summary' ? route.fulfill({ json: summary }) : route.continue();
@@ -40,12 +41,18 @@ test('cart and drawer distinguish no free threshold, zero, a positive threshold,
     await expect(bill.getByText('Уточним при оформлении', { exact: true })).toBeVisible();
     await expect(page.locator('main').getByText('Общий порог бесплатной доставки достигнут', { exact: true })).toHaveCount(scenario.reached ? 1 : 0);
     await expect(bill.getByText('Итого за товары', { exact: true })).toBeVisible();
-    if (threshold === '6000') await expect(page.locator('main').getByText('Общий порог бесплатной доставки: 6 000 ₽', { exact: true })).toBeVisible();
+    const items = page.getByRole('region', { name: 'Товары в корзине' });
+    await expect(items.locator('img[src*="missing-product"]')).toHaveCount(0);
+    if (threshold === '6000') {
+      await expect(page.locator('main').getByText('Общий порог бесплатной доставки: 6 000 ₽', { exact: true })).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: 'Прогресс к бесплатной доставке' })).toHaveAttribute('aria-valuenow', '83');
+    }
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('grocerystore:cart-drawer', { detail: { open: true } })));
     const drawer = page.getByRole('dialog', { name: 'Корзина', exact: true });
     await expect(drawer).toBeVisible();
     await expect(drawer.getByText('Контрольный товар доставки', { exact: true })).toBeVisible();
     await page.waitForLoadState('networkidle');
+    await expect(drawer.locator('img[src*="missing-product"]')).toHaveCount(0);
     await expect(drawer.getByText('Общий порог бесплатной доставки достигнут', { exact: true })).toHaveCount(scenario.reached ? 1 : 0);
     if (threshold === '6000') await expect(drawer.getByText('До общего порога:', { exact: true })).toBeVisible();
     await drawer.getByRole('button', { name: 'Закрыть корзину', exact: true }).click();
@@ -79,7 +86,6 @@ test('home delivery cards and header reflect actual configured thresholds, disab
     ]) {
       expect((await page.request.patch('/api/admin/delivery/settings', { headers, data: { ...scenario, min_order_amount: '0' } })).status()).toBe(200);
       const options = await (await page.request.get('/api/delivery/options')).json();
-      const settings = await (await page.request.get('/api/settings')).json();
       await page.goto('/');
       const delivery = page.getByRole('heading', { name: options.delivery.title, exact: true }).locator('..').locator('..');
       const pickup = page.getByRole('heading', { name: options.pickup.title, exact: true }).locator('..').locator('..');
@@ -87,7 +93,12 @@ test('home delivery cards and header reflect actual configured thresholds, disab
       await expect(delivery).not.toContainText('45–60 мин');
       await expect(pickup).not.toContainText('Готов через 15 минут');
       await expect(page.getByRole('banner').getByText('Заказы онлайн 24/7', { exact: true })).toHaveCount(0);
-      await expect(page.getByRole('banner').getByTitle(settings.working_hours, { exact: true })).toHaveText(settings.working_hours);
+      await page.getByRole('contentinfo').getByRole('button', { name: 'График работы' }).click();
+      const schedule = page.getByRole('dialog', { name: 'Режим работы магазина' });
+      await expect(schedule).toContainText(store.name);
+      await expect(schedule).toContainText(store.address);
+      if (store.working_hours) await expect(schedule).toContainText(store.working_hours);
+      await schedule.getByRole('button', { name: 'Закрыть график работы' }).click();
       if (!scenario.delivery_enabled) {
         await expect(delivery).toContainText('Временно недоступна');
         await expect(pickup.getByRole('link', { name: 'Выбрать пункт самовывоза' })).toHaveCount(0);

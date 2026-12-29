@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test';
-import type { OrderDetailResponse } from '../../src/entities/order';
+import { findOrderFixture } from '../helpers/order-fixture';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -9,15 +9,7 @@ async function prepare(page: Page, context: BrowserContext, baseURL: string) {
   expect(login.status()).toBe(200);
   const token = (await login.json()).access_token as string;
   const headers = { Authorization: `Bearer ${token}` };
-  const orders = await page.request.get('/api/profile/orders?limit=100', { headers });
-  expect(orders.status()).toBe(200);
-  let selectedOrder: OrderDetailResponse | null = null;
-  for (const candidate of (await orders.json()).items) {
-    const response = await page.request.get(`/api/orders/${candidate.id}`, { headers });
-    expect(response.status()).toBe(200);
-    const value = await response.json() as OrderDetailResponse;
-    if (value.payment) { selectedOrder = value; break; }
-  }
+  const selectedOrder = await findOrderFixture(page.request, headers, 'online');
   if (!selectedOrder?.payment) throw new Error('A local order with payment metadata is required');
   await context.addCookies([{ name: 'access_token', value: token, url: new URL(baseURL).origin }]);
   await context.addInitScript(token => {

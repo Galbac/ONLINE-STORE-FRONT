@@ -21,7 +21,7 @@ test.beforeEach(async ({ page, context, baseURL }) => {
 test('notification pages preserve direct links and browser history; errors offer retry without a false empty state', async ({ page }, testInfo) => {
   await page.goto('/profile/notifications');
   await expect(page.getByText('Audit notice 20', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Следующая страница уведомлений', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Страницы уведомлений' }).getByRole('button', { name: 'Следующая страница', exact: true }).click();
   await page.waitForURL(url => url.searchParams.get('page') === '2');
   await expect(page.getByText('Audit notice 21', { exact: true })).toBeVisible();
   await expect(page.getByText('Audit notice 20', { exact: true })).toHaveCount(0);

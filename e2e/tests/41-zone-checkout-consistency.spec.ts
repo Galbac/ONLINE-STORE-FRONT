@@ -70,9 +70,11 @@ test('zone form requires its amounts and saved zone minimum/free threshold gover
     const rejectedQuote = page.waitForResponse(response => new URL(response.url()).pathname === '/api/delivery/calculate' && response.request().postDataJSON().address_id === addressId);
     await addresses.selectOption(String(addressId));
     expect((await rejectedQuote).status()).toBe(400);
-    await expect(page.getByRole('alert').filter({ hasText: '2000' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Минимальная сумма заказа — 2 000 ₽' })).toBeVisible();
     const bill = page.locator('#checkout-step-6'), submit = bill.getByRole('button', { name: 'Создать заказ', exact: true });
-    await expect(submit).toBeDisabled();
+    await expect(bill.getByRole('button', { name: /Минимум 2\s000 ₽/ })).toBeDisabled();
+    await expect(bill).toContainText('Не хватает 500 ₽');
+    await page.getByRole('textbox', { name: 'Имя', exact: true }).fill('Проверка условий зоны');
     expect((await (await page.request.get(`/api/cart?store_id=${store.id}`, { headers: customer })).json()).items).toHaveLength(1);
     expect((await page.request.patch(`/api/admin/delivery/zones/${zoneId}`, { headers: admin, data: { min_order_amount: '1000', free_delivery_from: '1000' } })).status()).toBe(200);
     const quote = page.waitForResponse(response => new URL(response.url()).pathname === '/api/delivery/calculate');
@@ -82,7 +84,7 @@ test('zone form requires its amounts and saved zone minimum/free threshold gover
     expect(Number(calculation.free_delivery_from)).toBe(1000);
     await expect(submit).toBeEnabled();
     await expect(bill.getByText('Бесплатно', { exact: true })).toBeVisible();
-    await page.getByRole('textbox', { name: 'Имя', exact: true }).fill('Проверка условий зоны');
+    await expect(page.getByRole('textbox', { name: 'Имя', exact: true })).toHaveValue('Проверка условий зоны');
     await page.getByRole('button', { name: /^При получении/ }).click();
     await page.getByRole('button', { name: 'Следующий месяц', exact: true }).click();
     await page.getByRole('button', { name: '1', exact: true }).click();

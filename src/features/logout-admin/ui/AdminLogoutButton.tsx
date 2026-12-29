@@ -1,5 +1,6 @@
 "use client";
 
+import { unsubscribeFromPush } from "@/shared/lib/push-notifications";
 import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
 
 import { useTransition } from "react";
@@ -21,6 +22,7 @@ export const AdminLogoutButton = ({ className }: AdminLogoutButtonProps) => {
     startTransition(async () => {
       const refreshToken = getStoredAdminRefreshToken();
 
+      await unsubscribeFromPush("staff");
       if (refreshToken) {
         await adminAuthApi.logout({ refresh_token: refreshToken }).catch(() => undefined);
       }

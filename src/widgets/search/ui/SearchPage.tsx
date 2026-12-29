@@ -12,10 +12,10 @@ import {
   type ProductSearchParams,
   type ProductSearchResponse,
 } from "@/entities/product";
-import { CatalogCartButton, CatalogFavoriteButton } from "@/features/catalog-product-actions";
+import { CatalogProductFeed } from "@/widgets/catalog/ui/CatalogProductFeed";
 import { fallbackOnUnauthorized, isApiErrorStatus } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
-import { AutoSubmitSelect, Container, ProductCard, ViewModeToggle } from "@/shared/ui";
+import { AutoSubmitSelect, Container, ViewModeToggle } from "@/shared/ui";
 import type { ProductViewMode } from "@/shared/ui";
 import { buildCatalogHref } from "@/widgets/catalog/lib/catalogUrl";
 import { CatalogPriceFilter } from "@/widgets/catalog/ui/CatalogPriceFilter";
@@ -209,8 +209,8 @@ export const SearchPage = async ({ searchParams }: SearchPageProps) => {
   );
   const sliderMax = Math.ceil(maxSearchPrice / 100) * 100;
 
-  const favoriteProductIds = new Set(favorites.items.map((product) => product.id));
-  const cartProductIds = new Set(cart.items.map((item) => item.product_id));
+  const favoriteProductIds = favorites.items.map((product) => product.id);
+  const cartProductIds = cart.items.map((item) => item.product_id);
   const categories = categoryListResponse.items;
   const selectedCategory = categories.find((category) => category.id === categoryId);
   const visibleCategories = categories
@@ -224,7 +224,7 @@ export const SearchPage = async ({ searchParams }: SearchPageProps) => {
 
   return (
     <>
-      <main className="pb-20 md:pb-8">
+      <main data-store-id={storeId ?? ""} className="pb-20 md:pb-8">
         <Container className="py-4 sm:py-6">
           <nav className="text-text-secondary mb-5 flex items-center gap-2 text-sm">
             <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
@@ -336,40 +336,15 @@ export const SearchPage = async ({ searchParams }: SearchPageProps) => {
 
               {products.items.length > 0 ? (
                 <>
-                  <div
-                    className={cn(
-                      "mt-4 grid gap-4",
-                      viewMode === "grid"
-                        ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4"
-                        : "grid-cols-1",
-                    )}
-                  >
-                    {products.items.map((product) => (
-                      <ProductCard
-                        key={product.id}
-                        product={product}
-                        variant={viewMode}
-                        initialInCart={cartProductIds.has(product.id)}
-                        cartControl={
-                          <CatalogCartButton
-                            initialInCart={cartProductIds.has(product.id)}
-                            productId={product.id}
-                            productName={product.name}
-                            minQuantity={product.min_quantity}
-                            quantityStep={product.quantity_step}
-                            unit={product.unit}
-                          />
-                        }
-                        favoriteControl={
-                          <CatalogFavoriteButton
-                            initialFavorite={favoriteProductIds.has(product.id)}
-                            productId={product.id}
-                            productName={product.name}
-                          />
-                        }
-                      />
-                    ))}
-                  </div>
+                  <CatalogProductFeed
+                    key={JSON.stringify([searchPayload, viewMode])}
+                    search
+                    initialProducts={products}
+                    params={searchPayload}
+                    viewMode={viewMode}
+                    cartProductIds={cartProductIds}
+                    favoriteProductIds={favoriteProductIds}
+                  />
 
                   <SearchPagination
                     currentPage={page}

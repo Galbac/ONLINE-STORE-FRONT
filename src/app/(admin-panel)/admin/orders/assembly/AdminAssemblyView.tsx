@@ -23,7 +23,7 @@ interface AssemblyOrderItem {
 
 export interface ListResult { items: AssemblyOrderItem[]; pages: number }
 
-export default function AdminAssemblyView({ initialData }: { initialData: ListResult | null }) {
+export default function AdminAssemblyView({ initialData, orderId }: { initialData: ListResult | null; orderId: number | undefined }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [orders, setOrders] = useState<AssemblyOrderItem[] | null>(initialData?.items ?? null);
   const { page, setPage, limit, changeLimit } = useListPagination();
@@ -39,7 +39,7 @@ export default function AdminAssemblyView({ initialData }: { initialData: ListRe
       setErrorMessage(null);
     }
     try {
-      const data = await adminApiClient.get<ListResult>("/api/admin/orders/assembly", { page, limit }, {
+      const data = await adminApiClient.get<ListResult>("/api/admin/orders/assembly", { page, limit, order_id: orderId }, {
         Authorization: `Bearer ${token}`,
       }, signal);
       if (!signal?.aborted && token === getStoredAdminAccessToken()) {
@@ -55,7 +55,7 @@ export default function AdminAssemblyView({ initialData }: { initialData: ListRe
     } finally {
       if (!background && !signal?.aborted) setIsLoading(false);
     }
-  }, [page, limit, setPage]);
+  }, [page, limit, setPage, orderId]);
 
   useListRequest(loadOrders, !!initialData);
 
@@ -106,6 +106,7 @@ export default function AdminAssemblyView({ initialData }: { initialData: ListRe
           </Button>
         )}
       </div>
+      {orderId && <Link className="text-accent-primary inline-flex min-h-11 items-center text-sm font-semibold" href={ROUTES.ADMIN_ORDERS_ASSEMBLY}>Показать всю очередь</Link>}
       {refreshFailed && !errorMessage && <p role="status" className="text-sm text-amber-800">Не удалось обновить очередь. Повторим автоматически.</p>}
 
       {errorMessage ? <div role="alert" className="space-y-3 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">
@@ -171,11 +172,11 @@ export default function AdminAssemblyView({ initialData }: { initialData: ListRe
           ))
         ) : isLoading && !orders ? null : (
           <div className="py-12 text-center text-xs text-slate-400">
-            {errorMessage ? "Данные очереди недоступны" : "Все заказы собраны!"}
+            {errorMessage ? "Данные очереди недоступны" : orderId ? "Заказ из уведомления больше не в вашей очереди." : "Все заказы собраны!"}
           </div>
         )}
       </div>
-      <Pagination page={page} pages={pages} limit={limit} onLimitChange={changeLimit} onPageChange={setPage} disabled={isLoading || isPending} />
+      {!orderId && <Pagination page={page} pages={pages} limit={limit} onLimitChange={changeLimit} onPageChange={setPage} disabled={isLoading || isPending} />}
     </div>
   );
 }

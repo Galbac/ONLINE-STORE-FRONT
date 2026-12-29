@@ -32,7 +32,7 @@ export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) =>
         <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-2">
           {/* Колонка 1: Логотип, описание сервиса, статус работы магазина */}
           <div className="flex flex-col">
-            <Link className="flex items-center gap-2.5" href={ROUTES.HOME}>
+            <Link className="flex items-center gap-2.5" href={ROUTES.HOME} prefetch={false}>
               <span className="flex size-9 items-center justify-center overflow-hidden rounded-xl bg-white p-0.5 shadow-xs">
                 <Image src="/brand-emblem.png?v=20261129" alt="" width={36} height={36} className="size-full object-contain" />
               </span>
@@ -144,6 +144,7 @@ const FooterColumn = ({ title, links }: FooterColumnProps) => {
           <li key={link.href}>
             <Link
               className="text-slate-500 transition-colors duration-150 hover:text-emerald-700"
+              prefetch={false}
               href={link.href}
             >
               {link.label}

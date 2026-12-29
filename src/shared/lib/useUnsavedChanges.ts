@@ -13,8 +13,16 @@ export function useUnsavedChanges(changed: boolean, save: Save) {
   useLayoutEffect(() => {
     if (!changed) return;
     const persist = () => latest.current();
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
     editors.add(persist);
-    return () => { editors.delete(persist); };
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => {
+      editors.delete(persist);
+      window.removeEventListener("beforeunload", warnBeforeUnload);
+    };
   }, [changed]);
 }
 
@@ -49,7 +57,8 @@ export function useNavigationGuard() {
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (!(link instanceof HTMLAnchorElement) || link === replay || link.hasAttribute("download") ||
           (link.target && link.target !== "_self") || !/^https?:$/.test(link.protocol)) return;
-      if (link.origin === location.origin && link.pathname === location.pathname && link.search === location.search) return;
+      if (link.origin !== location.origin ||
+          (link.pathname === location.pathname && link.search === location.search)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       guardNavigation(() => {

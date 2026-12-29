@@ -17,16 +17,16 @@ test('legal documents wrap maximum-length text and show empty content without st
       originals.set(slug, await original.json());
       for (const mode of ['long', 'empty'] as const) {
         const content = mode === 'long' ? `<h2>${'C'.repeat(255)}</h2><p>${'D'.repeat(5000)}</p>` : '';
-        const title = mode === 'long' ? 'A'.repeat(255) : 'Пустой документ';
+        const title = originals.get(slug)!.title;
         const description = mode === 'long' ? 'B'.repeat(500) : null;
         const saved = await page.request.patch(`/api/admin/legal-documents/${slug}`, {
-          headers, data: { title, description, content_html: content, is_active: true },
+          headers, data: { description, content_html: content, is_active: true },
         });
         expect(saved.status()).toBe(200);
         expect((await saved.json()).content_html).toBe(content);
         for (const width of [390, 768, 1440]) {
-          await page.setViewportSize({ width, height: 1000 });
           await page.goto(`/${slug}`);
+          await page.setViewportSize({ width, height: 1000 });
           await page.waitForLoadState('networkidle');
           const article = page.locator('article');
           await expect(article.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
@@ -35,7 +35,7 @@ test('legal documents wrap maximum-length text and show empty content without st
             await expect(article.getByText('D'.repeat(5000), { exact: true })).toBeVisible();
             await expect(article.getByText('B'.repeat(500), { exact: true })).toBeVisible();
           } else {
-            await expect(article.getByText('Текст документа пока недоступен.', { exact: true })).toBeVisible();
+            await expect(article.getByText('Текст документа пока не опубликован.', { exact: true })).toBeVisible();
             await expect(article.getByRole('heading', { level: 2 })).toHaveCount(0);
           }
           const overflowingBlocks = await article.locator('h1, h2, p').evaluateAll(elements => elements
@@ -52,9 +52,9 @@ test('legal documents wrap maximum-length text and show empty content without st
     }
     expect(consoleErrors.errors).toEqual([]);
   } finally {
-    for (const [slug, { title, description, content_html, is_active }] of originals) {
+    for (const [slug, { description, content_html, is_active }] of originals) {
       expect((await page.request.patch(`/api/admin/legal-documents/${slug}`, {
-        headers, data: { title, description, content_html, is_active },
+        headers, data: { description, content_html, is_active },
       })).status()).toBe(200);
     }
   }

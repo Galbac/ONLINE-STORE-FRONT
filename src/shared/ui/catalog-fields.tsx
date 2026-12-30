@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalInputProps } from "@/shared/lib/decimal-input";
 import Image from "next/image";
 import { useEffect, useState, type ChangeEvent } from "react";
 
@@ -22,14 +23,14 @@ export function UnitSelect({ unit = "шт" }: {unit?: string}) {
   </select>;
 }
 
-export function FilePreview({ file }: {file: File}) {
+export function FilePreview({ file, className = "h-40 w-full object-contain" }: {file: File; className?: string}) {
   const [src, setSrc] = useState("");
   useEffect(() => {
     const url = URL.createObjectURL(file);
     setSrc(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
-  return src ? <Image unoptimized width={320} height={160} alt={file.name} src={src} className="h-40 w-full object-contain" /> : null;
+  return src ? <Image unoptimized width={320} height={160} alt={file.name} src={src} className={className} /> : null;
 }
 
 export function numberProps(name: string) {
@@ -44,17 +45,36 @@ export function numberProps(name: string) {
     };
     return name === "name" ? {required: true, minLength: 2, maxLength: 255, pattern: ".*\\S.*\\S.*"} : {};
   }
+  if (integer) return {
+    required: true,
+    pattern: "[0-9]+",
+    onInput: ({ currentTarget: field }: React.FormEvent<HTMLInputElement>) => {
+      field.value = field.value.replace(/[^0-9.,+\-\s]+$/u, "");
+      field.setCustomValidity(field.value && !/^[0-9]+$/.test(field.value) ? "Введите целое число" :
+        Number(field.value) > 2147483647 ? "Укажите число до 2147483647" : "");
+    },
+  };
+  const decimal = decimalInputProps(price ? 2 : 3);
   return {
+    ...decimal,
     required: name !== "old_price",
-    pattern: integer ? "[0-9]+" : price ? "[0-9]+([.][0-9]{1,2})?" : "[0-9]+([.][0-9]{1,3})?",
     onInput: (event: React.FormEvent<HTMLInputElement>) => {
       const field = event.currentTarget;
-      const text = field.value.replace(",", ".");
-      const [whole, ...fraction] = text.replace(/[^0-9.]/g, "").split(".");
-      field.value = integer ? text.replace(/[^0-9]/g, "") :
-        fraction.length ? `${whole}.${fraction.join("").slice(0, price ? 2 : 3)}` : whole ?? "";
-      field.setCustomValidity(text && Number(field.value) === 0 && ["price","quantity_step","min_quantity"].includes(name)
-        ? "Введите число больше нуля" : integer && Number(field.value) > 2147483647 ? "Укажите число до 2147483647" : "");
+      field.value = field.value.replace(/[^0-9.,+\-\s]+$/u, "");
+      decimal.onInput(event);
+      if (field.value && Number(field.value) === 0 && ["price", "quantity_step", "min_quantity"].includes(name)) {
+        field.setCustomValidity("Введите число больше нуля");
+      }
+      if (price && field.form?.classList.contains("shift-product")) {
+        const regular = field.form.elements.namedItem("old_price");
+        const current = field.form.elements.namedItem("price");
+        if (regular instanceof HTMLInputElement && current instanceof HTMLInputElement) {
+          const invalid = regular.value && current.value && Number(regular.value) <= Number(current.value);
+          regular.setCustomValidity(regular.validity.patternMismatch ? decimal.title :
+            invalid ? "Цена до скидки должна быть выше текущей." : "");
+          if (!invalid) regular.removeAttribute("aria-invalid");
+        }
+      }
     },
   };
 }

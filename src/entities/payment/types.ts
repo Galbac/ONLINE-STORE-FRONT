@@ -1,3 +1,10 @@
+export interface RefundSummary {
+  id: number;
+  status: string;
+  amount: string;
+  created_at: string;
+}
+
 export interface PaymentCreateRequest {
   order_id: number;
 }
@@ -60,6 +67,7 @@ export interface PaymentCancelResponse {
 }
 
 export interface PaymentRefundRequest {
+  expected_available?: string;
   amount?: number | string | null;
   reason?: string | null;
 }

@@ -1,7 +1,5 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { adminCategoryApi } from "@/entities/admin-category";
-import { adminProductApi } from "@/entities/admin-product";
 import { adminPromoCodeApi } from "@/entities/admin-promo-code";
 import { ROUTES } from "@/shared/config";
 import { AdminPromoCodeDetailsView } from "@/widgets/admin-promo-code-details";
@@ -32,18 +30,12 @@ export default async function Page({ params }: AdminPromoCodeDetailsRouteProps) 
   }
 
   try {
-    const [promoCode, productsResponse, categoriesResponse] = await Promise.all([
-      adminPromoCodeApi.getById(parsedPromoCodeId, accessToken),
-      adminProductApi.getAll(accessToken),
-      adminCategoryApi.getAll(accessToken),
-    ]);
+    const promoCode = await adminPromoCodeApi.getById(parsedPromoCodeId, accessToken);
 
     return (
       <div className="space-y-8">
         <AdminPromoCodeDetailsView promoCode={promoCode} />
         <AdminPromoCodeFormView
-          categories={categoriesResponse}
-          products={productsResponse}
           promoCode={promoCode}
         />
       </div>

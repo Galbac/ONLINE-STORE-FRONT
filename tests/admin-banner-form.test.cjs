@@ -22,9 +22,9 @@ function fixture(confirmed, search = "", imageUrl = "") {
     "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": new Proxy({}, { get: () => noop }),
     "@/entities/delivery": { deliveryApi: { getAllPickupPoints: noop } },
-    "@/entities/banner": { BannerImage: noop },
+    "@/entities/banner": { BannerImage: noop, BannerCover: noop },
     "@/shared/ui/catalog-fields": { FilePreview: noop },
-    "@/entities/admin-upload": { adminUploadApi: { uploadImage: async data => {
+    "@/entities/admin-upload": { MediaPicker: noop, adminUploadApi: { uploadImage: async data => {
       calls.push(["upload", data.entity_type, data.file.name]);
       return { url: "/media/banner/upload.webp" };
     }, uploadStoryVideo: async file => {
@@ -34,7 +34,7 @@ function fixture(confirmed, search = "", imageUrl = "") {
     "@/shared/ui": { Button: noop },
     "@/shared/ui/AdminSection": { AdminSection: noop },
     "@/shared/ui/pagination": { Pagination: noop, useListRequest: noop, useListPagination: () => ({ page: 1, limit: 10, searchParams: new URLSearchParams(search), setPage: (page, filters) => calls.push([page, { ...filters }]), changeLimit: noop }) },
-    "@/shared/api": { getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error", adminApiClient: { patch: async (url, data) => { patches.push(data); calls.push([url, data.bg_color, data.image_url]); }, delete: async url => calls.push(url), get: async () => ({ items: [], pages: 0 }) } },
+    "@/shared/api": { AdminApiError: Error, getStoredAdminAccessToken: () => "test-token", getAdminErrorMessage: () => "error", adminApiClient: { patch: async (url, data) => { patches.push(data); calls.push([url, data.bg_color, data.image_url]); }, delete: async url => calls.push(url), get: async () => ({ items: [], pages: 0 }) } },
   };
   const module = { exports: {} };
   const source = fs.readFileSync(path.join(__dirname, "../src/app/(admin-panel)/admin/banners/AdminBannersView.tsx"), "utf8");
@@ -51,7 +51,7 @@ function fixture(confirmed, search = "", imageUrl = "") {
   }
   return { calls, patches, render, nodes,
     save: async () => {
-      nodes(render()).find(e => e.type === "form").props.onSubmit({ preventDefault() {} });
+      await nodes(render()).find(e => e.type === "form").props.onSubmit({ preventDefault() {} });
       await Promise.all(tasks);
     },
     remove: async () => { await nodes(render()).find(e => e.props["aria-label"] === "Удалить Баннер").props.onClick(); await Promise.all(tasks); } };
@@ -307,6 +307,16 @@ test("banner push requires both fields and saves the link and trimmed copy", asy
   assert.equal(f.patches[0].push_title, "Скидки");
   assert.equal(f.patches[0].push_body, "Только сегодня");
   assert.equal(f.patches[0].link, "/catalog");
+});
+
+test("declining publication with a push keeps the draft and skips uploads and save", async () => {
+  const f = fixture(false);
+  for (const [name, value] of [["push_title", "Подарки"], ["push_body", "Всё для праздника"]]) {
+    f.nodes(f.render()).find(n => n.props.name === name).props.onChange({ target: { value } });
+  }
+  await f.save();
+  assert.deepEqual(f.calls, []);
+  assert.equal(f.nodes(f.render()).find(n => n.props.name === "push_body").props.value, "Всё для праздника");
 });
 
 test("banner targets one store or explicitly clears its scope", async () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalInputProps } from "@/shared/lib/decimal-input";
 import { AddressInput } from "@/features/address-search";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -58,17 +59,17 @@ export const AdminDeliverySettingsView = ({
 
   return (
     <div className="space-y-6">
-      <DeliveryTabs />
-      <section>
+      <section className="shift-list-head">
         <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Настройки доставки</h1>
-        <p className="text-text-secondary mt-2">
+        <p className="hidden lg:block text-text-secondary mt-2">
           Основные правила доставки, самовывоза, цен и клиентских комментариев.
         </p>
       </section>
+      <DeliveryTabs />
 
       {error ? <div role="alert" className="border-border bg-bg-primary text-error rounded-lg border p-4 text-sm font-bold">{error}</div> : null}
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="shift-facts grid gap-4 md:grid-cols-3">
         <SummaryCard
           label="Доставка"
           value={settings.delivery_enabled ? "Включена" : "Отключена"}
@@ -173,11 +174,11 @@ export const AdminDeliverySettingsView = ({
 
 export const DeliveryTabs = () => {
   return (
-    <nav aria-label="Разделы доставки" className="flex flex-wrap gap-2">
-      <TabLink href={ROUTES.ADMIN_DELIVERY_SETTINGS}>Настройки</TabLink>
+    <nav aria-label="Разделы доставки" className="shift-delivery-tabs flex flex-wrap gap-2">
+      <TabLink href={ROUTES.ADMIN_DELIVERY_SETTINGS}><span className="hidden sm:inline">Настройки</span><span className="sm:hidden">Правила</span></TabLink>
       <TabLink href={ROUTES.ADMIN_DELIVERY_ZONES}>Зоны</TabLink>
       <TabLink href={ROUTES.ADMIN_DELIVERY_PICKUP_POINTS}>Самовывоз</TabLink>
-      <TabLink href={ROUTES.ADMIN_ADDRESS_SEARCH}>Поиск адресов</TabLink>
+      <TabLink href={ROUTES.ADMIN_ADDRESS_SEARCH}><span className="hidden sm:inline">Поиск адресов</span><span className="sm:hidden">Адреса</span></TabLink>
     </nav>
   );
 };
@@ -252,8 +253,7 @@ const Input = ({
       min={min}
       name={name}
       required={required}
-      step={step}
-      type={type}
+      {...(step === "0.01" ? decimalInputProps() : { step, type })}
     />
   </label>
 );

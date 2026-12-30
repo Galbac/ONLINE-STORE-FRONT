@@ -26,17 +26,14 @@ interface AdminUsersViewProps {
 export const AdminUsersView = ({ filters, users }: AdminUsersViewProps) => {
   return (
     <div className="space-y-3 md:space-y-6">
-      <section>
-        <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Покупатели <small className="shift-count md:hidden">{users.total}</small></h1>
+      <section className="shift-list-head">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Покупатели</h1>
+          <small role="status" className="shift-count" aria-label={`Найдено покупателей ${users.total}`}>{users.total.toLocaleString("ru-RU")}</small>
+        </div>
         <p className="text-text-secondary mt-2 hidden md:block">
           Покупатели, контакты, активность, блокировки и статистика заказов.
         </p>
-      </section>
-
-      <section className="hidden gap-4 md:grid md:grid-cols-3">
-        <SummaryCard label="Всего найдено" value={users.total.toLocaleString("ru-RU")} />
-        <SummaryCard label="На странице" value={users.items.length.toLocaleString("ru-RU")} />
-        <SummaryCard label="Страниц" value={(users.pages || 1).toLocaleString("ru-RU")} />
       </section>
 
       <UsersFilters filters={filters} />
@@ -100,15 +97,6 @@ export const AdminUsersView = ({ filters, users }: AdminUsersViewProps) => {
         <PaginationFooter list={users} />
       </section>
     </div>
-  );
-};
-
-const SummaryCard = ({ label, value }: { label: string; value: string }) => {
-  return (
-    <article className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-      <p className="text-text-secondary text-sm">{label}</p>
-      <p className="text-text-primary mt-2 text-2xl font-bold">{value}</p>
-    </article>
   );
 };
 

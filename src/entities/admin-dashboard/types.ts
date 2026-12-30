@@ -1,5 +1,10 @@
 export interface AdminDashboardOrdersStats {
+  business_date?: string;
+  store_id?: number | null;
+  store_address?: string | null;
   today_count: number;
+  assembly_count?: number | null;
+  courier_count?: number | null;
   new_count: number;
   paid_today_count: number;
 }

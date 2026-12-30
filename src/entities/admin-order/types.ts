@@ -1,10 +1,16 @@
+import type { RefundSummary } from "@/entities/payment";
+
 export interface AdminOrderListItemResponse {
+  address?: AdminOrderAddressResponse | null;
   id: number;
   order_number: string;
   status: string;
   payment_method?: string | null;
   payment_status?: string | null;
   delivery_type: string;
+  delivery_date?: string | null;
+  delivery_time_slot_label?: string | null;
+  items_count?: number | null;
   customer_name: string;
   customer_phone: string;
   final_price: string;
@@ -41,6 +47,8 @@ export interface AdminOrderPickupPointResponse {
 }
 
 export interface AdminOrderItemResponse {
+  article?: string | null;
+  preview_image_url?: string | null;
   final_price: string;
   id: number;
   price: string;
@@ -51,6 +59,8 @@ export interface AdminOrderItemResponse {
 }
 
 export interface AdminOrderPaymentResponse {
+  can_cancel?: boolean;
+  refunds?: RefundSummary[];
   amount: string;
   cancelled_at?: string | null;
   currency: string;
@@ -78,6 +88,8 @@ export interface AdminOrderDetailResponse {
   delivery_time_slot_label?: string | null;
   address?: AdminOrderAddressResponse | null;
   cancel_reason?: string | null;
+  cancelled_by?: "customer" | "admin" | null;
+  cancelled_at?: string | null;
   comment?: string | null;
   internal_comment?: string | null;
   created_at: string;

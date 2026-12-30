@@ -20,7 +20,7 @@ export const StoreSettingsProvider = ({
   children: React.ReactNode;
 }) => {
   const isInitialized = useRef(false);
-  useLiveReload("settings", () => void fetchSettings(true));
+  useLiveReload("settings delivery", () => void fetchSettings(true));
   const storeSettings = useStoreSettings((s) => s.settings);
   const fetchSettings = useStoreSettings((s) => s.fetchSettings);
   const pathname = usePathname();

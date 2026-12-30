@@ -1,5 +1,7 @@
 "use client";
 
+import { OfferStatus, useOfferStatus } from "@/shared/ui/OfferStatus";
+
 import { AdminRowSummary } from "@/shared/ui/admin-table-cell/AdminRowSummary";
 import { PaginationFooter } from "@/shared/ui/pagination";
 import { confirmAction } from "@/shared/ui/action-dialog";
@@ -14,6 +16,7 @@ import {
   type AdminDiscountListItemResponse,
   type AdminDiscountListResponse,
 } from "@/entities/admin-discount";
+import { toPriceFormat } from "@/shared/lib/format";
 import { ROUTES } from "@/shared/config";
 import { getAdminErrorMessage } from "@/shared/api";
 
@@ -102,9 +105,12 @@ export const AdminDiscountsView = ({ discounts, filters }: AdminDiscountsViewPro
 
   return (
     <div className="space-y-3 md:space-y-6">
-      <section className="flex flex-wrap items-start justify-between gap-4">
+      <section className="shift-list-head flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Скидки</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Скидки</h1>
+            <small role="status" className="shift-count" aria-label={`Найдено скидок ${discounts.total}`}>{discounts.total.toLocaleString("ru-RU")}</small>
+          </div>
           <p className="text-text-secondary mt-2 hidden md:block">
             Управление скидками на товары, категории и корзину.
           </p>
@@ -121,12 +127,6 @@ export const AdminDiscountsView = ({ discounts, filters }: AdminDiscountsViewPro
 
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
-
-      <section className="hidden gap-4 md:grid md:grid-cols-3">
-        <SummaryCard label="Всего найдено" value={discounts.total.toLocaleString("ru-RU")} />
-        <SummaryCard label="На странице" value={items.length.toLocaleString("ru-RU")} />
-        <SummaryCard label="Страниц" value={(discounts.pages || 1).toLocaleString("ru-RU")} />
-      </section>
 
       <DiscountFilters filters={filters} />
 
@@ -229,10 +229,12 @@ const DiscountRow = ({
   onDelete: (discountId: number) => void;
   pendingAction: PendingAction | null;
 }) => {
+  const status = useOfferStatus(discount);
+
   return (
     <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
       <AdminRowSummary title={discount.name} href={ROUTES.ADMIN_DISCOUNT_EDIT(discount.id)}>
-        {formatDiscountValue(discount.discount_type, discount.discount_value)} · {discount.is_active ? "Активна" : "Неактивна"} · {getTargetTypeLabel(discount.type)}
+        {formatDiscountValue(discount.discount_type, discount.discount_value)} · {status} · {getTargetTypeLabel(discount.type)}
       </AdminRowSummary>
       <TableCell className="@max-5xl:col-span-2">
         <Link
@@ -250,7 +252,7 @@ const DiscountRow = ({
       </TableCell>
       <TableCell label="Значение">{formatDiscountValue(discount.discount_type, discount.discount_value)}</TableCell>
       <TableCell label="Активность">
-        <StatusPill active={discount.is_active} falseLabel="Неактивна" trueLabel="Активна" />
+        <OfferStatus status={status} />
       </TableCell>
       <TableCell label="Период">
         <p>{formatNullableDate(discount.starts_at)}</p>
@@ -325,15 +327,6 @@ const ActionButton = ({
   );
 };
 
-const SummaryCard = ({ label, value }: { label: string; value: string }) => {
-  return (
-    <article className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-      <p className="text-text-secondary text-sm">{label}</p>
-      <p className="text-text-primary mt-2 text-2xl font-bold">{value}</p>
-    </article>
-  );
-};
-
 interface FilterSelectProps {
   children: ReactNode;
   defaultValue: string;
@@ -353,28 +346,6 @@ const FilterSelect = ({ children, defaultValue, label, name }: FilterSelectProps
         {children}
       </select>
     </label>
-  );
-};
-
-const StatusPill = ({
-  active,
-  falseLabel,
-  trueLabel,
-}: {
-  active: boolean;
-  falseLabel: string;
-  trueLabel: string;
-}) => {
-  return (
-    <span
-      className={
-        active
-          ? "text-success inline-flex rounded-lg bg-green-50 px-2.5 py-1 text-xs font-bold"
-          : "text-error inline-flex rounded-lg bg-red-50 px-2.5 py-1 text-xs font-bold"
-      }
-    >
-      {active ? trueLabel : falseLabel}
-    </span>
   );
 };
 
@@ -409,12 +380,9 @@ const getTargetTypeLabel = (type: string): string => {
   return labels[type] ?? type;
 };
 
-const formatDiscountValue = (discountType: string, value: string): string => {
-  if (discountType === "percent") {
-    return `${value}%`;
-  }
-
-  return `${value} ₽`;
+const formatDiscountValue = (type: string, value: string) => {
+  if (type === "percent") return `${Number(value).toLocaleString("ru-RU")}%`;
+  return `${type === "fixed_price" ? "Цена" : "Скидка"} ${toPriceFormat(value)}`;
 };
 
 const formatNullableDate = (value?: string | null): string => {

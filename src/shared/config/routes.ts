@@ -56,6 +56,7 @@ export const ROUTES = {
   PERSONAL_DATA_CONSENT: "/personal-data-consent",
   PRIVACY: "/privacy",
   FEEDBACK: "/feedback",
+  FEEDBACK_HISTORY: "/feedback?history=1",
   PROFILE: "/profile",
   PROFILE_LOYALTY: "/profile/loyalty",
   PROFILE_CHANGE_PASSWORD: "/profile/change-password",

@@ -1,7 +1,7 @@
 import { openAdminSection } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
-test.use({ serviceWorkers: 'block' });
+test.use({ serviceWorkers: 'block', timezoneId: 'Asia/Yekaterinburg' });
 
 for (const [valueType, value] of [['fixed_price', '600.00'], ['fixed_amount', '60.00'], ['percent', '25.00']] as const) {
   test(`discount editing preserves ${valueType} and its value on every viewport`, async ({ page, context, baseURL, consoleErrors }) => {
@@ -36,7 +36,7 @@ for (const [valueType, value] of [['fixed_price', '600.00'], ['fixed_amount', '6
       productId = (await product.json()).id;
       const created = await page.request.post('/api/admin/discounts', { headers, data: {
         name: `Discount type ${stamp}`, type: 'product', product_ids: [productId],
-        discount_type: valueType, discount_value: value, is_active: false,
+        discount_type: valueType, discount_value: value, is_active: false, starts_at: '2025-12-31T21:15:33Z',
       } });
       expect(created.status()).toBe(201);
       discountId = (await created.json()).id;
@@ -45,8 +45,14 @@ for (const [valueType, value] of [['fixed_price', '600.00'], ['fixed_amount', '6
         await page.setViewportSize({ width, height: 1000 });
         await page.goto(`/admin/discounts/${discountId}`);
         const form = page.locator('form:visible').filter({ has: page.locator('select[name=discount_type]') });
+        await expect(form.locator('[name=starts_at]')).toHaveValue('2026-01-01T00:15');
         await expect(form.locator('[name=discount_type]')).toHaveValue(valueType);
-        await expect(form.locator('[name=discount_value]')).toHaveValue(value);
+        const amount = form.locator('[name=discount_value]');
+        await expect(amount).toHaveValue(value);
+        await amount.fill('1,234');
+        expect(await amount.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(false);
+        await amount.fill(value.replace('.', ','));
+        await expect(amount).toHaveValue(value);
         await expect(form.locator('[name=is_active]')).toHaveValue('false');
         const renamed = `Discount type ${stamp} ${width}`;
         const originalName = await form.locator('[name=name]').inputValue();
@@ -81,6 +87,8 @@ for (const [valueType, value] of [['fixed_price', '600.00'], ['fixed_amount', '6
         const detail = await page.request.get(path, { headers });
         expect(detail.status()).toBe(200);
         expect(await detail.json()).toMatchObject({ discount_type: valueType, discount_value: value, name: renamed, is_active: true, products: [expect.objectContaining({ id: productId })] });
+        const snapshot = await (await page.request.get(path, { headers })).json();
+        expect(new Date(snapshot.starts_at).toISOString()).toBe('2025-12-31T21:15:33.000Z');
         await openAdminSection(page, 'Статус');
         const deactivated = page.waitForResponse(r => new URL(r.url()).pathname === path + '/deactivate');
         refreshGate = new Promise<void>(resolve => { releaseRefresh = resolve; });

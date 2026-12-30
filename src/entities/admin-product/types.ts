@@ -74,6 +74,7 @@ export interface AdminProductDetailResponse extends Omit<AdminProductCreateReque
   id: number;
   category_id: number | null;
   external_1c_id?: string | null;
+  has_store_stock?: boolean | null;
   images: AdminProductImageResponse[];
   sync_status?: string | null;
 }
@@ -188,6 +189,7 @@ export interface AdminProductStoreResponse {
   price: string;
   old_price: string | null;
   uses_base_price: boolean;
+  customer_price?: string;
 }
 
 export interface AdminProductStoreUpdateRequest {

@@ -38,7 +38,7 @@ export const ResetPasswordPage = ({ token }: ResetPasswordPageProps) => {
       <main>
         <Container className="py-6">
           <nav className="text-text-secondary mb-12 flex items-center gap-2 text-sm">
-            <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
+            <Link className="hover:text-accent-primary" href={ROUTES.HOME} prefetch={false}>
               Главная
             </Link>
             <span>/</span>

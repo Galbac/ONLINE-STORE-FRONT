@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./admin-mobile.css";
+@import "./admin-workspace.css";
 
 @theme {
   --color-bg-primary: #ffffff;
@@ -59,7 +60,6 @@ html {
 body {
   width: 100%;
   max-width: 100%;
-  min-width: 320px;
   overflow-x: clip;
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
@@ -70,26 +70,26 @@ body {
   letter-spacing: -0.011em;
 }
 
-@media (min-width: 1024px) {
-  html:has(#admin-navigation-panel) {
-    overflow-y: scroll;
-  }
+/* В WebKit ширина кастомной прокрутки меняла режим меню на границе 1024px. */
+html:has(#admin-navigation-panel) {
+  overflow-y: scroll;
 }
 
-/* Custom modern scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+:where(:not(html, body), :is(html, body):not(:has(#admin-navigation-panel))) {
+  &::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 9999px;
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
 }
 
 /* Glassmorphism utility */

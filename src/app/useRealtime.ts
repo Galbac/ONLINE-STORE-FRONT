@@ -28,6 +28,7 @@ export function useRealtime(admin: boolean, disabled: boolean) {
     let flushTimer = 0;
     let navigationTimer = 0;
     let cartTimer = 0;
+    let readAtCartEvent = 0;
     let backoff = 1000;
     let credential = "";
     let catchUp = false;
@@ -41,6 +42,8 @@ export function useRealtime(admin: boolean, disabled: boolean) {
         return;
       }
       const cart = useCartStore.getState();
+      // A successful fresh read started after the latest event already includes that change.
+      if (cart.confirmedFreshRead > readAtCartEvent) return;
       if (cart.pendingAction || cart.isLoading) cartTimer = window.setTimeout(updateCart, 500);
       else void cart.fetchCart(true);
     }
@@ -61,7 +64,7 @@ export function useRealtime(admin: boolean, disabled: boolean) {
             (has("staff-account", "staff-orders") && /^\/admin\/(users|staff)(\/\d+)?$/.test(path)) ||
             (has("integration") && path === "/admin/integration/1c/logs") ||
             (has("delivery") && path.startsWith("/admin/delivery")) ||
-            (has("coupons") && path === "/admin/promo-codes")) router.refresh();
+            (has("coupons", "staff-orders") && path === "/admin/promo-codes")) router.refresh();
         return;
       }
       if (credential) {
@@ -144,6 +147,14 @@ export function useRealtime(admin: boolean, disabled: boolean) {
         if (data.request_id) {
           supportResponse(ws, data);
           return;
+        }
+        if (!admin && ((data.ready && catchUp) ||
+            data.topics?.some((name: string) => ["cart", "coupons", "catalog"].includes(name)))) {
+          const cart = useCartStore.getState();
+          readAtCartEvent = cart.readVersion;
+          if (location.pathname === "/checkout" && cart.isLoading && !cart.pendingAction && !navigationTimer && !document.hidden) {
+            cart.invalidatePendingRead();
+          }
         }
         if (data.ready) {
           supportReady(ws, credential, admin);

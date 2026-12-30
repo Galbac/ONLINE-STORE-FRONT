@@ -41,11 +41,12 @@ test('picker can print and assemble; courier sees delivery instructions and comp
       staff.push(await response.json());
     }
     const created = await page.request.post('/api/admin/products', { headers: admin, data: {
-      name: `Fulfillment product ${suffix}`, slug: `fulfillment-${suffix}`, category_id: categories.items[0].id,
+      name: `Fulfillment product ${suffix}`, slug: `fulfillment-${suffix}`, sku: `TEST-${suffix}`, category_id: categories.items[0].id,
       price: '5000', unit: 'шт', product_type: 'piece', quantity_step: 1, min_quantity: 1, stock_quantity: 10, low_stock_threshold: 0,
     } });
     expect(created.status()).toBe(201);
     const product = await created.json();
+    expect(product.sku).toBe('TEST-' + suffix);
     productId = product.id;
     expect((await page.request.patch(`/api/admin/products/${productId}/stores/${store.id}`, { headers: admin, data: { stock_quantity: 10, price: '5000' } })).status()).toBe(200);
     const address = await page.request.post('/api/profile/addresses', { headers: customer, data: {
@@ -82,11 +83,29 @@ test('picker can print and assemble; courier sees delivery instructions and comp
     };
     await login(staff[0]!.phone, '/admin/orders/assembly');
     const assembling = await findOrder('/api/admin/orders/assembly');
+    const search = page.getByRole('searchbox', { name: 'Поиск в очереди' });
+    await search.fill('Нет такого ' + suffix);
+    await expect(page.locator('.shift-count')).toHaveText('0');
+    await expect(assembling).toHaveCount(0);
+    const number = order.order_number.toLowerCase();
+    await search.fill(number);
+    await expect(page.locator('.shift-count')).toHaveText('1');
+    expect(new URL(page.url()).searchParams.get('q')).toBe(number);
+    expect(new URL(page.url()).searchParams.get('page') ?? '1').toBe('1');
+    await expect(page.getByRole('article')).toHaveCount(1);
+    const checklist = assembling.locator('summary');
+    await checklist.click();
+    await expect(assembling).toContainText('TEST-' + suffix);
+    const box = assembling.getByRole('checkbox', { name: new RegExp(product.name) });
+    await expect(box).not.toBeChecked();
+    await box.check();
+    await expect(checklist).toContainText('1 из 1');
     const popup = context.waitForEvent('page');
     await assembling.getByRole('link', { name: 'Печать листа', exact: true }).click();
     const print = await popup;
     await expect(print.frameLocator('iframe:visible').locator('body')).toContainText(order.order_number);
     await expect(print.frameLocator('iframe:visible').locator('body')).toContainText(product.name);
+    await expect(print.frameLocator('iframe:visible').locator('body')).toContainText('TEST-' + suffix);
     expect((await print.locator('iframe:visible').getAttribute('sandbox'))?.split(' ')).not.toContain('allow-scripts');
     await expect(print.getByRole('button', { name: 'Печать', exact: true })).toBeEnabled();
     await print.evaluate(() => {
@@ -105,7 +124,20 @@ test('picker can print and assemble; courier sees delivery instructions and comp
     await assembling.getByRole('button', { name: 'Начать сборку', exact: true }).click();
     await expect(assembling.getByRole('button', { name: 'Собрано', exact: true })).toBeVisible();
     await page.reload();
+    await expect(search).toHaveValue(number);
+    await expect(page.getByRole('article')).toHaveCount(1);
     await findOrder('/api/admin/orders/assembly');
+    await checklist.click();
+    await expect(box).toBeChecked();
+    await expect(checklist).toContainText('1 из 1');
+    await box.uncheck();
+    await search.fill('Нет такого ' + suffix);
+    await expect(assembling).toHaveCount(0);
+    await search.fill(number);
+    await expect(assembling).toBeVisible();
+    await checklist.click();
+    await expect(box).not.toBeChecked();
+    await box.check();
     await assembling.getByRole('button', { name: 'Собрано', exact: true }).click();
     await expect(assembling).toHaveCount(0);
     await login(staff[1]!.phone, '/admin/orders/courier');
@@ -119,6 +151,10 @@ test('picker can print and assemble; courier sees delivery instructions and comp
     });
     expect(queue.status()).toBe(200);
     const queued = (await queue.json()).items.find((item: { id: number }) => item.id === orderId);
+    await search.fill(number);
+    await expect(page.locator('.shift-count')).toHaveText('1');
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await expect(delivery).toBeVisible();
     expect(queued.address.street).toBe('Контрольная улица');
     expect(queued.address.intercom).toBe('159');
     await expect(delivery).toContainText('Контрольная улица');
@@ -140,6 +176,7 @@ test('picker can print and assemble; courier sees delivery instructions and comp
     await page.reload();
     await findOrder('/api/admin/orders/courier/queue');
     await page.screenshot({ path: testInfo.outputPath('courier-delivery.png'), fullPage: true });
+    await expect(search).toHaveValue(number);
     const handover = delivery.getByRole('button', { name: 'Вручено покупателю', exact: true });
     await handover.click();
     const dialog = page.getByRole('alertdialog', { name: 'Подтвердить вручение' });
@@ -181,15 +218,25 @@ test('picker can print and assemble; courier sees delivery instructions and comp
     await expect(page.getByText(reviewText, { exact: true })).toBeVisible();
     await login('+79990000001', '/admin/reviews');
     const reviewCard = page.getByRole('main').getByText(reviewText, { exact: true }).locator('..');
+    await expect(reviewCard).toContainText(product.name);
+    await expect(reviewCard).toContainText('Арт. ' + product.sku);
+    const reviewSearch = page.getByRole('searchbox', { name: 'Поиск отзывов' });
+    await reviewSearch.fill(product.sku);
+    await expect(page.getByText('Всего · 1', { exact: true })).toBeVisible();
     const hidden = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api/admin/reviews/${review.id}/moderate`);
     await reviewCard.getByRole('button', { name: 'Скрыть', exact: true }).click();
     expect((await hidden).status()).toBe(200);
     await expect(reviewCard.getByText('Скрыт', { exact: true })).toBeVisible();
+    await expect(reviewSearch).toHaveValue(product.sku);
+    await page.getByRole('button', { name: 'Скрытые', exact: true }).click();
+    await expect(reviewCard).toBeVisible();
     const publicReviews = () => page.request.get(`/api/products/${productId}/reviews`).then(response => response.json());
     expect((await publicReviews()).items.some((item: { id: number }) => item.id === review.id)).toBe(false);
     await page.reload();
     await expect(reviewCard.getByText('Скрыт', { exact: true })).toBeVisible();
     await reviewCard.getByRole('button', { name: 'Одобрить', exact: true }).click();
+    await expect(reviewCard).toHaveCount(0);
+    await page.getByRole('button', { name: 'Одобренные', exact: true }).click();
     await expect(reviewCard).toContainText('Опубликован');
     const approved = await publicReviews();
     expect(approved.items.some((item: { id: number }) => item.id === review.id)).toBe(true);

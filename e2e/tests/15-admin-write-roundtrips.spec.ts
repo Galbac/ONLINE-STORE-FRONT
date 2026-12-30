@@ -93,8 +93,9 @@ for (const resource of ['products', 'promo-codes', 'staff']) {
   });
 }
 
-test('banner edits persist, inactive banners leave the public feed, and 204 deletion removes the UI card', async ({ page, context }) => {
-  await context.addInitScript(() => { if (window.top === window) localStorage.setItem('pobeda_cookie_consent', 'accepted'); });
+test('banner edits persist, inactive banners leave the public feed, and 204 deletion removes the UI card', async ({ customer, context }) => {
+  test.setTimeout(90_000);
+  const { page } = customer;
   await page.goto('/admin/login?next=%2Fadmin%2Fbanners');
   await page.locator('[name=login]:visible').fill('+79990000001');
   await page.locator('[name=password]:visible').fill('StrongPassword123');
@@ -112,7 +113,71 @@ test('banner edits persist, inactive banners leave the public feed, and 204 dele
     expect((await created).status()).toBe(201);
     id = (await (await created).json()).id;
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    const latest = async () => {
+      const result = await page.request.get(`/api/admin/banners?banner_id=${id}`, { headers });
+      expect(result.ok()).toBe(true);
+      return (await result.json()).items[0];
+    };
+    const initial = await latest();
+    expect(initial.clicks.total).toBe(0);
+    const shopper = await context.newPage();
+    for (let count = 1; count <= 2; count++) {
+      await shopper.goto('/');
+      const tile = shopper.getByRole('link').filter({ hasText: title });
+      await expect(tile).toBeVisible();
+      const clicked = shopper.waitForResponse(r => new URL(r.url()).pathname === `/api/banners/${id}/clicks`);
+      await tile.click();
+      expect((await clicked).status()).toBe(204);
+      await shopper.waitForURL('**/catalog');
+      expect((await latest()).clicks).toMatchObject({ total: count, unique: 1, web: count, web_unique: 1 });
+    }
+    await shopper.close();
+
+    const stats = page.locator('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).locator('details');
+    const reloadClicks = () => page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/admin/banners');
+    const expanded = reloadClicks();
+    await stats.locator('summary').click();
+    expect((await expanded).ok()).toBeTruthy();
+    await expect(stats.getByRole('row', { name: 'Сайт 2 1' })).toBeVisible();
+    const refreshed = reloadClicks();
+    await page.getByRole('button', { name: 'Обновить статистику баннеров' }).click();
+    expect((await refreshed).ok()).toBeTruthy();
+    await expect(stats.getByRole('row', { name: 'Сайт 2 1' })).toBeVisible();
+
     await page.getByRole('button', { name: `Редактировать ${title}`, exact: true }).click();
+    const editor = page.locator('#banner-editor');
+    await expect(editor.getByRole('region', { name: 'Предпросмотр баннера на сайте' })).toContainText(title);
+    const pushTitle = editor.locator('[name=push_title]');
+    const pushBody = editor.locator('[name=push_body]');
+    if (!await pushTitle.isVisible()) await editor.locator('summary').filter({ hasText: 'Пуш при публикации' }).click();
+    await pushTitle.fill('Подарки к празднику');
+    await pushBody.fill('Сочные мандарины уже на полках');
+    await page.getByRole('button', { name: 'Сохранить баннер', exact: true }).click();
+    const publish = page.getByRole('dialog', { name: /^Сохранить баннер с рассылкой/ });
+    await expect(publish).toContainText('Сочные мандарины уже на полках');
+    await publish.getByRole('button', { name: 'К правкам' }).click();
+    await expect(publish).toHaveCount(0);
+    await expect(pushTitle).toBeEditable();
+    await expect(pushTitle).toHaveValue('Подарки к празднику');
+    const afterCancel = await latest();
+    expect(afterCancel.updated_date).toBe(initial.updated_date);
+    expect(afterCancel.push_title).toBeFalsy();
+    await pushTitle.clear();
+    await pushBody.clear();
+
+    await page.getByPlaceholder('К товарам', { exact: true }).first().fill('Выбрать товары');
+    const other = await page.request.patch(`/api/admin/banners/${id}`, { headers, data: { button_text: 'Посмотреть', expected_updated_date: initial.updated_date } });
+    expect(other.ok()).toBe(true);
+    const conflict = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/admin/banners/${id}`);
+    await page.getByRole('button', { name: 'Сохранить баннер', exact: true }).click();
+    expect((await conflict).status()).toBe(409);
+    const reload = page.getByRole('button', { name: 'Загрузить новую версию' });
+    await reload.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'К правкам' }).click();
+    await expect(editor.getByPlaceholder('К товарам', { exact: true }).first()).toHaveValue('Выбрать товары');
+    await reload.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Загрузить' }).click();
+    await expect(editor.getByPlaceholder('К товарам', { exact: true }).first()).toHaveValue('Посмотреть');
     const schedule = page.locator('details:not([open]) > summary:visible').filter({ hasText: 'Места и время показа' });
     if (await schedule.isVisible()) await schedule.click();
     await page.getByRole('checkbox', { name: 'Активен', exact: true }).uncheck();

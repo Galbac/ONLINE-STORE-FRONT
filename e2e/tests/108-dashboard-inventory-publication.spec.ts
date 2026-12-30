@@ -50,12 +50,13 @@ test('inventory summary follows product activation after warmed reads and page r
         expect(summary.products.low_stock_count).toBe(baseline.low_stock_count + Number(active));
         await page.goto('/admin/dashboard');
         await page.waitForLoadState('networkidle');
-        for (const [label, count] of [['Активных товаров', summary.products.total_active], ['Мало на складе', summary.products.low_stock_count]] as const) {
-          const mobile = width < 1024;
-          const title = mobile && label === 'Активных товаров' ? 'Активные товары' : label;
-          const card = page.getByRole('main').getByRole('link').filter({ hasText: title });
+        for (const [label, count] of [['Активных товаров', summary.products.total_active], ['К пополнению', summary.products.low_stock_count]] as const) {
+          const card = page.getByRole('main').getByRole('link').filter({ hasText: label });
           await expect(card).toBeVisible();
-          const value = mobile ? card.locator('b') : card.locator('p').nth(1);
+          const filters = new URL((await card.getAttribute('href'))!, page.url()).searchParams;
+          expect(filters.get('is_active')).toBe('true');
+          expect(filters.get('low_stock')).toBe(label === 'К пополнению' ? 'true' : null);
+          const value = card.locator('b');
           await expect.poll(async () => (await value.innerText()).replace(/\s/g, '')).toBe(String(count));
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

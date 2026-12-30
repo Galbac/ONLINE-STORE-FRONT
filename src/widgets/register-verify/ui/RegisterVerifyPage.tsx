@@ -11,7 +11,7 @@ export const RegisterVerifyPage = () => {
       <main data-no-mobile-nav className="auth-panel auth-viewport lg:min-h-[75vh] lg:bg-gradient-to-b lg:from-slate-50 lg:to-white lg:py-10">
         <Container className="max-w-4xl">
           <nav className="text-slate-400 mb-8 hidden lg:flex items-center gap-2 text-xs font-semibold">
-            <Link className="hover:text-emerald-700 transition" href={ROUTES.HOME}>
+            <Link className="hover:text-emerald-700 transition" href={ROUTES.HOME} prefetch={false}>
               Главная
             </Link>
             <span>/</span>

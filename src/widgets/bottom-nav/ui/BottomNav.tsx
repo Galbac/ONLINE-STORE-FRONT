@@ -10,6 +10,7 @@ import { Home, LayoutGrid, ReceiptText, ShoppingBag, User } from "lucide-react";
 import { useCartHydrated } from "@/entities/cart";
 import { orderApi } from "@/entities/order";
 import { ROUTES } from "@/shared/config";
+import { LinkProgress } from "@/shared/ui/LinkProgress";
 import { isAccessTokenValid } from "@/shared/lib/auth-token";
 import { getStoredAccessToken } from "@/shared/ui";
 
@@ -158,12 +159,14 @@ export const BottomNav = () => {
       <div className="grid w-full min-w-0 grid-cols-5 items-center pt-2">
         {items.map((item) => {
           const Icon = item.icon;
+          // Prefetching the home layout can let a late home response replace a newer tab.
           return (
             <Link
               key={item.label}
               href={item.href}
+              aria-current={item.isActive ? "page" : undefined}
               prefetch={
-                !isAuth || pathname.startsWith(ROUTES.PROFILE) || pathname.startsWith(ROUTES.CHECKOUT) || item.href.startsWith(ROUTES.PROFILE)
+                !isAuth || item.href === ROUTES.HOME || pathname.startsWith(ROUTES.PROFILE) || pathname.startsWith(ROUTES.CHECKOUT) || item.href.startsWith(ROUTES.PROFILE)
                   ? false
                   : null
               }
@@ -178,6 +181,7 @@ export const BottomNav = () => {
                   : "text-slate-500 hover:text-slate-800 font-medium"
               }`}
             >
+              <LinkProgress className="-top-2" recoverTo={item.href === ROUTES.HOME ? item.href : undefined} />
               <div className="relative">
                 <Icon size={20} className={`sm:w-[22px] sm:h-[22px] ${item.isActive ? "stroke-[2.4]" : "stroke-[1.8]"}`} />
                 {item.badge ? (

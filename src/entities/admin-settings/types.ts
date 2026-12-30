@@ -54,7 +54,10 @@ export interface AdminSettingsResponse {
   inn?: string | null;
   ogrn?: string | null;
   phone_verification_method?: "sms" | "call";
-  payment_provider?: "yookassa" | "robokassa" | string;
+  payment_provider?: "yookassa" | "robokassa" | "tbank" | string;
+  tbank_configured?: boolean;
+  tbank_mode?: "disabled" | "sandbox" | "demo" | "live";
+  tbank_capture_mode?: "manual" | "automatic";
   robokassa_merchant_login?: string | null;
   robokassa_password_1_configured?: boolean;
   robokassa_password_2_configured?: boolean;
@@ -72,3 +75,33 @@ export interface AdminSettingsResponse {
 export type AdminSettingsPayloadValue = Partial<MobileHomeSettings> | CustomerAuthSettings | boolean | number | string | DayScheduleItem[] | RegistrationMethod[] | null;
 
 export type AdminSettingsPayload = Record<string, AdminSettingsPayloadValue>;
+
+export type AppStore = "app_store" | "google_play" | "rustore";
+
+export interface AppPolicy {
+  enabled: boolean;
+  version: string | null;
+  build: number | null;
+  minimum: number | null;
+  mandatory: boolean;
+  mandatory_from: string | null;
+  url: string;
+  support_phone: string;
+  title: string;
+  description: string;
+  changes: string;
+}
+
+export interface AppRelease {
+  store: AppStore;
+  revision: number;
+  policy: AppPolicy;
+  stats: Array<{
+    version: string;
+    build: number;
+    installations: number;
+    users: number;
+    upgraded: number;
+    clicks: number;
+  }>;
+}

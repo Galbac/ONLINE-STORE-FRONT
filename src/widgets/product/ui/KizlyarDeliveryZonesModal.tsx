@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalInputProps } from "@/shared/lib/decimal-input";
 import { type FormEvent, useState } from "react";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { createPortal } from "react-dom";
@@ -91,7 +92,7 @@ export const KizlyarDeliveryZonesModal = ({ options, initialCity }: DeliveryDeta
                     <AddressInput delivery label="Дом" name="house" city={city} street={street} value={house}
                       onChange={value => updateAddress(city, street, value)} onSelect={selectAddress} />
                   </div>
-                  <label className="block text-xs font-semibold text-slate-700">Сумма заказа, ₽<input type="number" min="0" step="0.01" required value={amount} onChange={(event) => { setAmount(event.target.value); setResult(null); setError(null); }} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>
+                  <label className="block text-xs font-semibold text-slate-700">Сумма заказа, ₽<input {...decimalInputProps()} min="0" required value={amount} onChange={(event) => { setAmount(event.target.value); setResult(null); setError(null); }} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>
                   <button type="submit" className="h-11 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white disabled:opacity-50">{isPending ? "Рассчитываем…" : "Рассчитать"}</button>
                 </fieldset>
               </form>

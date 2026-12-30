@@ -1,5 +1,7 @@
 "use client";
 
+import { decimalInputProps } from "@/shared/lib/decimal-input";
+import { toPriceFormat } from "@/shared/lib/format";
 import { AddressInput } from "@/features/address-search";
 import { PaginationFooter } from "@/shared/ui/pagination";
 import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
@@ -111,7 +113,10 @@ export const AdminDeliveryZonesView = ({
   };
 
   const handleDelete = async (zoneId: number): Promise<void> => {
-    if (!await confirmAction("Удалить зону доставки?")) return;
+    const zone = zones.find((item) => item.id === zoneId);
+    if (!zone || !await confirmAction("Удалить зону доставки?", {
+      preview: `${zone.city} · ${zone.name}${zone.tariff_zone_id === zone.id ? " · Сейчас определяет тариф города" : ""}`,
+    })) return;
     setPendingId(zoneId);
     setMessage(null);
     setError(null);
@@ -128,13 +133,13 @@ export const AdminDeliveryZonesView = ({
 
   return (
     <div className="space-y-3 md:space-y-6">
-      <DeliveryTabs />
-      <section>
+      <section className="shift-list-head">
         <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Зоны доставки</h1>
-        <p className="text-text-secondary mt-2 hidden md:block">
-          Города, зоны, стоимости, минимальные суммы и активность.
+        <p className="text-text-secondary mt-2 text-sm">
+          Для всего города действует тариф первой созданной активной зоны. Порядок показа на цену не влияет.
         </p>
       </section>
+      <DeliveryTabs />
 
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
@@ -233,10 +238,19 @@ const ZoneRow = ({
 
   return (
     <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
-      <TableCell label="Город" className="@max-5xl:col-span-2">{zone.city}</TableCell>
+      <TableCell label="Город" className="@max-5xl:col-span-2 @5xl:min-w-32">{zone.city}</TableCell>
       <TableCell label="Зона" className="@max-5xl:col-span-2">
-        <p className="font-bold">{zone.name}</p>
-        <p className="text-text-muted mt-1 text-xs">{zone.description ?? `ID ${zone.id}`}</p>
+        <p className="font-bold [overflow-wrap:anywhere]">{zone.name}</p>
+        {zone.is_active && !zone.is_deleted && zone.tariff_zone_id != null ? (
+          zone.id === zone.tariff_zone_id ? (
+            <span className="text-success mt-1 block text-xs font-bold">Действующий тариф</span>
+          ) : (
+            <span className="text-text-secondary mt-1 block text-xs font-medium [overflow-wrap:anywhere]">
+              Сейчас действует «{zone.tariff_zone_name ?? `Зона №${zone.tariff_zone_id}`}»
+            </span>
+          )
+        ) : null}
+        {zone.description ? <p className="text-text-muted mt-1 text-xs [overflow-wrap:anywhere]">{zone.description}</p> : null}
       </TableCell>
       <TableCell label="Стоимость">{formatMoney(zone.delivery_price)}</TableCell>
       <TableCell label="Бесплатно от">{formatMoney(zone.free_delivery_from)}</TableCell>
@@ -282,6 +296,13 @@ const ZoneForm = ({
   const changes = useFormChanges(zone?.id, city !== (zone?.city ?? ""));
   return (
   <form {...changes.bindings} onReset={() => setCity(zone?.city ?? "")} className={`mt-4 grid gap-3 scroll-mt-24 md:grid-cols-2 xl:grid-cols-4 ${zone ? "max-w-[calc(100vw-4rem)] md:max-w-none" : ""}`} onSubmit={changes.submit(onSubmit)}>
+    {zone?.is_active && zone.tariff_zone_id != null && city === zone.city ? (
+      <p className="bg-bg-secondary text-text-primary rounded-xl px-4 py-3 text-sm font-medium [overflow-wrap:anywhere] md:col-span-2 xl:col-span-4">
+        {zone.id === zone.tariff_zone_id
+          ? "Этот тариф применяется ко всем адресам города."
+          : `Стоимость доставки сейчас задаёт зона «${zone.tariff_zone_name ?? zone.tariff_zone_id}».`}
+      </p>
+    ) : null}
     <AddressInput admin value={city} label="Город" name="city" onChange={setCity}
       onSelect={item => { setCity(item.city); changes.bindings.onChange(); }} />
     <Input defaultValue={zone?.name} label="Название зоны" name="name" required />
@@ -313,7 +334,7 @@ const ZoneForm = ({
     />
     <Input
       defaultValue={zone ? String(zone.sort_order) : "0"}
-      label="Сортировка"
+      label="Порядок показа"
       min="0"
       name="sort_order"
       step="1"
@@ -445,8 +466,7 @@ const Input = ({
       min={min}
       name={name}
       required={required}
-      step={step}
-      type={type}
+      {...(step === "0.01" ? decimalInputProps() : { step, type })}
     />
   </label>
 );
@@ -550,7 +570,7 @@ const StatusPill = ({ active }: { active: boolean }) => (
     {active ? "Активна" : "Неактивна"}
   </span>
 );
-const formatMoney = (value?: string | null): string => (value ? `${value} ₽` : "-");
+const formatMoney = (value?: string | null): string => value == null ? "По настройкам магазина" : toPriceFormat(value);
 const getRequiredFormValue = (formData: FormData, key: string): string => {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";

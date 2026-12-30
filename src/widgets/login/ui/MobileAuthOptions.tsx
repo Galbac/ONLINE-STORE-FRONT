@@ -40,6 +40,12 @@ export const MobileAuthOptions = () => {
           >
             Регистрация
           </Link>
+          <Link
+            href={ROUTES.FEEDBACK}
+            className="flex min-h-11 items-center justify-center text-sm font-semibold text-emerald-800 underline underline-offset-4"
+          >
+            Написать в поддержку
+          </Link>
         </div>
       </div>
     </main>

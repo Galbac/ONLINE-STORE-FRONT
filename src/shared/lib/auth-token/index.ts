@@ -17,9 +17,14 @@ export const isAccessTokenValid = (token: string): boolean => {
   return payload.exp > nowInSeconds + TOKEN_EXPIRY_LEEWAY_SECONDS;
 };
 
+export const accessTokenOwner = (token: string | null): string | null => {
+  const subject = token ? parseJwtPayload(token)?.sub : null;
+  return typeof subject === "string" ? subject : null;
+};
+
 export const assertSameAccessTokenOwner = (previous: string | null, next: string): void => {
-  const subject = previous ? parseJwtPayload(previous)?.sub : null;
-  if (typeof subject === "string" && subject !== parseJwtPayload(next)?.sub) {
+  const subject = accessTokenOwner(previous);
+  if (subject !== null && subject !== accessTokenOwner(next)) {
     throw new Error("Аккаунт изменился. Обновите страницу.");
   }
 };

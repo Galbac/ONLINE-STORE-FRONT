@@ -1,3 +1,4 @@
+import { confirmOrderCancellation } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -114,8 +115,15 @@ test('order comments, confirmation and cancellation agree with customer data and
     const cancellation = page.locator('main form').filter({ has: page.getByRole('button', { name: 'Отменить заказ', exact: true }) });
     const reason = 'Контрольная отмена ' + suffix;
     await cancellation.locator('[name=reason]').fill(reason);
+    await cancellation.getByRole('button', { name: 'Отменить заказ', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: /^Отменить заказ №/ });
+    await expect(dialog).toContainText((await getOrder()).order_number);
+    await dialog.getByRole('button', { name: 'Назад', exact: true }).click();
+    expect((await getOrder()).status).toBe('confirmed');
+    await expect(cancellation.locator('[name=reason]')).toHaveValue(reason);
     const removed = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/admin/orders/${id}/cancel`);
     await cancellation.getByRole('button', { name: 'Отменить заказ', exact: true }).click();
+    await confirmOrderCancellation(page);
     expect((await removed).status()).toBe(200);
     cancelled = true;
     await page.reload();

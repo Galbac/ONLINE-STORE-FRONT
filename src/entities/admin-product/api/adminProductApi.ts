@@ -73,11 +73,13 @@ export const adminProductApi = {
   getList: async (
     params: AdminProductListParams,
     accessToken?: string | null,
+    signal?: AbortSignal,
   ): Promise<AdminProductListResponse> => {
     return adminApiClient.get<AdminProductListResponse>(
       API_ENDPOINTS.ADMIN.PRODUCTS,
       toQueryParams(params),
       accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      signal,
     );
   },
 

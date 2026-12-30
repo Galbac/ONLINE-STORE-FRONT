@@ -2,13 +2,15 @@
 
 import { PushPanel } from "./PushPanel";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Mail, Save, Volume2 } from "lucide-react";
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
+import { confirmAction } from "@/shared/ui/action-dialog";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Mail, Save, Send, Volume2 } from "lucide-react";
 import {
   adminNotificationApi,
   type AdminNotificationSettingsResponse,
 } from "@/entities/admin-notification";
-import { getAdminErrorMessage } from "@/shared/api";
+import { AdminApiError, getAdminErrorMessage } from "@/shared/api";
 import {
   ADMIN_ORDER_SOUND_SETTINGS_CHANGED_EVENT,
   enableAdminOrderSound,
@@ -34,9 +36,48 @@ export const AdminNotificationSettingsView = ({
   const savePending = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  const [incoming, setIncoming] = useState<AdminNotificationSettingsResponse | null>(null);
+  const request = useRef(0);
+  const hasUpdate = incoming !== null && incoming.updated_at !== settings.updated_at;
+
+  const readLatest = async () => {
+    const id = ++request.current;
+    try {
+      const response = await adminNotificationApi.getSettings();
+      if (id === request.current) setIncoming(response);
+    } catch {
+      // Saving also checks the version if the live refresh failed.
+    }
+  };
+  useLiveReload("staff-settings", () => { void readLatest(); });
+
+  const applySettings = useCallback((next: AdminNotificationSettingsResponse) => {
+    clearTimeout(previewTimer.current);
+    setSettings(next);
+    setIncoming(null);
+    setSoundVolume(next.admin_order_sound_volume);
+    setSoundError(null);
+    setError(null);
+    window.dispatchEvent(
+      new CustomEvent(ADMIN_ORDER_SOUND_SETTINGS_CHANGED_EVENT, {
+        detail: { enabled: next.admin_order_sound_enabled, volume: next.admin_order_sound_volume },
+      }),
+    );
+  }, []);
+
+  useEffect(() => {
+    if (incoming && hasUpdate && !changes.changed && !isSaving) applySettings(incoming);
+  }, [incoming, hasUpdate, changes.changed, isSaving, applySettings]);
+
+  const acceptUpdate = async () => {
+    if (incoming && await confirmAction("Загрузить настройки уведомлений?\nНесохранённые правки каналов, звука и событий будут потеряны.", {
+      accept: "Загрузить", cancel: "К правкам",
+    })) applySettings(incoming);
+  };
+
   const handleSettingsSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (savePending.current) return;
+    if (savePending.current || hasUpdate) return;
     savePending.current = true;
     const formData = new FormData(event.currentTarget);
     setIsSaving(true);
@@ -44,6 +85,7 @@ export const AdminNotificationSettingsView = ({
 
     return adminNotificationApi
       .updateSettings({
+        expected_updated_at: settings.updated_at,
         email_enabled: getBooleanFormValue(formData, "email_enabled"),
         email_from: getNullableFormValue(formData, "email_from"),
         email_sender_name: getRequiredFormValue(formData, "email_sender_name"),
@@ -63,19 +105,12 @@ export const AdminNotificationSettingsView = ({
         telegram_enabled: getBooleanFormValue(formData, "telegram_enabled"),
       })
       .then((response) => {
-        setSettings(response);
-        setSoundVolume(response.admin_order_sound_volume);
-        window.dispatchEvent(
-          new CustomEvent(ADMIN_ORDER_SOUND_SETTINGS_CHANGED_EVENT, {
-            detail: {
-              enabled: response.admin_order_sound_enabled,
-              volume: response.admin_order_sound_volume,
-            },
-          }),
-        );
+        request.current++;
+        applySettings(response);
         return true;
       })
       .catch((err: unknown) => {
+        if (err instanceof AdminApiError && err.status === 409) void readLatest();
         setError(getAdminErrorMessage(err, "Не удалось сохранить настройки. Проверьте данные или войдите заново."));
       })
       .finally(() => {
@@ -86,21 +121,26 @@ export const AdminNotificationSettingsView = ({
 
   return (
     <div className="space-y-6">
-      <section>
+      <section className="shift-list-head flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Настройки уведомлений</h1>
-        <p className="text-text-secondary mt-2">
-          Каналы отправки, события для администраторов и клиентские уведомления.
-        </p>
+        <a
+          className="bg-accent-primary hover:bg-accent-hover text-accent-contrast inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-bold"
+          href="#campaign"
+        >
+          <Send size={17} aria-hidden /> Новая рассылка
+        </a>
       </section>
 
-      <section className="grid grid-cols-2 gap-2 md:gap-4 xl:grid-cols-4">
-        <SummaryCard label="Электронная почта" value={settings.email_enabled ? "Включен" : "Отключен"} />
+      <section className="shift-facts grid grid-cols-2 gap-2 md:gap-4 xl:grid-cols-4">
+        <SummaryCard label="Электронная почта" value={settings.email_enabled ? "Включена" : "Отключена"} />
         <SummaryCard label="Отправитель" value={settings.email_from ?? "Не указан"} />
         <SummaryCard label="Telegram" value={settings.telegram_enabled ? "Включен" : "Отключен"} />
         <SummaryCard label="ID получателя в Telegram" value={settings.telegram_admin_chat_id ?? "Не указан"} />
       </section>
 
       <form {...changes.bindings}
+        key={settings.updated_at}
+        inert={isSaving}
         className="border-border bg-bg-primary shadow-soft rounded-lg border p-5"
         onChange={() => {
           changes.bindings.onChange();
@@ -229,17 +269,26 @@ export const AdminNotificationSettingsView = ({
           </SettingsGroup>
         </div>
 
-        {error ? <Alert>{error}</Alert> : null}
-        <button
-          className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={!changes.changed || isSaving}
-          aria-busy={isSaving}
-          data-quick-save
-          type="submit"
-        >
-          <Save size={16} />
-          Сохранить
-        </button>
+        {error && !hasUpdate ? <Alert>{error}</Alert> : null}
+        <div className="shift-settings-actions" data-conflict={hasUpdate || undefined}>
+          {hasUpdate && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
+              <span>Настройки уведомлений изменились на другом устройстве. Ваши правки остались в форме.</span>
+              <button type="button" className="min-h-11 rounded-xl bg-accent-primary px-4 font-semibold text-accent-contrast"
+                onClick={() => void acceptUpdate()}>Загрузить изменения</button>
+            </div>
+          )}
+          <button
+            className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={!changes.changed || isSaving || hasUpdate}
+            aria-busy={isSaving}
+            data-quick-save
+            type="submit"
+          >
+            <Save size={16} />
+            Сохранить
+          </button>
+        </div>
       </form>
       {canTest && (
         <details className="border-border bg-bg-primary shadow-soft rounded-lg border p-4 sm:p-5">

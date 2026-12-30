@@ -15,6 +15,7 @@ export interface AdminAutoFiltersFormProps {
   className?: string;
   showReset?: boolean;
   debounceMs?: number;
+  compact?: boolean;
   shortcuts?: readonly { field: string; value: string; label: string }[];
   mobileFilters?: { page: string; q: string };
   error?: string | undefined;
@@ -27,6 +28,7 @@ export const AdminAutoFiltersForm = ({
   className,
   showReset = true,
   debounceMs = 300,
+  compact = false,
   mobileFilters,
   error,
   shortcuts,
@@ -161,6 +163,7 @@ export const AdminAutoFiltersForm = ({
       className={cn(
         "border-border bg-bg-primary rounded-xl border p-4 shadow-soft relative",
         mobileFilters && "shift-search",
+        compact && "shift-compact",
         className,
       )}
       data-expanded={expanded}
@@ -171,16 +174,16 @@ export const AdminAutoFiltersForm = ({
       {mobileFilters && (
         <button
           type="button"
-          className="shift-filter-button md:hidden"
+          className={cn("shift-filter-button", !compact && "md:hidden")}
           aria-label={expanded ? "Свернуть фильтры" : "Открыть фильтры"}
           aria-controls={fieldsId}
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
         >
           <SlidersHorizontal aria-hidden size={17} />
-          <span className="sr-only">Фильтры</span>
+          <span className={compact ? "max-md:sr-only" : "sr-only"}>Фильтры</span>
           {activeCount > 0 && (
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800">
+            <span className="shift-filter-number rounded-full bg-accent-light px-2 py-0.5 text-xs text-accent-hover">
               <span className="sr-only">Применено условий </span>{activeCount}
             </span>
           )}
@@ -192,7 +195,7 @@ export const AdminAutoFiltersForm = ({
         {children}
         {error && <p role="alert" className="mt-3 text-sm font-medium text-rose-700">{error}</p>}
         <div className="mt-3 flex flex-wrap justify-end gap-2 pt-1">
-          {mobileFilters && <button type="button" className="rounded-xl bg-accent-primary px-4 text-sm font-bold text-white md:hidden"
+          {mobileFilters && <button type="button" className={cn("min-h-11 rounded-xl bg-accent-primary px-4 text-sm font-bold text-white", !compact && "md:hidden")}
             onClick={() => { cancelDebounce(); applyFilters(); setExpanded(false); }}>К результатам</button>}
           {showReset && resetHref && (
             <Link
@@ -211,7 +214,7 @@ export const AdminAutoFiltersForm = ({
         </div>
       </div>
       {shortcuts && !expanded && (
-        <div className="shift-presets md:hidden" aria-label="Быстрые фильтры">
+        <div className={cn("shift-presets", !compact && "md:hidden")} role="group" aria-label="Быстрые фильтры">
           <Link href={resetHref ?? action} scroll={false} onClick={cancelDebounce}
             aria-current={!activeCount && !mobileFilters?.q ? "true" : undefined}>Все</Link>
           {shortcuts.map(({ field, value, label }) => {
@@ -220,12 +223,18 @@ export const AdminAutoFiltersForm = ({
               <button type="button" key={label} aria-pressed={selected} onClick={() => {
                 const select = formRef.current?.elements.namedItem(field);
                 if (!(select instanceof HTMLSelectElement)) return;
-                select.value = selected ? "" : value;
+                select.value = select.value === value ? "" : value;
                 cancelDebounce();
                 applyFilters();
               }}>{label}</button>
             );
           })}
+          {compact && (activeCount > 0 || mobileFilters?.q) && (
+            <Link href={resetHref ?? action} scroll={false} onClick={cancelDebounce}
+              className="inline-flex items-center gap-1 text-accent-primary">
+              <RotateCcw size={14} />Сбросить фильтры
+            </Link>
+          )}
         </div>
       )}
     </form>

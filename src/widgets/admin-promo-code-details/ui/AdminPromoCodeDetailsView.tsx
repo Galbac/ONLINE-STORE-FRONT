@@ -1,26 +1,43 @@
 "use client";
 
+import { OfferStatus, useOfferStatus } from "@/shared/ui/OfferStatus";
+
 import { AdminSection } from "@/shared/ui/AdminSection";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useState, type ReactNode } from "react";
-import { Edit2, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, Edit2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { adminPromoCodeApi, type AdminPromoCodeDetailResponse } from "@/entities/admin-promo-code";
 import { ROUTES } from "@/shared/config";
 import { getAdminErrorMessage } from "@/shared/api";
-import { formatDiscountType } from "@/shared/lib/format";
+import { formatDiscountType, toPriceFormat } from "@/shared/lib/format";
+import { useLiveFallback } from "@/shared/lib/hooks/useLiveReload";
 
 interface AdminPromoCodeDetailsViewProps {
   promoCode: AdminPromoCodeDetailResponse;
 }
 
-export const AdminPromoCodeDetailsView = ({ promoCode }: AdminPromoCodeDetailsViewProps) => {
+export const AdminPromoCodeDetailsView = ({ promoCode: initial }: AdminPromoCodeDetailsViewProps) => {
+  const promoCode = useLiveFallback("staff-orders coupons", initial, (signal) =>
+    adminPromoCodeApi.getById(initial.id, undefined, signal),
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const handleCopy = async () => {
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(promoCode.code);
+      setMessage("Промокод скопирован");
+    } catch {
+      setMessage(null);
+      setError("Не удалось скопировать код. Выделите его в заголовке.");
+    }
+  };
+
   const handleDelete = async (): Promise<void> => {
-    if (!await confirmAction("Удалить промокод? Действие нельзя отменить.")) {
+    if (!await confirmAction(`Удалить промокод ${promoCode.code}? Действие нельзя отменить.`)) {
       return;
     }
 
@@ -42,29 +59,45 @@ export const AdminPromoCodeDetailsView = ({ promoCode }: AdminPromoCodeDetailsVi
       });
   };
 
+  const status = useOfferStatus(promoCode);
+
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-start justify-between gap-4">
+      <section className="shift-list-head shift-record-head flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">{promoCode.code}</h1>
+          <Link className="mb-3 inline-flex items-center gap-2 text-sm font-bold lg:hidden" href={ROUTES.ADMIN_PROMO_CODES}>
+            <ArrowLeft size={16} /> Промокоды
+          </Link>
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="text-text-primary min-w-0 text-2xl font-bold select-all [overflow-wrap:anywhere] sm:text-3xl">{promoCode.code}</h1>
+            <button type="button" aria-label="Скопировать промокод" title="Скопировать промокод"
+              onClick={handleCopy} className="text-accent-primary hover:bg-bg-hover inline-flex size-11 shrink-0 items-center justify-center rounded-xl">
+              <Copy size={19} />
+            </button>
+          </div>
           <p className="text-text-secondary mt-2">{promoCode.name ?? "Без названия"}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Link
-            className="border-border hover:bg-bg-hover inline-flex h-10 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-bold transition"
-            href={ROUTES.ADMIN_PROMO_CODE_EDIT(promoCode.id)}
+          <button
+            className="border-border hover:bg-bg-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-bold transition"
+            type="button"
+            onClick={() => {
+              const editor = document.getElementById("promo-editor");
+              editor?.focus({ preventScroll: true });
+              editor?.scrollIntoView({ block: "start" });
+            }}
           >
             <Edit2 size={16} />
             Редактировать
-          </Link>
-          <StatusPill active={promoCode.is_active} falseLabel="Неактивен" trueLabel="Активен" />
+          </button>
+          <OfferStatus status={status} />
         </div>
       </section>
 
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <section className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-4">
+      <section className="shift-facts grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-4">
         <SummaryCard label="Использований" value={promoCode.usage_count.toLocaleString("ru-RU")} />
         <SummaryCard label="Общий лимит" value={formatLimit(promoCode.usage_limit)} />
         <SummaryCard label="На пользователя" value={formatLimit(promoCode.user_usage_limit)} />
@@ -98,7 +131,7 @@ export const AdminPromoCodeDetailsView = ({ promoCode }: AdminPromoCodeDetailsVi
             {promoCode.products && promoCode.products.length > 0 ? (
               <div className="grid gap-3 md:grid-cols-2">
                 {promoCode.products.map((product) => (
-                  <RelatedItem key={product.id} meta={`${product.price} ₽`} title={product.name} />
+                  <RelatedItem key={product.id} meta={toPriceFormat(product.price)} title={product.name} />
                 ))}
               </div>
             ) : (
@@ -195,36 +228,14 @@ const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "succe
   );
 };
 
-const StatusPill = ({
-  active,
-  falseLabel,
-  trueLabel,
-}: {
-  active: boolean;
-  falseLabel: string;
-  trueLabel: string;
-}) => {
-  return (
-    <span
-      className={
-        active
-          ? "text-success inline-flex rounded-lg bg-green-50 px-2.5 py-1 text-xs font-bold"
-          : "text-error inline-flex rounded-lg bg-red-50 px-2.5 py-1 text-xs font-bold"
-      }
-    >
-      {active ? trueLabel : falseLabel}
-    </span>
-  );
-};
-
 const formatDiscountValue = (promoCode: AdminPromoCodeDetailResponse): string => {
   return promoCode.discount_type === "percent"
-    ? `${promoCode.discount_value}%`
-    : `${promoCode.discount_value} ₽`;
+    ? `${Number(promoCode.discount_value).toLocaleString("ru-RU")}%`
+    : toPriceFormat(promoCode.discount_value);
 };
 
 const formatMoney = (value?: string | null): string => {
-  return value ? `${value} ₽` : "-";
+  return value ? toPriceFormat(value) : "—";
 };
 
 const formatLimit = (value?: number | null): string => {

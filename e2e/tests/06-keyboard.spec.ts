@@ -43,14 +43,17 @@ test('login redirects accept internal paths and reject external authorities', ()
   expect(getSafeInternalPath('/profile/orders?status=new#list', '/')).toBe('/profile/orders?status=new#list');
 });
 
-test('admin navigation supports keyboard operation and releases the mobile focus trap', async ({ page, isMobile }) => {
+async function loginStaff(page: Page) {
   await page.goto('/admin/login');
-  const consent = page.getByRole('button', { name: 'Понятно', exact: true });
-  await consent.click();
+  await page.getByRole('button', { name: 'Понятно', exact: true }).click();
   await page.locator('[name=login]:visible').fill('+79990000001');
   await page.locator('[name=password]:visible').fill('StrongPassword123');
   await page.locator('[type=submit]:visible').click();
   await page.waitForURL(url => url.pathname === '/admin/dashboard');
+}
+
+test('admin navigation supports keyboard operation and releases the mobile focus trap', async ({ page, isMobile }) => {
+  await loginStaff(page);
   if (isMobile) {
     const trigger = page.getByRole('button', { name: 'Открыть меню навигации', exact: true });
     await checkFocus(page, trigger, 'Навигация админки');
@@ -69,6 +72,33 @@ test('admin navigation supports keyboard operation and releases the mobile focus
     await page.waitForURL(url => url.pathname === '/admin/orders');
     expect(await page.getByRole('complementary', { name: 'Навигация админки' }).getAttribute('inert')).toBeNull();
   }
+});
+
+test('admin menu recovers a stalled transition to orders after one Enter', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loginStaff(page);
+  await page.getByRole('button', { name: 'Открыть меню навигации' }).click();
+  const menu = page.getByRole('dialog', { name: 'Навигация админки' });
+  const orders = menu.getByRole('link', { name: 'Заказы', exact: true });
+  await orders.focus();
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async function (input, init) {
+      const response = await original.call(window, input, init);
+      const headers = new Headers(init?.headers);
+      if (response.url && new URL(response.url).pathname === '/admin/orders' &&
+        headers.get('rsc') === '1' && !headers.has('next-router-prefetch')) {
+        window.fetch = original;
+        return new Promise<Response>(() => {});
+      }
+      return response;
+    };
+  });
+  await page.keyboard.press('Enter');
+  await expect(menu.getByRole('status', { name: 'Открываем раздел' })).toBeVisible();
+  await expect(page).toHaveURL(url => url.pathname === '/admin/orders', { timeout: 9000 });
+  await expect(menu).not.toBeVisible();
+  await expect(page.getByRole('button', { name: 'Открыть меню навигации' })).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('loyalty API failure shows an error and retry instead of an invented balance', async ({ page }) => {

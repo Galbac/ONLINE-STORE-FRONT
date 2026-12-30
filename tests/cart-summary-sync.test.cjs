@@ -150,3 +150,49 @@ test("a delayed write cannot overwrite another store's cart or request its conte
   assert.equal(reads, 0);
   assert.deepEqual(events, [{ itemsCount: 1, finalPrice: "259.70" }]);
 });
+
+
+test("only a confirmed fresh read of the selected store covers live events", async () => {
+  let fail = false;
+  const { state, changeStore } = createCart({ get: async () => {
+    if (fail) throw new Error("offline");
+    return full;
+  } });
+  const first = state.fetchCart(true);
+  assert.equal(state.readVersion, 1);
+  assert.equal(state.confirmedFreshRead, 0);
+  await first;
+  assert.equal(state.confirmedFreshRead, 1);
+  await state.fetchCart();
+  assert.equal(state.confirmedFreshRead, 1);
+  const beforeSwitch = state.fetchCart(true);
+  changeStore(9);
+  await beforeSwitch;
+  assert.equal(state.confirmedFreshRead, 1);
+  fail = true;
+  await state.fetchCart(true);
+  assert.equal(state.confirmedFreshRead, 1);
+  assert.equal(state.readVersion, 4);
+});
+
+
+test("a checkout invalidation during a read keeps submission locked until the latest cart arrives", async () => {
+  const reads = [];
+  const { state, events } = createCart({
+    get: (token, store, fresh) => new Promise(resolve => { reads.push({ resolve, fresh }); }),
+  });
+  const pending = state.fetchCart(true);
+  state.invalidatePendingRead();
+  state.invalidatePendingRead();
+  reads[0].resolve(discounted);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads.length, 2);
+  assert.equal(reads[1].fresh, true);
+  assert.equal(state.isLoading, true);
+  assert.deepEqual(events, []);
+  reads[1].resolve(full);
+  await pending;
+  assert.equal(state.isLoading, false);
+  assert.equal(state.confirmedFreshRead, 2);
+  assert.deepEqual(events, [{ itemsCount: 1, finalPrice: "269.70" }]);
+});

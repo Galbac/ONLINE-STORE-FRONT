@@ -87,9 +87,17 @@ export const AuthGuard = ({ children, fallback = null }: AuthGuardProps) => {
     const login = () => {
       const path = pathname || ROUTES.PROFILE;
       const hasNotice = path === ROUTES.PROFILE_NOTIFICATIONS || path.startsWith(ROUTES.PROFILE_ORDERS + "/");
-      const field = path === ROUTES.FEEDBACK ? "ticket" : hasNotice ? "notice" : path === ROUTES.CART ? "coupon" : null;
-      const id = field && new URLSearchParams(window.location.search).get(field);
-      const next = id && /^[1-9][0-9]*$/.test(id) ? path + "?" + field + "=" + id : path;
+      const params = new URLSearchParams(window.location.search);
+      if (path === ROUTES.FEEDBACK && params.get("history") === "1" && !params.has("ticket")) {
+        router.replace(getLoginRedirectHref(ROUTES.FEEDBACK_HISTORY));
+        return;
+      }
+      const field = path === ROUTES.FEEDBACK
+        ? params.has("ticket") ? "ticket" : "order_id"
+        : hasNotice ? "notice" : path === ROUTES.CART ? "coupon" : null;
+      const id = field && params.get(field);
+      const receipt = field === "order_id" && params.get("topic") === "receipt" ? "&topic=receipt" : "";
+      const next = id && /^[1-9][0-9]*$/.test(id) ? path + "?" + field + "=" + id + receipt : path;
       router.replace(getLoginRedirectHref(next));
     };
     const checkAuthOrRefresh = async () => {

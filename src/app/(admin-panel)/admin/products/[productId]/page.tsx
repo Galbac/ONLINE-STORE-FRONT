@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { AdminApiError } from "@/shared/api";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { adminCategoryApi } from "@/entities/admin-category";
@@ -31,10 +33,25 @@ export default async function Page({ params }: AdminProductEditRouteProps) {
 
   try {
     const [product, categories, currentUser] = await Promise.all([
-      adminProductApi.getById(parsedProductId, accessToken),
+      adminProductApi.getById(parsedProductId, accessToken).catch(error => {
+        if (error instanceof AdminApiError && error.status === 404) return null;
+        throw error;
+      }),
       adminCategoryApi.getAll(accessToken),
       adminAuthApi.getMe(accessToken),
     ]);
+
+    if (!product) {
+      return (
+        <section className="rounded-2xl border border-border bg-bg-primary p-5 sm:p-8">
+          <h1 className="text-2xl font-bold text-text-primary">Товар не найден</h1>
+          <p className="mt-2 text-text-secondary">Возможно, товар уже удалён. Найдите нужный товар по названию или артикулу.</p>
+          <Link className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-accent-primary px-5 font-bold text-accent-contrast" href={ROUTES.ADMIN_PRODUCTS}>
+            К списку товаров
+          </Link>
+        </section>
+      );
+    }
 
     const can = (permission: string) => currentUser.role === "admin" || currentUser.permissions.includes(permission);
     return (
@@ -51,7 +68,7 @@ export default async function Page({ params }: AdminProductEditRouteProps) {
       <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
         <h1 className="text-2xl font-bold text-text-primary">Редактирование товара</h1>
         <p className="text-text-secondary mt-3 leading-7">
-          Не удалось загрузить товар. Обновите страницу или вернитесь к списку.
+          Не удалось загрузить товар. Обновите страницу или <Link className="underline" href={ROUTES.ADMIN_PRODUCTS}>вернитесь к списку</Link>.
         </p>
       </section>
     );

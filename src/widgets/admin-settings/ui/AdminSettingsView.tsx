@@ -1,7 +1,10 @@
 "use client";
 
+import { decimalInputProps } from "@/shared/lib/decimal-input";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
+import { confirmAction } from "@/shared/ui/action-dialog";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AdminSection } from "@/shared/ui/AdminSection";
 import { Clock, Store, Phone, KeyRound, Smartphone, SlidersHorizontal, Save, CreditCard, ShieldCheck, Info } from "lucide-react";
 
@@ -17,6 +20,7 @@ import { CustomerAuthOptions, accessMethodError, readCustomerAuth } from "./Cust
 import { localizeErrorMessage } from "@/shared/lib/format";
 import { notifySettingsUpdated } from "@/entities/settings";
 import { AddressInput } from "@/features/address-search";
+import { AppUpdates } from "./AppUpdates";
 import { MobileHomeEditor, homeChanges } from "./MobileHomeEditor";
 import { WeeklyScheduleEditor } from "./WeeklyScheduleEditor";
 import { PhoneInput } from "@/shared/ui/phone-input";
@@ -24,6 +28,25 @@ import { normalizePhoneNumber } from "@/shared/lib/format/phone";
 
 interface AdminSettingsViewProps {
   settings: AdminSettingsResponse;
+}
+
+const sections = [
+  ["store", "Магазин", Store],
+  ["hours", "График", Clock],
+  ["ordering", "Заказы", SlidersHorizontal],
+  ["login", "Вход", KeyRound],
+  ["phone", "Телефон", Phone],
+  ["gateway", "Оплата", CreditCard],
+  ["app", "Приложение", Smartphone],
+  ["updates", "Обновления", Smartphone],
+] as const;
+
+function revealSection(key: string) {
+  const section = document.getElementById("settings-" + key);
+  if (!(section instanceof HTMLDetailsElement)) return;
+  section.open = true;
+  section.querySelector("summary")?.focus({ preventScroll: true });
+  section.scrollIntoView({ block: "start" });
 }
 
 export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsViewProps) => {
@@ -44,11 +67,60 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
   const [error, setError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<ReturnType<typeof accessMethodError>>(null);
   const [isPending, setIsPending] = useState(false);
-  const [paymentRevision, setPaymentRevision] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [incoming, setIncoming] = useState<AdminSettingsResponse | null>(null);
+  const request = useRef(0);
+  const expanded = useRef<boolean[]>([]);
+  const form = changes.bindings.ref;
+  const dirty = changes.changed || scheduleChanged || homeChanged;
+  const hasUpdate = incoming !== null && incoming.updated_at !== settings.updated_at;
+
+  const readLatest = async () => {
+    const id = ++request.current;
+    try {
+      const data = await adminSettingsApi.get();
+      if (id === request.current) setIncoming(data);
+    } catch {
+      // The next live event or save will recheck the version.
+    }
+  };
+  useLiveReload("settings staff-settings delivery", () => { void readLatest(); });
+
+  const applySettings = useCallback((next: AdminSettingsResponse) => {
+    expanded.current = Array.from(form.current?.querySelectorAll("details") ?? [], section => section.open);
+    setIncoming(null);
+    setSettings(next);
+    setHome(next.mobile_home);
+    setCity(next.default_city ?? "");
+    setPaymentProvider(next.payment_provider || "yookassa");
+    setRobokassaIsTest(Boolean(next.robokassa_is_test));
+    setSchedule(next.schedule ?? null);
+    setWorkingHours(next.working_hours ?? "");
+    setAuthError(null);
+    setError(null);
+    setMessage(null);
+    setRevision(value => value + 1);
+  }, [form]);
+
+  useLayoutEffect(() => {
+    if (!revision) return;
+    form.current?.querySelectorAll("details").forEach((section, index) => {
+      if (expanded.current[index]) section.open = true;
+    });
+  }, [form, revision]);
+
+  useEffect(() => {
+    if (incoming && hasUpdate && !dirty && !isPending) applySettings(incoming);
+  }, [incoming, hasUpdate, dirty, isPending, applySettings]);
+
+  const acceptUpdate = async () => {
+    if (!incoming || !await confirmAction("Загрузить новые настройки?\nНесохранённые правки будут потеряны.", { accept: "Загрузить" })) return;
+    applySettings(incoming);
+  };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isPending) return;
+    if (isPending || hasUpdate) return;
     const formData = new FormData(event.currentTarget);
     setIsPending(true);
     setMessage(null);
@@ -74,19 +146,18 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
       return Promise.resolve(true);
     }
 
+    if (settings.updated_at) payload.expected_updated_at = settings.updated_at;
+    request.current++;
     return adminSettingsApi
       .update(payload)
       .then((response) => {
-        setSettings(response);
-        setHome(response.mobile_home);
-        setCity(response.default_city ?? "");
-        setPaymentRevision((current) => current + 1);
-        if (response.schedule) setSchedule(response.schedule);
-        if (response.working_hours) setWorkingHours(response.working_hours);
+        request.current++;
+        applySettings(response);
         notifySettingsUpdated();
         return true;
       })
       .catch((updateError: unknown) => {
+        if (updateError instanceof AdminApiError && updateError.status === 409) void readLatest();
         setError(getSettingsErrorMessage(updateError));
       })
       .finally(() => {
@@ -95,27 +166,30 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
   };
 
   return (
-    <div className="space-y-6">
-      <section>
-        <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Общие настройки</h1>
-        <p className="text-text-secondary mt-2 hidden lg:block">
-          Данные магазина, график работы по дням недели, способы получения и оплаты, минимальная сумма заказа.
-        </p>
+    <div className="shift-settings-page">
+      <section className="shift-list-head shift-settings-intro">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold sm:text-3xl">Общие настройки</h1>
+          <p className="mt-1.5 text-sm font-medium [overflow-wrap:anywhere]">
+            {settings.shop_name}{settings.default_city && ` · ${settings.default_city}`}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          {settings.maintenance_mode && <span>Сайт на паузе</span>}
+          {settings.working_hours && <span><Clock size={16} aria-hidden="true" />{settings.working_hours}</span>}
+        </div>
       </section>
-
-      <section className="hidden gap-4 lg:grid lg:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard label="Магазин" value={settings.shop_name} />
-        <SummaryCard label="Город" value={settings.default_city ?? "Не указан"} />
-        <SummaryCard label="Режим работы" value={workingHours || settings.working_hours || "Ежедневно 08:00–22:00"} />
-        <SummaryCard
-          label="Технические работы"
-          value={settings.maintenance_mode ? "Включен" : "Отключен"}
-        />
-      </section>
-
-      <p className="text-sm font-medium text-text-muted lg:hidden">{settings.shop_name} · {settings.default_city}</p>
+      <nav className="shift-settings-links" aria-label="Разделы настроек">
+        {sections.map(([key, label, Icon]) =>
+          (key === "login" && !settings.customer_auth) || (key === "app" && !home) ? null : (
+            <button key={key} type="button" aria-controls={"settings-" + key} onClick={() => revealSection(key)}>
+              <Icon size={17} aria-hidden="true" />{label}
+            </button>
+          )
+        )}
+      </nav>
       <form id="store-info" tabIndex={-1} {...changes.bindings}
-        className="shift-settings lg:rounded-lg lg:border lg:border-border lg:bg-bg-primary lg:p-5 lg:shadow-soft"
+        className="shift-settings"
         onChange={(event) => {
           changes.bindings.onChange();
           setError(null);
@@ -124,7 +198,8 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         }}
         onSubmit={changes.submit(handleSubmit)}
       >
-        <AdminSection title="Магазин и контакты" icon={Store}>
+        <fieldset key={revision} className="min-w-0" disabled={isPending}>
+        <AdminSection id="settings-store" title="Магазин и контакты" icon={Store}>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <Input
             defaultValue={settings.shop_name}
@@ -180,7 +255,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         </div>
 
         </AdminSection>
-        <AdminSection title="График работы" icon={Clock}>
+        <AdminSection id="settings-hours" title="График работы" icon={Clock}>
         {/* График работы магазина по дням недели */}
         <div id="store-hours" tabIndex={-1} className="mt-6 scroll-mt-24 border-t border-border pt-5">
           <WeeklyScheduleEditor
@@ -195,7 +270,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         </div>
 
         </AdminSection>
-        <AdminSection title="Заказы и способы оплаты" icon={SlidersHorizontal}>
+        <AdminSection id="settings-ordering" title="Заказы и способы оплаты" icon={SlidersHorizontal}>
         <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <SelectBoolean
             defaultValue={settings.delivery_enabled}
@@ -235,11 +310,11 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
 
         </AdminSection>
         {settings.customer_auth && (
-          <AdminSection title="Вход и регистрация" icon={KeyRound}>
+          <AdminSection id="settings-login" title="Вход и регистрация" icon={KeyRound}>
             <CustomerAuthOptions value={settings.customer_auth} error={authError} />
           </AdminSection>
         )}
-        <AdminSection title="Подтверждение телефона" icon={Phone}>
+        <AdminSection id="settings-phone" title="Подтверждение телефона" icon={Phone}>
           <fieldset id="store-phone" tabIndex={-1} className="scroll-mt-24 rounded-xl border border-slate-200 p-4 md:col-span-2 xl:col-span-3">
             <legend className="px-1 text-sm font-bold">Подтверждение телефона в профиле и при оформлении заказа</legend>
             <p className="mb-3 text-xs text-slate-500">
@@ -261,7 +336,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
             </div>
           </fieldset>
         </AdminSection>
-        <AdminSection title="Платёжный шлюз" icon={CreditCard}>
+        <AdminSection id="settings-gateway" title="Платёжный шлюз" icon={CreditCard}>
         {/* Платёжный шлюз (Онлайн-оплата) */}
         <div id="store-payments" tabIndex={-1} className="mt-6 scroll-mt-24 border-t border-border pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -276,7 +351,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
             </div>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-accent-primary/10 text-accent-primary border border-accent-primary/20">
               <ShieldCheck size={13} />
-              Сохранено в настройках — {settings.payment_provider === "robokassa" ? "Robokassa" : "ЮKassa"}
+              Сохранено в настройках — {settings.payment_provider === "tbank" ? "Т-Банк" : settings.payment_provider === "robokassa" ? "Robokassa" : "ЮKassa"}
             </span>
           </div>
 
@@ -292,6 +367,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
                 >
                   <option value="yookassa">ЮKassa (YooKassa)</option>
                   <option value="robokassa">Робокасса (Robokassa)</option>
+                  <option value="tbank">Т-Банк</option>
                 </select>
               </label>
               <p className="mt-1 text-xs text-text-secondary">
@@ -327,7 +403,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
 
           {/* Поля Robokassa */}
           {paymentProvider === "robokassa" ? (
-            <div key={paymentProvider + paymentRevision} className="mt-4 rounded-xl border border-border bg-bg-secondary/40 p-4 space-y-4">
+            <div key={paymentProvider} className="mt-4 rounded-xl border border-border bg-bg-secondary/40 p-4 space-y-4">
               <div className="flex items-center gap-2 text-sm font-bold text-text-primary">
                 <span>Параметры подключения Robokassa</span>
               </div>
@@ -362,9 +438,19 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
                 <p>• <b>Fail URL:</b> <code className="bg-bg-secondary px-1 py-0.5 rounded text-[11px] [overflow-wrap:anywhere]">{siteOrigin}{ROUTES.PAYMENT_FAIL}</code> (Метод: GET/POST)</p>
               </div>
             </div>
+          ) : paymentProvider === "tbank" ? (
+            <div className="mt-4 space-y-2 rounded-xl border border-border bg-bg-secondary/40 p-4 text-sm">
+              <p className="font-bold">Т-Банк · {!settings.tbank_configured ? "Терминал не настроен" :
+                settings.tbank_mode === "live" ? "Рабочий терминал" : "Тестовый режим"}</p>
+              <p>{settings.tbank_configured
+                ? settings.tbank_capture_mode === "manual" ? "По карте сумма резервируется до сборки. После взвешивания спишется итог заказа." : "Сумма списывается сразу при оплате."
+                : "Перед включением укажите режим и реквизиты терминала на сервере."}</p>
+              <p className="text-text-secondary">Покупатель выбирает способ оплаты на странице банка.</p>
+              <code className="block text-xs [overflow-wrap:anywhere]">{siteOrigin}{API_ENDPOINTS.PAYMENT.WEBHOOK}</code>
+            </div>
           ) : (
             /* Поля ЮKassa */
-            <div key={paymentProvider + paymentRevision} className="mt-4 rounded-xl border border-border bg-bg-secondary/40 p-4 space-y-4">
+            <div key={paymentProvider} className="mt-4 rounded-xl border border-border bg-bg-secondary/40 p-4 space-y-4">
               <div className="flex items-center gap-2 text-sm font-bold text-text-primary">
                 <span>Параметры подключения ЮKassa</span>
               </div>
@@ -397,26 +483,36 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
 
         </AdminSection>
         {home && (
-          <AdminSection title="Мобильное приложение" icon={Smartphone}>
+          <AdminSection id="settings-app" title="Мобильное приложение" icon={Smartphone}>
             <MobileHomeEditor siteOrigin={siteOrigin} value={home} onChange={setHome} disabled={isPending} />
           </AdminSection>
         )}
-        {message || error ? (
-          <div className="mt-5">
+        </fieldset>
+        <div className="shift-settings-actions" data-conflict={hasUpdate || undefined}>
+        {hasUpdate ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
+            <span>Настройки изменились на другом устройстве. Ваши правки остались в форме.</span>
+            <button type="button" onClick={() => void acceptUpdate()}
+              className="min-h-11 rounded-xl bg-accent-primary px-4 font-semibold text-white">Загрузить изменения</button>
+          </div>
+        ) : message || error ? (
+          <div className="min-w-0 flex-1">
             <Alert tone={error ? "error" : "success"}>{error || message}</Alert>
           </div>
         ) : null}
         <button
           data-quick-save
           id="store-save"
-          className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 scroll-mt-24 max-sm:w-full max-sm:justify-center inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-          disabled={isPending || (!changes.changed && !scheduleChanged && !homeChanged)}
+          className="bg-accent-primary text-accent-contrast hover:bg-accent-hover scroll-mt-24 max-sm:w-full max-sm:justify-center inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
+          disabled={isPending || hasUpdate || !dirty}
           type="submit"
         >
           <Save size={16} />
           {isPending ? "Сохранение…" : "Сохранить"}
         </button>
+        </div>
       </form>
+      <AppUpdates />
     </div>
   );
 };
@@ -514,12 +610,11 @@ const Input = ({
           name={name}
           required={required}
           min={min}
-          step={step}
-          type={type}
+          {...(step === "0.01" ? decimalInputProps() : { step, type, inputMode, pattern })}
           placeholder={placeholder}
           disabled={disabled}
           max={name === "min_order_amount" ? "9999999999.99" : undefined}
-          inputMode={inputMode} pattern={pattern} maxLength={type === "password" ? 255 : maxLength}
+          maxLength={type === "password" ? 255 : maxLength}
           autoComplete={type === "password" ? "new-password" : undefined}
           value={val}
           onChange={(e) => setVal(inputMode === "numeric" ? e.target.value.replace(/\D/g, "") : e.target.value)}
@@ -546,13 +641,6 @@ const Textarea = ({
       name={name}
     />
   </label>
-);
-
-const SummaryCard = ({ label, value }: { label: string; value: string }) => (
-  <article className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-    <p className="text-text-secondary text-sm">{label}</p>
-    <p className="text-text-primary mt-2 text-xl font-bold break-words">{value}</p>
-  </article>
 );
 
 const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "success" }) => (

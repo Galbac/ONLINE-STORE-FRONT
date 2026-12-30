@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { adminStaffApi } from "@/entities/admin-staff";
+import { loadStaffStores } from "@/features/staff-store";
 import { adminAuthApi } from "@/entities/admin-auth";
 import { ROUTES } from "@/shared/config";
 import { AdminStaffDetailsView } from "@/widgets/admin-staff-details";
@@ -29,13 +30,14 @@ export default async function Page({ params }: AdminStaffDetailsRouteProps) {
   }
 
   try {
-    const [staff, rolesResponse, currentUser] = await Promise.all([
+    const [staff, rolesResponse, currentUser, points] = await Promise.all([
       adminStaffApi.getById(parsedStaffId, accessToken),
       adminStaffApi.getRoles(accessToken),
       adminAuthApi.getMe(accessToken),
+      loadStaffStores(),
     ]);
 
-    return <AdminStaffDetailsView currentUser={currentUser} initialStaff={staff} roles={rolesResponse.items} />;
+    return <AdminStaffDetailsView stores={points} currentUser={currentUser} initialStaff={staff} roles={rolesResponse.items} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">

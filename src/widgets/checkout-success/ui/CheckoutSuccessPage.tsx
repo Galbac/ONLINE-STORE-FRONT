@@ -168,7 +168,7 @@ export const CheckoutSuccessPage = ({ orderId, paymentId }: CheckoutSuccessPageP
                     <ArrowRight size={14} />
                   </Button>
                 </Link>
-                <Link href={ROUTES.HOME}>
+                <Link href={ROUTES.HOME} prefetch={false}>
                   <Button variant="secondary" className="cursor-pointer" type="button">
                     На главную
                   </Button>

@@ -37,10 +37,12 @@ export const paymentApi = {
   confirm: async (
     paymentId: number,
     data: PaymentConfirmRequest,
+    accessToken?: string | null,
   ): Promise<PaymentConfirmResponse> => {
     return apiClient.post<PaymentConfirmRequest, PaymentConfirmResponse>(
       API_ENDPOINTS.PAYMENT.CONFIRM(paymentId),
       data,
+      getAuthHeaders(accessToken),
     );
   },
 

@@ -1,4 +1,4 @@
-import { openOrderPane, openOrderCancellation } from '../helpers/admin-section';
+import { confirmOrderCancellation, openOrderPane, openOrderCancellation } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -66,12 +66,18 @@ test('admin notification checkbox controls confirmation, status changes and canc
           const response = page.waitForResponse(r => r.request().method() === (operation === 'status' ? 'PATCH' : 'POST') && new URL(r.url()).pathname === `/api/admin/orders/${order.id}/${operation}`);
           const name = { confirm: 'Подтвердить', status: 'Сменить статус', cancel: 'Отменить заказ' }[operation];
           await page.getByRole('button', { name, exact: true }).click();
+          if (operation === 'cancel') await confirmOrderCancellation(page, notify);
           const result = await response;
           expect(result.status()).toBe(200);
           expect(result.request().postDataJSON().notify_customer).toBe(notify);
-          await expect(statusInput).toHaveValue(status ?? (operation === 'confirm' ? 'confirmed' : 'cancelled'));
+          if (operation === 'cancel') {
+            await expect(page.getByRole('region', { name: 'Причина отмены' })).toContainText('Магазин отменил заказ');
+            await expect(page.locator('select[name=status]')).toHaveCount(0);
+          } else {
+            await expect(statusInput).toHaveValue(status ?? 'confirmed');
+            await expect(page.locator('select[name=status]')).toHaveCount(1);
+          }
           await expect.poll(notificationCount).toBe(before + (notify ? 1 : 0));
-          await expect(page.locator('select[name=status]')).toHaveCount(1);
         };
         await perform('confirm', firstNotifies);
         await perform('status', !firstNotifies, 'assembling');
@@ -79,11 +85,11 @@ test('admin notification checkbox controls confirmation, status changes and canc
         await perform('cancel', !firstNotifies);
         activeOrderId = undefined;
         expect(await notificationCount()).toBe(initialCount + 2);
-        await expect(checkbox).toBeDisabled();
+        await expect(checkbox).toHaveCount(0);
         await page.waitForLoadState('networkidle');
         await page.reload();
         await openOrderPane(page, 'Статус');
-        await expect(checkbox).toBeDisabled();
+        await expect(checkbox).toHaveCount(0);
         await expect(page.locator('.shift-order button').filter({ hasText: 'Отменить заказ' })).toHaveCount(0);
         expect(await notificationCount()).toBe(initialCount + 2);
         await page.evaluate(() => window.scrollTo(0, 0));

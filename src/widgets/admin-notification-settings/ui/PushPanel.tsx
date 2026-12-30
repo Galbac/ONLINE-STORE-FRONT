@@ -1,9 +1,10 @@
 "use client";
 
+import { useUnsavedChanges } from "@/shared/lib/useUnsavedChanges";
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
-import { Bell, ImageOff, RefreshCw, X } from "lucide-react";
+import { ArrowRight, Bell, ImageOff, ImagePlus, MessageCircle, RefreshCw, X } from "lucide-react";
 import {
   adminNotificationApi as api,
   type PushDashboard,
@@ -11,8 +12,8 @@ import {
   type PushOptions,
 } from "@/entities/admin-notification";
 import { adminProductApi, type AdminProductListItemResponse } from "@/entities/admin-product";
-import { adminUploadApi } from "@/entities/admin-upload";
-import { getAdminErrorMessage } from "@/shared/api";
+import { adminUploadApi, MediaPicker } from "@/entities/admin-upload";
+import { AdminApiError, getAdminErrorMessage } from "@/shared/api";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { Thumbnail } from "@/shared/ui/thumbnail/Thumbnail";
 
@@ -20,7 +21,7 @@ const labels = {
   prices: "Снижение цены в избранном",
   stock: "Поступление товара по подписке",
   loyalty: "Начисление и списание баллов",
-  support: "Ответы службы поддержки",
+  support: "Вопросы покупателей и ответы поддержки",
   coupons: "Новые купоны",
 };
 const field = "border-border bg-bg-primary mt-1 block w-full rounded-lg border px-3 py-2 text-base";
@@ -29,20 +30,65 @@ const button =
 const outline =
   "border-border rounded-lg border px-4 py-3 text-sm font-semibold disabled:opacity-50";
 
+function sameOptions(first: PushOptions, second: PushOptions) {
+  return first.cart_minutes === second.cart_minutes &&
+    (Object.keys(labels) as Array<keyof typeof labels>).every(key => first[key] === second[key]);
+}
+
+function ChatPushStatus({ stats }: { stats: PushDashboard }) {
+  const { support_customers: buyers, support_staff: staff, support_global_staff: unrestricted } = stats;
+  const enabled = stats.options.support && (stats.fcm || stats.web);
+  const showCounts = enabled && buyers !== undefined && staff !== undefined;
+  const issues: string[] = [];
+  if (!stats.options.support) {
+    issues.push("Пуши отключены в правилах. Включите «Вопросы покупателей и ответы поддержки» и сохраните настройки.");
+  } else if (!enabled) {
+    issues.push("Каналы отправки не настроены. На сервере нужно подключить мобильные пуши или Web Push.");
+  } else if (showCounts && !buyers && !staff) {
+    issues.push("Нет подписок у покупателей и сотрудников. Разрешите уведомления в приложении или на сайте.");
+  } else if (showCounts) {
+    if (!buyers) issues.push("Пока нет подписок у покупателей.");
+    if (!staff) issues.push("Нет подписок у администраторов и менеджеров.");
+    else if (unrestricted === 0) issues.push("Для вопросов без заказа нужна подписка администратора или менеджера с доступом ко всем магазинам.");
+  }
+  return (
+    <section aria-label="Пуши о сообщениях" className="border-border space-y-2 rounded-2xl border p-4 text-sm">
+      <h3 className="flex items-center gap-2 text-base font-bold">
+        <MessageCircle size={19} aria-hidden className="text-accent-primary shrink-0" /> Пуши о сообщениях
+      </h3>
+      {showCounts && (
+        <div className="flex flex-wrap gap-2 font-semibold">
+          <span className="bg-bg-secondary rounded-full px-3 py-1">Покупатели · {buyers}</span>
+          <span className="bg-bg-secondary rounded-full px-3 py-1">Сотрудники · {staff}</span>
+        </div>
+      )}
+      {issues.length > 0 && <p className="font-medium text-amber-800">{issues.join(" ")}</p>}
+      <p className="text-text-secondary">{issues.length
+        ? "В открытом чате новые сообщения видны и без пушей."
+        : "Покупатели получают ответы, администраторы и менеджеры — вопросы по доступным магазинам. По нажатию откроется нужный чат."}</p>
+    </section>
+  );
+}
+
 export function PushPanel() {
   const [stats, setStats] = useState<PushDashboard>();
-  const [options, setOptions] = useState<PushOptions>();
+  const [draft, setDraft] = useState<{ base: PushOptions; values: PushOptions } | null>(null);
   const [error, setError] = useState("");
+  const [saveError, setSaveError] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const request = useRef(0);
+  const options = draft?.values ?? stats?.options;
+  const hasUpdate = Boolean(draft && stats && !sameOptions(stats.options, draft.base));
   const refresh = useCallback(async () => {
+    const id = ++request.current;
     try {
       const result = await api.getPush();
+      if (request.current !== id) return;
       setStats(result);
-      setOptions((prev) => prev ?? result.options);
       setError("");
     } catch (e) {
-      setError(getAdminErrorMessage(e, "Не удалось получить данные о пушах"));
+      if (request.current === id) setError(getAdminErrorMessage(e, "Не удалось получить данные о пушах"));
     }
   }, []);
   useLiveReload("staff-settings staff-account", () => void refresh());
@@ -50,19 +96,47 @@ export function PushPanel() {
     void refresh();
   }, [refresh]);
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!options || saving) return;
+  function setOptions(next: PushOptions) {
+    const base = draft?.base ?? stats?.options;
+    if (!base) return;
+    setSaveError("");
+    setSaved(false);
+    setDraft(sameOptions(base, next) ? null : { base, values: next });
+  }
+
+  async function saveRules() {
+    if (!draft || hasUpdate || saving) return false;
+    const minutes = draft.values.cart_minutes;
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 10080) {
+      setSaveError("Укажите целое число минут от 0 до 10 080.");
+      return false;
+    }
     setSaving(true);
     try {
-      setOptions(await api.savePush(options));
-      setError("");
+      const updated = await api.savePush(draft.values, draft.base);
+      request.current++;
+      setStats(current => current && { ...current, options: updated });
+      setDraft(null);
+      setSaveError("");
       setSaved(true);
+      return true;
     } catch (e) {
-      setError(getAdminErrorMessage(e, "Не удалось сохранить настройки пушей"));
+      if (e instanceof AdminApiError && e.status === 409) void refresh();
+      setSaveError(getAdminErrorMessage(e, "Не удалось сохранить настройки пушей"));
+      return false;
     } finally {
       setSaving(false);
     }
+  }
+  useUnsavedChanges(Boolean(draft), saveRules);
+
+  async function acceptUpdate() {
+    if (!await confirmAction("Загрузить новые правила?\nНесохранённые изменения автоматических уведомлений будут потеряны.", {
+      accept: "Загрузить", cancel: "К правкам",
+    })) return;
+    setDraft(null);
+    setSaveError("");
+    setSaved(false);
   }
 
   return (
@@ -95,15 +169,16 @@ export function PushPanel() {
               {stats.failed}
             </p>
           </div>
+          <ChatPushStatus stats={stats} />
           <div className="grid gap-6 lg:grid-cols-2">
-            <form onSubmit={save} onChange={() => setSaved(false)}>
+            <form onSubmit={event => { event.preventDefault(); return saveRules(); }}>
               <fieldset disabled={saving} className="space-y-3">
                 <legend className="mb-3 text-lg font-bold">Автоматические уведомления</legend>
                 {(Object.keys(labels) as Array<keyof typeof labels>).map((name) => (
                   <label key={name} className="flex min-h-9 items-center gap-3 text-sm">
                     <input
                       type="checkbox"
-                      className="size-5"
+                      className="size-5 accent-accent-primary"
                       checked={options[name]}
                       onChange={(e) => setOptions({ ...options, [name]: e.target.checked })}
                     />
@@ -129,7 +204,15 @@ export function PushPanel() {
                   Отсчёт начинается заново при изменении корзины. Укажите 0, чтобы отключить
                   напоминания. Максимум 7 дней.
                 </p>
-                <button type="submit" className={button}>
+                {hasUpdate ? (
+                  <div role="alert" className="bg-bg-secondary space-y-3 rounded-xl p-4 text-sm font-medium">
+                    <p>Правила изменились на другом устройстве. Ваши правки остались в форме.</p>
+                    <button type="button" className={outline} onClick={() => void acceptUpdate()}>
+                      Загрузить новые правила
+                    </button>
+                  </div>
+                ) : saveError && <p role="alert" className="text-error text-sm font-medium">{saveError}</p>}
+                <button type="submit" className={button} disabled={!draft || saving || hasUpdate}>
                   {saving ? "Сохраняем…" : "Сохранить настройки пушей"}
                 </button>
                 {saved && <p role="status">Настройки сохранены</p>}
@@ -172,6 +255,14 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
   const bodyLength = Array.from(body).length;
   const disabled = sending || uploading || titleLength > 65 || bodyLength > 180 || (!stats.fcm && !stats.web) || !title.trim() || !body.trim()
     || (destination === "product" && !product);
+
+  useEffect(() => {
+    if (window.location.hash === "#campaign") {
+      const form = document.getElementById("campaign");
+      form?.focus({ preventScroll: true });
+      form?.scrollIntoView({ block: "start" });
+    }
+  }, []);
 
   function chooseDestination(value: PushCampaign["destination"]) {
     setDestination(value);
@@ -229,6 +320,7 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy.current || disabled || !title.trim() || !body.trim()) return;
+    const form = event.currentTarget;
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const test = submitter?.getAttribute("value") !== "campaign";
     if (!test && !stats.audience) return;
@@ -265,6 +357,7 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
       );
       if (test) request.current = "";
       if (!test && response.queued) {
+        form.reset();
         setTitle("");
         setBody("");
         setImage("");
@@ -283,7 +376,10 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
 
   return (
     <form
-      className="min-w-0"
+      id="campaign"
+      tabIndex={-1}
+      aria-labelledby="campaign-title"
+      className="min-w-0 rounded-xl"
       onSubmit={send}
       onChange={() => {
         request.current = "";
@@ -291,8 +387,10 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
       }}
     >
       <fieldset disabled={sending || uploading} className="min-w-0 space-y-3 text-sm">
-        <legend className="mb-3 text-lg font-bold">Рассылка покупателям</legend>
-        <p>Получат только покупатели с согласием на рассылку. Покупателей — {stats.customers}, устройств — {stats.audience}.</p>
+        <legend id="campaign-title" className="mb-1 text-lg font-bold">Рассылка покупателям</legend>
+        <p className="text-text-secondary">
+          Только с согласия на рассылку. Покупателей — {stats.customers}, устройств — {stats.audience}.
+        </p>
         <label className="block">
           Заголовок
           <input
@@ -310,6 +408,7 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
         <label className="block">
           Сообщение
           <textarea
+            rows={4}
             required
             aria-invalid={bodyLength > 180}
             className={field}
@@ -395,12 +494,13 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
             onChange={(e) => setImage(e.target.value)}
           />
         </label>
-        <label className="block">
+        <label className="border-border text-accent-primary focus-within:ring-accent-primary flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-dashed px-3 py-2 font-semibold focus-within:ring-2">
+          <ImagePlus aria-hidden size={18} className="shrink-0" />
           {uploading ? "Загрузка…" : "Загрузить фотографию до 1 МБ"}
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp"
-            className={field}
+            className="sr-only"
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
@@ -408,11 +508,21 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
             }}
           />
         </label>
-        <div className="bg-bg-secondary flex items-center gap-3 rounded-2xl p-4">
+        <MediaPicker kind="image" label="Фото из медиатеки" disabled={sending || uploading} onSelect={(url, size) => {
+          if (size > 1048576) return setResult("Для пуша выберите фотографию до 1 МБ");
+          setResult("");
+          setImage(url);
+          request.current = "";
+        }} />
+        <div className="bg-bg-secondary flex items-start gap-3 rounded-2xl p-4" role="group" aria-label="Предпросмотр">
           <div className="min-w-0 flex-1 break-words">
             <p className="text-text-secondary mb-1 text-xs">Победа · Предпросмотр</p>
-            <strong>{title || "Заголовок"}</strong>
-            <p>{body || "Сообщение"}</p>
+            <strong>{title.trim() || "Заголовок"}</strong>
+            <p className="whitespace-pre-wrap">{body.trim() || "Сообщение"}</p>
+            <p className="text-accent-primary mt-2 flex items-center gap-1 text-xs font-semibold">
+              <ArrowRight aria-hidden size={15} className="shrink-0" />
+              <span className="min-w-0">По нажатию · {product?.name || destinations[destination]}</span>
+            </p>
           </div>
           {photo && (/^https:\/\/[^\s/]+/.test(photo) || /^\/[^/]/.test(photo)) && (
             <Image
@@ -426,7 +536,7 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
             />
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <button type="submit" value="test" disabled={disabled} className={outline}>
             Проверить на себе
           </button>
@@ -439,7 +549,7 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
             Отправить рассылку
           </button>
         </div>
-        {result && <p role="status">{result}</p>}
+        {result && <p role="status" className="bg-bg-secondary rounded-xl px-4 py-3 font-semibold">{result}</p>}
       </fieldset>
     </form>
   );

@@ -34,11 +34,13 @@ export const adminPromoCodeApi = {
   getById: async (
     promoCodeId: number,
     accessToken?: string | null,
+    signal?: AbortSignal,
   ): Promise<AdminPromoCodeDetailResponse> => {
     return adminApiClient.get<AdminPromoCodeDetailResponse>(
       API_ENDPOINTS.ADMIN.PROMO_CODE_BY_ID(promoCodeId),
       undefined,
       getAuthHeaders(accessToken),
+      signal,
     );
   },
 

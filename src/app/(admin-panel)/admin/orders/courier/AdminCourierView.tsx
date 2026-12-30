@@ -1,5 +1,7 @@
 "use client";
 
+import { OrderSchedule, QueueSearch } from "../QueueSearch";
+
 import Link from "next/link";
 import { ROUTES } from "@/shared/config";
 import { DeliveryPointLink } from "@/features/address-search";
@@ -8,10 +10,11 @@ import { Pagination, useListPagination, useListRequest } from "@/shared/ui/pagin
 import { useCallback, useState, useTransition } from "react";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { useVisibleRefresh } from "@/shared/lib/hooks";
-import { Check, Phone, Truck } from "lucide-react";
+import { Check, MapPinOff, Phone, Truck, RefreshCw } from "lucide-react";
 import { adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
 import { formatPaymentStatus, toPriceFormat } from "@/shared/lib/format";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { Button } from "@/shared/ui";
 
 interface CourierOrderItem {
@@ -22,6 +25,10 @@ interface CourierOrderItem {
   customer_phone: string;
   final_price: string | number;
   created_at: string;
+  delivery_type: string;
+  items_count?: number | null;
+  delivery_date?: string | null;
+  delivery_time_slot_label?: string | null;
   payment_method?: string | null;
   payment_status?: string | null;
   address?: {
@@ -36,7 +43,7 @@ interface CourierOrderItem {
   dont_ring_doorbell?: boolean;
 }
 
-export interface ListResult { items: CourierOrderItem[]; pages: number }
+export interface ListResult { items: CourierOrderItem[]; pages: number; total: number }
 
 function AddressActions({ order }: { order: CourierOrderItem }) {
   const [photo, setPhoto] = useState("");
@@ -44,7 +51,7 @@ function AddressActions({ order }: { order: CourierOrderItem }) {
   const [busy, setBusy] = useState(false);
   const [reported, setReported] = useState(false);
   const action = async (report: boolean) => {
-    if (busy || (report && !window.confirm("Сообщить об ошибке и отправить адрес на повторную проверку?"))) return;
+    if (busy || (report && !await confirmAction("Сообщить об ошибке и отправить адрес на повторную проверку?"))) return;
     setBusy(true);
     setMessage("");
     const url = "/api/admin/orders/" + order.id;
@@ -66,8 +73,9 @@ function AddressActions({ order }: { order: CourierOrderItem }) {
   return <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold">
     {order.address?.has_photo && <button type="button" disabled={busy} className="text-accent-primary"
       onClick={() => photo ? setPhoto("") : void action(false)}>{photo ? "Скрыть фото" : "Фото подъезда"}</button>}
-    <button type="button" disabled={busy || reported} className="text-amber-800" onClick={() => void action(true)}>
-      {reported ? "Адрес отправлен на проверку" : "Ошибка в адресе"}</button>
+    <button type="button" disabled={busy || reported} className="inline-flex min-h-11 items-center gap-1.5 text-text-secondary hover:text-accent-primary disabled:opacity-70" onClick={() => void action(true)}>
+      {reported ? <Check size={15} /> : <MapPinOff size={15} />}
+      {reported ? "Адрес отправлен на проверку" : "Сообщить об ошибке в адресе"}</button>
     {message && <p className="text-rose-700" role="alert">{message}</p>}
     {photo && <div role="img" aria-label="Фото подъезда"
       className="h-64 w-full rounded-xl bg-contain bg-center bg-no-repeat" style={{ backgroundImage: "url(" + photo + ")" }} />}
@@ -77,7 +85,10 @@ function AddressActions({ order }: { order: CourierOrderItem }) {
 export default function AdminCourierView({ initialData, orderId }: { initialData: ListResult | null; orderId: number | undefined }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [orders, setOrders] = useState<CourierOrderItem[] | null>(initialData?.items ?? null);
-  const { page, setPage, limit, changeLimit } = useListPagination();
+  const { page, setPage, limit, changeLimit, searchParams } = useListPagination();
+  const [query, setQuery] = useState(() => orderId ? "" : (searchParams.get("q") ?? "").trim().slice(0, 100));
+  const q = query.trim();
+  const [total, setTotal] = useState(initialData?.total);
   const [pages, setPages] = useState(initialData?.pages ?? 0);
   const [isLoading, setIsLoading] = useState(!initialData);
   const [isPending, startTransition] = useTransition();
@@ -88,6 +99,13 @@ export default function AdminCourierView({ initialData, orderId }: { initialData
     current.payment_method === handover.payment_method && current.payment_status === handover.payment_status &&
     Number(current.final_price) === Number(handover.final_price);
 
+  const search = (value: string) => {
+    setQuery(value);
+    if (q === value.trim()) return;
+    setPage(1, { q: value.trim() });
+    setIsLoading(true);
+  };
+
   const loadQueue = useCallback(async (signal?: AbortSignal, background = false) => {
     const token = getStoredAdminAccessToken();
     if (!token) return;
@@ -96,10 +114,11 @@ export default function AdminCourierView({ initialData, orderId }: { initialData
       setErrorMessage(null);
     }
     try {
-      const data = await adminApiClient.get<ListResult>("/api/admin/orders/courier/queue", { page, limit, order_id: orderId }, {
+      const data = await adminApiClient.get<ListResult>("/api/admin/orders/courier/queue", { page, limit, order_id: orderId, q: q || undefined }, {
         Authorization: `Bearer ${token}`,
       }, signal);
       if (!signal?.aborted && token === getStoredAdminAccessToken()) {
+        setTotal(data.total);
         setPages(data.pages);
         if (page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
         else setOrders(data.items);
@@ -112,9 +131,9 @@ export default function AdminCourierView({ initialData, orderId }: { initialData
     } finally {
       if (!background && !signal?.aborted) setIsLoading(false);
     }
-  }, [page, limit, setPage, orderId]);
+  }, [page, limit, setPage, orderId, q]);
 
-  useListRequest(loadQueue, !!initialData);
+  useListRequest(loadQueue, !!initialData, q ? 260 : 0);
 
   const refreshFailed = useVisibleRefresh((signal) => loadQueue(signal, true), !isPending && !isLoading && !errorMessage, 15_000, "staff-orders");
 
@@ -154,18 +173,23 @@ export default function AdminCourierView({ initialData, orderId }: { initialData
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="shift-list space-y-4">
+      <div className="shift-list-head flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Мой маршрут</h1>
-          <p className="text-xs text-slate-500">Заказы, готовые к погрузке и доставке покупателям</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Мой маршрут</h1>
+            {total != null && !errorMessage && <span className="shift-count" role="status" aria-label={`Заказов в очереди ${total}`}>{total}</span>}
+          </div>
+          <p className="mt-1 hidden text-sm text-text-secondary lg:block">Заказы, готовые к погрузке и доставке покупателям</p>
         </div>
         {!errorMessage && (
           <Button variant="secondary" disabled={isLoading || isPending} onClick={() => void loadQueue()}>
-            Обновить очередь
+            <RefreshCw className="lg:hidden" size={19} aria-hidden="true" />
+            <span className="max-lg:sr-only">Обновить очередь</span>
           </Button>
         )}
       </div>
+      {!orderId && <QueueSearch value={query} onChange={search} disabled={isPending} />}
       {orderId && <Link className="text-accent-primary inline-flex min-h-11 items-center text-sm font-semibold" href={ROUTES.ADMIN_ORDERS_COURIER}>Показать всю очередь</Link>}
       {refreshFailed && !errorMessage && <p role="status" className="text-sm text-amber-800">Не удалось обновить очередь. Повторим автоматически.</p>}
 
@@ -175,7 +199,7 @@ export default function AdminCourierView({ initialData, orderId }: { initialData
       </div> : null}
       {isLoading ? <p role="status" className="sr-only">Загрузка очереди…</p> : null}
 
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs divide-y divide-slate-100">
+      <div className="shift-queue" aria-busy={isLoading || isPending}>
         {orders?.length ? (
           orders.map((o) => (
             <article key={o.id} className="flex flex-col items-stretch gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -192,7 +216,8 @@ export default function AdminCourierView({ initialData, orderId }: { initialData
                     {["in_delivery", "delivering"].includes(o.status) ? "В пути к клиенту" : "Готов к доставке"}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 mt-1">
+                <OrderSchedule order={o} />
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-text-secondary">
                   <span>{o.customer_name}</span>
                   <a href={`tel:${o.customer_phone}`} className="flex min-h-11 items-center gap-2 rounded-xl bg-accent-light px-3 text-sm font-bold text-accent-primary">
                     <Phone size={16} /> {formatPhoneMask(o.customer_phone)}
@@ -233,8 +258,8 @@ export default function AdminCourierView({ initialData, orderId }: { initialData
             </article>
           ))
         ) : isLoading && !orders ? null : (
-          <div className="py-12 text-center text-xs text-slate-400">
-            {errorMessage ? "Данные очереди недоступны" : orderId ? "Заказ из уведомления больше не в вашей очереди." : "Все заказы доставлены!"}
+          <div className="py-12 text-center text-sm text-text-secondary" role="status">
+            {errorMessage ? "Данные очереди недоступны" : orderId ? "Заказ больше не в вашей очереди." : q ? "Таких заказов нет. Проверьте номер или имя." : "Все заказы доставлены!"}
           </div>
         )}
       </div>

@@ -173,6 +173,7 @@ export const API_ENDPOINTS = {
   },
   ORDER: {
     CREATE: "/api/orders",
+    SUBMISSION: "/api/orders/submission",
     MY: "/api/orders/my",
     BY_ID: (orderId: number): string => `/api/orders/${orderId}`,
     CANCEL: (orderId: number): string => `/api/orders/${orderId}/cancel`,
@@ -183,6 +184,7 @@ export const API_ENDPOINTS = {
   },
   BANNER: {
     LIST: "/api/banners",
+    CLICK: (bannerId: number): string => `/api/banners/${bannerId}/clicks`,
     ADMIN_LIST: "/api/admin/banners",
     CREATE: "/api/admin/banners",
     BY_ID: (bannerId: number): string => `/api/admin/banners/${bannerId}`,
@@ -195,6 +197,8 @@ export const API_ENDPOINTS = {
   FEEDBACK: {
     SUBMIT: "/api/feedback",
     PROFILE: "/api/profile/feedback",
+    ATTACHMENT: (scope: "profile" | "admin", ticket: number, file: number): string =>
+      `/api/${scope}/feedback/${ticket}/attachments/${file}`,
     ADMIN_LIST: "/api/admin/feedback",
     UPDATE_STATUS: (feedbackId: number): string => `/api/admin/feedback/${feedbackId}/status`,
   },

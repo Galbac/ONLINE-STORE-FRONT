@@ -63,6 +63,7 @@ for (const stage of ['permission', 'register', 'ready', 'getSubscription', 'subs
       await context.route('**/api/notifications?*', route => route.fulfill({ json: { items: [], total: 0, unread_count: 0, limit: 20, page: 1, pages: 0 } }));
       await page.clock.install();
       await page.goto('/profile/notifications');
+      await page.locator('main').getByRole('button', { name: 'Настройки', exact: true }).click();
       await page.waitForLoadState('networkidle');
       const connect = page.locator('section[aria-labelledby="push-banner-heading"]').getByRole('button', {
         name: stage === 'permission' ? 'Включить уведомления' : 'Завершить подключение', exact: true,

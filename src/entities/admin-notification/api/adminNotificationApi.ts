@@ -10,8 +10,10 @@ import type {
 
 export const adminNotificationApi = {
   getPush: () => adminApiClient.get<PushDashboard>(API_ENDPOINTS.ADMIN.NOTIFICATION_PUSH),
-  savePush: (data: PushOptions) =>
-    adminApiClient.patch<PushOptions, PushOptions>(API_ENDPOINTS.ADMIN.NOTIFICATION_PUSH, data),
+  savePush: (data: PushOptions, expected: PushOptions) =>
+    adminApiClient.patch<PushOptions & { expected_options: PushOptions }, PushOptions>(
+      API_ENDPOINTS.ADMIN.NOTIFICATION_PUSH, { ...data, expected_options: expected },
+    ),
   sendPush: (data: PushCampaign, mode: "test" | "campaign") =>
     adminApiClient.post<PushCampaign, { queued: number; image: string | null }>(
       API_ENDPOINTS.ADMIN.NOTIFICATION_PUSH + "/" + mode, data,

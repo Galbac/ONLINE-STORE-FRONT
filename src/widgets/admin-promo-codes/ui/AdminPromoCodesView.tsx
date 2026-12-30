@@ -1,5 +1,7 @@
 "use client";
 
+import { OfferStatus, useOfferStatus } from "@/shared/ui/OfferStatus";
+
 import { AdminRowSummary } from "@/shared/ui/admin-table-cell/AdminRowSummary";
 import { PaginationFooter } from "@/shared/ui/pagination";
 import { DeletePromoButton } from "./DeletePromoButton";
@@ -12,6 +14,7 @@ import type {
   AdminPromoCodeListResponse,
 } from "@/entities/admin-promo-code";
 import { ROUTES } from "@/shared/config";
+import { toPriceFormat } from "@/shared/lib/format";
 
 export interface AdminPromoCodeFilters {
   is_active: string;
@@ -29,9 +32,12 @@ interface AdminPromoCodesViewProps {
 export const AdminPromoCodesView = ({ canDelete, filters, promoCodes }: AdminPromoCodesViewProps) => {
   return (
     <div className="space-y-3 md:space-y-6">
-      <section className="flex flex-wrap items-start justify-between gap-4">
+      <section className="shift-list-head flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Промокоды</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Промокоды</h1>
+            <small role="status" className="shift-count" aria-label={`Найдено промокодов ${promoCodes.total}`}>{promoCodes.total.toLocaleString("ru-RU")}</small>
+          </div>
           <p className="text-text-secondary mt-2 hidden md:block">
             Коды, ограничения, лимиты использования и статистика применений.
           </p>
@@ -44,12 +50,6 @@ export const AdminPromoCodesView = ({ canDelete, filters, promoCodes }: AdminPro
           <Plus size={18} />
           Создать
         </Link>
-      </section>
-
-      <section className="hidden gap-4 md:grid md:grid-cols-3">
-        <SummaryCard label="Всего найдено" value={promoCodes.total.toLocaleString("ru-RU")} />
-        <SummaryCard label="На странице" value={promoCodes.items.length.toLocaleString("ru-RU")} />
-        <SummaryCard label="Страниц" value={(promoCodes.pages || 1).toLocaleString("ru-RU")} />
       </section>
 
       <PromoCodeFilters filters={filters} />
@@ -129,10 +129,12 @@ const PromoCodeFilters = ({ filters }: { filters: AdminPromoCodeFilters }) => {
 };
 
 const PromoCodeRow = ({ promoCode, canDelete }: { promoCode: AdminPromoCodeListItemResponse; canDelete: boolean }) => {
+  const status = useOfferStatus(promoCode);
+
   return (
     <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
       <AdminRowSummary title={promoCode.code} href={ROUTES.ADMIN_PROMO_CODE_EDIT(promoCode.id)}>
-        {formatDiscountValue(promoCode.discount_type, promoCode.discount_value)} · {promoCode.is_active ? "Активен" : "Неактивен"} · Применений {promoCode.usage_count}
+        {formatDiscountValue(promoCode.discount_type, promoCode.discount_value)} · {status} · Применений {promoCode.usage_count}
       </AdminRowSummary>
       <TableCell className="@max-5xl:col-span-2">
         <Link
@@ -148,7 +150,7 @@ const PromoCodeRow = ({ promoCode, canDelete }: { promoCode: AdminPromoCodeListI
       <TableCell label="Скидка">
         {formatDiscountValue(promoCode.discount_type, promoCode.discount_value)}
       </TableCell>
-      <TableCell label="Мин. заказ">{promoCode.min_order_amount ? `${promoCode.min_order_amount} ₽` : "-"}</TableCell>
+      <TableCell label="Мин. заказ">{promoCode.min_order_amount ? toPriceFormat(promoCode.min_order_amount) : "—"}</TableCell>
       <TableCell label="Лимиты">
         <p>Всего: {formatLimit(promoCode.usage_limit)}</p>
         <p className="text-text-muted mt-1 text-xs">
@@ -157,8 +159,8 @@ const PromoCodeRow = ({ promoCode, canDelete }: { promoCode: AdminPromoCodeListI
       </TableCell>
       <TableCell label="Использований">{promoCode.usage_count.toLocaleString("ru-RU")}</TableCell>
       <TableCell label="Активность">
-        <StatusPill active={promoCode.is_active} falseLabel="Неактивен" trueLabel="Активен" />
-        {promoCode.show_in_app && <p className="mt-1 text-xs font-semibold text-emerald-700">Купон в приложении</p>}
+        <OfferStatus status={status} />
+        {promoCode.show_in_app && status === "Действует" && <p className="mt-1 text-xs font-semibold text-emerald-700">Купон в приложении</p>}
       </TableCell>
       <TableCell label="Период">
         <p>{formatNullableDate(promoCode.starts_at)}</p>
@@ -176,15 +178,6 @@ const PromoCodeRow = ({ promoCode, canDelete }: { promoCode: AdminPromoCodeListI
         {canDelete && <DeletePromoButton id={promoCode.id} code={promoCode.code} />}
       </TableCell>
     </tr>
-  );
-};
-
-const SummaryCard = ({ label, value }: { label: string; value: string }) => {
-  return (
-    <article className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-      <p className="text-text-secondary text-sm">{label}</p>
-      <p className="text-text-primary mt-2 text-2xl font-bold">{value}</p>
-    </article>
   );
 };
 
@@ -210,28 +203,6 @@ const FilterSelect = ({ children, defaultValue, label, name }: FilterSelectProps
   );
 };
 
-const StatusPill = ({
-  active,
-  falseLabel,
-  trueLabel,
-}: {
-  active: boolean;
-  falseLabel: string;
-  trueLabel: string;
-}) => {
-  return (
-    <span
-      className={
-        active
-          ? "text-success inline-flex rounded-lg bg-green-50 px-2.5 py-1 text-xs font-bold"
-          : "text-error inline-flex rounded-lg bg-red-50 px-2.5 py-1 text-xs font-bold"
-      }
-    >
-      {active ? trueLabel : falseLabel}
-    </span>
-  );
-};
-
 const TableHeader = ({ children }: { children?: ReactNode }) => {
   return <th className="px-4 py-3 font-bold">{children}</th>;
 };
@@ -242,7 +213,7 @@ const formatLimit = (value?: number | null): string => {
 };
 
 const formatDiscountValue = (discountType: string, value: string): string => {
-  return discountType === "percent" ? `${value}%` : `${value} ₽`;
+  return discountType === "percent" ? `${Number(value).toLocaleString("ru-RU")}%` : toPriceFormat(value);
 };
 
 const formatNullableDate = (value?: string | null): string => {

@@ -53,8 +53,26 @@ test('category tree and product, discount and promo choices include records beyo
     }
     for (const route of ['/admin/discounts/create', '/admin/promo-codes/create']) {
       await page.goto(route);
-      await expect(page.locator(`select[name=product_ids] option[value="${product.id}"]`)).toHaveCount(1);
-      await expect(page.locator(`select[name=category_ids] option[value="${category.id}"]`)).toHaveCount(1);
+      const picker = page.getByRole('dialog');
+      for (const [field, item] of [['product_ids', product], ['category_ids', category]] as const) {
+        if (field === 'category_ids' && route.includes('discounts')) {
+          await page.locator('select[name=type]').selectOption('category');
+        }
+        await page.locator(`[data-offer-target="${field}"]`).click();
+        const query = item.name.slice(0, 80);
+        const found = page.waitForResponse(response => {
+          const url = new URL(response.url());
+          return url.pathname === (field === 'product_ids' ? '/api/admin/products' : '/api/admin/categories')
+            && url.searchParams.get('q') === query.trim();
+        });
+        await picker.getByRole('searchbox').fill(query);
+        expect((await found).status()).toBe(200);
+        const choice = picker.locator(`input[type=checkbox][value="${item.id}"]`);
+        await expect(choice).toBeVisible();
+        await choice.check();
+        await picker.getByRole('button', { name: /Готово · 1/ }).click();
+        await expect(page.locator(`input[name=${field}][value="${item.id}"]`)).toHaveCount(1);
+      }
     }
     expect(consoleErrors.errors).toEqual([]);
   } finally {

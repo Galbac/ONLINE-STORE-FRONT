@@ -5,8 +5,8 @@ export async function openAdminSection(page: Page, title: string) {
     has: page.locator('summary').and(page.getByText(title, { exact: true })),
   });
   await expect(section).toHaveCount(1);
-  if (await section.locator('summary:visible').count() && await section.getAttribute('open') === null) {
-    await section.locator('summary').click();
+  if (await section.locator(':scope > summary:visible').count() && await section.getAttribute('open') === null) {
+    await section.locator(':scope > summary').click();
   }
   await expect(section).toHaveJSProperty('open', true);
   return section;
@@ -29,4 +29,13 @@ export async function openOrderCancellation(page: Page) {
   await expect(details).toBeVisible();
   if (await details.getAttribute('open') === null) await details.locator('summary').click();
   await expect(details.getByRole('button', { name: 'Отменить заказ', exact: true })).toBeEnabled();
+}
+
+export async function confirmOrderCancellation(page: Page, notify?: boolean) {
+  const dialog = page.getByRole('dialog', { name: /^Отменить заказ №/ });
+  await expect(dialog).toContainText('Товары вернутся в продажу.');
+  if (notify !== undefined) {
+    await expect(dialog).toContainText(notify ? 'Покупателю отправим уведомление.' : 'Уведомление покупателю отключено.');
+  }
+  await dialog.getByRole('button', { name: 'Отменить заказ', exact: true }).click();
 }

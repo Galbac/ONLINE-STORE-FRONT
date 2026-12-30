@@ -1,7 +1,15 @@
 import { adminApiClient, API_ENDPOINTS } from "@/shared/api";
-import type { AdminSettingsPayload, AdminSettingsResponse } from "../types";
+import type { AppRelease, AppStore, AdminSettingsPayload, AdminSettingsResponse } from "../types";
 
 export const adminSettingsApi = {
+  releases: () => adminApiClient.get<{ items: AppRelease[] }>(
+    API_ENDPOINTS.ADMIN.SETTINGS + "/updates",
+  ),
+  saveRelease: (store: AppStore, data: Pick<AppRelease, "revision" | "policy"> & { confirmed_build?: number }) =>
+    adminApiClient.patch<typeof data, { items: AppRelease[] }>(
+      API_ENDPOINTS.ADMIN.SETTINGS + "/updates/" + store, data,
+    ),
+
   get: async (accessToken?: string | null): Promise<AdminSettingsResponse> => {
     return adminApiClient.get<AdminSettingsResponse>(
       API_ENDPOINTS.ADMIN.SETTINGS,

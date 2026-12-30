@@ -21,6 +21,7 @@ export default async function Page({ searchParams }: ListPageProps) {
     adminAuthApi.getMe(accessToken),
     loadAdminList<AdminUploadListResponse>(API_ENDPOINTS.ADMIN.UPLOADS, searchParams, (params) => ({
       entity_type: params.get("entity_type") || undefined,
+      kind: ["image", "video"].includes(params.get("kind") ?? "") ? params.get("kind") ?? undefined : undefined,
       q: params.get("q")?.slice(0, 255).trim() || undefined,
     })),
   ]);

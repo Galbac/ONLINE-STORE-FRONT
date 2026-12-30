@@ -124,7 +124,7 @@ export const AppProviders = ({ children }: AppProvidersProps) => {
           {!isAdminRoute && <BottomNav />}
           <ScrollRestorationKeeper />
           {!isAdminRoute && <CartDrawer />}
-          <CookieBanner isAdmin={isAdminRoute} />
+          {!isAdminRoute && <CookieBanner />}
           {!isAdminRoute && <NotificationSoundMonitor />}
           {mounted && (
             <>

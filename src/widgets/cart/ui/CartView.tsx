@@ -23,6 +23,7 @@ import {
   getDecreasedQuantity,
   getStockLimit,
   StockLimitNotice,
+  CartMinimum,
   useCartStore,
   type CartItemResponse,
   type CartResponse,
@@ -94,6 +95,7 @@ export const CartView = ({ initialCart, couponId }: CartViewProps) => {
     cart.items.map(item => [item.product_id, item.quantity, item.is_available]),
   ]);
   useEffect(() => { setPromoMessage(null); }, [promoBasis]);
+  const minimum = useStoreSettings((state) => state.settings?.min_order_amount);
   const promoEnabled = useStoreSettings((state) => state.settings?.promo_codes_enabled ?? false);
   const [isPending] = useTransition();
 
@@ -165,7 +167,7 @@ export const CartView = ({ initialCart, couponId }: CartViewProps) => {
           aria-label="Навигация"
           className="mb-6 flex flex-wrap items-center gap-2 text-xs text-slate-500 sm:text-sm"
         >
-          <Link className="transition-colors hover:text-emerald-700" href={ROUTES.HOME}>
+          <Link className="transition-colors hover:text-emerald-700" href={ROUTES.HOME} prefetch={false}>
             Главная
           </Link>
           <span>/</span>
@@ -212,11 +214,12 @@ export const CartView = ({ initialCart, couponId }: CartViewProps) => {
           <div className="grid min-w-0 grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_390px] xl:items-start">
             {/* Левая колонка: Прогресс-бар + Список товаров + Промокод */}
             <div className="min-w-0 space-y-6">
-              {/* Прогресс-бар бесплатной доставки */}
-              <FreeDeliveryProgressBar
-                finalPrice={Number(summary.final_price || cart.final_price || 0)}
-                threshold={freeDeliveryThreshold}
-              />
+              <CartMinimum cart={cart} minimum={minimum}>
+                <FreeDeliveryProgressBar
+                  finalPrice={Number(summary.final_price ?? cart.final_price ?? 0)}
+                  threshold={freeDeliveryThreshold}
+                />
+              </CartMinimum>
 
               {/* Список позиций корзины */}
               <section aria-label="Товары в корзине" className="space-y-4">
@@ -261,9 +264,13 @@ export const CartView = ({ initialCart, couponId }: CartViewProps) => {
                   {couponHint && <p role="status" className="mb-3 text-sm font-semibold text-emerald-800 [overflow-wrap:anywhere]">{couponHint}</p>}
                   {cart.promo_code_invalid ? (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-950">
-                      <p role="status">Промокод больше не действует. Итог пересчитан без него.</p>
+                      <p role="status">
+                        {cart.promo_code_issue ?? "Промокод больше не действует. Итог пересчитан без него."}{" "}
+                        Чтобы оформить заказ без скидки, удалите код.
+                      </p>
                       <button
                         type="button"
+                        id="remove-invalid-promo"
                         disabled={isBusy}
                         onClick={handleRemovePromo}
                         className="min-h-11 cursor-pointer text-left text-sm font-bold text-rose-700 hover:underline"
@@ -337,6 +344,7 @@ export const CartView = ({ initialCart, couponId }: CartViewProps) => {
               <OrderSummaryCard
                 summary={summary}
                 isBusy={isBusy || !hasAvailableItems}
+                invalidPromo={Boolean(cart.promo_code_invalid)}
               />
               <div className="hidden xl:block">
                 <BenefitsPanel />
@@ -355,20 +363,24 @@ export const CartView = ({ initialCart, couponId }: CartViewProps) => {
                   {toPriceFormat(summary.final_price)}
                 </p>
               </div>
-              <Link
-                href={ROUTES.CHECKOUT}
-                prefetch={false}
-                className={cn(
-                  "inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition hover:bg-emerald-700 active:scale-95",
-                  (isBusy || !hasAvailableItems) && "pointer-events-none opacity-50",
-                )}
-                aria-disabled={isBusy || !hasAvailableItems}
-                tabIndex={isBusy || !hasAvailableItems ? -1 : undefined}
-                aria-label="Перейти к оформлению заказа"
-              >
-                <span>{hasAvailableItems ? "Оформить заказ" : "Нет в наличии"}</span>
-                <ArrowRight size={16} />
-              </Link>
+              {cart.promo_code_invalid && hasAvailableItems ? (
+                <ReviewPromo disabled={isBusy} />
+              ) : (
+                <Link
+                  href={ROUTES.CHECKOUT}
+                  prefetch={false}
+                  className={cn(
+                    "inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition hover:bg-emerald-700 active:scale-95",
+                    (isBusy || !hasAvailableItems) && "pointer-events-none opacity-50",
+                  )}
+                  aria-disabled={isBusy || !hasAvailableItems}
+                  tabIndex={isBusy || !hasAvailableItems ? -1 : undefined}
+                  aria-label="Перейти к оформлению заказа"
+                >
+                  <span>{hasAvailableItems ? "Оформить заказ" : "Нет в наличии"}</span>
+                  <ArrowRight size={16} />
+                </Link>
+              )}
             </div>
           </div>
         ) : (
@@ -640,9 +652,28 @@ const FreeDeliveryProgressBar = ({
 interface OrderSummaryCardProps {
   summary: CartSummaryResponse;
   isBusy: boolean;
+  invalidPromo: boolean;
 }
 
-const OrderSummaryCard = ({ isBusy, summary }: OrderSummaryCardProps) => {
+const ReviewPromo = ({ desktop = false, disabled }: { desktop?: boolean; disabled: boolean }) => (
+  <button
+    type="button"
+    disabled={disabled}
+    className={cn(
+      "min-h-11 cursor-pointer items-center justify-center rounded-xl bg-amber-100 px-4 text-sm font-bold text-amber-950 hover:bg-amber-200 disabled:opacity-50",
+      desktop ? "mt-6 hidden w-full xl:flex" : "inline-flex",
+    )}
+    onClick={() => {
+      const remove = document.getElementById("remove-invalid-promo");
+      remove?.focus({ preventScroll: true });
+      remove?.scrollIntoView({ block: "center" });
+    }}
+  >
+    Проверить промокод
+  </button>
+);
+
+const OrderSummaryCard = ({ isBusy, summary, invalidPromo }: OrderSummaryCardProps) => {
   const savings = Number(summary.discount_amount || 0) + Number(summary.promo_discount_amount || 0);
 
   return (
@@ -710,17 +741,23 @@ const OrderSummaryCard = ({ isBusy, summary }: OrderSummaryCardProps) => {
       )}
 
       {/* Большая кнопка оформления заказа min-h-[52px] */}
-      <Link
-        href={ROUTES.CHECKOUT}
-        prefetch={false}
-        className={cn(
-          "mt-6 hidden min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-base font-extrabold text-white shadow-md shadow-emerald-700/20 transition-all hover:scale-[1.01] hover:bg-emerald-700 active:scale-[0.98] xl:flex",
-          isBusy && "pointer-events-none opacity-50",
-        )}
-      >
-        <span>Перейти к оформлению</span>
-        <ArrowRight size={18} />
-      </Link>
+      {invalidPromo ? (
+        <ReviewPromo desktop disabled={isBusy} />
+      ) : (
+        <Link
+          href={ROUTES.CHECKOUT}
+          prefetch={false}
+          aria-disabled={isBusy}
+          tabIndex={isBusy ? -1 : undefined}
+          className={cn(
+            "mt-6 hidden min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 text-base font-extrabold text-white shadow-md shadow-emerald-700/20 transition-all hover:scale-[1.01] hover:bg-emerald-700 active:scale-[0.98] xl:flex",
+            isBusy && "pointer-events-none opacity-50",
+          )}
+        >
+          <span>Перейти к оформлению</span>
+          <ArrowRight size={18} />
+        </Link>
+      )}
     </section>
   );
 };

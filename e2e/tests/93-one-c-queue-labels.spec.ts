@@ -1,4 +1,4 @@
-import { openOrderPane, openOrderCancellation } from '../helpers/admin-section';
+import { confirmOrderCancellation, openOrderPane, openOrderCancellation } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -73,6 +73,7 @@ test('admin order shows readable synchronization queue states without narrow-car
       await openOrderCancellation(page);
       const cancelled = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/admin/orders/${order.id}/cancel`);
       await page.getByRole('button', { name: 'Отменить заказ', exact: true }).click();
+      await confirmOrderCancellation(page);
       expect((await cancelled).status()).toBe(200);
       await verify('pending_cancel', 'Ожидает передачи отмены');
       orderId = undefined;

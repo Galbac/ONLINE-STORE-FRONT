@@ -1,12 +1,13 @@
 "use client";
 
+import { decimalInputProps } from "@/shared/lib/decimal-input";
+import { OfferTargets, type OfferItem } from "@/features/offer-targets";
 import { AdminSection } from "@/shared/ui/AdminSection";
+import { offerDateInput, offerDatePayload } from "@/shared/lib/admin-offer-time";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Save } from "lucide-react";
-import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
-import type { AdminProductListItemResponse } from "@/entities/admin-product";
 import {
   adminPromoCodeApi,
   type AdminPromoCodeDetailResponse,
@@ -17,8 +18,6 @@ import { getAdminErrorMessage } from "@/shared/api";
 import { AdminApiError } from "@/shared/api/adminClient";
 
 interface AdminPromoCodeFormViewProps {
-  categories: AdminCategoryListItemResponse[];
-  products: AdminProductListItemResponse[];
   promoCode?: AdminPromoCodeDetailResponse;
 }
 
@@ -42,8 +41,6 @@ const validatePromoCode = (payload: AdminPromoCodePayload): string | null => {
 };
 
 export const AdminPromoCodeFormView = ({
-  categories,
-  products,
   promoCode,
 }: AdminPromoCodeFormViewProps) => {
   const changes = useFormChanges(promoCode);
@@ -52,18 +49,13 @@ export const AdminPromoCodeFormView = ({
   const [error, setError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const [selectedProductIds, setSelectedProductIds] = useState(
-    () => new Set((promoCode?.products ?? []).map((product) => product.id)),
-  );
-
-  const [selectedCategoryIds, setSelectedCategoryIds] = useState(
-    () => new Set((promoCode?.categories ?? []).map((category) => category.id)),
-  );
+  const [selectedProducts, setSelectedProducts] = useState<OfferItem[]>(promoCode?.products ?? []);
+  const [selectedCategories, setSelectedCategories] = useState<OfferItem[]>(promoCode?.categories ?? []);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>, leaving: boolean) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
-    const payload = createPromoCodePayload(formData, promoCode?.show_in_app);
+    const payload = createPromoCodePayload(formData, promoCode);
 
     const validationMessage = validatePromoCode(payload);
     setValidationError(validationMessage);
@@ -95,19 +87,23 @@ export const AdminPromoCodeFormView = ({
 
   return (
     <div className="space-y-6">
-      <section>
-        <Link
-      prefetch={false}
-          className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
-          href={ROUTES.ADMIN_PROMO_CODES}
-        >
-          <ArrowLeft size={16} />
-          Промокоды
-        </Link>
-        <h1 className="text-text-primary mt-3 text-2xl font-bold sm:text-3xl">
-          {isEditMode ? "Редактирование промокода" : "Создание промокода"}
-        </h1>
-      </section>
+      {isEditMode ? (
+        <h2 id="promo-editor" tabIndex={-1} className="text-text-primary scroll-mt-24 text-2xl font-bold">
+          Редактирование промокода
+        </h2>
+      ) : (
+        <section className="shift-list-head shift-record-head">
+          <Link
+            prefetch={false}
+            className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
+            href={ROUTES.ADMIN_PROMO_CODES}
+          >
+            <ArrowLeft size={16} />
+            Промокоды
+          </Link>
+          <h1 className="text-text-primary mt-3 text-2xl font-bold sm:text-3xl">Создание промокода</h1>
+        </section>
+      )}
 
       {validationError || error ? <Alert tone="error">{validationError ?? error}</Alert> : null}
 
@@ -117,7 +113,7 @@ export const AdminPromoCodeFormView = ({
         onChange={event => {
           changes.bindings.onChange();
           if (validationError) {
-            const payload = createPromoCodePayload(new FormData(event.currentTarget), promoCode?.show_in_app);
+            const payload = createPromoCodePayload(new FormData(event.currentTarget), promoCode);
             setValidationError(validatePromoCode(payload));
           }
         }}
@@ -182,14 +178,14 @@ export const AdminPromoCodeFormView = ({
                   type="number"
                 />
                 <Input
-                  defaultValue={toDateTimeLocalValue(promoCode?.starts_at)}
-                  label="Дата начала"
+                  defaultValue={offerDateInput(promoCode?.starts_at)}
+                  label="Дата начала · МСК"
                   name="starts_at"
                   type="datetime-local"
                 />
                 <Input
-                  defaultValue={toDateTimeLocalValue(promoCode?.ends_at)}
-                  label="Дата окончания"
+                  defaultValue={offerDateInput(promoCode?.ends_at)}
+                  label="Дата окончания · МСК"
                   name="ends_at"
                   type="datetime-local"
                 />
@@ -223,36 +219,31 @@ export const AdminPromoCodeFormView = ({
               </label>
             </Card>
 
-            <Card title="Ограничения по товарам">
-              <MultiSelect
-                name="product_ids"
-                onSelectionChange={setSelectedProductIds}
-                options={products.map((product) => ({
-                  id: product.id,
-                  label: `${product.name} · ${product.price} ₽`,
-                  selected: selectedProductIds.has(product.id),
-                }))}
-              />
-            </Card>
-
-            <Card title="Ограничения по категориям">
-              <MultiSelect
-                name="category_ids"
-                onSelectionChange={setSelectedCategoryIds}
-                options={categories.map((category) => ({
-                  id: category.id,
-                  label: category.name,
-                  selected: selectedCategoryIds.has(category.id),
-                }))}
-              />
+            <Card initiallyOpen title="Условия по товарам">
+              <p className="text-text-secondary text-sm">
+                Без ограничений промокод подходит для всей корзины. Если выбрать и товары, и категории,
+                в корзине нужна хотя бы одна позиция из каждой группы.
+              </p>
+              <OfferTargets name="product_ids" selected={selectedProducts}
+                onChange={items => {
+                  setSelectedProducts(items);
+                  changes.bindings.onChange();
+                  setError(null);
+                }} />
+              <OfferTargets name="category_ids" selected={selectedCategories}
+                onChange={items => {
+                  setSelectedCategories(items);
+                  changes.bindings.onChange();
+                  setError(null);
+                }} />
             </Card>
           </div>
 
           <div className="space-y-6">
             <Card title="Сводка">
               <div className="space-y-3">
-                <DetailRow label="Выбрано товаров" value={selectedProductIds.size.toLocaleString("ru-RU")} />
-                <DetailRow label="Выбрано категорий" value={selectedCategoryIds.size.toLocaleString("ru-RU")} />
+                <DetailRow label="Выбрано товаров" value={selectedProducts.length.toLocaleString("ru-RU")} />
+                <DetailRow label="Выбрано категорий" value={selectedCategories.length.toLocaleString("ru-RU")} />
                 {promoCode ? (
                   <>
                     <DetailRow label="Номер" value={String(promoCode.id)} />
@@ -262,62 +253,29 @@ export const AdminPromoCodeFormView = ({
               </div>
             </Card>
 
-            <Card initiallyOpen title="Сохранение">
+            <div className="shift-product-part lg:sticky lg:top-24">
+              <h2 className="mb-5 hidden text-xl font-bold lg:block">Сохранение</h2>
               <button
                 className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
                 disabled={(isEditMode && !changes.changed) || isPending}
+                data-quick-save
                 type="submit"
               >
                 <Save size={16} />
-                {isEditMode ? "Сохранить" : "Создать промокод"}
+                {isPending ? "Сохраняем…" : isEditMode ? "Сохранить" : "Создать промокод"}
               </button>
               <Link
-      prefetch={false}
+                prefetch={false}
                 className="border-border hover:bg-bg-hover mt-3 inline-flex h-11 w-full items-center justify-center rounded-lg border px-4 text-sm font-bold transition"
                 href={ROUTES.ADMIN_PROMO_CODES}
               >
                 Отмена
               </Link>
-            </Card>
+            </div>
           </div>
         </section>
       </form>
     </div>
-  );
-};
-
-const MultiSelect = ({
-  name,
-  onSelectionChange,
-  options,
-}: {
-  name: string;
-  onSelectionChange: (ids: Set<number>) => void;
-  options: Array<{
-    id: number;
-    label: string;
-    selected: boolean;
-  }>;
-}) => {
-  if (options.length === 0) {
-    return <p className="text-text-secondary">Нет данных.</p>;
-  }
-
-  return (
-    <select
-      className="border-border focus:border-accent-primary bg-bg-primary min-h-48 w-full rounded-lg border px-3 py-2 text-sm transition outline-none"
-      value={options.filter((option) => option.selected).map((option) => String(option.id))}
-      onChange={(event) => onSelectionChange(new Set(Array.from(event.currentTarget.selectedOptions, (option) => Number(option.value))))}
-      multiple
-      aria-label={name === "product_ids" ? "Товары промокода" : "Категории промокода"}
-      name={name}
-    >
-      {options.map((option) => (
-        <option key={option.id} value={option.id}>
-          {option.label}
-        </option>
-      ))}
-    </select>
   );
 };
 
@@ -364,8 +322,7 @@ const Input = ({
         maxLength={name === "code" ? 50 : undefined}
         name={name}
         required={required}
-        step={step}
-        type={type}
+        {...(step === "0.01" ? decimalInputProps() : { step, type })}
       />
     </label>
   );
@@ -407,22 +364,22 @@ const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "succe
   );
 };
 
-const createPromoCodePayload = (formData: FormData, published = false): AdminPromoCodePayload => {
+const createPromoCodePayload = (formData: FormData, promoCode?: AdminPromoCodeDetailResponse): AdminPromoCodePayload => {
   const showInApp = formData.has("show_in_app");
   return {
-    ...(showInApp !== published ? { show_in_app: showInApp } : {}),
+    ...(showInApp !== (promoCode?.show_in_app ?? false) ? { show_in_app: showInApp } : {}),
     category_ids: getNumberArrayFormValue(formData, "category_ids"),
     code: getRequiredFormValue(formData, "code"),
     description: getNullableFormValue(formData, "description"),
     discount_type: getRequiredFormValue(formData, "discount_type"),
     discount_value: getRequiredFormValue(formData, "discount_value"),
-    ends_at: getNullableDateTimeFormValue(formData, "ends_at"),
+    ends_at: offerDatePayload(formData, "ends_at", promoCode?.ends_at),
     is_active: formData.get("is_active") === "true",
     max_discount_amount: getNullableFormValue(formData, "max_discount_amount"),
     min_order_amount: getNullableFormValue(formData, "min_order_amount"),
     name: getNullableFormValue(formData, "name"),
     product_ids: getNumberArrayFormValue(formData, "product_ids"),
-    starts_at: getNullableDateTimeFormValue(formData, "starts_at"),
+    starts_at: offerDatePayload(formData, "starts_at", promoCode?.starts_at),
     usage_limit: getNullableNumberFormValue(formData, "usage_limit"),
     user_usage_limit: getNullableNumberFormValue(formData, "user_usage_limit"),
   };
@@ -453,34 +410,6 @@ const getNumberArrayFormValue = (formData: FormData, key: string): number[] => {
     .getAll(key)
     .map((value) => Number(value))
     .filter((value) => Number.isInteger(value) && value > 0);
-};
-
-const getNullableDateTimeFormValue = (formData: FormData, key: string): string | null => {
-  const value = getRequiredFormValue(formData, key);
-
-  if (!value) {
-    return null;
-  }
-
-  const date = new Date(value);
-
-  return Number.isNaN(date.getTime()) ? value : date.toISOString();
-};
-
-const toDateTimeLocalValue = (value?: string | null): string | undefined => {
-  if (!value) {
-    return undefined;
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return undefined;
-  }
-
-  const offsetMs = date.getTimezoneOffset() * 60 * 1000;
-
-  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
 };
 
 const toStringValue = (value?: number | null): string | undefined => {

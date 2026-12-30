@@ -18,3 +18,4 @@ export type {
 } from "./types";
 export { getDecreasedQuantity, getStockLimit } from "./lib/stockLimit";
 export { StockLimitNotice } from "./ui/StockLimitNotice";
+export { CartMinimum } from "./ui/CartMinimum";

@@ -146,10 +146,10 @@ test("anonymous mobile users can open install while customer and admin routes re
 test("expired sessions preserve guest pages but still require login for personal data", () => {
   const { isGuestAccessiblePath } = load("src/shared/lib/auth-token/guestPages.ts");
   for (const mobile of [false, true]) {
-    for (const path of ["/privacy", "/offer", "/install", "/register/verify"]) {
+    for (const path of ["/privacy", "/offer", "/install", "/register/verify", "/feedback"]) {
       assert.equal(isGuestAccessiblePath(path, mobile), true);
     }
-    for (const path of ["/profile", "/profile/orders/17", "/checkout", "/cart", "/admin", "/favorites"]) {
+    for (const path of ["/profile", "/profile/orders/17", "/checkout", "/cart", "/admin", "/favorites", "/feedback/archive"]) {
       assert.equal(isGuestAccessiblePath(path, mobile), false);
     }
   }

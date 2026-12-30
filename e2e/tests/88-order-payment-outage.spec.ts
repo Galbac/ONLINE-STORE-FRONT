@@ -105,7 +105,7 @@ for (const paymentStatus of ['pending', 'authorized', 'waiting_for_capture']) {
     const status = await statusResponse.json();
     await page.route(`**/api/orders/${order.id}`, route => route.fulfill({ json: {
       ...order, status: 'pending_payment', payment_method: 'online', payment_status: 'authorized',
-      payment: { ...payment, status: paymentStatus },
+      payment: { ...payment, provider: 'yookassa', status: paymentStatus, can_cancel: true },
     } }));
     await page.route(`**/api/orders/${order.id}/status`, route => route.fulfill({ json: {
       ...status, status: 'pending_payment', payment_status: 'authorized',
@@ -124,7 +124,91 @@ for (const paymentStatus of ['pending', 'authorized', 'waiting_for_capture']) {
     }
     await expect(page.getByRole('button', { name: 'Отменить заказ', exact: true })).toHaveCount(0);
     await expect(page.locator('aside').getByText(paymentStatus === 'pending' ? 'Ожидает оплаты' : 'Средства зарезервированы', { exact: true }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Отменить платеж', exact: true })).toBeVisible();
+    const voidPayment = page.getByRole('button', { name: 'Отменить платёж', exact: true });
+    let attempts = 0;
+    await page.route(`**/api/payments/${payment.id}/cancel`, route => {
+      attempts++;
+      return route.fulfill({ status: 503, json: { detail: 'Отмена не подтверждена' } });
+    });
+    await voidPayment.click();
+    const dialog = page.getByRole('dialog', { name: /Отменить платёж на/ });
+    await expect(dialog).toContainText(order.order_number);
+    await dialog.getByRole('button', { name: 'Оставить' }).click();
+    expect(attempts).toBe(0);
+    await voidPayment.click();
+    await dialog.getByRole('button', { name: 'Отменить платёж' }).click();
+    await expect(page.getByText(/Отмена не подтверждена/).first()).toBeVisible();
+    expect(attempts).toBe(1);
+    await expect(voidPayment).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Отменить заказ', exact: true })).toHaveCount(0);
     expect(consoleErrors.errors).toEqual([]);
   });
 }
+
+
+for (const [result, label] of [['cancelled', 'Отменён'], ['failed', 'Ошибка оплаты']] as const) {
+  test(`${result}: distinguish the last payment attempt from the unpaid order`, async ({ page, context, baseURL, consoleErrors }) => {
+    const { order, payment, token } = await prepare(page, context, baseURL!);
+    const statusResponse = await page.request.get(`/api/orders/${order.id}/status`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const status = await statusResponse.json();
+    const attempt = { ...payment, provider: 'tbank', status: result, can_cancel: false, payment_url: null };
+    await page.route(`**/api/orders/${order.id}`, route => route.fulfill({ json: {
+      ...order, status: 'pending_payment', payment_method: 'online', payment_status: 'unpaid', payment: attempt,
+    } }));
+    await page.route(`**/api/orders/${order.id}/status`, route => route.fulfill({ json: {
+      ...status, status: 'pending_payment', payment_status: 'unpaid',
+    } }));
+    await page.route(`**/api/payments/${payment.id}`, route => route.fulfill({ json: {
+      ...attempt, order_id: order.id, currency: 'RUB', created_at: order.created_at, updated_at: order.updated_at,
+    } }));
+    await page.goto(`/profile/orders/${order.id}`);
+    const aside = page.locator('aside').filter({ hasText: 'Статус платежа' });
+    await expect(aside.getByText('Ожидает оплаты', { exact: true })).toHaveCount(1);
+    await expect(aside.getByText(label, { exact: true })).toBeVisible();
+    await expect(aside.getByRole('button', { name: 'Оплатить заказ' })).toBeVisible();
+    await expect(aside.getByRole('button', { name: 'Отменить платёж' })).toHaveCount(0);
+    expect(consoleErrors.errors).toEqual([]);
+  });
+}
+
+test('staff cancels during buyer confirmation: refresh the attempt without another POST', async ({ page, context, baseURL, consoleErrors }) => {
+  const { order, payment, token } = await prepare(page, context, baseURL!);
+  const response = await page.request.get(`/api/orders/${order.id}/status`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const status = await response.json();
+  let cancelled = false;
+  let requests = 0;
+  const attempt = () => ({
+    ...payment, order_id: order.id, provider: 'tbank', currency: 'RUB',
+    status: cancelled ? 'cancelled' : 'waiting_for_capture', can_cancel: !cancelled,
+    created_at: order.created_at, updated_at: order.updated_at, payment_url: null,
+  });
+  const state = () => ({
+    status: cancelled ? 'pending_payment' : 'new',
+    payment_status: cancelled ? 'unpaid' : 'waiting_for_capture',
+  });
+  await page.route(`**/api/orders/${order.id}`, route => route.fulfill({ json: {
+    ...order, ...state(), payment_method: 'online', payment: attempt(),
+  } }));
+  await page.route(`**/api/orders/${order.id}/status`, route => route.fulfill({ json: { ...status, ...state() } }));
+  await page.route(`**/api/payments/${payment.id}`, route => route.fulfill({ json: attempt() }));
+  await page.route(`**/api/payments/${payment.id}/cancel`, route => {
+    requests++;
+    return route.fulfill({ status: 400, json: { detail: 'Уже отменён' } });
+  });
+  await page.goto(`/profile/orders/${order.id}`);
+  await page.getByRole('button', { name: 'Отменить платёж', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: /Отменить платёж на/ });
+  await expect(dialog).toBeVisible();
+  cancelled = true;
+  await dialog.getByRole('button', { name: 'Отменить платёж' }).click();
+  await expect(page.getByText(/Платёж уже отменён/)).toBeVisible();
+  expect(requests).toBe(0);
+  await expect(page.getByText(/Не удалось загрузить сведения об оплате/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Оплатить заказ' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Отменить платёж' })).toHaveCount(0);
+  expect(consoleErrors.errors).toEqual([]);
+});

@@ -99,5 +99,6 @@ const toQueryParams = (params: AdminStaffListParams): QueryParams => {
     page: params.page,
     q: params.q,
     role: params.role,
+    assigned_pickup_point_id: params.assigned_pickup_point_id,
   };
 };

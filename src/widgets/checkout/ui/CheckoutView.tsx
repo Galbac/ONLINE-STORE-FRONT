@@ -1,5 +1,6 @@
 "use client";
 
+import { safeSessionStorage } from "@/shared/lib/safe-storage";
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import Image from "next/image";
@@ -174,6 +175,37 @@ export const CheckoutView = ({
     return () => { active = false; };
   }, [currentUser?.id, loyaltyRevision]);
   const orderRequestRef = useRef<{ key: string; payload: string } | null>(null);
+  const storageKey = currentUser?.id ? `grocery-pending-order:customer:${currentUser.id}` : null;
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    orderRequestRef.current = null;
+    setUnconfirmed(storageKey ? safeSessionStorage.getItem(storageKey) : null);
+  }, [storageKey]);
+
+  const forgetSubmission = () => {
+    if (storageKey) safeSessionStorage.removeItem(storageKey);
+    orderRequestRef.current = null;
+    setUnconfirmed(null);
+  };
+
+  const checkSubmission = () => {
+    if (!unconfirmed || isPending) return;
+    startTransition(async () => {
+      try {
+        const saved = await orderApi.getSubmission(unconfirmed);
+        forgetSubmission();
+        if (saved) {
+          setOrder(saved);
+          void useCartStore.getState().fetchCart();
+          router.replace(ROUTES.PROFILE_ORDER(saved.id));
+        } else {
+          setErrorMessage("Заказ не найден. Проверьте корзину и подтвердите заказ ещё раз.");
+        }
+      } catch {
+        setErrorMessage("Связь с магазином не восстановилась. Попробуйте проверить заказ позже.");
+      }
+    });
+  };
 
   const selectedAddress = addressItems.find(address => address.id === selectedAddressId);
 
@@ -348,6 +380,10 @@ export const CheckoutView = ({
   ]);
 
   const isDeliveryUnavailable = deliveryType === "delivery" && outsideZone;
+  const canSwitchToPickup = deliveryOptions.pickup.enabled && !!selectedPickupPoint;
+  const unavailableHint = canSwitchToPickup
+    ? "Выберите другой адрес или заберите заказ в магазине."
+    : "Выберите другой адрес доставки.";
 
   const itemsCount = cart.items.filter((item) => item.is_available).length;
   const maxPoints = Math.min(loyaltyBalance ?? 0, Math.max(0, Math.floor(itemsTotal) - 1));
@@ -380,7 +416,7 @@ export const CheckoutView = ({
 
   const handleCreateOrder = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (invalidPromo || stockBlocked || stockBusy || order || !cart.items.length) return;
+    if (invalidPromo || stockBlocked || stockBusy || order || unconfirmed || !cart.items.length) return;
     setNoticeMessage(null);
     if (isMaintenance || !isPaymentAvailable) {
       setErrorMessage(isMaintenance
@@ -398,7 +434,7 @@ export const CheckoutView = ({
     }
     if (!isMinOrderMet) return;
     if (isDeliveryUnavailable) {
-      setErrorMessage("По указанному адресу доставка недоступна. Выберите другой адрес или самовывоз.");
+      setErrorMessage(unavailableHint);
       return;
     }
     if (!calculation?.available || deliveryPrice === null) {
@@ -431,6 +467,7 @@ export const CheckoutView = ({
     }
 
     const request: OrderCreateRequest = {
+      expected_items: cart.items.map(({ product_id, quantity }) => ({ product_id, quantity })),
       expected_cart_total: String(summary.final_price),
       expected_delivery_price: String(deliveryPrice),
       delivery_type: deliveryType,
@@ -474,40 +511,46 @@ export const CheckoutView = ({
             price: item.price,
           })),
         });
-        const storageKey = `grocery-pending-order:${contact.phone}:${selectedStore?.id ?? selectedPickupPoint?.id ?? "default"}`;
-        let stored = orderRequestRef.current;
-        try {
-          stored = JSON.parse(sessionStorage.getItem(storageKey) || "null") as typeof stored;
-        } catch {
-          /* Storage may be unavailable. */
-        }
-        const pendingRequest =
-          stored?.payload === payload
-            ? stored
-            : {
-                key:
-                  window.crypto?.randomUUID?.() ??
-                  `ord_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-                payload,
-              };
+        const stored = orderRequestRef.current;
+        const pendingRequest = stored?.payload === payload ? stored : {
+          key: window.crypto?.randomUUID?.() ?? `ord_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+          payload,
+        };
         orderRequestRef.current = pendingRequest;
+        // Сохраняем только ключ. После перезагрузки можно узнать результат без повторного POST.
+        if (storageKey) safeSessionStorage.setItem(storageKey, pendingRequest.key);
+        let createdOrder: OrderCreateResponse;
         try {
-          sessionStorage.setItem(storageKey, JSON.stringify(pendingRequest));
-        } catch {
-          /* Keep the in-memory key. */
+          createdOrder = await orderApi.create(request, pendingRequest.key);
+          if (!Number.isSafeInteger(createdOrder?.id)) throw new Error("Нет номера заказа");
+        } catch (failure) {
+          if (failure instanceof ApiError && failure.status >= 400 && failure.status < 500 && failure.status !== 408) {
+            // Ответ однозначный. Оставляем ключ в памяти для повтора той же корзины.
+            if (storageKey) safeSessionStorage.removeItem(storageKey);
+            throw failure;
+          }
+          const saved = await orderApi.getSubmission(pendingRequest.key).catch(() => undefined);
+          if (saved === undefined) {
+            setUnconfirmed(pendingRequest.key);
+            return;
+          }
+          if (!saved) {
+            if (storageKey) safeSessionStorage.removeItem(storageKey);
+            setErrorMessage("Заказ не найден. Проверьте корзину и подтвердите заказ ещё раз.");
+            return;
+          }
+          createdOrder = saved;
         }
-        const createdOrder = await orderApi.create(request, pendingRequest.key);
-        try {
-          sessionStorage.removeItem(storageKey);
-        } catch {
-          /* The order is already persisted. */
-        }
-        orderRequestRef.current = null;
+        forgetSubmission();
         setOrder(createdOrder);
         void useCartStore.getState().fetchCart();
 
         let createdPaymentId: number | null = null;
-        if (paymentMethod === "online") {
+        if (
+          createdOrder.payment_method === "online" &&
+          ["pending_payment", "new"].includes(createdOrder.status) &&
+          ["unpaid", "pending"].includes(createdOrder.payment_status)
+        ) {
           try {
             const createdPayment = await paymentApi.create({ order_id: createdOrder.id });
             setPayment(createdPayment);
@@ -530,6 +573,14 @@ export const CheckoutView = ({
         } else if (err instanceof ApiError && err.status === 403 && err.data?.code === "PHONE_VERIFICATION_REQUIRED") {
           setIsVerifyModalOpen(true);
           setErrorMessage("Необходимо подтвердить номер телефона перед созданием заказа.");
+        } else if (err instanceof ApiError && err.status === 409 && err.data?.code === "CART_ITEMS_CHANGED") {
+          const storeId = selectedStore?.id;
+          if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
+          await useCartStore.getState().fetchCart(true);
+          if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
+          const next = useCartStore.getState().cart;
+          if (next !== cart) onCartChange(next);
+          setErrorMessage(<ChangedItems before={cart.items} after={next.items} />);
         } else if (err instanceof ApiError && err.status === 409 && err.data?.code === "DELIVERY_PRICE_CHANGED") {
           setDeliveryRetry(value => value + 1);
           setErrorMessage("Стоимость получения изменилась. Проверьте новый итог и подтвердите заказ ещё раз.");
@@ -635,10 +686,34 @@ export const CheckoutView = ({
   }, [selectedStore?.id]);
 
   useEffect(() => {
-    if (!order) return;
+    if (!order && !unconfirmed) return;
     window.scrollTo({ top: 0, behavior: "instant" });
     confirmationRef.current?.focus({ preventScroll: true });
-  }, [order]);
+  }, [order, unconfirmed]);
+
+  if (unconfirmed && !order) {
+    return (
+      <main className="bg-bg-primary min-h-[65vh]">
+        <Container className="py-10 md:py-16">
+          <section className="border-border mx-auto max-w-lg rounded-2xl border bg-bg-primary p-6 text-center shadow-xs md:p-9">
+            <ShoppingBag aria-hidden className="mx-auto mb-4 size-14 rounded-2xl bg-accent-light p-3 text-accent-hover" />
+            <h1 ref={confirmationRef} tabIndex={-1} className="text-text-primary text-2xl font-bold outline-none">
+              Проверить оформление заказа
+            </h1>
+            <p className="text-text-secondary mt-3">Ответ магазина не пришёл. Заказ мог сохраниться. Сначала проверьте его, чтобы избежать повторной покупки.</p>
+            {errorMessage && <p role="alert" className="mt-3 text-sm text-error">{errorMessage}</p>}
+            <div className="mt-6 flex flex-wrap justify-center gap-3 text-sm font-bold">
+              <button type="button" disabled={isPending} onClick={checkSubmission}
+                className="rounded-xl bg-accent-primary px-5 py-3 text-accent-contrast disabled:opacity-60">
+                {isPending ? "Проверяем…" : "Проверить заказ"}
+              </button>
+              <Link className="rounded-xl bg-accent-light px-5 py-3 text-accent-hover" href={ROUTES.PROFILE_ORDERS}>Мои заказы</Link>
+            </div>
+          </section>
+        </Container>
+      </main>
+    );
+  }
 
   if (order || (!cart.items.length && isPending)) {
     return (
@@ -681,7 +756,7 @@ export const CheckoutView = ({
     <main className="bg-bg-primary min-h-[70vh]">
       <Container className="py-6 md:py-8">
         <nav className="text-text-secondary mb-6 flex flex-wrap items-center gap-2 text-sm">
-          <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
+          <Link className="hover:text-accent-primary" href={ROUTES.HOME} prefetch={false}>
             Главная
           </Link>
           <span>/</span>
@@ -800,17 +875,16 @@ export const CheckoutView = ({
                         <AlertCircle size={15} className="shrink-0 text-rose-600" />
                         <span>Адрес за пределами зоны курьерской доставки</span>
                       </div>
-                      <p className="leading-relaxed">
-                        По этому адресу курьерская доставка недоступна. Можно оформить заказ
-                        самовывозом из выбранного пункта выдачи.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setDeliveryType("pickup")}
-                        className="mt-2.5 cursor-pointer rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
-                      >
-                        Перейти на самовывоз
-                      </button>
+                      <p className="leading-relaxed">{unavailableHint}</p>
+                      {canSwitchToPickup && (
+                        <button
+                          type="button"
+                          onClick={() => setDeliveryType("pickup")}
+                          className="mt-2.5 min-h-11 cursor-pointer rounded-xl bg-accent-primary px-4 py-2 text-sm font-bold text-white transition hover:bg-accent-hover"
+                        >
+                          Перейти на самовывоз
+                        </button>
+                      )}
                     </div>
                   ) : null}
                 </>
@@ -837,12 +911,14 @@ export const CheckoutView = ({
               icon={<Calendar size={24} />}
               number={4}
               title="Дата и время получения"
-              error={isSubmitted && timeError}
+              error={!isDeliveryUnavailable && isSubmitted && timeError}
             >
-              {slotsEnabled && !isLoadingSlots && !slotsError && selectedSlotId !== null && !selectedSlot && (
+              {!isDeliveryUnavailable && slotsEnabled && !isLoadingSlots && !slotsError && selectedSlotId !== null && !selectedSlot && (
                 <p role="status" className="mb-2 text-sm text-amber-800">Время записи истекло. Выберите другой интервал.</p>
               )}
-              {slotsEnabled ? <DateAndSlotPicker
+              {isDeliveryUnavailable ? (
+                <p className="text-sm text-text-secondary">Выбор времени появится, когда доставка будет доступна.</p>
+              ) : slotsEnabled ? <DateAndSlotPicker
                 selectedDate={selectedDate}
                 selectedSlotId={selectedSlotId}
                 slots={slotsData.items}
@@ -904,11 +980,14 @@ export const CheckoutView = ({
               currentUser={currentUser}
               deliveryCalculation={calculation ?? deliveryCalculation}
               deliveryPrice={deliveryPrice}
+              isDeliveryUnavailable={isDeliveryUnavailable}
               deliveryType={deliveryType}
               isPending={isPending}
               stockIssues={stockIssues}
               checkingCart={checkingCart || isChangingItem}
-              errorMessage={errorMessage || (invalidPromo && !stockBlocked ? "Промокод больше не действует. Итог пересчитан без него." : null)}
+              errorMessage={errorMessage || (invalidPromo && !stockBlocked
+                ? cart.promo_code_issue ?? "Промокод больше не действует. Итог пересчитан без него."
+                : null)}
               noticeMessage={stockBlocked ? null : noticeMessage}
               onRemoveInvalidPromo={invalidPromo && !stockBlocked ? () => { void handleRemoveInvalidPromo(); } : undefined}
               isPaymentAvailable={isPaymentAvailable}
@@ -1329,6 +1408,7 @@ interface OrderSummaryProps {
   currentUser?: UserMeResponse | null | undefined;
   deliveryCalculation: DeliveryCalculateResponse;
   deliveryPrice: string | null;
+  isDeliveryUnavailable: boolean;
   deliveryType: "delivery" | "pickup";
   isPending: boolean;
   summary: CartSummaryResponse;
@@ -1352,6 +1432,7 @@ const OrderSummary = ({
   currentUser,
   deliveryCalculation,
   deliveryPrice,
+  isDeliveryUnavailable,
   deliveryType,
   isPending,
   isRepricing,
@@ -1465,7 +1546,7 @@ const OrderSummary = ({
           {pointsToSpend > 0 && <SummaryLine label="Оплата бонусами" value={`-${toPriceFormat(pointsToSpend)}`} danger />}
           <SummaryLine
             label="Доставка"
-            value={!isMinOrderMet ? "—" : deliveryPrice === null ? "Уточняется" : Number(deliveryPrice) === 0 ? "Бесплатно" : toPriceFormat(deliveryPrice)}
+            value={!isMinOrderMet ? "—" : isDeliveryUnavailable ? "Недоступна" : deliveryPrice === null ? "Уточняется" : Number(deliveryPrice) === 0 ? "Бесплатно" : toPriceFormat(deliveryPrice)}
           />
         </div>
       )}
@@ -1525,6 +1606,7 @@ const OrderSummary = ({
         type="submit"
         // A background cart check must block submission without dropping keyboard focus.
         aria-disabled={checkingCart || undefined}
+        aria-busy={checkingCart || isPending || undefined}
         onClick={event => { if (checkingCart) event.preventDefault(); }}
         disabled={
           stockBlocked ||
@@ -1554,8 +1636,13 @@ const OrderSummary = ({
           "Корзина пуста"
         ) : !isMinOrderMet ? (
           `Минимум ${toPriceFormat(minOrderAmount)}`
+        ) : isDeliveryUnavailable ? (
+          "Проверьте адрес доставки"
         ) : (
-          "Создать заказ"
+          <span className="relative flex items-center justify-center">
+            {checkingCart ? <Loader2 aria-hidden="true" className="absolute -left-6 animate-spin" size={16} /> : null}
+            Создать заказ
+          </span>
         )}
       </Button>
 
@@ -1742,6 +1829,37 @@ const ProductThumb = ({ item, size = 56 }: ProductThumbProps) => {
         <ShoppingBag className="text-emerald-600/70" size={Math.round(size / 2.3)} />
       )}
     </div>
+  );
+};
+
+const ChangedItems = ({ before, after }: { before: CartItemResponse[]; after: CartItemResponse[] }) => {
+  const old = new Map(before.map(item => [item.product_id, item]));
+  const current = new Map(after.map(item => [item.product_id, item]));
+  const changes: string[] = [];
+  const amount = (item: CartItemResponse) => `${formatQuantity(item.quantity)}\u00a0${item.unit}`;
+  for (const item of before) {
+    const next = current.get(item.product_id);
+    if (!next) changes.push(`Убрано · ${item.name} · ${amount(item)}`);
+    else if (Number(item.quantity) !== Number(next.quantity)) {
+      changes.push(`${next.name} · ${amount(item)} → ${amount(next)}`);
+    }
+  }
+  for (const item of after) {
+    if (!old.has(item.product_id)) changes.push(`Добавлено · ${item.name} · ${amount(item)}`);
+  }
+  return (
+    <>
+      <strong>Корзина изменилась. Заказ не создан.</strong>
+      {changes.length > 0 && (
+        <ul className="my-2 space-y-1">
+          {changes.slice(0, 4).map((text, index) => <li key={index}>{text}</li>)}
+          {changes.length > 4 && <li>Ещё изменений · {changes.length - 4}</li>}
+        </ul>
+      )}
+      <p>{changes.length
+        ? "Проверьте состав и подтвердите заказ ещё раз."
+        : "Обновите корзину и проверьте состав перед оформлением."}</p>
+    </>
   );
 };
 

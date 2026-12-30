@@ -43,6 +43,9 @@ export const profileApi = {
     return Array.from(new Map(items.map(item => [item.id, item])).values());
   },
 
+  getEntrancePhoto: (addressId: number) =>
+    apiClient.get<{ jpeg: string }>(`${API_ENDPOINTS.PROFILE.ADDRESS_BY_ID(addressId)}/entrance-photo`),
+
   createAddress: async (
     data: AddressCreateRequest,
     accessToken?: string | null,

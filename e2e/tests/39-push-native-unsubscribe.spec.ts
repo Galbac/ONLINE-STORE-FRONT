@@ -46,6 +46,7 @@ for (const mode of ['false', 'throw', 'already-removed']) {
     await context.route('**/api/notifications/read-all', route => route.fulfill({ json: { updated_count: 0 } }));
     await context.route('**/api/notifications?*', route => route.fulfill({ json: { items: [], total: 0, unread_count: 0, limit: 20, page: 1, pages: 0 } }));
     await page.goto('/profile/notifications');
+    await page.locator('main').getByRole('button', { name: 'Настройки', exact: true }).click();
     const disable = page.getByRole('button', { name: 'Отключить уведомления', exact: true });
     await expect(disable).toBeVisible();
     await page.waitForLoadState('networkidle');
@@ -58,6 +59,7 @@ for (const mode of ['false', 'throw', 'already-removed']) {
       expect(subscribed).toBe(false);
       expect(await page.evaluate(() => localStorage.getItem('grocery_push_pending_unsubscribe'))).toBe('https://push.example.test/audit-native-endpoint');
       await page.reload();
+      await page.locator('main').getByRole('button', { name: 'Настройки', exact: true }).click();
       await expect(disable).toBeVisible();
       await page.waitForLoadState('networkidle');
       expect(subscribeAttempts).toBe(initialSubscribeAttempts);

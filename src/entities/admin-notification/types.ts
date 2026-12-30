@@ -57,6 +57,9 @@ export interface PushDashboard {
   browsers: number;
   audience: number;
   customers: number;
+  support_customers?: number;
+  support_staff?: number;
+  support_global_staff?: number;
   pending: number;
   sent: number;
   failed: number;

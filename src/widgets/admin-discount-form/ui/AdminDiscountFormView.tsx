@@ -1,30 +1,27 @@
 "use client";
 
+import { decimalInputProps } from "@/shared/lib/decimal-input";
+import { OfferTargets, type OfferItem } from "@/features/offer-targets";
 import { AdminSection } from "@/shared/ui/AdminSection";
+import { offerDateInput, offerDatePayload } from "@/shared/lib/admin-offer-time";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Save } from "lucide-react";
-import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
 import {
   adminDiscountApi,
   type AdminDiscountDetailResponse,
   type AdminDiscountPayload,
 } from "@/entities/admin-discount";
-import type { AdminProductListItemResponse } from "@/entities/admin-product";
 import { ROUTES } from "@/shared/config";
 import { getAdminErrorMessage } from "@/shared/api";
 
 interface AdminDiscountFormViewProps {
-  categories: AdminCategoryListItemResponse[];
   discount?: AdminDiscountDetailResponse;
-  products: AdminProductListItemResponse[];
 }
 
 export const AdminDiscountFormView = ({
-  categories,
   discount,
-  products,
 }: AdminDiscountFormViewProps) => {
   const changes = useFormChanges(discount?.id, false, discount?.is_active);
   const isEditMode = Boolean(discount);
@@ -32,13 +29,8 @@ export const AdminDiscountFormView = ({
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [selectedProductIds, setSelectedProductIds] = useState(
-    () => new Set((discount?.products ?? []).map((product) => product.id)),
-  );
-
-  const [selectedCategoryIds, setSelectedCategoryIds] = useState(
-    () => new Set((discount?.categories ?? []).map((category) => category.id)),
-  );
+  const [selectedProducts, setSelectedProducts] = useState<OfferItem[]>(discount?.products ?? []);
+  const [selectedCategories, setSelectedCategories] = useState<OfferItem[]>(discount?.categories ?? []);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>, leaving: boolean) => {
     event.preventDefault();
@@ -46,10 +38,26 @@ export const AdminDiscountFormView = ({
     if (targetType !== "cart" && !formData.has("product_ids") && !formData.has("category_ids")) {
       setError(targetType === "product" ? "Выберите хотя бы один товар." :
         targetType === "category" ? "Выберите хотя бы одну категорию." : "Выберите товар или категорию.");
-      event.currentTarget.querySelector<HTMLSelectElement>("select[multiple]:enabled")?.focus();
+      const picker = event.currentTarget.querySelector<HTMLButtonElement>("[data-offer-target]");
+      const section = picker?.closest("details");
+      if (section) section.open = true;
+      picker?.focus({ preventScroll: true });
+      picker?.scrollIntoView({ block: "center" });
       return;
     }
-    const payload = createDiscountPayload(formData);
+    const payload = createDiscountPayload(formData, discount);
+    if (
+      typeof payload.starts_at === "string" &&
+      typeof payload.ends_at === "string" &&
+      Date.parse(payload.starts_at) >= Date.parse(payload.ends_at)
+    ) {
+      setError("Окончание скидки должно быть позже начала.");
+      const end = event.currentTarget.querySelector<HTMLInputElement>("[name=ends_at]");
+      const section = end?.closest("details");
+      if (section) section.open = true;
+      end?.focus();
+      return;
+    }
 
     setIsPending(true);
     setError(null);
@@ -74,19 +82,25 @@ export const AdminDiscountFormView = ({
 
   return (
     <div className="space-y-6">
-      <section>
-        <Link
-      prefetch={false}
-          className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
-          href={ROUTES.ADMIN_DISCOUNTS}
-        >
-          <ArrowLeft size={16} />
-          Скидки
-        </Link>
-        <h1 className="text-text-primary mt-3 text-2xl font-bold sm:text-3xl">
-          {isEditMode ? "Редактирование скидки" : "Создание скидки"}
-        </h1>
-      </section>
+      {isEditMode ? (
+        <h2 id="discount-editor" tabIndex={-1} className="text-text-primary scroll-mt-24 text-2xl font-bold">
+          Редактирование скидки
+        </h2>
+      ) : (
+        <section className="shift-list-head shift-record-head">
+          <Link
+            prefetch={false}
+            className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
+            href={ROUTES.ADMIN_DISCOUNTS}
+          >
+            <ArrowLeft size={16} />
+            Скидки
+          </Link>
+          <h1 className="text-text-primary mt-3 text-2xl font-bold sm:text-3xl">
+            Создание скидки
+          </h1>
+        </section>
+      )}
 
       {error ? <Alert tone="error">{error}</Alert> : null}
 
@@ -105,6 +119,7 @@ export const AdminDiscountFormView = ({
                     name="type"
                     onChange={(event) => {
                       setTargetType(event.target.value);
+                      setError(null);
                     }}
                     value={targetType}
                   >
@@ -136,14 +151,14 @@ export const AdminDiscountFormView = ({
                   type="number"
                 />
                 <Input
-                  defaultValue={toDateTimeLocalValue(discount?.starts_at)}
-                  label="Начало"
+                  defaultValue={offerDateInput(discount?.starts_at)}
+                  label="Начало · МСК"
                   name="starts_at"
                   type="datetime-local"
                 />
                 <Input
-                  defaultValue={toDateTimeLocalValue(discount?.ends_at)}
-                  label="Окончание"
+                  defaultValue={offerDateInput(discount?.ends_at)}
+                  label="Окончание · МСК"
                   name="ends_at"
                   type="datetime-local"
                 />
@@ -163,38 +178,32 @@ export const AdminDiscountFormView = ({
               </div>
             </Card>
 
-            <Card title="Товары">
-              <MultiSelect
-                disabled={targetType === "cart" || targetType === "category"}
-                name="product_ids"
-                onSelectionChange={setSelectedProductIds}
-                options={products.map((product) => ({
-                  id: product.id,
-                  label: `${product.name} · ${product.price} ₽`,
-                  selected: selectedProductIds.has(product.id),
-                }))}
-              />
-            </Card>
-
-            <Card title="Категории">
-              <MultiSelect
-                disabled={targetType === "cart" || targetType === "product"}
-                name="category_ids"
-                onSelectionChange={setSelectedCategoryIds}
-                options={categories.map((category) => ({
-                  id: category.id,
-                  label: category.name,
-                  selected: selectedCategoryIds.has(category.id),
-                }))}
-              />
+            <Card initiallyOpen title="Условия по товарам">
+              {targetType === "cart" && <p className="text-text-secondary text-sm">Скидка на всю корзину.</p>}
+              {targetType !== "category" && targetType !== "cart" && (
+                <OfferTargets name="product_ids" selected={selectedProducts}
+                  onChange={items => {
+                    setSelectedProducts(items);
+                    changes.bindings.onChange();
+                    setError(null);
+                  }} />
+              )}
+              {targetType !== "product" && targetType !== "cart" && (
+                <OfferTargets name="category_ids" selected={selectedCategories}
+                  onChange={items => {
+                    setSelectedCategories(items);
+                    changes.bindings.onChange();
+                    setError(null);
+                  }} />
+              )}
             </Card>
           </div>
 
           <div className="space-y-6">
             <Card title="Сводка">
               <div className="space-y-3">
-                <DetailRow label="Выбрано товаров" value={(targetType === "cart" || targetType === "category" ? 0 : selectedProductIds.size).toLocaleString("ru-RU")} />
-                <DetailRow label="Выбрано категорий" value={(targetType === "cart" || targetType === "product" ? 0 : selectedCategoryIds.size).toLocaleString("ru-RU")} />
+                <DetailRow label="Выбрано товаров" value={(targetType === "cart" || targetType === "category" ? 0 : selectedProducts.length).toLocaleString("ru-RU")} />
+                <DetailRow label="Выбрано категорий" value={(targetType === "cart" || targetType === "product" ? 0 : selectedCategories.length).toLocaleString("ru-RU")} />
                 {discount ? (
                   <>
                     <DetailRow label="Номер" value={String(discount.id)} />
@@ -204,65 +213,29 @@ export const AdminDiscountFormView = ({
               </div>
             </Card>
 
-            <Card initiallyOpen title="Сохранение">
+            <div className="shift-product-part lg:sticky lg:top-24">
+              <h2 className="mb-5 hidden text-xl font-bold lg:block">Сохранение</h2>
               <button
                 className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
                 disabled={(isEditMode && !changes.changed) || isPending}
+                data-quick-save
                 type="submit"
               >
                 <Save size={16} />
-                {isEditMode ? "Сохранить" : "Создать скидку"}
+                {isPending ? "Сохраняем…" : isEditMode ? "Сохранить" : "Создать скидку"}
               </button>
               <Link
-      prefetch={false}
+                prefetch={false}
                 className="border-border hover:bg-bg-hover mt-3 inline-flex h-11 w-full items-center justify-center rounded-lg border px-4 text-sm font-bold transition"
                 href={ROUTES.ADMIN_DISCOUNTS}
               >
                 Отмена
               </Link>
-            </Card>
+            </div>
           </div>
         </section>
       </form>
     </div>
-  );
-};
-
-const MultiSelect = ({
-  disabled,
-  name,
-  onSelectionChange,
-  options,
-}: {
-  disabled: boolean;
-  name: string;
-  onSelectionChange: (ids: Set<number>) => void;
-  options: Array<{
-    id: number;
-    label: string;
-    selected: boolean;
-  }>;
-}) => {
-  if (options.length === 0) {
-    return <p className="text-text-secondary">Нет данных.</p>;
-  }
-
-  return (
-    <select
-      className="border-border focus:border-accent-primary bg-bg-primary min-h-48 w-full rounded-lg border px-3 py-2 text-sm transition outline-none disabled:opacity-50"
-      value={options.filter((option) => option.selected).map((option) => String(option.id))}
-      onChange={(event) => onSelectionChange(new Set(Array.from(event.currentTarget.selectedOptions, (option) => Number(option.value))))}
-      disabled={disabled}
-      multiple
-      aria-label={name === "product_ids" ? "Товары скидки" : "Категории скидки"}
-      name={name}
-    >
-      {options.map((option) => (
-        <option key={option.id} value={option.id}>
-          {option.label}
-        </option>
-      ))}
-    </select>
   );
 };
 
@@ -307,8 +280,7 @@ const Input = ({
         min={min}
         name={name}
         required={required}
-        step={step}
-        type={type}
+        {...(step === "0.01" ? decimalInputProps() : { step, type })}
       />
     </label>
   );
@@ -329,15 +301,15 @@ const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "succe
   );
 };
 
-const createDiscountPayload = (formData: FormData): AdminDiscountPayload => {
+const createDiscountPayload = (formData: FormData, discount?: AdminDiscountDetailResponse): AdminDiscountPayload => {
   const type = getRequiredFormValue(formData, "type");
   const payload: AdminDiscountPayload = {
     discount_type: getRequiredFormValue(formData, "discount_type"),
     discount_value: getRequiredFormValue(formData, "discount_value"),
-    ends_at: getNullableDateTimeFormValue(formData, "ends_at"),
+    ends_at: offerDatePayload(formData, "ends_at", discount?.ends_at),
     is_active: formData.get("is_active") === "true",
     name: getRequiredFormValue(formData, "name"),
-    starts_at: getNullableDateTimeFormValue(formData, "starts_at"),
+    starts_at: offerDatePayload(formData, "starts_at", discount?.starts_at),
     type,
   };
 
@@ -375,38 +347,6 @@ const getNumberArrayFormValue = (formData: FormData, key: string): number[] => {
     .getAll(key)
     .map((value) => Number(value))
     .filter((value) => Number.isInteger(value) && value > 0);
-};
-
-const getNullableDateTimeFormValue = (formData: FormData, key: string): string | null => {
-  const value = getRequiredFormValue(formData, key);
-
-  if (!value) {
-    return null;
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toISOString();
-};
-
-const toDateTimeLocalValue = (value?: string | null): string | undefined => {
-  if (!value) {
-    return undefined;
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return undefined;
-  }
-
-  const offsetMs = date.getTimezoneOffset() * 60 * 1000;
-
-  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
 };
 
 const formatNullableDate = (value?: string | null): string => {

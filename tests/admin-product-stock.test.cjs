@@ -25,7 +25,7 @@ function formFixture(kind) {
     "@/shared/ui/food-fields": { FoodFields: () => null },
     "@/shared/lib/food-info": require("./helpers/food-info.cjs"),
     "@/shared/ui/action-dialog": { confirmAction: async () => false },
-    react: { useState, useEffect: noop, useTransition: () => [false, callback => tasks.push(callback())] },
+    react: { useState, useRef: current => ({ current }), useEffect: noop, useTransition: () => [false, callback => tasks.push(callback())] },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "next/link": { default: noop },
     "lucide-react": new Proxy({}, { get: () => noop }),

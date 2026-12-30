@@ -1,10 +1,11 @@
 "use client";
 
+import { StaffStoreField, type StaffStores } from "@/features/staff-store";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, Save } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Save } from "lucide-react";
 import { adminStaffApi, permissionLabel, type AdminRoleResponse } from "@/entities/admin-staff";
 import { ROUTES } from "@/shared/config";
 import { getAdminErrorMessage } from "@/shared/api";
@@ -14,9 +15,11 @@ import { isValidPassword } from "@/shared/lib/password";
 
 interface AdminStaffCreateViewProps {
   roles: AdminRoleResponse[];
+  stores: StaffStores;
+  actorStore?: number | null;
 }
 
-export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
+export const AdminStaffCreateView = ({ roles, stores, actorStore }: AdminStaffCreateViewProps) => {
   const changes = useFormChanges(null);
   const [selectedRoleCode, setSelectedRoleCode] = useState("");
   const [isPending, setIsPending] = useState(false);
@@ -52,6 +55,7 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
       return;
     }
 
+    if (!stores && !actorStore) return;
     setIsPending(true);
     setError(null);
 
@@ -63,6 +67,7 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
         password,
         phone: normalizePhoneNumber(phone),
         role: selectedRole.code,
+        assigned_pickup_point_id: actorStore ?? (Number(formData.get("assigned_pickup_point_id")) || null),
       })
       .then((staff) => {
         if (!leaving) window.location.assign(ROUTES.ADMIN_STAFF_DETAILS(staff.id));
@@ -78,7 +83,7 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
 
   return (
     <div className="space-y-6">
-      <section>
+      <section className="shift-list-head shift-record-head">
         <Link
           className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
           href={ROUTES.ADMIN_STAFF}
@@ -108,7 +113,10 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
             <Input label="Имя" name="name" required />
             <Input label="Телефон" name="phone" required type="tel" />
             <Input label="Электронная почта" name="email" type="email" />
-            <Input label="Пароль" name="password" required type="password" />
+            <div>
+              <Input label="Пароль" name="password" required type="password" />
+              <p id="staff-password-help" className="mt-1 text-xs leading-5 text-text-secondary">От 8 символов. Добавьте цифру, заглавную и строчную буквы.</p>
+            </div>
             <label className="block">
               <span className="mb-2 block text-sm font-bold">Роль</span>
               <select
@@ -139,12 +147,15 @@ export const AdminStaffCreateView = ({ roles }: AdminStaffCreateViewProps) => {
                 <option value="false">Неактивен</option>
               </select>
             </label>
+            <div className="md:col-span-2">
+              <StaffStoreField stores={stores} value={actorStore ?? null} locked={actorStore != null} creating />
+            </div>
           </fieldset>
 
           <div className="mt-5 flex flex-wrap gap-3">
             <button
               className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
-              disabled={!isReady || isPending || roles.length === 0}
+              disabled={!isReady || isPending || roles.length === 0 || (!stores && !actorStore)}
               type="submit"
             >
               <Save size={16} />
@@ -209,25 +220,46 @@ const Input = ({
   type?: string;
 }) => {
   const isPhone = type === "tel" || name === "phone";
+  const secret = type === "password";
+  const [visible, setVisible] = useState(false);
   const [val, setVal] = useState(defaultValue ?? "");
 
   return (
-    <label className="block">
-      <span className="mb-2 block text-sm font-bold">{label}</span>
+    <div className="min-w-0">
       {isPhone ? (
-        <PhoneInput name={name} defaultValue={defaultValue ?? ""} required={required} />
+        <label className="block">
+          <span className="mb-2 block text-sm font-bold">{label}</span>
+          <PhoneInput name={name} defaultValue={defaultValue ?? ""} required={required} />
+        </label>
       ) : (
-        <input
-          className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
-          name={name}
-          required={required}
-          type={type}
-          autoComplete={type === "password" ? "new-password" : undefined}
-          value={val}
-          onChange={(e) => setVal(e.target.value)}
-        />
+        <>
+          <label htmlFor={`staff-${name}`} className="mb-2 block text-sm font-bold">{label}</label>
+          <div className="relative" onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setVisible(false);
+          }}>
+            <input
+              id={`staff-${name}`}
+              className={`border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none${secret ? " pr-12" : ""}`}
+              name={name}
+              required={required}
+              type={secret && visible ? "text" : type}
+              autoComplete={secret ? "new-password" : undefined}
+              aria-describedby={secret ? "staff-password-help" : undefined}
+              value={val}
+              onChange={(e) => setVal(e.target.value)}
+            />
+            {secret && (
+              <button type="button" className="absolute right-0 top-0 grid size-11 place-items-center rounded-lg text-text-secondary"
+                aria-label={visible ? "Скрыть пароль" : "Показать пароль"}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setVisible((old) => !old)}>
+                {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            )}
+          </div>
+        </>
       )}
-    </label>
+    </div>
   );
 };
 

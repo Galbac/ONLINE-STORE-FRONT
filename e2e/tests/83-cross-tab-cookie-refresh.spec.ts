@@ -7,10 +7,15 @@ for (const scenario of [
   { delayedUnauthorized: true, staleCookie: false },
   { delayedUnauthorized: false, staleCookie: true },
   { delayedUnauthorized: false, staleCookie: true, staleStorage: true },
+  { delayedUnauthorized: true, staleCookie: true, staleStorage: true },
 ]) {
 const { delayedUnauthorized, staleCookie } = scenario;
 const staleStorage = 'staleStorage' in scenario;
-test(`${staleStorage ? 'delayed cookie and storage visibility: ' : staleCookie ? 'delayed cookie visibility: ' : delayedUnauthorized ? 'late unauthorized response: ' : ''}two tabs recover invalid access tokens through one cookie refresh and persist both UI actions`, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
+const delay = [
+  delayedUnauthorized && 'late unauthorized response',
+  staleStorage ? 'delayed cookie and storage visibility' : staleCookie && 'delayed cookie visibility',
+].filter(Boolean).join(' and ');
+test(`${delay ? delay + ': ' : ''}two tabs recover invalid access tokens through one cookie refresh and persist both UI actions`, async ({ page, context, baseURL, consoleErrors }, testInfo) => {
   test.setTimeout(90_000);
   const login = await page.request.post('/api/session/login', { data: { login: '+79990000003', password: 'StrongPassword123' } });
   expect(login.status()).toBe(200);

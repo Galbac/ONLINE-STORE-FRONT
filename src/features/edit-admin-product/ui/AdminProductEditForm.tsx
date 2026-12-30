@@ -7,9 +7,9 @@ import { FoodFields } from "@/shared/ui/food-fields";
 import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
 import { FilePreview, UnitSelect, numberProps } from "@/shared/ui/catalog-fields";
 import { confirmAction } from "@/shared/ui/action-dialog";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ImagePlus, Save, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Save, Store, Trash2, X } from "lucide-react";
 import type { AdminCategoryListItemResponse } from "@/entities/admin-category";
 import { adminProductApi } from "@/entities/admin-product";
 import type {
@@ -25,6 +25,7 @@ import { useIsHydrated } from "@/shared/lib/hooks";
 interface AdminProductEditFormProps {
   viewsButton: React.ReactNode;
   canUpdate: boolean;
+  removed?: boolean;
   canDelete: boolean;
   canDeleteUpload: boolean;
   onSaved: (leaving: boolean) => Promise<void>;
@@ -38,11 +39,17 @@ interface FormFieldProps {
   required?: boolean;
 }
 
-export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDeleteUpload, categories, onSaved, product }: AdminProductEditFormProps) => {
+export const AdminProductEditForm = ({ viewsButton, removed = false, canUpdate, canDelete, canDeleteUpload, categories, onSaved, product }: AdminProductEditFormProps) => {
   const isHydrated = useIsHydrated();
+  // Удалённая карточка могла остаться в кэше переходов вместе со старым списком.
+  const BackLink = removed ? "a" : Link;
+  const removedAlert = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (removed) removedAlert.current?.focus();
+  }, [removed]);
   const [images, setImages] = useState<AdminProductImageResponse[]>(sortImages(product.images ?? []));
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const changes = useFormChanges(product.id, selectedFiles.length > 0);
+  const changes = useFormChanges(canUpdate ? product.id : null, canUpdate && selectedFiles.length > 0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -59,6 +66,7 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>, leaving: boolean) => {
     event.preventDefault();
+    if (!canUpdate) return;
     const payload = changes.changed ? buildUpdatePayload(new FormData(event.currentTarget)) : null;
     const validationMessage = payload ? validatePayload(payload) : null;
 
@@ -115,7 +123,7 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
   };
 
   const handleDeleteProduct = async (): Promise<void> => {
-    if (!await confirmAction("Удалить товар?")) {
+    if (!await confirmAction(`Удалить товар?\n${product.name}`, { preview: images[0]?.url ?? null })) {
       return;
     }
 
@@ -129,7 +137,12 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
     });
   };
 
-  const handleDeleteImage = (image: AdminProductImageResponse): void => {
+  const handleDeleteImage = async (image: AdminProductImageResponse) => {
+    if (!canUpdate || isPending) return;
+    const effect = images.length === 1
+      ? "У товара не останется фотографий."
+      : image.is_main ? "Следующее фото станет главным." : "Главное фото останется прежним.";
+    if (!await confirmAction(`Удалить фото товара?\n${product.name}\n${effect}`, { preview: image.url })) return;
     startTransition(async () => {
       setErrorMessage(null);
       setSuccessMessage(null);
@@ -203,30 +216,39 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
   return (
     <form
       {...changes.bindings}
-      className="shift-product space-y-6"
+      className="shift-product space-y-5"
       onChange={event => {
         changes.bindings.onChange();
         if (validationError) setValidationError(validatePayload(buildUpdatePayload(new FormData(event.currentTarget))));
       }}
       onSubmit={changes.submit(handleSubmit)}
     >
-      <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <section className="shift-list-head shift-product-head border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-text-primary sm:text-3xl"><span className="lg:hidden">{product.name}</span><span className="hidden lg:inline">Редактирование товара</span></h1>
-            <p className="text-text-secondary mt-2">ID {product.id}</p>
+            {removed && (
+              <p role="alert" tabIndex={-1} ref={removedAlert} className="mb-3 max-w-xl rounded-2xl bg-accent-light p-3 text-sm font-semibold text-accent-hover">
+                Товар удалён. Сохранить изменения уже нельзя. Введённые данные останутся в форме до ухода со страницы.
+              </p>
+            )}
+            <h1 className="text-2xl font-bold text-text-primary sm:text-3xl"><span className="lg:hidden">{product.name}</span><span className="hidden lg:inline">{canUpdate ? "Редактирование товара" : product.name}</span></h1>
+            <p className="text-text-secondary mt-2">ID {product.id}{!canUpdate && !removed && " · Только просмотр"}</p>
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
               <StatusLabel label="Синхронизация 1С" value={formatSyncStatus(product.sync_status)} />
               <StatusLabel label="1C" value={product.external_1c_id ?? "-"} />
             </div>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <Link
+          <div className="shift-product-actions flex flex-wrap gap-2">
+            <BackLink
               className="border-border hover:bg-bg-hover inline-flex h-11 items-center justify-center rounded-lg border px-4 text-sm font-bold transition"
               href={ROUTES.ADMIN_PRODUCTS}
             >
               К списку
-            </Link>
+            </BackLink>
+            <a className="shift-stock-jump" href="#store-availability">
+              <Store size={17} />
+              Цены и остатки
+            </a>
             {viewsButton}
             {canDelete ? <button
               className="border-border text-error hover:bg-red-50 inline-flex h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-65"
@@ -237,7 +259,7 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
               <Trash2 size={18} />
               Удалить
             </button> : null}
-            <button
+            {(canUpdate || removed) && <button
               className={cn(
                 "bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-65",
                 isPending && "opacity-75",
@@ -248,14 +270,14 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
             >
               <Save size={18} />
               {isPending ? "Сохраняем..." : "Сохранить"}
-            </button>
+            </button>}
           </div>
         </div>
 
         {errorMessage || validationError ? (
           <p role="alert" className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-error">{errorMessage ?? validationError}</p>
         ) : null}
-        {successMessage ? (
+        {successMessage && !removed ? (
           <p role="status" className="mt-5 rounded-lg bg-green-50 px-4 py-3 text-sm text-success">
             {successMessage}
           </p>
@@ -269,9 +291,6 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
             <div className="grid gap-4 md:grid-cols-2">
               <FormField label="Название" required>
                 <TextInput defaultValue={product.name} name="name" />
-              </FormField>
-              <FormField label="Адрес страницы" required>
-                <TextInput defaultValue={product.slug} name="slug" />
               </FormField>
               <FormField label="Категория">
                 <select
@@ -306,6 +325,9 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
               <FormField label="Штрихкод">
                 <TextInput defaultValue={product.barcode ?? ""} name="barcode" />
               </FormField>
+              <FormField label="Адрес страницы" required>
+                <TextInput defaultValue={product.slug} name="slug" />
+              </FormField>
             </div>
             <FormField label="Описание">
               <textarea
@@ -315,28 +337,28 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
               />
             </FormField>
           </FormSection>
-          <FormSection className="shift-product-part" title="Состав и пищевая ценность">
-            <FoodFields info={product.food_info ?? null} />
-          </FormSection>
 
           <FormSection className="shift-product-part" title="Цена и остатки">
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              <FormField label="Цена" required>
+              <FormField label="Цена, ₽" required>
                 <TextInput defaultValue={product.price} inputMode="decimal" name="price" />
               </FormField>
-              <FormField label="Цена до скидки">
-                <TextInput defaultValue={product.old_price ?? ""} inputMode="decimal" name="old_price" placeholder="Без скидки" />
+              <FormField label="Цена до скидки, ₽">
+                <TextInput defaultValue={product.old_price ?? ""} inputMode="decimal" name="old_price" placeholder="Без скидки" aria-describedby="product-price-hint" />
+                <span className="shift-price-hint" id="product-price-hint">
+                  Укажите сумму выше текущей цены или оставьте поле пустым.
+                </span>
               </FormField>
-              <FormField label="Шаг количества" required>
+              <FormField label="Шаг заказа" required>
                 <TextInput defaultValue={product.quantity_step} inputMode="decimal" name="quantity_step" />
               </FormField>
-              <FormField label="Минимальное количество товара для заказа" required>
+              <FormField label="Минимум в заказе" required>
                 <TextInput defaultValue={product.min_quantity} inputMode="decimal" name="min_quantity" />
               </FormField>
               <FormField label="Общий остаток товара">
-                <input className="border-border h-11 w-full rounded-lg border bg-bg-secondary px-3 text-sm" value={product.stock_quantity} readOnly />
+                <input className="border-border h-11 w-full rounded-lg border bg-bg-secondary px-3 text-sm" value={`${Number(product.stock_quantity).toLocaleString("ru-RU")} ${product.unit}`} readOnly />
               </FormField>
-              <FormField label="Порог низкого остатка для предупреждения" required>
+              <FormField label="Порог пополнения" required>
                 <TextInput
                   defaultValue={product.low_stock_threshold}
                   inputMode="decimal"
@@ -346,23 +368,28 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
             </div>
           </FormSection>
 
+          <FormSection className="shift-product-part" title="Состав и пищевая ценность">
+            <FoodFields info={product.food_info ?? null} />
+          </FormSection>
+
 
         </div>
 
         <div className="space-y-6">
           <FormSection className="shift-product-part" title="Статусы">
             <div className="space-y-4">
-              <CheckboxField defaultChecked={product.is_active} label="Показывать на сайте" name="is_active" />
+              <CheckboxField defaultChecked={product.is_active} label="Показывать в каталоге" name="is_active" />
               <CheckboxField
                 defaultChecked={product.is_available}
                 label="Продажа разрешена"
                 name="is_available"
               />
+              <p className="text-sm leading-5 text-text-secondary">Настройки действуют во всех магазинах на сайте и в приложении. Если остановить продажу, остатки сохранятся.</p>
             </div>
           </FormSection>
 
           <FormSection className="shift-product-part" title="Изображения">
-            <label className="border-border hover:bg-bg-hover flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-5 text-center transition">
+            {canUpdate && <label className="border-border hover:bg-bg-hover flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-5 text-center transition">
               <ImagePlus className="text-accent-primary" size={28} />
               <span className="mt-3 text-sm font-bold text-text-primary">Добавить изображения</span>
               <input
@@ -373,7 +400,7 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
                 accept="image/*"
                 onChange={handleFilesChange}
               />
-            </label>
+            </label>}
 
             {selectedFiles.length > 0 ? (
               <div className="space-y-2">
@@ -412,7 +439,7 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
                       <span className="text-sm font-bold">
                         {image.is_main ? "Главное" : `Позиция ${index + 1}`}
                       </span>
-                      <div className="flex gap-2">
+                      {canUpdate && <div className="flex gap-2">
                         <IconButton
                           disabled={index === 0 || isPending}
                           label="Выше"
@@ -434,7 +461,7 @@ export const AdminProductEditForm = ({ viewsButton, canUpdate, canDelete, canDel
                         >
                           <Trash2 size={16} />
                         </IconButton>
-                      </div>
+                      </div>}
                     </div>
                   </div>
                 ))

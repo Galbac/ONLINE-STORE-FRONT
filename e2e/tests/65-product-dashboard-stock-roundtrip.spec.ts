@@ -37,7 +37,24 @@ test('product creation, store stock, activation and deletion refresh dashboard i
       await form.locator('[name=name]').fill(name);
       await form.locator('[name=slug]').fill(`audit-inventory-${suffix}`);
       if (width < 1024) await form.locator('summary').filter({ hasText: 'Цена и остатки' }).click();
-      await form.locator('[name=price]').fill('100');
+      const price = form.locator('[name=price]');
+      const oldPrice = form.locator('[name=old_price]');
+      for (const invalid of ['-55', '1.234', '1.2.3']) {
+        await price.fill(invalid);
+        await expect(price).toHaveValue(invalid);
+        expect(await price.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(false);
+      }
+      await oldPrice.fill('200.199');
+      await price.fill('100,20');
+      expect(await oldPrice.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(false);
+      await expect(price).toHaveValue('100.20');
+      await oldPrice.fill('100.20');
+      await expect(oldPrice).toHaveJSProperty('validationMessage', 'Цена до скидки должна быть выше текущей.');
+      await expect(form.locator('#product-price-hint')).toBeVisible();
+      await price.fill('100');
+      await expect(oldPrice).toHaveJSProperty('validationMessage', '');
+      await expect(form.locator('#product-price-hint')).toBeHidden();
+      await oldPrice.clear();
       await expect(form.locator('[name=stock_quantity]')).toHaveCount(0);
       await form.locator('[name=low_stock_threshold]').fill('5');
       const category = form.locator('[name=category_id]');
@@ -55,7 +72,7 @@ test('product creation, store stock, activation and deletion refresh dashboard i
         await page.waitForLoadState('networkidle');
         await page.goto('/admin/dashboard');
         if (width < 1024) {
-          await expect(page.getByRole('link', { name: /^Мало на складе/ })).toContainText(String(actual.low_stock_count));
+          await expect(page.getByRole('link', { name: /^К пополнению/ })).toContainText(String(actual.low_stock_count));
           await page.getByRole('button', { name: 'Аналитика и отчёты' }).click();
         }
         const widget = page.locator('section').filter({ has: page.getByRole('heading', { name: /^Малый остаток/ }) });
@@ -69,7 +86,24 @@ test('product creation, store stock, activation and deletion refresh dashboard i
         await page.goto(`/admin/products/${id}`);
         const stores = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Цены и остатки по магазинам', exact: true }) });
         const store = stores.locator('form').first();
+        await page.getByRole('link', {name: 'Цены и остатки', exact: true}).click();
+        await expect(stores.getByRole('heading').first()).toBeInViewport();
+        const search = store.getByRole('searchbox');
+        await expect(store.locator('fieldset').first()).toBeVisible();
+        const hasSearch = (await store.locator('fieldset').count()) > 1;
+        if (hasSearch) {
+          await search.fill('Нет такого магазина ' + suffix);
+          await expect(store.getByText('Магазины не найдены')).toBeVisible();
+          await search.clear();
+        }
         await store.locator('[name=stock_quantity]').first().fill(quantity);
+        if (hasSearch) {
+          await search.fill('Нет такого магазина ' + suffix);
+          await expect(store.locator('fieldset')).toHaveCount(1);
+          await expect(store.getByText('Не сохранено', {exact: true})).toBeVisible();
+          await store.getByRole('button', { name: 'Очистить поиск магазина' }).click();
+          await expect(store.locator('[name=stock_quantity]').first()).toHaveValue(quantity);
+        }
         await expect(page.locator('html')).toHaveAttribute('data-live', '1');
         const catalogChanged = page.evaluate(() => new Promise<void>(resolve => {
           document.addEventListener('grocery-live:catalog', () => resolve(), { once: true });

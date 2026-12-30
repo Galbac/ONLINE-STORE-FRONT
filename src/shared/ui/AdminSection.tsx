@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronDown, type LucideIcon } from "lucide-react";
 
 interface AdminSectionProps {
+  id?: string;
   title: string;
   children: ReactNode;
   icon?: LucideIcon;
@@ -12,7 +13,7 @@ interface AdminSectionProps {
 }
 
 // Closed sections stay in the form so the existing payload and dirty tracking stay intact.
-export function AdminSection({ children, title, icon: Icon, initiallyOpen = false, className = "" }: AdminSectionProps) {
+export function AdminSection({ id, children, title, icon: Icon, initiallyOpen = false, className = "" }: AdminSectionProps) {
   const section = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const element = section.current;
@@ -27,7 +28,7 @@ export function AdminSection({ children, title, icon: Icon, initiallyOpen = fals
   }, []);
 
   return (
-    <details ref={section} open={initiallyOpen} className={`shift-section ${className}`}
+    <details id={id} ref={section} open={initiallyOpen} className={`shift-section ${className}`}
       onInvalidCapture={event => { event.currentTarget.open = true; }}>
       <summary className="lg:hidden">
         {Icon && <Icon size={21} className="text-accent-primary" />}

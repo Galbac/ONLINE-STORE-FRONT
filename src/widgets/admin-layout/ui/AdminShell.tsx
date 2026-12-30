@@ -2,13 +2,16 @@
 
 import { useRef, useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { adminApiClient, getStoredAdminAccessToken } from "@/shared/api";
 import { useVisibleRefresh } from "@/shared/lib/hooks";
 import { safeLocalStorage } from "@/shared/lib/safe-storage";
+import { LinkProgress } from "@/shared/ui/LinkProgress";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
+import { CookieBanner } from "@/shared/ui/cookie-banner";
 import { QueryResults } from "@/shared/ui/query-results";
-import { LayoutDashboard, Menu, Pin, Search, Store, X } from "lucide-react";
+import { ChevronRight, Menu, Pin, Search, Store, X } from "lucide-react";
 
 import type { AdminMeResponse, AdminRoleResponse } from "@/entities/admin-auth";
 import { AdminOrderSoundControl, AdminOrderSoundMonitor } from "@/widgets/admin-order-sound";
@@ -21,6 +24,16 @@ import {
   getAdminRoleLabel,
   getEffectiveAdminPermissions,
 } from "../lib/permissions";
+
+const menuKeywords: Record<string, string> = {
+  [ROUTES.ADMIN_DASHBOARD]: "моя смена аналитика отчёты отчеты выручка",
+  [ROUTES.ADMIN_NOTIFICATIONS]: "рассылка push пуш поздравления",
+  [ROUTES.ADMIN_ORDERS_ASSEMBLY]: "собрать комплектовщик",
+  [ROUTES.ADMIN_ORDERS_COURIER]: "маршрут доставка заказов",
+  [ROUTES.ADMIN_PRODUCTS]: "каталог остатки склад цены",
+  [ROUTES.ADMIN_FEEDBACK]: "обращения чат",
+  [ROUTES.ADMIN_STAFF]: "права роли",
+};
 
 const countKeys: Record<string, string> = {
   [ROUTES.ADMIN_PRODUCTS]: "products",
@@ -101,6 +114,8 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
   const pathname = rawPathname || "";
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [menuSearch, setMenuSearch] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLElement>(null);
   const [isMobileScreen, setIsMobileScreen] = useState(false);
   const navigationRef = useModalFocus<HTMLDivElement>(isMobileScreen && isMobileMenuOpen, () => {
     const panel = navigationRef.current?.querySelector<HTMLDetailsElement>("details[data-push-panel][open]");
@@ -116,6 +131,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
     const update = () => {
       setIsMobileScreen(query.matches);
       if (!query.matches) setIsMobileMenuOpen(false);
+      setMenuSearch("");
     };
     update();
     query.addEventListener("change", update);
@@ -124,10 +140,22 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
   const roleLabel = getAdminRoleLabel(currentUser, roles);
   const permissions = getEffectiveAdminPermissions(currentUser);
 
-  // Close mobile menu upon navigation
   useEffect(() => {
     setIsMobileMenuOpen(false);
+    setMenuSearch("");
   }, [pathname]);
+
+  useEffect(() => {
+    if (isMobileScreen) return;
+    function focusSearch(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.code !== "KeyK" || event.altKey || event.defaultPrevented) return;
+      if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
+      event.preventDefault();
+      searchRef.current?.select();
+    }
+    window.addEventListener("keydown", focusSearch);
+    return () => window.removeEventListener("keydown", focusSearch);
+  }, [isMobileScreen]);
 
   // Grouped items with permission filter
   const visibleGroups = adminNavigationGroups
@@ -137,12 +165,12 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
     }))
     .filter((group) => group.items.length > 0);
 
-  const term = isMobileMenuOpen ? menuSearch.trim().toLowerCase() : "";
+  const term = menuSearch.trim().toLowerCase();
   const menuGroups = term
     ? visibleGroups.map(group => ({
         ...group,
         items: group.items.filter(item => item.label.toLowerCase().includes(term) ||
-          (item.href === ROUTES.ADMIN_DASHBOARD && "моя смена".includes(term))),
+          menuKeywords[item.href]?.includes(term)),
       })).filter(group => group.items.length > 0)
     : visibleGroups;
   const availableItems = visibleGroups.flatMap(group => group.items);
@@ -186,7 +214,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
     return Array.from(new Set(words)).join(" ");
   })();
 
-  const isDashboardActive = pathname === ROUTES.ADMIN_DASHBOARD;
+  const activeGroup = visibleGroups.find(group => group.items.some(item => item.href === activeNavigationItem?.href));
   const orderNavigationItem = adminNavigationItems.find((item) => item.href === ROUTES.ADMIN_ORDERS);
   const notificationNavigationItem = adminNavigationItems.find(
     (item) => item.href === ROUTES.ADMIN_NOTIFICATIONS,
@@ -203,8 +231,9 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
       {canMonitorNewOrders ? <AdminOrderSoundMonitor /> : null}
       <nav className="shift-tabs lg:hidden print:hidden" aria-label="Быстрый доступ">
         {tabs.map(({ href, label, icon: Icon }) => (
-          <Link key={href} href={href} prefetch={false} aria-label={href === ROUTES.ADMIN_DASHBOARD ? "Моя смена" : label}
+          <Link key={href} href={href} prefetch={false} className="relative" aria-label={href === ROUTES.ADMIN_DASHBOARD ? "Моя смена" : label}
             aria-current={activeNavigationItem?.href === href ? "page" : undefined}>
+            <LinkProgress recoverTo={href} />
             <Icon size={22} />
             <span>{href === ROUTES.ADMIN_DASHBOARD ? "Смена" : label}</span>
           </Link>
@@ -251,16 +280,11 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
               href={tabs[0]?.href ?? ROUTES.ADMIN_DASHBOARD}
               onClick={() => setIsMobileMenuOpen(false)}
             >
-              <span className="bg-accent-primary text-white grid size-10 shrink-0 place-items-center rounded-xl shadow-xs group-hover:scale-105 transition-transform">
-                <Store size={20} />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-black text-slate-900 group-hover:text-emerald-700 transition-colors">
-                  Админ-панель
-                </span>
-                <span className="text-slate-400 block truncate text-[11px] font-semibold">
-                  {STORE_INFO.name}
-                </span>
+              <Image src="/brand-emblem.png?v=20261129" alt="" width={40} height={40}
+                className="size-10 shrink-0 object-contain transition-transform group-hover:scale-105" />
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-xl font-extrabold tracking-tight">{STORE_INFO.name}</span>
+                <span className="block text-xs font-medium text-text-muted">Админ-панель</span>
               </span>
             </Link>
 
@@ -274,26 +298,44 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
             </button>
           </div>
 
-          <label className="mx-3 mt-3 flex min-h-11 items-center gap-2 rounded-xl bg-slate-100 px-3 text-slate-600 focus-within:ring-2 focus-within:ring-emerald-600 lg:hidden">
+          <label className="mx-3 mt-3 flex min-h-11 items-center gap-2 rounded-xl bg-slate-100 px-3 text-slate-600 focus-within:ring-2 focus-within:ring-accent-primary lg:min-h-10">
             <Search size={18} />
             <input
               type="search"
+              ref={searchRef}
               placeholder="Найти раздел"
+              aria-keyshortcuts="Control+k Meta+k"
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Enter" && term) {
+                  event.preventDefault();
+                  menuRef.current?.querySelector<HTMLAnchorElement>("a")?.click();
+                }
+                if (event.key === "Escape" && !isMobileScreen) {
+                  event.preventDefault();
+                  if (menuSearch) setMenuSearch("");
+                  else event.currentTarget.blur();
+                }
+              }}
               aria-label="Найти раздел"
               value={menuSearch}
-              onChange={event => setMenuSearch(event.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-base outline-none"
+              onChange={event => {
+                setMenuSearch(event.target.value);
+                menuRef.current?.scrollTo(0, 0);
+              }}
+              className="min-w-0 flex-1 bg-transparent text-base outline-none lg:text-sm"
             />
+            {!term && <kbd className="hidden rounded-md bg-white px-1.5 py-1 text-xs font-semibold lg:block">⌘/Ctrl K</kbd>}
           </label>
           <p className="px-4 pt-2 text-xs text-text-secondary lg:hidden" role="status">
             {pinned && extra?.href === pinned ? `Внизу закреплено «${extra.label}»` : "Закрепите нужный раздел внизу кнопкой с булавкой"}
           </p>
           {/* Grouped Sidebar Navigation с плавным внутренним скроллом */}
-          <nav aria-label="Разделы админки" className="flex-1 w-full space-y-4 px-3 py-3 overflow-y-auto overscroll-contain">
+          <nav ref={menuRef} aria-label="Разделы админки" className="flex-1 w-full space-y-4 px-3 py-3 overflow-y-auto overscroll-contain">
             {!menuGroups.length && <p role="status" className="p-3 text-sm text-slate-600">Нет доступных разделов</p>}
             {menuGroups.map((group) => (
               <div key={group.id} className="w-full space-y-1">
-                <div className="px-3 pt-1.5 pb-1 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                <div className="px-3 pt-1.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-text-muted">
                   {group.title}
                 </div>
                 {group.items.map((item) => {
@@ -305,17 +347,23 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
                     <div key={item.href} className="flex items-center gap-1">
                     <Link
                       prefetch={false}
-                      onClick={() => setIsMobileMenuOpen(false)}
+                      onClick={() => {
+                        if (item.href === pathname) {
+                          setIsMobileMenuOpen(false);
+                          setMenuSearch("");
+                        }
+                      }}
                       className={cn(
-                        "flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 text-sm lg:min-h-9 lg:text-xs font-bold transition-colors",
+                        "relative flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 text-sm lg:min-h-10 font-semibold transition-colors",
                         isActive
-                          ? "border-emerald-200/80 bg-emerald-50 text-emerald-800 shadow-2xs"
+                          ? "border-transparent bg-accent-light text-accent-hover"
                           : "border-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900",
                       )}
                       aria-current={isActive ? "page" : undefined}
                       href={item.href}
                     >
-                      <Icon size={16} className={isActive ? "text-emerald-600" : "text-slate-400"} />
+                      <LinkProgress recoverTo={item.href} />
+                      <Icon size={18} className={isActive ? "text-accent-primary" : "text-text-muted"} />
                       <span className="truncate">{item.href === ROUTES.ADMIN_DASHBOARD && isMobileScreen ? "Моя смена" : item.label}</span>
                       {countKey && <NavigationCount href={item.href} count={counts[countKey]} />}
                     </Link>
@@ -351,51 +399,31 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
 
         {/* Right Main Content Area */}
         <div className="min-w-0 flex-1 flex flex-col">
-          {/* Desktop Header: всегда зафиксирован вверху со ссылкой на Дашборд */}
-          <header className="border-border bg-white/95 backdrop-blur-md sticky top-0 z-20 border-b px-4 py-3 lg:px-6 shadow-2xs hidden lg:block">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                {/* Всегда видимая кнопка Дашборд на десктопе */}
-                <Link
-                  prefetch={false}
-                  href={ROUTES.ADMIN_DASHBOARD}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition shadow-2xs",
-                    isDashboardActive
-                      ? "border border-transparent bg-emerald-600 text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 border border-slate-200/80",
-                  )}
-                  title="Перейти в дашборд"
-                >
-                  <LayoutDashboard size={14} className={isDashboardActive ? "text-white" : "text-emerald-600"} />
-                  <span>Дашборд</span>
-                </Link>
-
-                <div className="h-4 w-px bg-slate-200" />
-
-                <div className="min-w-0">
-                  <p className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Сотрудник</p>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                    <span className="truncate text-xs sm:text-sm font-black text-slate-900">
-                      {cleanUserName}
-                    </span>
-                    <span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                      {roleLabel}
-                    </span>
+          <header className="sticky top-0 z-20 hidden border-b border-border bg-white/95 px-6 py-3 backdrop-blur-md lg:block">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2 text-sm text-text-muted">
+                {activeGroup && <><span className="hidden xl:inline">{activeGroup.title}</span><ChevronRight size={16} className="hidden xl:block" /></>}
+                <span className="truncate font-bold text-text-primary">{activeNavigationItem?.label}</span>
+              </div>
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="mr-2 flex min-w-0 items-center gap-2">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-light font-bold text-accent-hover" aria-hidden>
+                    {cleanUserName.charAt(0).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 max-w-48">
+                    <p className="truncate text-sm font-bold">{cleanUserName}</p>
+                    {cleanUserName.toLowerCase() !== roleLabel.toLowerCase() && <p className="truncate text-xs text-text-muted">{roleLabel}</p>}
                   </div>
                 </div>
-              </div>
-
-              <div className="flex items-center gap-2">
                 <Link
                   prefetch={false}
                   href="/"
                   target="_blank"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-2xs"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-2xs"
                   title="Открыть витрину магазина"
                 >
                   <Store size={14} className="text-emerald-600" />
-                  <span>В магазин</span>
+                  <span className="max-xl:sr-only">В магазин</span>
                 </Link>
                 {!isMobileScreen && <AdminPushControl key={currentUser.id} />}
                 {canMonitorNewOrders && <AdminOrderSoundControl />}
@@ -404,6 +432,9 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
             </div>
           </header>
 
+          <div className="px-4 py-3 pt-[calc(var(--sat)+.75rem)] empty:hidden lg:pb-0 print:hidden">
+            <CookieBanner isAdmin />
+          </div>
           <main className="min-w-0 flex-1 overflow-x-clip px-4 pt-[calc(var(--sat)+1.25rem)] pb-[calc(var(--sab)+6.5rem)] sm:px-4 lg:px-6 lg:py-7">
             {canAccessCurrentRoute ? <QueryResults>{children}</QueryResults> : <AdminAccessDenied />}
           </main>

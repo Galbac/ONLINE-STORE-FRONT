@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   Apple,
@@ -19,7 +19,18 @@ import { DietaryFilter } from "@/widgets/catalog/ui/DietaryFilter";
 import { ProductTypeFilter } from "@/widgets/catalog/ui/ProductTypeFilter";
 import { CatalogPriceFilter } from "@/widgets/catalog/ui/CatalogPriceFilter";
 
+const desktopQuery = "(min-width: 64rem)";
+
+function subscribeDesktop(notify: () => void) {
+  const desktop = window.matchMedia(desktopQuery);
+  desktop.addEventListener("change", notify);
+  return () => desktop.removeEventListener("change", notify);
+}
+
+const isDesktop = () => window.matchMedia(desktopQuery).matches;
+
 export interface CatalogSidebarProps {
+  desktopOnly?: boolean;
   categories: CategoryShortResponse[];
   allCategoriesTotal?: number;
   initialCategoriesOpen?: boolean;
@@ -38,6 +49,7 @@ export interface CatalogSidebarProps {
 }
 
 export const CatalogSidebar = ({
+  desktopOnly = false,
   categories,
   allCategoriesTotal,
   initialCategoriesOpen = true,
@@ -54,6 +66,9 @@ export const CatalogSidebar = ({
   sliderMax,
 }: CatalogSidebarProps) => {
   const [isCategoriesOpen, setIsCategoriesOpen] = useState(initialCategoriesOpen);
+
+  const desktop = useSyncExternalStore(subscribeDesktop, isDesktop, () => true);
+  if (desktopOnly && !desktop) return null;
 
   const halalActive = Boolean(isHalal || currentParams.tag === "halal");
 

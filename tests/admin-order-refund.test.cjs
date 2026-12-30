@@ -20,8 +20,10 @@ function fixture(confirmed = true, refreshFails = false, updateStatus, status = 
     useRef(current) { return { current }; },
   };
   const imports = {
+    "@/features/weigh-order": {},
     "@/features/address-search": { DeliveryPointLink: () => null },
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
+    "@/shared/ui/thumbnail/Thumbnail": { Thumbnail: "thumbnail" },
     "@/shared/ui/action-dialog": { confirmAction: async prompt => { prompts.push(prompt); return confirmed; } },
     react, "react/jsx-runtime": require("react/jsx-runtime"), "next/link": "link", "lucide-react": {},
     "@/entities/admin-order": { adminOrderApi: { updateStatus, getById: async () => {
@@ -128,7 +130,7 @@ test("empty amount confirms the actual remaining balance and clears the form", a
   const f = fixture();
   await f.submit("");
   assert.match(f.prompts[0], /3765\.44/);
-  assert.deepEqual(f.calls, [{ id: 8, amount: "3765.44", reason: "Тест" }]);
+  assert.deepEqual(f.calls, [{ id: 8, amount: "3765.44", expected_available: "3765.44", reason: "Тест" }]);
   assert.equal(f.resets, 1);
   assert.equal(f.disabled(), true);
 });
@@ -138,5 +140,5 @@ test("a successful partial refund cannot be repeated against stale data if refre
   await f.submit("10,50");
   assert.equal(f.disabled(), true);
   await f.submit("10,50");
-  assert.deepEqual(f.calls, [{ id: 8, amount: "10.50", reason: "Тест" }]);
+  assert.deepEqual(f.calls, [{ id: 8, amount: "10.50", expected_available: "3765.44", reason: "Тест" }]);
 });

@@ -22,7 +22,7 @@ test('order progress describes the actual receiving method and fulfillment stage
   const cases = [
     ['pickup', 'completed', 'Заказ получен', 'Завершен'],
     ['pickup', 'ready_for_pickup', 'Заказ готов к выдаче в магазине', 'Шаг 4 из 5'],
-    ['pickup', 'assembled', 'Заказ готов к выдаче в магазине', 'Шаг 4 из 5'],
+    ['pickup', 'assembled', 'Заказ собран. Дождитесь сообщения о готовности к выдаче', 'Шаг 3 из 5'],
     ['delivery', 'delivered', 'Заказ успешно доставлен', 'Завершен'],
     ['delivery', 'delivering', 'Курьер в пути', 'Шаг 4 из 5'],
     ['delivery', 'assembled', 'Заказ собран и ожидает курьера', 'Шаг 3 из 5'],

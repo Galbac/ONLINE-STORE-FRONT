@@ -25,6 +25,13 @@ test('staff creation protects early input until its handlers are ready', async (
     await form.locator('[name=phone]').fill('+79990001006');
     await form.locator('[name=email]').fill('hydration-staff@example.com');
     await form.locator('[name=password]').fill('StrongPassword123');
+    const password = form.locator('[name=password]');
+    await expect(password).toHaveAttribute('type', 'password');
+    await form.getByRole('button', { name: 'Показать пароль' }).click();
+    await expect(password).toHaveAttribute('type', 'text');
+    await form.locator('[name=name]').focus();
+    await expect(password).toHaveAttribute('type', 'password');
+    await expect(password).toHaveValue('StrongPassword123');
     await page.waitForLoadState('networkidle');
     await expect(form.locator('[name=name]')).toHaveValue('Ввод после подготовки');
     await expect(form.locator('[name=phone]')).toHaveValue('+7 (999) 000-10-06');

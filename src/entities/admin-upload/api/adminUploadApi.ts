@@ -14,6 +14,7 @@ export const adminUploadApi = {
       limit: number;
       entity_type?: AdminUploadEntityType | undefined;
       q?: string | undefined;
+      kind?: "image" | "video" | undefined;
     },
     accessToken?: string | null,
     signal?: AbortSignal,
@@ -62,9 +63,10 @@ export const adminUploadApi = {
   deleteById: async (
     fileId: number,
     accessToken?: string | null,
+    confirmCampaignImage = false,
   ): Promise<AdminUploadDeleteResponse> => {
     return adminApiClient.delete<AdminUploadDeleteResponse>(
-      API_ENDPOINTS.ADMIN.UPLOAD_BY_ID(fileId),
+      API_ENDPOINTS.ADMIN.UPLOAD_BY_ID(fileId) + (confirmCampaignImage ? "?confirm_campaign_image=true" : ""),
       getAuthHeaders(accessToken),
     );
   },

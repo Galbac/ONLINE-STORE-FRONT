@@ -98,24 +98,24 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
   return (
     <form
       {...changes.bindings}
-      className="shift-product space-y-6"
+      className="shift-product space-y-5"
       onChange={event => {
         changes.bindings.onChange();
         if (validationError) setValidationError(validatePayload(buildCreatePayload(new FormData(event.currentTarget))));
       }}
       onSubmit={changes.submit(handleSubmit)}
     >
-      <section className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <section className="shift-list-head shift-product-head border-border bg-bg-primary rounded-lg border p-5 shadow-soft sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-text-primary sm:text-3xl">
               {created ? "Изображения товара" : "Создание товара"}
             </h1>
             <p className="text-text-secondary mt-2">
-              {created ? `Товар №${created.id}. Загружено фото — ${created.uploaded}.` : "Основные данные, остатки и изображения."}
+              {created ? `Товар №${created.id}. Загружено фото — ${created.uploaded}.` : "После создания укажите остаток в нужном магазине."}
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
+          <div className="shift-product-actions flex flex-wrap gap-2">
             <Link
               prefetch={false}
               className="border-border hover:bg-bg-hover inline-flex h-11 items-center justify-center rounded-lg border px-4 text-sm font-bold transition"
@@ -153,10 +153,7 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
           <FormSection className="shift-product-part" title="Основное" initiallyOpen>
             <div className="grid gap-4 md:grid-cols-2">
               <FormField label="Название" required>
-                <TextInput onChange={fillSlug} name="name" placeholder="Например: Яблоки Гала" />
-              </FormField>
-              <FormField label="Адрес страницы" required>
-                <TextInput name="slug" placeholder="yabloki-gala" />
+                <TextInput autoComplete="off" onChange={fillSlug} name="name" placeholder="Например: Яблоки Гала" />
               </FormField>
               <FormField label="Категория" required>
                 <select
@@ -192,6 +189,9 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
               <FormField label="Штрихкод">
                 <TextInput name="barcode" placeholder="Штрихкод" />
               </FormField>
+              <FormField label="Адрес страницы" required>
+                <TextInput name="slug" placeholder="yabloki-gala" />
+              </FormField>
             </div>
             <FormField label="Описание">
               <textarea
@@ -201,36 +201,33 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
               />
             </FormField>
           </FormSection>
-          <FormSection className="shift-product-part" title="Состав и пищевая ценность">
-            <FoodFields />
-          </FormSection>
 
           <FormSection className="shift-product-part" title="Цена и остатки">
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              <FormField label="Цена" required>
+              <FormField label="Цена, ₽" required>
                 <TextInput inputMode="decimal" name="price" placeholder="0.00" />
               </FormField>
-              <FormField label="Цена до скидки">
-                <TextInput inputMode="decimal" name="old_price" placeholder="Без скидки" />
+              <FormField label="Цена до скидки, ₽">
+                <TextInput inputMode="decimal" name="old_price" placeholder="Без скидки" aria-describedby="product-price-hint" />
+                <span className="shift-price-hint" id="product-price-hint">
+                  Укажите сумму выше текущей цены или оставьте поле пустым.
+                </span>
               </FormField>
-              <FormField label="Шаг количества" required>
+              <FormField label="Шаг заказа" required>
                 <TextInput
                   defaultValue={defaultDecimal.quantityStep}
                   inputMode="decimal"
                   name="quantity_step"
                 />
               </FormField>
-              <FormField label="Минимальное количество товара для заказа" required>
+              <FormField label="Минимум в заказе" required>
                 <TextInput
                   defaultValue={defaultDecimal.minQuantity}
                   inputMode="decimal"
                   name="min_quantity"
                 />
               </FormField>
-              <p className="text-text-secondary text-sm md:col-span-2 xl:col-span-3">
-                После создания укажите остатки в разделе «Цены и остатки по магазинам».
-              </p>
-              <FormField label="Порог низкого остатка для предупреждения" required>
+              <FormField label="Порог пополнения" required>
                 <TextInput
                   defaultValue={defaultDecimal.lowStockThreshold}
                   inputMode="decimal"
@@ -240,6 +237,10 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
             </div>
           </FormSection>
 
+          <FormSection className="shift-product-part" title="Состав и пищевая ценность">
+            <FoodFields />
+          </FormSection>
+
 
         </fieldset>
 
@@ -247,8 +248,9 @@ export const AdminProductCreateForm = ({ categories }: AdminProductCreateFormPro
           {!created && (
             <FormSection className="shift-product-part" title="Статусы">
               <div className="space-y-4">
-                <CheckboxField defaultChecked label="Показывать на сайте" name="is_active" />
+                <CheckboxField defaultChecked label="Показывать в каталоге" name="is_active" />
                 <CheckboxField defaultChecked label="Продажа разрешена" name="is_available" />
+                <p className="text-sm leading-5 text-text-secondary">Настройки действуют во всех магазинах на сайте и в приложении. Если остановить продажу, остатки сохранятся.</p>
               </div>
             </FormSection>
           )}

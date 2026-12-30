@@ -246,12 +246,15 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
     });
   };
 
-  const handleDeleteImage = (): void => {
-    if (!editingCategory?.image?.id) {
-      return;
-    }
+  const handleDeleteImage = async () => {
+    if (!editingCategory?.image?.id || isPending) return;
+    if (!await confirmAction(`Удалить фото категории?\n${editingCategory.name}`, {
+      preview: editingCategory.image_url ?? editingCategory.image.url,
+    })) return;
 
     startTransition(async () => {
+      setSuccessMessage(null);
+      setFormErrorMessage(null);
       try {
         const accessToken = getStoredAdminAccessToken();
         await adminCategoryApi.update(editingCategory.id, { image_id: null }, accessToken);
@@ -264,8 +267,9 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
         setCategories((currentCategories) =>
           upsertListCategory(currentCategories, updatedCategory),
         );
+        setSuccessMessage("Фотография категории удалена.");
       } catch (err: unknown) {
-        setErrorMessage(getAdminErrorMessage(err, "Не удалось удалить изображение."));
+        setFormErrorMessage(getAdminErrorMessage(err, "Не удалось удалить изображение."));
       }
     });
   };
@@ -320,10 +324,10 @@ export const AdminCategoriesView = ({ initialCategories, canDelete }: AdminCateg
   return (
     <div className="space-y-6">
       <section>
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="shift-list-head flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Категории</h1>
-            <p className="text-text-secondary mt-2">
+            <p className={filtering ? "text-text-secondary mt-2" : "text-text-secondary mt-2 hidden lg:block"}>
               {filtering
                 ? "Сбросьте фильтры, чтобы изменить порядок или вложенность категорий."
                 : "Перетащите строку для сортировки или на «Вложить» для создания подкатегории."}

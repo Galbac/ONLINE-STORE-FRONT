@@ -215,12 +215,17 @@ export const ProfileLoyaltyPage = () => {
                   </span>
                   <span className="text-xl font-bold text-emerald-300">{pointLabel(loyalty.balance)}</span>
                 </div>
-                <p className="mt-2 text-xs text-slate-300">{programDisabled ? "Бонусы сохраняются на счёте до возобновления программы." : "1 бонус = 1 ₽ скидки. Бонусы можно списать при оформлении заказа; доставка оплачивается отдельно."}</p>
+                <p className="mt-2 text-xs text-slate-300">{programDisabled ? "Бонусы сохраняются на счёте до возобновления программы." : "1 бонус = 1 ₽ скидки. Бонусами можно оплатить только товары. После всех скидок за них нужно заплатить минимум 1 ₽."}</p>
+                {!programDisabled && (
+                  <p className="mt-2 max-w-md text-xs leading-relaxed text-slate-200">
+                    Кешбэк начисляем с суммы к оплате, включая доставку. Округляем вниз до целого бонуса.
+                  </p>
+                )}
               </div>
 
               <div className="rounded-2xl bg-white/10 p-5 backdrop-blur-md border border-white/10 text-center">
                 <span className="block text-2xl font-black text-emerald-400">{programDisabled ? 0 : loyalty?.cashback_percent ?? 0}%</span>
-                <span className="mt-0.5 block text-xs font-medium text-slate-300">{programDisabled ? "Начисление приостановлено" : "Кэшбэк на заказы"}</span>
+                <span className="mt-0.5 block text-xs font-medium text-slate-300">{programDisabled ? "Начисление приостановлено" : "Кешбэк на заказы"}</span>
               </div>
             </div>
           </div>

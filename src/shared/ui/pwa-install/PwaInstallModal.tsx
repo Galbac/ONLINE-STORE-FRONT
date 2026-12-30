@@ -149,7 +149,7 @@ export const PwaInstallModal = () => {
                   <Sparkles size={14} />
                 </span>
                 <p className="text-[11px] font-bold text-slate-800">Бонусы</p>
-                <p className="text-[9px] leading-tight text-slate-500">Кэшбэк 5%</p>
+                <p className="text-[9px] leading-tight text-slate-500">Ваш баланс</p>
               </div>
             </div>
 

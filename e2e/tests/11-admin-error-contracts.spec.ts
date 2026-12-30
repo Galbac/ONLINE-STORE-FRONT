@@ -76,7 +76,6 @@ for (const { path, endpoint, empty } of [
 }
 
 test('/admin/feedback retries a failed support request without an invented empty state', async ({ page, consoleErrors }) => {
-  await login(page);
   let fail = true;
   let requests = 0;
   await page.routeWebSocket('**/api/ws*', ws => {
@@ -93,7 +92,11 @@ test('/admin/feedback retries a failed support request without an invented empty
       server.send(message);
     });
   });
-  await page.goto('/admin/feedback');
+  await login(page);
+  const menu = page.getByRole('button', { name: 'Открыть меню навигации' });
+  if (await menu.isVisible()) await menu.click();
+  await page.locator('a[href="/admin/feedback"]:visible').first().click();
+  await expect(page).toHaveURL(/\/admin\/feedback$/);
   const main = page.locator('main');
   await expect(main.getByRole('alert')).toContainText('Данные временно недоступны');
   await expect(main.getByText('Обращений пока нет', { exact: true })).toHaveCount(0);

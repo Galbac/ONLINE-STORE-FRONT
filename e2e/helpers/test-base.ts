@@ -39,7 +39,8 @@ export const test = base.extend<{
   },
   regularPriceCategoryId: async ({ request }, runFixture) => {
     // The seeded fruit category has a 10% promotion. These products need their exact store price.
-    const response = await request.get('/api/categories');
+    // The first test product may be the only item in this category.
+    const response = await request.get('/api/categories?include_empty=true');
     expect(response.status()).toBe(200);
     const category = (await response.json()).items.find((item: { slug: string }) => item.slug === 'ovoshchi');
     expect(category?.id).toBeGreaterThan(0);

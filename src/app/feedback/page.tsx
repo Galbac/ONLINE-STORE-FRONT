@@ -3,7 +3,10 @@
 import { supportRequest } from "@/shared/api/supportSocket";
 
 import { TicketThread, type Thread } from "./TicketThread";
+import { TicketHistory } from "./TicketHistory";
 import { Select } from "@/shared/ui/select";
+import { PhotoViewer } from "@/shared/ui/FeedbackPhoto";
+import { photoLimit, useReplyPhotos } from "@/shared/ui/ReplyPhotos";
 
 import { Suspense, useEffect, useRef, useState, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
@@ -19,6 +22,7 @@ import {
   Loader2,
   Mail,
   MapPin,
+  MessageSquareText,
   Phone,
   PhoneCall,
   Send,
@@ -27,11 +31,14 @@ import {
   X,
 } from "lucide-react";
 import { ensureAccessToken, extractErrorMessage } from "@/shared/api";
+import { accessTokenOwner } from "@/shared/lib/auth-token";
 import { cn, ROUTES } from "@/shared/config";
 import { formatPhoneMask, handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
-import { AuthGuard, Button, Container, PageLoading } from "@/shared/ui";
+import { AuthGuard, Button, Container, getStoredAccessToken, PageLoading } from "@/shared/ui";
+import { authApi, type CurrentUserResponse } from "@/entities/auth";
+import { orderApi } from "@/entities/order";
 import { useStoreBranch } from "@/entities/delivery";
-import { useDynamicStoreInfo } from "@/entities/settings";
+import { useDynamicStoreInfo, useStoreSettings } from "@/entities/settings";
 import { Footer } from "@/widgets/footer";
 
 const FEEDBACK_SUBJECT_OPTIONS = [
@@ -41,16 +48,6 @@ const FEEDBACK_SUBJECT_OPTIONS = [
   "Работа сайта / приложения",
   "Другой вопрос",
 ] as const;
-
-type FeedbackSubject = (typeof FEEDBACK_SUBJECT_OPTIONS)[number];
-
-interface UploadedPhoto {
-  id: string;
-  file: File;
-  previewUrl: string;
-  name: string;
-  size: number;
-}
 
 interface SubmittedTicketInfo {
   thread?: Thread;
@@ -92,15 +89,50 @@ export default function FeedbackPage() {
 }
 
 function FeedbackContent() {
-  const ticket = useSearchParams().get("ticket");
-  if (ticket === null) return <FeedbackForm />;
+  const params = useSearchParams();
+  const ticket = params.get("ticket");
+  const [owner, setOwner] = useState<string | null>();
+  useEffect(() => {
+    const sync = () => setOwner(accessTokenOwner(getStoredAccessToken()));
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === "access_token" || event.key === null) sync();
+    };
+    sync();
+    window.addEventListener("grocery-auth-changed", sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("grocery-auth-changed", sync);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+  if (owner === undefined) return <PageLoading />;
+  const page = Number(params.get("page"));
+  const historyPage = Number.isSafeInteger(page) && page > 1 ? page : 1;
+  if (ticket === null && params.get("history") === "1") {
+    return (
+      <>
+        <AuthGuard key={owner} fallback={<PageLoading />}>
+          {owner ? <TicketHistory key={historyPage} page={historyPage} owner={owner} /> : <PageLoading />}
+        </AuthGuard>
+        <Footer />
+      </>
+    );
+  }
+  if (ticket === null) {
+    const raw = params.get("order_id") ?? "";
+    const order = /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw)) ? raw : "";
+    const receipt = Boolean(order) && params.get("topic") === "receipt";
+    const form = <FeedbackForm key={`${owner}:${order}:${receipt}`} owner={owner} order={order} receipt={receipt} />;
+    return order ? <AuthGuard key={owner} fallback={<PageLoading />}>{form}</AuthGuard> : form;
+  }
   const id = Number(ticket);
   return (
     <>
-      <AuthGuard fallback={<PageLoading />}>
+      <AuthGuard key={owner} fallback={<PageLoading />}>
         <main className="mx-auto min-h-[65vh] max-w-2xl space-y-4 px-4 py-6 [overflow-wrap:anywhere]">
-          <Link href={ROUTES.FEEDBACK} className="text-accent-primary inline-flex min-h-11 items-center gap-2 font-semibold">
-            <ArrowLeft size={18} /> Связаться с поддержкой
+          <Link href={ROUTES.FEEDBACK_HISTORY + (historyPage > 1 ? "&page=" + historyPage : "")}
+            prefetch={false} className="text-accent-primary inline-flex min-h-11 items-center gap-2 font-semibold">
+            <ArrowLeft size={18} /> Мои обращения
           </Link>
           {Number.isSafeInteger(id) && id > 0 ? (
             <>
@@ -115,23 +147,38 @@ function FeedbackContent() {
   );
 }
 
-function FeedbackForm() {
-  const { phone: storePhone, phoneHref: storePhoneHref, email: storeEmail, city, workingHours } = useDynamicStoreInfo();
+function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: string; receipt: boolean }) {
+  const { settings, phone: storePhone, phoneHref: storePhoneHref, email: storeEmail, city, workingHours } = useDynamicStoreInfo();
+  const configured = settings?.mobile_home?.support_topics;
+  const loadingTopics = useStoreSettings(state => state.isLoading) && !settings;
+  const currentTopics: readonly string[] = configured?.length ? configured : FEEDBACK_SUBJECT_OPTIONS;
   const point = useStoreBranch(state => state.selectedStore);
   const storeCity = point?.city || city;
   const storeWorkingHours = point?.working_hours || workingHours;
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [subject, setSubject] = useState<FeedbackSubject | "">("");
-  const [orderId, setOrderId] = useState("");
-  const [message, setMessage] = useState("");
+  const [profile, setProfile] = useState<CurrentUserResponse | null>(null);
+  const [editedName, setName] = useState<string>();
+  const [editedEmail, setEmail] = useState<string>();
+  const [editedPhone, setPhone] = useState<string>();
+  const name = editedName ?? profile?.name ?? "";
+  const email = editedEmail ?? profile?.email ?? "";
+  const phone = editedPhone ?? formatPhoneMask(profile?.phone);
+  const [selectedTopic, setSubject] = useState<string>();
+  // A settings refresh must not discard an explicit choice in an open draft.
+  const topics = selectedTopic && !currentTopics.includes(selectedTopic) ? [selectedTopic, ...currentTopics] : currentTopics;
+  const suggested = receipt ? topics.find(topic => /чек/i.test(topic)) ?? topics.find(topic => /^другое$/i.test(topic)) : "";
+  const subject = topics.find(topic => topic === (selectedTopic ?? suggested)) ?? "";
+  const [linkedNumber, setLinkedNumber] = useState<string | null>();
+  const [editedOrder, setEditedOrder] = useState<string>();
+  const orderLabel = editedOrder ?? (linkedNumber === null ? order : linkedNumber ?? "");
+  const reference = editedOrder?.trim().replace(/^[№#]\s*/, "") ?? order;
+  const numericOrder = /^\d+$/.test(reference);
+  const [message, setMessage] = useState(receipt ? "Помогите получить чек по этому заказу." : "");
   const [agreement, setAgreement] = useState(false);
 
-  // Photos state (E-Grocery Disputes)
-  const [photos, setPhotos] = useState<UploadedPhoto[]>([]);
+  const album = useReplyPhotos();
+  const { items: photos, error: photoError } = album;
+  const [preview, setPreview] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [photoError, setPhotoError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Validation & status state
@@ -144,8 +191,24 @@ function FeedbackForm() {
   const [errorMsg, setErrorMsg] = useState("");
   const [isPending, startTransition] = useTransition();
 
-  const photosRef = useRef(photos);
-  photosRef.current = photos;
+  useEffect(() => {
+    const token = getStoredAccessToken();
+    if (!owner || !token) return;
+    let active = true;
+    void authApi.getMe(token).then(user => {
+      if (active && String(user.id) === owner && user.role === "customer") setProfile(user);
+    }).catch(() => {
+      // The form can still be completed manually.
+    });
+    if (order) {
+      void orderApi.getStatus(Number(order), token).then(status => {
+        if (active) setLinkedNumber(status.order_number || null);
+      }).catch(() => {
+        if (active) setLinkedNumber(null);
+      });
+    }
+    return () => { active = false; };
+  }, [owner, order]);
 
   useEffect(() => {
     if (!submittedTicket) return;
@@ -153,11 +216,9 @@ function FeedbackForm() {
     confirmationRef.current?.scrollIntoView({ block: "start" });
   }, [submittedTicket]);
 
-  // Removed photos are released by their handler; remaining ones on unmount.
   useEffect(() => {
     return () => {
       if (copyTimer.current !== null) clearTimeout(copyTimer.current);
-      photosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
     };
   }, []);
 
@@ -169,17 +230,9 @@ function FeedbackForm() {
     }
   };
 
-  const processIncomingFiles = (files: FileList | File[]) => {
-    const incoming = Array.from(files);
-    if (photos.length + incoming.length > 3) { setPhotoError("Можно прикрепить не более 3 фотографий."); return; }
-    if (incoming.some((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type) || !/\.(jpe?g|png|webp)$/i.test(file.name))) {
-      setPhotoError("Допустимы фотографии JPG, PNG и WebP."); return;
-    }
-    if (incoming.some((file) => !file.size || file.size > 5 * 1024 * 1024)) {
-      setPhotoError("Размер каждой фотографии должен быть от 1 байта до 5 МБ."); return;
-    }
-    setPhotoError(null);
-    setPhotos((previous) => [...previous, ...incoming.map((file) => ({id: crypto.randomUUID(), file, previewUrl: URL.createObjectURL(file), name: file.name, size: file.size}))]);
+  const photosLocked = isPending || album.busy;
+  const processIncomingFiles = (files: FileList) => {
+    if (!photosLocked) void album.add(Array.from(files));
   };
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -203,17 +256,6 @@ function FeedbackForm() {
     }
   };
 
-  const handleRemovePhoto = (id: string) => {
-    setPhotos((prev) => {
-      const found = prev.find((p) => p.id === id);
-      if (found) {
-        URL.revokeObjectURL(found.previewUrl);
-      }
-      return prev.filter((p) => p.id !== id);
-    });
-    setPhotoError(null);
-  };
-
   const validateForm = (): boolean => {
     const errors: Record<string, string> = {};
 
@@ -222,9 +264,9 @@ function FeedbackForm() {
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!email.trim()) {
+    if (!profile && !email.trim()) {
       errors.email = "Укажите контактный email для связи и ответа";
-    } else if (!emailRegex.test(email.trim())) {
+    } else if (email.trim() && !emailRegex.test(email.trim())) {
       errors.email = "Введите корректный email (например, name@example.com)";
     }
 
@@ -235,12 +277,16 @@ function FeedbackForm() {
       }
     }
 
-    if (orderId && (!/^\d+$/.test(orderId) || !Number.isSafeInteger(Number(orderId)) || Number(orderId) < 1)) {
-      errors.orderId = "Введите целый положительный номер заказа.";
+    if (reference && numericOrder && (!Number.isSafeInteger(Number(reference)) || Number(reference) < 1)) {
+      errors.orderId = "Проверьте номер заказа.";
+    } else if (reference && !numericOrder && !owner) {
+      errors.orderId = "Войдите, чтобы выбрать заказ по полному номеру, или оставьте поле пустым.";
+    } else if (editedOrder?.trim() && !reference) {
+      errors.orderId = "Укажите номер после знака №.";
     }
 
     if (!subject) {
-      errors.subject = "Выберите тему обращения из выпадающего списка";
+      errors.subject = "Выберите тему обращения";
     }
 
     if (Array.from(message.trim()).length < 5) {
@@ -258,9 +304,15 @@ function FeedbackForm() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (isPending) return;
+    if (photosLocked) return;
     if (!validateForm()) {
-      setErrorMsg("Пожалуйста, исправьте ошибки в форме перед отправкой.");
+      setErrorMsg("");
+      const form = e.currentTarget;
+      requestAnimationFrame(() => {
+        const field = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+        field?.focus({ preventScroll: true });
+        field?.scrollIntoView({ block: "center" });
+      });
       return;
     }
 
@@ -268,25 +320,37 @@ function FeedbackForm() {
       setErrorMsg("");
       try {
         const finalMessage = message.trim();
-        const attachments = await Promise.all(photos.map(async ({file}) => {
-          const content = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-            reader.onerror = () => reject(new Error("Не удалось прочитать фотографию"));
-            reader.readAsDataURL(file);
-          });
-          return {filename: file.name, mime_type: file.type, content_base64: content};
-        }));
+        const token = await ensureAccessToken();
+        if (accessTokenOwner(token) !== owner) {
+          setErrorMsg("Аккаунт изменился. Проверьте данные перед отправкой.");
+          return;
+        }
+        if (!token && (profile || !email.trim())) {
+          setErrorMsg("Войдите снова, чтобы получить ответ в личном кабинете, или укажите почту.");
+          return;
+        }
+        let orderId = numericOrder ? Number(reference) : null;
+        if (reference && !numericOrder && token) {
+          const orders = await orderApi.getProfileOrders({ q: reference }, token);
+          const match = orders.items.find(item => item.order_number.toLowerCase() === reference.toLowerCase());
+          if (!match) {
+            setFormErrors({ orderId: "Такого номера нет в ваших заказах. Проверьте его или оставьте поле пустым." });
+            document.getElementById("feedback-order-id")?.focus();
+            return;
+          }
+          if (accessTokenOwner(getStoredAccessToken()) !== owner) return;
+          orderId = match.id;
+        }
         const res = await supportRequest<FeedbackResponsePayload>(
-          "create", (await ensureAccessToken()) ?? "",
+          "create", token ?? "",
           {
             name: name.trim(),
             email: email.trim() || null,
             phone: phone.trim() ? normalizePhoneNumber(phone) : null,
             subject: subject,
             message: finalMessage,
-            order_id: orderId ? Number(orderId) : null,
-            attachments,
+            order_id: orderId,
+            attachments: album.attachments(),
           } satisfies FeedbackCreatePayload,
         );
 
@@ -299,10 +363,12 @@ function FeedbackForm() {
           name: res.name,
           email: res.email ?? email.trim(),
           phone: res.phone ?? undefined,
-          orderId: res.order_id?.toString(),
+          orderId: res.order_number ?? res.order_id?.toString(),
           photosCount: res.attachments.length,
         });
 
+        album.clear();
+        setPreview(null);
         setIsSuccess(true);
       } catch (error) {
         setErrorMsg(extractErrorMessage(error, "Не удалось отправить обращение. Проверьте данные и повторите попытку."));
@@ -324,41 +390,55 @@ function FeedbackForm() {
   };
 
   const handleResetForm = () => {
-    photos.forEach((p) => URL.revokeObjectURL(p.previewUrl));
-    setPhotos([]);
-    setName("");
-    setEmail("");
-    setPhone("");
+    setPreview(null);
+    album.clear();
+    setName(undefined);
+    setEmail(undefined);
+    setPhone(undefined);
     setSubject("");
-    setOrderId("");
+    setEditedOrder("");
     setMessage("");
     setAgreement(false);
     setFormErrors({});
     setErrorMsg("");
-    setPhotoError(null);
     if (copyTimer.current !== null) clearTimeout(copyTimer.current);
     setCopyState("idle");
     setSubmittedTicket(null);
     setIsSuccess(false);
   };
 
+  const keepDraft = !isSuccess && Boolean(message.trim() || photos.length || agreement || photosLocked ||
+    [selectedTopic, editedName, editedEmail, editedPhone, editedOrder].some(value => value !== undefined));
+
   return (
     <>
       <main className="min-h-[70vh] bg-slate-50/50 py-10 [overflow-wrap:anywhere]">
         <Container className="max-w-5xl space-y-8">
           {/* Header navigation & title */}
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-6">
             <Link
-              href={ROUTES.HOME}
+              href={order ? ROUTES.PROFILE_ORDER(order) : ROUTES.HOME}
+              prefetch={false}
               className="inline-flex h-10 min-h-[40px] min-w-[40px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 shadow-xs transition-all hover:border-emerald-300 hover:bg-slate-50 hover:text-emerald-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              aria-label="На главную"
             >
               <ArrowLeft size={16} className="shrink-0 text-slate-500" />
-              <span>На главную</span>
+              <span>{order ? "К заказу" : "На главную"}</span>
             </Link>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-black text-slate-900">Служба поддержки и заботы</h1>
-              <p className="text-xs text-slate-500">Задайте вопрос, оставьте отзыв или обратитесь по качеству заказа</p>
+            {owner && (
+              <Link
+                href={ROUTES.FEEDBACK_HISTORY}
+                prefetch={false}
+                target={keepDraft ? "_blank" : undefined}
+                rel={keepDraft ? "noopener noreferrer" : undefined}
+                title={keepDraft ? "Откроем в новой вкладке, чтобы сохранить ваш текст" : undefined}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100 sm:order-last sm:text-sm"
+              >
+                <MessageSquareText aria-hidden size={16} /> Мои обращения
+              </Link>
+            )}
+            <div className="w-full sm:w-auto sm:flex-1">
+              <h1 className="text-2xl sm:text-3xl font-black text-slate-900">Служба поддержки</h1>
+              <p className="text-xs text-slate-500">Задайте вопрос или расскажите, что случилось с заказом</p>
             </div>
           </div>
 
@@ -374,7 +454,7 @@ function FeedbackForm() {
                     </span>
                     <h2 ref={confirmationRef} tabIndex={-1} className="scroll-mt-44 text-2xl font-black text-slate-900">Ваше обращение принято!</h2>
                     <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                      Мы зафиксировали ваш запрос и передали дежурному специалисту службы клиентской поддержки.
+                      {submittedTicket.thread ? "Ответ появится в этой переписке." : "Служба поддержки получила ваш вопрос."}
                     </p>
                   </div>
 
@@ -452,9 +532,9 @@ function FeedbackForm() {
                 /* FORM */
                 <form onSubmit={handleSubmit} noValidate className="space-y-5">
                   <div className="border-b border-slate-100 pb-3">
-                    <h2 className="text-lg font-bold text-slate-900">Написать в службу поддержки</h2>
+                    <h2 className="text-lg font-bold text-slate-900">{receipt ? "Получить чек" : "Написать в поддержку"}</h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Все поля, отмеченные звездочкой (<span className="text-rose-500 font-bold">*</span>), обязательны для заполнения
+                      Поля со звёздочкой обязательны.
                     </p>
                   </div>
 
@@ -465,6 +545,8 @@ function FeedbackForm() {
                         Ваше имя <span className="text-rose-500">*</span>
                       </label>
                       <input
+                        aria-invalid={Boolean(formErrors.name)}
+                        aria-describedby={formErrors.name ? "feedback-name-error" : undefined}
                         id="feedback-name"
                         maxLength={255}
                         className={cn(
@@ -482,7 +564,7 @@ function FeedbackForm() {
                         autoComplete="name"
                       />
                       {formErrors.name && (
-                        <p className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
+                        <p id="feedback-name-error" className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
                           <AlertCircle size={12} />
                           {formErrors.name}
                         </p>
@@ -491,9 +573,11 @@ function FeedbackForm() {
 
                     <div>
                       <label htmlFor="feedback-email" className="block text-xs font-semibold text-slate-700 mb-1">
-                        Почта для ответа <span className="text-rose-500">*</span>
+                        Почта для ответа {!profile && <span className="text-rose-500">*</span>}
                       </label>
                       <input
+                        aria-invalid={Boolean(formErrors.email)}
+                        aria-describedby={formErrors.email ? "feedback-email-error" : undefined}
                         id="feedback-email"
                         maxLength={255}
                         type="email"
@@ -511,8 +595,11 @@ function FeedbackForm() {
                         }}
                         autoComplete="email"
                       />
+                      {profile && (
+                        <p className="mt-1.5 text-xs text-slate-600">Ответ придёт в личный кабинет. Почта необязательна.</p>
+                      )}
                       {formErrors.email && (
-                        <p className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
+                        <p id="feedback-email-error" className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
                           <AlertCircle size={12} />
                           {formErrors.email}
                         </p>
@@ -527,6 +614,8 @@ function FeedbackForm() {
                         Номер телефона
                       </label>
                       <input
+                        aria-invalid={Boolean(formErrors.phone)}
+                        aria-describedby={formErrors.phone ? "feedback-phone-error" : undefined}
                         id="feedback-phone"
                         type="tel"
                         maxLength={18}
@@ -547,7 +636,7 @@ function FeedbackForm() {
                         autoComplete="tel"
                       />
                       {formErrors.phone && (
-                        <p className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
+                        <p id="feedback-phone-error" className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
                           <AlertCircle size={12} />
                           {formErrors.phone}
                         </p>
@@ -560,19 +649,22 @@ function FeedbackForm() {
                       </label>
                       <input
                         id="feedback-order-id"
-                        type="number"
+                        type="text"
+                        inputMode={owner ? "text" : "numeric"}
+                        autoComplete="off"
+                        maxLength={52}
+                        readOnly={isPending}
                         className="w-full rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-xs outline-none transition focus:border-emerald-500 focus:bg-white"
-                        placeholder="Например: 1045"
-                        value={orderId}
-                        min={1}
-                        step={1}
+                        placeholder={order && editedOrder === undefined && linkedNumber === undefined ? "Уточняем номер…" : owner ? "Например, ORD-001045" : "Например, 1045"}
+                        value={orderLabel}
+                        aria-describedby={formErrors.orderId ? "feedback-order-error" : undefined}
                         aria-invalid={Boolean(formErrors.orderId)}
                         onChange={(e) => {
-                          setOrderId(e.target.value);
+                          setEditedOrder(e.target.value);
                           if (formErrors.orderId) setFormErrors((prev) => ({ ...prev, orderId: "" }));
                         }}
                       />
-                      {formErrors.orderId && <p className="mt-1 text-xs text-rose-700">{formErrors.orderId}</p>}
+                      {formErrors.orderId && <p id="feedback-order-error" role="alert" className="mt-1 text-xs text-rose-700">{formErrors.orderId}</p>}
                     </div>
                   </div>
 
@@ -583,15 +675,17 @@ function FeedbackForm() {
                     </p>
                     <Select
                       label="Тема обращения"
+                      errorId={formErrors.subject ? "feedback-subject-error" : ""}
+                      disabled={loadingTopics}
                       value={subject}
                       onChange={(value) => {
-                        setSubject(value as FeedbackSubject);
+                        setSubject(value);
                         if (formErrors.subject) setFormErrors((prev) => ({ ...prev, subject: "" }));
                       }}
-                      options={[{ value: "", label: "Выберите тему обращения" }, ...FEEDBACK_SUBJECT_OPTIONS.map((option) => ({ value: option, label: option }))]}
+                      options={loadingTopics ? [{ value: "", label: "Загружаем темы…" }] : [{ value: "", label: "Выберите тему обращения" }, ...topics.map((option) => ({ value: option, label: option }))]}
                     />
                     {formErrors.subject && (
-                      <p className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
+                      <p id="feedback-subject-error" className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
                         <AlertCircle size={12} />
                         {formErrors.subject}
                       </p>
@@ -604,6 +698,8 @@ function FeedbackForm() {
                       Сообщение <span className="text-rose-500">*</span>
                     </label>
                     <textarea
+                      aria-invalid={Boolean(formErrors.message)}
+                      aria-describedby={formErrors.message ? "feedback-message-error" : undefined}
                       id="feedback-message"
                       maxLength={3000}
                       rows={4}
@@ -621,7 +717,7 @@ function FeedbackForm() {
                       }}
                     />
                     {formErrors.message && (
-                      <p className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
+                      <p id="feedback-message-error" className="mt-1 text-[11px] font-medium text-rose-700 flex items-center gap-1">
                         <AlertCircle size={12} />
                         {formErrors.message}
                       </p>
@@ -633,21 +729,22 @@ function FeedbackForm() {
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                         <ImageIcon size={15} className="text-emerald-600" />
-                        Фотографии бракованных продуктов / чека
+                        Фото товара или чека
                       </label>
                       <span className="text-[11px] font-medium text-slate-400">
-                        {photos.length} / 3 файлов
+                        {photos.length} из {photoLimit}
                       </span>
                     </div>
 
                     {/* Dropzone */}
-                    {photos.length < 3 && (
+                    {photos.length < photoLimit && (
                       <div
                         onDragOver={handleDragOver}
                         onDragLeave={handleDragLeave}
                         onDrop={handleDrop}
                         role="button"
-                        tabIndex={0}
+                        tabIndex={photosLocked ? -1 : 0}
+                        aria-disabled={photosLocked}
                         aria-label="Выбрать фотографии для обращения"
                         onClick={() => fileInputRef.current?.click()}
                         onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); fileInputRef.current?.click(); } }}
@@ -664,7 +761,8 @@ function FeedbackForm() {
                           onClick={(event) => event.stopPropagation()}
                           aria-label="Прикрепить файлы к обращению"
                           multiple
-                          accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                          accept={album.accept}
+                          disabled={photosLocked}
                           className="hidden"
                           onChange={(e) => {
                             if (e.target.files && e.target.files.length > 0) {
@@ -674,13 +772,13 @@ function FeedbackForm() {
                           }}
                         />
                         <div className="flex size-11 items-center justify-center rounded-2xl bg-white text-slate-500 shadow-2xs border border-slate-200/80 group-hover:text-emerald-600 group-hover:border-emerald-200 transition">
-                          <UploadCloud size={22} />
+                          {album.busy ? <Loader2 size={22} className="animate-spin" /> : <UploadCloud size={22} />}
                         </div>
-                        <p className="mt-2.5 text-xs font-semibold text-slate-700">
-                          Выберите фотографии или перетащите сюда
+                        <p role="status" className="mt-2.5 text-sm font-semibold text-slate-700">
+                          {album.busy ? "Сжимаем фото…" : "Выберите фото или перетащите сюда"}
                         </p>
-                        <p className="mt-1 text-[11px] text-slate-400">
-                          JPG, PNG или WebP, до 3 файлов по 5 МБ.
+                        <p className="mt-1 text-xs text-slate-600">
+                          До {photoLimit} фото по 20 МБ. JPG, PNG, WebP или HEIC.
                         </p>
                       </div>
                     )}
@@ -692,7 +790,9 @@ function FeedbackForm() {
                       </p>
                     )}
 
-                    {/* Previews Grid */}
+                    {preview !== null && (
+                      <PhotoViewer start={preview} photos={photos} onClose={() => setPreview(null)} />
+                    )}
                     {photos.length > 0 && (
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                         {photos.map((item, index) => (
@@ -700,24 +800,24 @@ function FeedbackForm() {
                             key={item.id}
                             className="group relative flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white p-2.5 shadow-2xs transition hover:border-emerald-200"
                           >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={item.previewUrl}
-                              alt={item.name}
-                              className="size-14 rounded-xl object-cover border border-slate-100 shrink-0"
-                            />
+                            <button type="button" aria-haspopup="dialog" aria-label={`Просмотреть фото ${index + 1}`}
+                              onClick={() => setPreview(index)} className="shrink-0 cursor-zoom-in rounded-xl">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={item.url} alt={item.name} className="size-14 rounded-xl object-cover border border-slate-100" />
+                            </button>
                             <div className="min-w-0 flex-1">
                               <p className="text-xs font-bold text-slate-800 truncate" title={item.name}>
                                 {item.name}
                               </p>
-                              <p className="text-[11px] text-slate-400 mt-0.5">
-                                {(item.size / (1024 * 1024)).toFixed(2)} МБ • #{index + 1}
+                              <p className="text-xs text-slate-600 mt-0.5">
+                                {Math.ceil(item.size / 1024).toLocaleString("ru-RU")} КБ
                               </p>
                             </div>
                             <button
                               type="button"
-                              onClick={() => handleRemovePhoto(item.id)}
-                              className="flex size-7 items-center justify-center rounded-xl bg-slate-100 text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition active:scale-90 cursor-pointer shrink-0"
+                              disabled={photosLocked}
+                              onClick={() => album.remove(item.id)}
+                              className="flex size-11 items-center justify-center rounded-xl bg-slate-100 text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition active:scale-90 cursor-pointer shrink-0"
                               title="Удалить фото"
                               aria-label={`Удалить фото ${item.name}`}
                             >
@@ -734,6 +834,8 @@ function FeedbackForm() {
                     <div className="flex items-start gap-2.5">
                       <input
                         type="checkbox"
+                        aria-invalid={Boolean(formErrors.agreement)}
+                        aria-describedby={formErrors.agreement ? "feedback-agreement-error" : undefined}
                         id="feedback-agreement"
                         checked={agreement}
                         onChange={(e) => {
@@ -757,7 +859,7 @@ function FeedbackForm() {
                       </label>
                     </div>
                     {formErrors.agreement && (
-                      <p className="text-[11px] font-medium text-rose-700 flex items-center gap-1 pl-6">
+                      <p id="feedback-agreement-error" className="text-[11px] font-medium text-rose-700 flex items-center gap-1 pl-6">
                         <AlertCircle size={12} />
                         {formErrors.agreement}
                       </p>
@@ -775,7 +877,7 @@ function FeedbackForm() {
                   <div className="flex justify-end pt-2">
                     <Button
                       type="submit"
-                      disabled={isPending}
+                      disabled={photosLocked || loadingTopics}
                       className="h-11 px-6 text-xs font-bold gap-2 min-w-[190px]"
                     >
                       {isPending ? (

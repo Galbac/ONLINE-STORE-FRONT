@@ -26,6 +26,7 @@ export interface AdminStaffListItemResponse {
   name: string;
   phone: string;
   role: AdminStaffRole;
+  assigned_pickup_point_id?: number | null;
 }
 
 export interface AdminStaffListResponse {
@@ -47,6 +48,7 @@ export interface AdminStaffDetailResponse {
   permissions?: string[];
   phone: string;
   role: AdminStaffRole;
+  assigned_pickup_point_id?: number | null;
   updated_at?: string | null;
 }
 
@@ -57,6 +59,7 @@ export interface AdminStaffListParams {
   page?: string;
   q?: string;
   role?: string;
+  assigned_pickup_point_id?: string;
 }
 
 export type AdminStaffPayloadValue = boolean | number | string | null;

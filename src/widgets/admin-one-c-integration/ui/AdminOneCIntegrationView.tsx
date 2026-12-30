@@ -166,10 +166,10 @@ export const AdminOneCIntegrationView = ({
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <section className="shift-list-head flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
           <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Интеграция с 1С</h1>
-          <p className="text-text-secondary mt-2">
+          <p className="hidden lg:block text-text-secondary mt-2">
             Статус обмена, доступность сервиса и ручной запуск синхронизаций.
           </p>
         </div>
@@ -187,7 +187,7 @@ export const AdminOneCIntegrationView = ({
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <section className="shift-facts grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           label="Статус интеграции"
           tone={getStatusTone(status?.status)}

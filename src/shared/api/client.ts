@@ -224,9 +224,11 @@ class ApiClient {
     data?: TRequest,
     headers?: HeadersInit,
     signal?: AbortSignal,
+    options?: Pick<RequestInit, "keepalive">,
   ): Promise<TResponse> {
     const config: RequestInit = {
       method: "POST",
+      ...(options?.keepalive && { keepalive: true }),
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
@@ -409,9 +411,9 @@ class ApiClient {
     ].find(token => token && token !== previousToken && isAccessTokenValid(token));
     const refresh = async (waitForPeer = false): Promise<TokenPairResponse | null> => {
       let currentToken = replacementToken();
-      // WebKit can release the other tab's lock before its storage updates are visible.
-      if (waitForPeer && !currentToken) {
-        for (const delay of [16, 32, 64, 128]) {
+      // A late 401 can arrive after the peer released its lock but before its token is visible.
+      if (!currentToken && (waitForPeer || (previousToken && isAccessTokenValid(previousToken)))) {
+        for (const delay of waitForPeer ? [16, 32, 64, 128] : [16, 32]) {
           await new Promise(resolve => window.setTimeout(resolve, delay));
           currentToken = replacementToken();
           if (currentToken) break;

@@ -11,6 +11,7 @@ export interface NotificationResponse {
   type: string;
   title: string;
   message: string;
+  image_url?: string | null;
   is_read: boolean;
   read_at?: string | null;
   created_at: string;

@@ -25,6 +25,7 @@ for (const state of ['default', 'connected', 'denied', 'unsupported'] as const) 
     await context.route('**/api/notifications/read-all', route => route.fulfill({ json: { updated_count: 0 } }));
     await context.route('**/api/notifications?*', route => route.fulfill({ json: { items: [], total: 0, unread_count: 0, limit: 20, page: 1, pages: 0 } }));
     await page.goto('/profile/notifications');
+    await page.locator('main').getByRole('button', { name: 'Настройки', exact: true }).click();
     const card = page.locator('section[aria-labelledby=push-banner-heading]');
     const tabs = page.getByRole('tablist', { name: 'Фильтры уведомлений', exact: true });
     await expect(card).toBeVisible();

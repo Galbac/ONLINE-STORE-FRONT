@@ -227,7 +227,7 @@ export const SearchPage = async ({ searchParams }: SearchPageProps) => {
       <main data-store-id={storeId ?? ""} className="pb-20 md:pb-8">
         <Container className="py-4 sm:py-6">
           <nav className="text-text-secondary mb-5 flex items-center gap-2 text-sm">
-            <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
+            <Link className="hover:text-accent-primary" href={ROUTES.HOME} prefetch={false}>
               Главная
             </Link>
             <span>/</span>

@@ -40,7 +40,7 @@ export const LoginPage = () => {
       <main data-no-mobile-nav className="auth-viewport bg-white lg:min-h-[75vh] lg:bg-gradient-to-b lg:from-slate-50 lg:to-white lg:py-10">
         <Container className="max-w-5xl">
           <nav className="text-slate-400 mb-8 hidden lg:flex items-center gap-2 text-xs font-semibold">
-            <Link className="hover:text-emerald-700 transition" href={ROUTES.HOME}>
+            <Link className="hover:text-emerald-700 transition" href={ROUTES.HOME} prefetch={false}>
               Главная
             </Link>
             <span>/</span>

@@ -11,6 +11,7 @@ import type {
   AdminOrderUpdateResponse,
 } from "../types";
 
+type StatusChange = { status: string; comment: string | null; notify_customer: boolean; weights?: Record<string, string> };
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
 export const adminOrderApi = {
@@ -36,6 +37,26 @@ export const adminOrderApi = {
       data,
       getAuthHeaders(accessToken),
     );
+  },
+
+  getQueuePreview: async (
+    queue: "assembly" | "courier",
+    accessToken: string,
+    signal?: AbortSignal,
+  ) => {
+    const path = queue === "assembly" ? "/api/admin/orders/assembly" : "/api/admin/orders/courier/queue";
+    const { items, total } = await adminApiClient.get<AdminOrderListResponse>(
+      path, { page: 1, limit: 4 }, getAuthHeaders(accessToken), signal,
+    );
+    return {
+      queue, total,
+      items: items.map(({ id, order_number, status, delivery_date, delivery_time_slot_label, delivery_type, address }) => ({
+        id, order_number, status, delivery_date, delivery_time_slot_label, delivery_type,
+        destination: queue === "courier" && address
+          ? [address.city, address.street, address.house, address.building && `корп. ${address.building}`].filter(Boolean).join(", ")
+          : null,
+      })),
+    };
   },
 
   getById: async (
@@ -110,10 +131,10 @@ export const adminOrderApi = {
 
   updateStatus: async (
     orderId: number,
-    data: AdminOrderPayload,
+    data: StatusChange,
     accessToken?: string | null,
   ): Promise<AdminOrderStatusResponse> => {
-    return adminApiClient.patch<AdminOrderPayload, AdminOrderStatusResponse>(
+    return adminApiClient.patch<StatusChange, AdminOrderStatusResponse>(
       API_ENDPOINTS.ADMIN.ORDER_STATUS(orderId),
       data,
       getAuthHeaders(accessToken),

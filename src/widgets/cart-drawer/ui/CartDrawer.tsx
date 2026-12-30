@@ -11,7 +11,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Thumbnail } from "@/shared/ui/thumbnail/Thumbnail";
 import Link from "next/link";
 import { ArrowRight, Minus, Plus, ShoppingBag, Sparkles, Trash2, Truck, X } from "lucide-react";
-import { cartApi, getDecreasedQuantity, getStockLimit, StockLimitNotice, useCartStore } from "@/entities/cart";
+import { useStoreSettings } from "@/entities/settings";
+import { cartApi, CartMinimum, getDecreasedQuantity, getStockLimit, StockLimitNotice, useCartStore } from "@/entities/cart";
 import { productApi, type ProductShortResponse } from "@/entities/product";
 import { apiClient } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
@@ -36,6 +37,7 @@ export const CartDrawer = () => {
   const triggerRef = useRef<HTMLElement | null>(null);
   const dialogRef = useModalFocus<HTMLDivElement>(isOpen, () => setIsOpen(false), true, triggerRef);
   const cart = useCartStore((state) => state.cart);
+  const minimum = useStoreSettings((state) => state.settings?.min_order_amount);
   const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState<number | null>(null);
   const [suggestedProducts, setSuggestedProducts] = useState<ProductShortResponse[]>([]);
   const [isPending, startTransition] = useTransition();
@@ -167,36 +169,37 @@ export const CartDrawer = () => {
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
-          {/* Free Delivery Bar */}
-          {freeDeliveryThreshold !== null && items.length > 0 ? (
-            <div className="rounded-xl bg-emerald-50/60 p-3">
-              {diff !== null && diff <= 0 ? (
-                <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
-                  <Sparkles size={16} className="text-emerald-600 shrink-0" />
-                  Общий порог бесплатной доставки достигнут
-                </div>
-              ) : (
-                <div>
-                  <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span className="flex items-center gap-1.5 font-semibold text-emerald-950">
-                      <Truck size={14} className="text-emerald-600" />
-                      До общего порога:
-                    </span>
-                    <span className="font-extrabold text-emerald-700">
-                      {diff !== null ? toPriceFormat(diff) : ""}
-                    </span>
+          <CartMinimum cart={cart} minimum={minimum}>
+            {freeDeliveryThreshold !== null && items.length > 0 ? (
+              <div className="rounded-xl bg-emerald-50/60 p-3">
+                {diff !== null && diff <= 0 ? (
+                  <div className="flex items-center gap-2 text-xs font-bold text-emerald-800">
+                    <Sparkles size={16} className="text-emerald-600 shrink-0" />
+                    Общий порог бесплатной доставки достигнут
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                    <div
-                      className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-                      style={{ width: `${progressPercent}%` }}
-                    />
+                ) : (
+                  <div>
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="flex items-center gap-1.5 font-semibold text-emerald-950">
+                        <Truck size={14} className="text-emerald-600" />
+                        До общего порога:
+                      </span>
+                      <span className="font-extrabold text-emerald-700">
+                        {diff !== null ? toPriceFormat(diff) : ""}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                        style={{ width: `${progressPercent}%` }}
+                      />
+                    </div>
                   </div>
-                </div>
-              )}
-              <p className="mt-2 text-[11px] text-slate-600">Тариф зоны уточним при оформлении.</p>
-            </div>
-          ) : null}
+                )}
+                <p className="mt-2 text-[11px] text-slate-600">Тариф зоны уточним при оформлении.</p>
+              </div>
+            ) : null}
+          </CartMinimum>
 
           {/* Body Items */}
           {notice && (

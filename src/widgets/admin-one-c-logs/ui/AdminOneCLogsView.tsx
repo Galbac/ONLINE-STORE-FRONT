@@ -56,9 +56,12 @@ const statusOptions: Array<{ label: string; value: "" | AdminOneCLogStatus }> = 
 export const AdminOneCLogsView = ({ filters, logs }: AdminOneCLogsViewProps) => {
   return (
     <div className="space-y-6">
-      <section className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <section className="shift-list-head flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
-          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Логи 1С</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Логи 1С</h1>
+            <small role="status" className="shift-count" aria-label={`Найдено записей ${logs.total}`}>{logs.total.toLocaleString("ru-RU")}</small>
+          </div>
           <p className="text-text-secondary mt-2 hidden md:block">
             История обмена, направления, сущности, статусы и ошибки синхронизации.
           </p>
@@ -70,12 +73,6 @@ export const AdminOneCLogsView = ({ filters, logs }: AdminOneCLogsViewProps) => 
         >
           Статус 1С
         </Link>
-      </section>
-
-      <section className="hidden gap-4 md:grid md:grid-cols-3">
-        <SummaryCard label="Всего найдено" value={logs.total.toLocaleString("ru-RU")} />
-        <SummaryCard label="На странице" value={logs.items.length.toLocaleString("ru-RU")} />
-        <SummaryCard label="Страниц" value={(logs.pages || 1).toLocaleString("ru-RU")} />
       </section>
 
       <LogsFilters filters={filters} />
@@ -230,13 +227,6 @@ const PayloadDetails = ({
     </details>
   );
 };
-
-const SummaryCard = ({ label, value }: { label: string; value: string }) => (
-  <article className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-    <p className="text-text-secondary text-sm">{label}</p>
-    <p className="text-text-primary mt-2 text-2xl font-bold">{value}</p>
-  </article>
-);
 
 const FilterSelect = ({
   children,

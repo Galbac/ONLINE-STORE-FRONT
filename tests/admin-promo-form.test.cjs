@@ -14,7 +14,14 @@ function fixture(edit) {
     return [states[i], value => { states[i] = value; }];
   }
   const save = async (...args) => { calls.push(args); throw new Error("Код занят"); };
+  const dates = {};
+  const dateSource = fs.readFileSync(path.join(__dirname, "../src/shared/lib/admin-offer-time.ts"), "utf8");
+  vm.runInNewContext(ts.transpileModule(dateSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, { exports: dates });
   const imports = {
+    "@/shared/lib/decimal-input": {},
+    "@/features/offer-targets": {}, "@/shared/lib/admin-offer-time": dates,
     "@/shared/ui/AdminSection": {}, react: { useState }, "react/jsx-runtime": require("react/jsx-runtime"),
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({
       bindings: { onChange: () => { changes++; } }, changed: true, submit: handler => handler,
@@ -38,7 +45,7 @@ function fixture(edit) {
   data.set("discount_value", "101");
   const render = () => {
     cursor = 0;
-    const props = { categories: [], products: [], promoCode: edit ? { id: 9, code: "APPLE" } : undefined };
+    const props = { promoCode: edit ? { id: 9, code: "APPLE" } : undefined };
     const children = mod.exports.AdminPromoCodeFormView(props).props.children;
     return { error: children.find(child => child?.props?.tone === "error")?.props.children,
       form: children.find(child => child?.type === "form").props };

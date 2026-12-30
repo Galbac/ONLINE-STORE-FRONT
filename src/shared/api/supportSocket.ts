@@ -1,6 +1,6 @@
 "use client";
 
-type Action = "create" | "thread" | "reply" | "staff_list" | "staff_reply" | "staff_status";
+type Action = "create" | "list" | "thread" | "reply" | "staff_list" | "staff_reply" | "staff_status";
 type Reply = { request_id: number; error?: string; data?: unknown };
 type Channel = { socket: WebSocket; token: string; admin: boolean };
 
@@ -18,7 +18,7 @@ export function supportClosed(socket: WebSocket) {
   if (active?.socket !== socket) return;
   active = undefined;
   for (const [request_id, finish] of pending) {
-    finish({ request_id, error: "Соединение прервано. Обновите обращения." });
+    finish({ request_id, error: "Соединение прервано. Попробуйте ещё раз." });
   }
 }
 
@@ -38,7 +38,7 @@ export function supportRequest<T>(support: Action, token: string, data: object =
       else resolve(reply.data as T);
     }
     function timeout() {
-      finish({ request_id, error: "Нет ответа от поддержки. Обновите обращения." });
+      finish({ request_id, error: "Нет ответа от поддержки. Попробуйте ещё раз." });
     }
     function send() {
       if (!active || active.token !== token || active.admin !== support.startsWith("staff_")) return;

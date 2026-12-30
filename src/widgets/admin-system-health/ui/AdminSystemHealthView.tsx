@@ -32,9 +32,9 @@ export const AdminSystemHealthView = ({ health }: AdminSystemHealthViewProps) =>
 
   return (
     <div className="space-y-6">
-      <section>
+      <section className="shift-list-head">
         <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Состояние системы / Мониторинг</h1>
-        <p className="text-text-secondary mt-2">
+        <p className="hidden lg:block text-text-secondary mt-2">
           Доступность API, базы данных, Redis, хранилища и интеграции с 1С.
         </p>
       </section>

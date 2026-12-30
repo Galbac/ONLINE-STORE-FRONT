@@ -150,7 +150,7 @@ export const ProfileUploadsView = () => {
     <main className="bg-bg-primary min-h-[70vh]">
       <Container className="py-6 md:py-8">
         <nav className="text-text-secondary mb-8 flex flex-wrap items-center gap-2 text-sm">
-          <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
+          <Link className="hover:text-accent-primary" href={ROUTES.HOME} prefetch={false}>
             Главная
           </Link>
           <span>/</span>

@@ -6,3 +6,4 @@ export type {
   AdminUploadListResponse,
   AdminUploadImageRequest,
 } from "./types";
+export { MediaPicker } from "./ui/MediaPicker";

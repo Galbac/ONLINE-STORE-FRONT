@@ -57,9 +57,11 @@ test('notification tabs support arrows, Home and End with the selected filter re
   await expect(page.getByRole('tab', { name: 'Непрочитанные', exact: true })).toBeFocused();
   await expect(page.getByText('Все уведомления прочитаны', { exact: true })).toBeVisible();
   await page.keyboard.press('End');
-  await expect(page.getByRole('tab', { name: 'Доставка', exact: true })).toBeFocused();
+  await expect(page.getByRole('tab', { name: 'От магазина', exact: true })).toBeFocused();
   await page.keyboard.press('Home');
   await expect(all).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('tab', { name: 'От магазина', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByRole('tab', { name: 'Доставка', exact: true })).toBeFocused();
   await expect(page.getByRole('tab', { name: 'Доставка', exact: true })).toHaveAttribute('aria-selected', 'true');

@@ -47,7 +47,7 @@ export const AdminOrderSoundMonitor = () => {
       } catch {
         // If settings cannot be loaded, keep the default alert enabled.
       } finally {
-        soundSettingsLoadedAt = Date.now();
+        if (generation === settingsGeneration) soundSettingsLoadedAt = Date.now();
       }
     };
     const initialToken = getStoredAdminAccessToken();
@@ -77,6 +77,10 @@ export const AdminOrderSoundMonitor = () => {
         );
         if (!canPoll() || token !== getStoredAdminAccessToken()) return;
         const newestOrderId = response.items[0]?.id ?? 0;
+        if (latestOrderId !== null && newestOrderId > latestOrderId && !soundSettingsLoadedAt) {
+          await loadSoundSettings(token);
+          if (!canPoll() || token !== getStoredAdminAccessToken()) return;
+        }
 
         if (
           latestOrderId !== null &&
@@ -94,10 +98,16 @@ export const AdminOrderSoundMonitor = () => {
       }
     };
 
+    const invalidateSettings = () => {
+      // This topic also covers push deliveries. Read once on the next order check.
+      settingsGeneration++;
+      soundSettingsLoadedAt = 0;
+    };
     const handleSettingsChanged = (event: Event) => {
       const detail = (event as CustomEvent<AdminOrderSoundSettings>).detail;
       if (detail && typeof detail.enabled === "boolean" && Number.isFinite(detail.volume)) {
         settingsGeneration++;
+        soundSettingsLoadedAt = Date.now();
         soundSettings = {
           enabled: detail.enabled,
           volume: Math.min(1, Math.max(0, detail.volume)),
@@ -135,6 +145,7 @@ export const AdminOrderSoundMonitor = () => {
     window.addEventListener("focus", checkForNewOrders);
     document.addEventListener("visibilitychange", checkForNewOrders);
     document.addEventListener("grocery-live:staff-orders", checkForNewOrders);
+    document.addEventListener("grocery-live:staff-settings", invalidateSettings);
     window.addEventListener(ADMIN_ORDER_SOUND_SETTINGS_CHANGED_EVENT, handleSettingsChanged);
     window.addEventListener("click", resumeSound);
     window.addEventListener("keydown", resumeSound);
@@ -150,6 +161,7 @@ export const AdminOrderSoundMonitor = () => {
       window.removeEventListener("focus", checkForNewOrders);
       document.removeEventListener("visibilitychange", checkForNewOrders);
       document.removeEventListener("grocery-live:staff-orders", checkForNewOrders);
+      document.removeEventListener("grocery-live:staff-settings", invalidateSettings);
       window.removeEventListener(ADMIN_ORDER_SOUND_SETTINGS_CHANGED_EVENT, handleSettingsChanged);
       window.removeEventListener("click", resumeSound);
       window.removeEventListener("keydown", resumeSound);

@@ -1,6 +1,7 @@
 "use client";
 
 import { apiClient, API_ENDPOINTS } from "@/shared/api";
+import { profileApi } from "@/entities/profile";
 import { useStoreBranch } from "@/entities/delivery";
 import { useDynamicStoreInfo } from "@/entities/settings";
 import { ConfirmAddressPoint, AddressInput, type Suggestion } from "@/features/address-search";
@@ -87,6 +88,25 @@ const AddressForm = ({
   const [photo, setPhoto] = useState<string | null | undefined>();
   const [photoError, setPhotoError] = useState("");
   const [reading, setReading] = useState(false);
+  const [originalPhoto, setOriginalPhoto] = useState("");
+  const moved = (["city", "street", "house", "building", "entrance"] as const)
+    .some(key => formData[key].trim() !== (initialData?.[key] ?? ""));
+  const hasOriginal = !!initialData?.hasPhoto && !moved;
+  const saved = hasOriginal && photo === undefined;
+  const preview = saved ? originalPhoto : photo;
+  const viewPhoto = async () => {
+    if (!initialData?.id || reading) return;
+    setReading(true);
+    setPhotoError("");
+    try {
+      const result = await profileApi.getEntrancePhoto(Number(initialData.id));
+      setOriginalPhoto(result.jpeg);
+    } catch {
+      setPhotoError("Не удалось загрузить снимок. Попробуйте ещё раз.");
+    } finally {
+      setReading(false);
+    }
+  };
   const attach = async (file: File) => {
     setReading(true);
     setPhotoError("");
@@ -330,17 +350,38 @@ const AddressForm = ({
             {formData.entrance.trim() && formData.house && formData.street && formData.city &&
               <button type="button" className="rounded-xl bg-emerald-50 p-3" onClick={() => void findEntrance()}>Найти подъезд</button>}
             {entranceNotice && <span role="status">{entranceNotice}</span>}
-            <label className="cursor-pointer rounded-xl bg-emerald-50 p-3">
-              {reading ? "Подготовка…" : "Фото подъезда"}
-              <input type="file" className="sr-only" accept="image/*" disabled={reading || isSubmitting}
-                onChange={event => {
-                  const file = event.target.files?.[0];
-                  if (file) void attach(file);
-                  event.target.value = "";
-                }} />
-            </label>
-            {(photo || (photo === undefined && initialData?.hasPhoto)) &&
-              <button type="button" className="text-rose-700" onClick={() => setPhoto(null)}>Удалить фото</button>}
+          </div>
+          <div className="space-y-2 text-sm">
+            {preview ? (
+              <div role="img" aria-label="Фото подъезда" className="h-48 rounded-2xl bg-slate-50 bg-contain bg-center bg-no-repeat"
+                style={{ backgroundImage: `url("data:image/jpeg;base64,${preview}")` }} />
+            ) : initialData?.hasPhoto && moved ? (
+              <p role="status" className="text-slate-600">Прежнее фото подъезда удалится при сохранении нового адреса.</p>
+            ) : hasOriginal && photo === null ? (
+              <p role="status" className="text-slate-600">Фото удалится после сохранения.</p>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2 font-semibold text-emerald-800">
+              {saved && !originalPhoto &&
+                <button type="button" disabled={reading || isSubmitting} className="rounded-xl bg-emerald-50 p-3" onClick={() => void viewPhoto()}>
+                  Показать фото
+                </button>}
+              <label className="cursor-pointer rounded-xl bg-emerald-50 p-3 focus-within:ring-2 focus-within:ring-emerald-600">
+                {reading ? "Подготовка…" : (saved || photo) ? "Заменить фото" : "Фото подъезда"}
+                <input type="file" className="sr-only" accept="image/*" disabled={reading || isSubmitting}
+                  onChange={event => {
+                    const file = event.target.files?.[0];
+                    if (file) void attach(file);
+                    event.target.value = "";
+                  }} />
+              </label>
+              {(saved || photo) ? (
+                <button type="button" disabled={reading || isSubmitting} className="min-h-11 px-2 text-rose-700"
+                  onClick={() => { setPhotoError(""); setPhoto(initialData?.hasPhoto ? null : undefined); }}>Удалить фото</button>
+              ) : hasOriginal ? (
+                <button type="button" disabled={reading || isSubmitting} className="min-h-11 px-2"
+                  onClick={() => { setPhotoError(""); setPhoto(undefined); }}>Вернуть фото</button>
+              ) : null}
+            </div>
             {photoError && <span className="text-rose-700" role="alert">{photoError}</span>}
           </div>
           {manual && createPortal(<ConfirmAddressPoint item={manual} onCancel={() => setManual(null)}

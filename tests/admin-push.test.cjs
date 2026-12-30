@@ -18,11 +18,12 @@ function panel(confirm, failOnce = false) {
   const calls = [];
   const options = { cart_minutes: 120, prices: true, stock: true, loyalty: true, support: true, coupons: true };
   const stats = { options, fcm: true, web: false, devices: 3, browsers: 0, audience: 2, customers: 1 };
-  const state = [stats, options];
+  const state = [stats];
   let slot;
   const noop = () => null;
   let nextId = 0;
   const imports = {
+    "@/shared/lib/useUnsavedChanges": { useUnsavedChanges: noop },
     "@/shared/lib/hooks/useLiveReload": { useLiveReload: () => {} },
     react: {
       useState: initial => {
@@ -39,11 +40,11 @@ function panel(confirm, failOnce = false) {
     "@/shared/ui/thumbnail/Thumbnail": { Thumbnail: noop },
     "@/shared/api": { getAdminErrorMessage: () => "Ошибка" },
     "@/entities/admin-product": {},
-    "@/entities/admin-upload": {},
+    "@/entities/admin-upload": { MediaPicker: noop },
     "@/shared/ui/action-dialog": { confirmAction: async () => confirm },
     "@/entities/admin-notification": { adminNotificationApi: {
       getPush: async () => stats,
-      savePush: async data => { calls.push(["save", data]); return data; },
+      savePush: async (data, expected) => { calls.push(["save", data, expected]); return data; },
       sendPush: async (data, mode) => {
         calls.push([mode, data]);
         if (failOnce) { failOnce = false; throw new Error("offline"); }
@@ -60,7 +61,7 @@ function panel(confirm, failOnce = false) {
   const render = () => {
     slot = 0;
     const root = module.exports.PushPanel();
-    const campaign = find(root, node => node.props.stats === stats);
+    const campaign = find(root, node => node.type?.name === "Campaign");
     return {options: find(root, node => node.type === "form"), form: campaign.type(campaign.props)};
   };
   const fill = (title = "Яблоки", body = "Новая цена") => {
@@ -68,10 +69,15 @@ function panel(confirm, failOnce = false) {
     find(form, node => node.props["aria-describedby"] === "push-title-length").props.onChange({target:{value:title}});
     find(form, node => node.type === "textarea").props.onChange({target:{value:body}});
   };
-  const send = value => render().form.props.onSubmit({preventDefault:noop,nativeEvent:{
-    submitter: value && {getAttribute: () => value},
-  }});
-  return {render, send, fill, calls};
+  let resets = 0;
+  const send = value => render().form.props.onSubmit({
+    preventDefault: noop,
+    currentTarget: { reset: () => { resets += 1; } },
+    nativeEvent: {
+      submitter: value && {getAttribute: () => value},
+    },
+  });
+  return {render, send, fill, calls, get resets() { return resets; }};
 }
 
 test("admin push Enter tests only the sender, cancelled broadcast queues nothing", async () => {
@@ -80,13 +86,16 @@ test("admin push Enter tests only the sender, cancelled broadcast queues nothing
   await fixture.send();
   await fixture.send("campaign");
   assert.deepEqual(fixture.calls.map(call => call[0]), ["test"]);
+  assert.equal(fixture.resets, 0);
 });
 
 test("admin push retries reuse the request ID and success clears the message", async () => {
   const fixture = panel(true,true);
   fixture.fill();
   await fixture.send("campaign");
+  assert.equal(fixture.resets, 0);
   await fixture.send("campaign");
+  assert.equal(fixture.resets, 1);
   assert.equal(fixture.calls[0][1].request_id,fixture.calls[1][1].request_id);
   assert.equal(fixture.calls[1][1].title,"Яблоки");
   assert.equal(find(fixture.render().form, n => n.type==="textarea").props.value,"");
@@ -98,6 +107,8 @@ test("cart reminders can be disabled without losing other settings", async () =>
   await render().options.props.onSubmit({preventDefault() {}});
   assert.equal(calls[0][1].cart_minutes,0);
   assert.equal(calls[0][1].prices,true);
+  assert.equal(calls[0][2].cart_minutes,120);
+  assert.equal(calls[0][2].prices,true);
 });
 
 test("campaign starts blank and sends only the operator's current text and destination", async () => {

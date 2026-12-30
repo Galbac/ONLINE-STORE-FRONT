@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { confirmAction } from "@/shared/ui/action-dialog";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 import Image from "next/image";
 import Link from "next/link";
@@ -25,10 +26,10 @@ import {
   type OrderStatusResponse,
   type OrderTrackingResponse,
 } from "@/entities/order";
-import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
+import { paymentApi, RefundHistory, type PaymentDetailResponse } from "@/entities/payment";
 import { extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
-import { formatPaymentMethod, ORDER_STATUS_LABELS, toPriceFormat } from "@/shared/lib/format";
+import { formatPaymentMethod, isCancelledWithoutPayment, ORDER_STATUS_LABELS, toPriceFormat } from "@/shared/lib/format";
 import { useCartStore } from "@/entities/cart";
 import { useStoreBranch } from "@/entities/delivery";
 import { Button, Container, getStoredAccessToken } from "@/shared/ui";
@@ -65,15 +66,26 @@ export const ProfileOrderDetailsView = ({
   const receiptDialogRef = useModalFocus<HTMLElement>(receipt !== null, () => setReceipt(null), true, receiptTriggerRef);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<
-    "cancel-order" | "cancel-payment" | "create-payment" | "load-payment" | "receipt" | "repeat" | null
+    "cancel-order" | "cancel-payment" | "confirm-payment" | "create-payment" | "load-payment" | "receipt" | "repeat" | null
   >(null);
   const [isPending, startTransition] = useTransition();
   const statusMeta = getStatusMeta(orderStatus.status || order.status);
+  const supportUrl = `${ROUTES.FEEDBACK}?order_id=${order.id}`;
   const paymentStatus = ["refunded", "partial_refunded", "refund_pending"].includes(order.payment_status ?? "") ||
     ["cancelled", "failed"].includes(payment?.status ?? "")
     ? order.payment_status
     : payment?.status ?? order.payment_status ?? order.payment?.status ?? null;
+  const cancelledWithoutPayment = isCancelledWithoutPayment(orderStatus.status || order.status, paymentStatus);
   const hasActivePayment = payment ? isPaymentCancelable(payment.status) : false;
+  const canConfirmPayment =
+    !paymentUnavailable &&
+    order.payment?.can_confirm === true && payment?.id === order.payment.id &&
+    payment.order_id === order.id && payment.currency === "RUB" &&
+    ["pending_payment", "new"].includes(orderStatus.status || order.status) &&
+    ["authorized", "waiting_for_capture"].includes(payment.status) &&
+    ["authorized", "waiting_for_capture"].includes(orderStatus.payment_status ?? order.payment_status ?? "") &&
+    Number(payment.amount) > 0 && Number(payment.amount) === Number(order.final_price) &&
+    Number(payment.amount) === Number(order.payment.amount);
   const canCancelOrder =
     !paymentUnavailable &&
     !hasActivePayment &&
@@ -81,7 +93,11 @@ export const ProfileOrderDetailsView = ({
       ? cancelPolicy.cancel_allowed_by_status ?? isOrderCancelable(orderStatus.status || order.status)
       : cancelPolicy?.cancel_allowed_by_status !== false && isOrderCancelable(orderStatus.status || order.status)) &&
     !["paid", "succeeded", "success", "partial_refunded", "authorized", "waiting_for_capture"].includes((paymentStatus ?? "").toLowerCase());
-  const canCancelPayment = hasActivePayment;
+  const canCancelPayment = !paymentUnavailable && hasActivePayment && payment &&
+    order.payment?.id === payment.id && order.payment.can_cancel === true &&
+    payment.order_id === order.id && Number(payment.amount) > 0 &&
+    Number(payment.amount) === Number(order.payment.amount) &&
+    ["pending_payment", "new", "confirmed", "awaiting_confirmation"].includes(orderStatus.status || order.status);
   const canPayOrder =
     !paymentUnavailable &&
     ["online", "sbp"].includes((order.payment_method ?? "").toLowerCase()) &&
@@ -172,6 +188,11 @@ export const ProfileOrderDetailsView = ({
             status_label: getStatusMeta(nextStatus).label,
           }));
           setMessage(isPaid ? "Оплата успешно проведена." : "Средства зарезервированы.");
+          if (!isPaid) {
+            const summary = await orderApi.getById(order.id, getStoredAccessToken()).catch(() => null);
+            if (summary?.payment?.id === response.id) setOrder(summary);
+            else setPaymentUnavailable(true);
+          }
           return;
         }
         if (!response.payment_url) {
@@ -268,47 +289,91 @@ export const ProfileOrderDetailsView = ({
     });
   };
 
-  const handleCancelPayment = (): void => {
-    if (!payment) {
-      return;
-    }
+  const handleConfirmPayment = async (): Promise<void> => {
+    if (!canConfirmPayment || !payment || isPending) return;
+    const token = getStoredAccessToken();
+    const accepted = await confirmAction(
+      `Списать ${toPriceFormat(payment.amount)}?\nЗаказ ${order.order_number}. Деньги спишутся из ранее зарезервированной суммы.`,
+    );
+    if (!accepted || token !== getStoredAccessToken()) return;
+    startTransition(async () => {
+      setPendingAction("confirm-payment");
+      try {
+        setErrorMessage(null);
+        setMessage(null);
+        // При потере ответа сверяем статус, второй запрос на списание не отправляем.
+        await paymentApi.confirm(payment.id, { amount: payment.amount }, token).catch(() => null);
+        if (token !== getStoredAccessToken()) return;
+        const current = await paymentApi.getById(payment.id, token);
+        const [details, status] = await Promise.all([
+          orderApi.getById(order.id, token),
+          orderApi.getStatus(order.id, token),
+        ]);
+        if (token !== getStoredAccessToken()) return;
+        setPayment(current);
+        setOrder(details);
+        setOrderStatus(status);
+        if (current.status === "paid") {
+          setMessage("Оплата получена. Заказ передан магазину.");
+        } else {
+          setErrorMessage("Списание пока не подтверждено. Проверьте статус платежа перед повторной попыткой.");
+        }
+      } catch {
+        setPaymentUnavailable(true);
+        setErrorMessage("Не удалось проверить списание. Обновите сведения об оплате.");
+      } finally {
+        setPendingAction(null);
+      }
+    });
+  };
 
-    const accessToken = getStoredAccessToken();
+  const handleCancelPayment = async (): Promise<void> => {
+    if (!canCancelPayment || !payment || isPending) return;
+    const token = getStoredAccessToken();
+    const accepted = await confirmAction(
+      `Отменить платёж на ${toPriceFormat(payment.amount)}?\nЗаказ ${order.order_number} сохранится. Его можно будет оплатить заново или отменить отдельно.`,
+      { cancel: "Оставить", accept: "Отменить платёж" },
+    );
+    if (!accepted || token !== getStoredAccessToken()) return;
 
     startTransition(async () => {
+      setPendingAction("cancel-payment");
+      setErrorMessage(null);
+      setMessage(null);
       try {
-        setPendingAction("cancel-payment");
-        setErrorMessage(null);
-        const response = await paymentApi.cancel(
-          payment.id,
-          {
-            reason: "Отмена покупателем из личного кабинета",
-          },
-          accessToken,
-        );
-
-        setPayment((currentPayment) =>
-          currentPayment
-            ? {
-                ...currentPayment,
-                status: response.payment.status,
-                payment_url: null,
-                updated_at: response.payment.cancelled_at ?? currentPayment.updated_at,
-              }
-            : currentPayment,
-        );
-        setOrder((current) => ({
-          ...current,
-          payment_status: "unpaid",
-          payment: { ...response.payment, payment_url: null },
-        }));
-        setOrderStatus((current) => ({ ...current, payment_status: "unpaid" }));
-        setMessage(response.message);
-      } catch (err: unknown) {
-        setMessage(null);
-        setErrorMessage(
-          extractErrorMessage(err, "Не удалось отменить платеж. Проверьте статус оплаты позже."),
-        );
+        const latest = await orderApi.getById(order.id, token);
+        if (token !== getStoredAccessToken()) return;
+        const attempt = latest.payment;
+        const unchanged = attempt?.can_cancel === true && attempt.id === payment.id &&
+          attempt.status === payment.status && Number(attempt.amount) === Number(payment.amount);
+        if (unchanged) {
+          await paymentApi.cancel(payment.id, { reason: "Отмена покупателем из личного кабинета" }, token)
+            .catch(() => null);
+          if (token !== getStoredAccessToken()) return;
+        }
+        const current = attempt ? await paymentApi.getById(attempt.id, token) : null;
+        const [details, status] = await Promise.all([
+          orderApi.getById(order.id, token),
+          orderApi.getStatus(order.id, token),
+        ]);
+        if (token !== getStoredAccessToken()) return;
+        setOrder(details);
+        setOrderStatus(status);
+        const samePayment = current && current.id === details.payment?.id && current.order_id === order.id;
+        setPayment(samePayment ? current : null);
+        setPaymentUnavailable(!samePayment && Boolean(details.payment));
+        if (samePayment && current.id === payment.id && current.status === "cancelled") {
+          const result = unchanged ? "Платёж отменён" : "Платёж уже отменён";
+          setMessage(`${result}. Заказ ${order.order_number} сохранён.`);
+        } else if (!unchanged) {
+          setMessage("Статус платежа изменился. Отмену не отправили.");
+        } else {
+          setErrorMessage("Отмена не подтверждена. Проверьте статус платежа.");
+        }
+      } catch {
+        if (token !== getStoredAccessToken()) return;
+        setPaymentUnavailable(true);
+        setErrorMessage("Не удалось проверить отмену. Обновите сведения об оплате.");
       } finally {
         setPendingAction(null);
       }
@@ -319,7 +384,7 @@ export const ProfileOrderDetailsView = ({
     <main className="bg-bg-primary min-h-[70vh]">
       <Container className="py-6 md:py-8">
         <nav className="text-text-secondary mb-9 flex flex-wrap items-center gap-2 text-sm">
-          <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
+          <Link className="hover:text-accent-primary" href={ROUTES.HOME} prefetch={false}>
             Главная
           </Link>
           <span>/</span>
@@ -342,18 +407,20 @@ export const ProfileOrderDetailsView = ({
             <p className="text-text-secondary mt-4">{formatDateTime(order.created_at)}</p>
           </div>
           <div className="flex flex-wrap gap-2 lg:justify-end">
-            <Button
-              type="button"
-              disabled={isPending}
-              onClick={(event) => {
-                receiptTriggerRef.current = event.currentTarget;
-                handleOpenReceipt();
-              }}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-50 active:scale-95"
-            >
-              <Receipt size={16} className="text-emerald-600" />
-              {pendingAction === "receipt" ? "Загружаем чек…" : "Чек 54-ФЗ"}
-            </Button>
+            {!cancelledWithoutPayment && (
+              <Button
+                type="button"
+                disabled={isPending}
+                onClick={(event) => {
+                  receiptTriggerRef.current = event.currentTarget;
+                  handleOpenReceipt();
+                }}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-50 active:scale-95"
+              >
+                <Receipt size={16} className="text-emerald-600" />
+                {pendingAction === "receipt" ? "Загружаем чек…" : "Чек 54-ФЗ"}
+              </Button>
+            )}
             <Button
               className="gap-2"
               disabled={isPending}
@@ -399,6 +466,18 @@ export const ProfileOrderDetailsView = ({
           <StatusPanel text={errorMessage} tone="error" />
         ) : message ? (
           <StatusPanel text={message} tone="success" />
+        ) : null}
+
+        {canConfirmPayment && payment ? (
+          <section className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+            <div className="min-w-0 flex-1 basis-64 text-emerald-950">
+              <h2 className="font-bold">Подтвердите списание</h2>
+              <p className="mt-1 text-sm">Банк уже зарезервировал деньги. После подтверждения магазин начнёт сборку.</p>
+            </div>
+            <Button className="w-full bg-emerald-700 text-white hover:bg-emerald-800 sm:w-auto" disabled={isPending} onClick={handleConfirmPayment}>
+              {pendingAction === "confirm-payment" ? "Подтверждаем…" : `Подтвердить списание · ${toPriceFormat(payment.amount)}`}
+            </Button>
+          </section>
         ) : null}
 
         <div className="mb-8">
@@ -481,19 +560,20 @@ export const ProfileOrderDetailsView = ({
                     <span className="text-text-primary block font-semibold">
                       {formatPaymentMethod(order.payment_method)}
                     </span>
-                    <span className="text-text-secondary mt-2 block text-sm">
-                      {formatPaymentStatus(paymentStatus)}
-                    </span>
+                    {order.payment?.provider && !payment && (
+                      <span className="mt-1 block text-sm text-text-secondary">{formatPaymentProvider(order.payment.provider)}</span>
+                    )}
                   </span>
                   <span
                     className={cn(
                       "rounded-lg px-3 py-1 text-xs font-bold",
-                      getPaymentStatusClass(paymentStatus),
+                      cancelledWithoutPayment ? "bg-slate-100 text-slate-700" : getPaymentStatusClass(paymentStatus),
                     )}
                   >
-                    {formatPaymentStatus(paymentStatus)}
+                    {cancelledWithoutPayment ? "Оплата не требуется" : formatPaymentStatus(paymentStatus)}
                   </span>
                 </div>
+
 
                 {canPayOrder ? (
                   payment?.payment_url && payment.id === order.payment?.id && payment.status === "pending" ? (
@@ -533,17 +613,20 @@ export const ProfileOrderDetailsView = ({
                     value={toPriceFormat(order.final_price)}
                   />
                 </div>
+                <RefundHistory payment={order.payment} />
 
                 {hasActivePayment ? (
                   <p className="text-text-secondary text-sm">
-                    Для отмены заказа сначала отмените активный платёж.
+                    {canCancelPayment
+                      ? "Для отмены заказа сначала отмените активный платёж."
+                      : "Чтобы уточнить возможность отмены платежа, обратитесь в поддержку."}
                   </p>
                 ) : null}
 
                 {payment ? (
                   <div className="border-border space-y-3 border-t pt-4">
-                    <p className="text-text-primary font-bold">Платеж</p>
-                    <DetailRow label="N° платежа" value={`PAY-${payment.id}`} />
+                    <p className="text-text-primary font-bold">Платёж</p>
+                    <DetailRow label="№ платежа" value={`PAY-${payment.id}`} />
                     <DetailRow label="Статус платежа" value={formatPaymentStatus(payment.status)} />
                     <DetailRow label="Провайдер" value={formatPaymentProvider(payment.provider)} />
                     <DetailRow
@@ -558,7 +641,7 @@ export const ProfileOrderDetailsView = ({
                         onClick={handleCancelPayment}
                       >
                         <Trash2 size={18} />
-                        {pendingAction === "cancel-payment" ? "Отменяем..." : "Отменить платеж"}
+                        {pendingAction === "cancel-payment" ? "Отменяем…" : "Отменить платёж"}
                       </Button>
                     ) : null}
                   </div>
@@ -582,7 +665,7 @@ export const ProfileOrderDetailsView = ({
           </div>
           <Link
             className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200/80 bg-slate-100 px-4 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-200 active:scale-95"
-            href={ROUTES.FEEDBACK}
+            href={supportUrl}
           >
             Связаться с поддержкой
           </Link>
@@ -619,9 +702,17 @@ export const ProfileOrderDetailsView = ({
               </div>
 
               {!receipt.available ? (
-                <p className="text-text-secondary bg-bg-secondary mt-5 rounded-xl p-4 text-sm leading-6">
-                  {receipt.message}
-                </p>
+                <div className="mt-5 space-y-4">
+                  <p className="text-text-secondary bg-bg-secondary rounded-xl p-4 text-sm leading-6">
+                    {receipt.message}
+                  </p>
+                  <Link
+                    href={`${supportUrl}&topic=receipt`}
+                    className="bg-accent-primary text-accent-contrast flex min-h-12 items-center justify-center rounded-xl px-4 text-sm font-semibold transition active:scale-95"
+                  >
+                    Спросить о чеке
+                  </Link>
+                </div>
               ) : (
                 <>
                   <div className="border-border mt-5 space-y-3 border-y py-4">
@@ -703,6 +794,7 @@ const OrderItemRow = ({ item }: OrderItemRowProps) => {
       <Link
         className="group/img relative flex size-14 sm:size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50 shadow-2xs transition hover:opacity-90"
         href={ROUTES.PRODUCT(item.product_slug)}
+        prefetch={false}
       >
         {item.preview_image_url && !hasError ? (
           <Image
@@ -724,6 +816,7 @@ const OrderItemRow = ({ item }: OrderItemRowProps) => {
         <Link
           className="text-text-primary hover:text-accent-primary font-bold transition"
           href={ROUTES.PRODUCT(item.product_slug)}
+          prefetch={false}
         >
           {item.product_name}
         </Link>
@@ -960,11 +1053,16 @@ const formatPaymentProvider = (provider: string): string => {
     return "Онлайн-эквайринг";
   }
 
+  if (provider === "tbank") return "Т-Банк";
+  if (provider === "yookassa") return "ЮKassa";
+  if (provider === "robokassa") return "Робокасса";
+  if (provider === "mock") return "Тестовый платёж";
   return provider;
 };
 
 const formatPaymentStatus = (paymentStatus?: string | null): string => {
   if (paymentStatus === "authorized" || paymentStatus === "waiting_for_capture") return "Средства зарезервированы";
+  if (paymentStatus === "refund_pending") return "Возврат в обработке";
   if (paymentStatus === "refunded") return "Возвращён";
   if (paymentStatus === "partial_refunded") return "Частичный возврат";
   if (paymentStatus === "paid" || paymentStatus === "success" || paymentStatus === "succeeded") {
@@ -976,7 +1074,7 @@ const formatPaymentStatus = (paymentStatus?: string | null): string => {
   }
 
   if (paymentStatus === "cancelled" || paymentStatus === "canceled") {
-    return "Отменено";
+    return "Отменён";
   }
 
   return "Ожидает оплаты";

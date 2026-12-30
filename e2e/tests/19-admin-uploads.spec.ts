@@ -13,7 +13,7 @@ test('image upload validates content, displays the stored file, survives lookup 
   await page.waitForURL('**/admin/uploads');
   const token = await page.evaluate(() => localStorage.getItem('admin_access_token') || sessionStorage.getItem('admin_access_token'));
   const headers = { Authorization: `Bearer ${token}` };
-  const file = page.locator('main:visible').getByLabel('Загрузить изображение', { exact: true }).or(page.locator('main:visible').getByLabel('Выбрать другой файл', { exact: true }));
+  const file = page.locator('main:visible').getByLabel('Загрузить файл', { exact: true }).or(page.locator('main:visible').getByLabel('Выбрать другой файл', { exact: true }));
   await expect(file).toBeEnabled();
   const upload = page.getByRole('button', { name: 'Загрузить', exact: true });
   let uploadRequests = 0;
@@ -22,6 +22,9 @@ test('image upload validates content, displays the stored file, survives lookup 
   await expect(page.getByText('invalid.txt', { exact: true })).toBeVisible();
   await upload.click();
   await expect(page.locator('main').getByRole('alert')).toContainText('Можно загрузить только изображение');
+  await file.setInputFiles({ name: 'empty.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(0) });
+  await upload.click();
+  await expect(page.locator('main').getByRole('alert')).toContainText('непустое видео MP4');
   expect(uploadRequests).toBe(0);
   await file.setInputFiles({ name: 'forged.png', mimeType: 'image/png', buffer: Buffer.from('not an image') });
   await expect(page.getByText('forged.png', { exact: true })).toBeVisible();
@@ -48,7 +51,14 @@ test('image upload validates content, displays the stored file, survives lookup 
     const stored = await page.request.get(saved.url);
     expect(stored.status()).toBe(200);
     expect(stored.headers()['content-type']).toMatch(/^image\//);
+    const kind = page.locator('main:visible').getByLabel('Тип файла', { exact: true });
+    await kind.selectOption('video');
+    await expect(page).toHaveURL(/kind=video/);
+    await expect(page.getByRole('region', { name: 'Галерея файлов' })).not.toContainText('icon-192x192.png');
+    await kind.selectOption('image');
+    await expect(page).toHaveURL(/kind=image/);
     await page.reload();
+    await expect(kind).toHaveValue('image');
     await page.locator('main:visible').getByPlaceholder('Имя файла').fill('icon-192x192.png');
     const storedFile = page.locator('main:visible').getByRole('button', { name: new RegExp('icon-192x192.png № ' + id + ' ') });
     await storedFile.click();
@@ -96,7 +106,7 @@ test('content manager can upload and inspect images but cannot delete them', asy
     await page.locator('[name=password]:visible').fill('StrongPassword123');
     await page.locator('[type=submit]:visible').click();
     await page.waitForURL('**/admin/uploads');
-    await expect(page.getByRole('button', { name: 'Загрузить изображение', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Загрузить файл', exact: true })).toBeEnabled();
     await page.locator('main:visible').getByPlaceholder('Имя файла').fill('permission-fixture.png');
     await page.locator('main:visible').getByRole('button', { name: new RegExp('permission-fixture.png № ' + id + ' ') }).click();
     await expect(page.locator('main:visible #media-details')).toContainText('permission-fixture.png');
@@ -110,17 +120,87 @@ test('content manager can upload and inspect images but cannot delete them', asy
     await expect(page.getByRole('link', { name: 'Создать товар', exact: true })).toHaveCount(0);
     await page.goto('/admin/products/' + productId);
     await expect(page.locator('main [name=name]')).toBeDisabled();
-    await expect(page.locator('main:visible form').filter({ has: page.locator('[name=slug]') })
-      .locator('button[data-quick-save]')).toBeDisabled();
+    await expect(page.locator('main:visible')).toContainText('Только просмотр');
+    await expect(page.locator('main:visible button[data-quick-save]')).toHaveCount(0);
+    await expect(page.locator('main:visible [name=slug]')).toBeDisabled();
     await expect(page.locator('main button').filter({ hasText: /^Удалить$/ })).toHaveCount(0);
     const removeImages = page.locator('main button[aria-label="Удалить"]');
     for (const button of await removeImages.all()) await expect(button).toBeDisabled();
     await expect(page.locator('main button[aria-label="Удалить"]:enabled')).toHaveCount(0);
-    await expect(page.locator('main').getByRole('button', { name: 'Сохранить цены и остатки', exact: true })).toBeDisabled();
+    await expect(page.locator('main').getByRole('button', { name: 'Сохранить цены и остатки', exact: true })).toHaveCount(0);
+    await expect(page.locator('main:visible input[type=number]:enabled')).toHaveCount(0);
     await page.goto('/admin/products/create');
     await expect(page.getByRole('heading', { name: 'Недостаточно прав', exact: true })).toBeVisible();
   } finally {
     if (id !== undefined) expect((await page.request.delete(`/api/admin/uploads/${id}`, { headers })).status()).toBe(200);
     expect((await page.request.delete(`/api/admin/staff/${staff.id}`, { headers })).status()).toBe(200);
   }
+});
+
+test('a newly linked campaign photo requires a fresh, explicit confirmation', async ({ page, context }) => {
+  const confirmations: Array<string | null> = [];
+  let inCampaign = false;
+  let removed = false;
+  let holdSearch = false;
+  let resume!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  await page.route(url => url.pathname === '/api/admin/uploads', async route => {
+    if (holdSearch) await gate;
+    const items = removed ? [] : [{
+      id: 533, url: '/favicon-64x64.png', original_filename: 'announcement.png', size: 1105,
+      created_at: '2026-12-30T09:00:00Z', storage_type: 'local', mime_type: 'image/png',
+      entity_type: 'banner', used_by: [], in_campaign: inCampaign,
+    }];
+    await route.fulfill({ json: { items, page: 1, limit: 30, pages: 1, total: items.length } });
+  });
+  await page.route(url => url.pathname === '/api/admin/uploads/533', async route => {
+    expect(route.request().method()).toBe('DELETE');
+    const confirm = new URL(route.request().url()).searchParams.get('confirm_campaign_image');
+    confirmations.push(confirm);
+    if (confirm !== 'true') {
+      inCampaign = true;
+      return route.fulfill({ status: 409, json: { detail: 'Фото уже используется в рассылке.' } });
+    }
+    removed = true;
+    return route.fulfill({ json: { message: 'Файл удалён.' } });
+  });
+  await context.addInitScript(() => { if (window.top === window) localStorage.setItem('pobeda_cookie_consent', 'accepted'); });
+  await page.goto('/admin/login?next=%2Fadmin%2Fuploads');
+  await page.locator('[name=login]:visible').fill('+79990000001');
+  await page.locator('[name=password]:visible').fill('StrongPassword123');
+  await page.locator('[type=submit]:visible').click();
+  await page.waitForURL('**/admin/uploads');
+
+  await page.locator('main:visible').getByPlaceholder('Имя файла').fill('announcement');
+  const photo = page.getByRole('button', { name: /announcement\.png/ });
+  await expect(photo).toBeVisible();
+  const details = page.locator('#media-details');
+  const remove = details.getByRole('button', { name: 'Удалить файл', exact: true });
+  holdSearch = true;
+  try {
+    await page.locator('main:visible').getByPlaceholder('Имя файла').fill('announcement.png');
+    await expect(page.getByRole('region', { name: 'Галерея файлов' })).toHaveAttribute('aria-busy', 'true');
+    await expect(photo).toBeEnabled();
+    await photo.click();
+    await expect(details).toBeVisible();
+    await expect(remove).toBeDisabled();
+  } finally {
+    holdSearch = false;
+    resume();
+  }
+  await remove.click();
+  const first = page.getByRole('dialog', { name: /Удалить файл из хранилища/ });
+  await first.getByRole('button', { name: 'Удалить', exact: true }).click();
+  await expect(details).toContainText('Рассылка покупателям');
+  await remove.click();
+  const warning = page.getByRole('dialog', { name: /Удалить фото из рассылки/ });
+  await expect(warning).toContainText('Текст останется');
+  await expect(warning.getByRole('img', { name: 'Выбранное фото' })).toBeVisible();
+  await warning.getByRole('button', { name: 'Отмена' }).click();
+  await expect(warning).toHaveCount(0);
+  expect(confirmations).toEqual([null]);
+  await remove.click();
+  await warning.getByRole('button', { name: 'Удалить', exact: true }).click();
+  await expect(photo).toHaveCount(0);
+  expect(confirmations).toEqual([null, 'true']);
 });

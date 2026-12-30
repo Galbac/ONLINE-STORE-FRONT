@@ -30,6 +30,8 @@ test("notification settings validate the sender and Telegram fields before submi
   const react = require("react");
   const { AdminNotificationSettingsView } = load("src/widgets/admin-notification-settings/ui/AdminNotificationSettingsView.tsx", {}, {
     react, "react/jsx-runtime": require("react/jsx-runtime"), "lucide-react": require("lucide-react"),
+    "@/shared/lib/hooks/useLiveReload": { useLiveReload() {} },
+    "@/shared/ui/action-dialog": {},
     "./PushPanel": { PushPanel: () => null },
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({ bindings: {}, submit: fn => fn }) },
     "@/entities/admin-notification": {}, "@/shared/api": {}, "@/shared/lib/admin-order-sound": {},
@@ -236,6 +238,7 @@ const monitorFixture = ({ hidden = false, settingsGate = null } = {}) => {
   const requests = [];
   const plays = [];
   let settingsRequests = 0;
+  let remoteVolume = 0.5;
   const api = load(
     "src/widgets/admin-order-sound/ui/AdminOrderSoundMonitor.tsx",
     { window, document },
@@ -251,7 +254,7 @@ const monitorFixture = ({ hidden = false, settingsGate = null } = {}) => {
           getSettings: async () => {
             settingsRequests++;
             if (settingsGate) return settingsGate.promise;
-            return { admin_order_sound_enabled: true, admin_order_sound_volume: 0.5 };
+            return { admin_order_sound_enabled: true, admin_order_sound_volume: remoteVolume };
           },
         },
       },
@@ -289,6 +292,10 @@ const monitorFixture = ({ hidden = false, settingsGate = null } = {}) => {
     },
     setReady: (value) => {
       ready = value;
+    },
+    remoteVolume: value => {
+      remoteVolume = value;
+      document.dispatchEvent(new Event("grocery-live:staff-settings"));
     },
     get settingsRequests() {
       return settingsRequests;
@@ -418,5 +425,24 @@ test("a delayed settings response cannot re-enable sound after it was disabled",
   await flush();
   await f.answer(1, 2);
   assert.equal(f.plays.length, 0);
+  f.cleanup();
+});
+
+test("phone volume changes are applied before a new order sounds, including during an order read", async () => {
+  const f = monitorFixture();
+  await flush();
+  await f.answer(0, 1);
+  f.remoteVolume(0.2);
+  f.remoteVolume(0.35);
+  assert.equal(f.settingsRequests, 1);
+  void f.tick();
+  await flush();
+  await f.answer(1, 2);
+  assert.equal(f.settingsRequests, 2);
+  void f.tick();
+  await flush();
+  f.remoteVolume(0.85);
+  await f.answer(2, 3);
+  assert.deepEqual(f.plays, [0.35, 0.85]);
   f.cleanup();
 });

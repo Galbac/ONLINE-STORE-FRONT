@@ -1,6 +1,7 @@
 import { toPageSize } from "@/shared/lib/pagination";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { loadStaffStores } from "@/features/staff-store";
 import { adminAuthApi } from "@/entities/admin-auth";
 import { adminStaffApi, type AdminStaffListParams } from "@/entities/admin-staff";
 import { ROUTES } from "@/shared/config";
@@ -23,14 +24,15 @@ export default async function Page({ searchParams }: AdminStaffPageProps) {
   const filters = getFilters(await searchParams);
 
   try {
-    const [staff, rolesResponse, user] = await Promise.all([
+    const [staff, rolesResponse, user, points] = await Promise.all([
       adminStaffApi.getList(getStaffListParams(filters), accessToken),
       adminStaffApi.getRoles(accessToken),
       adminAuthApi.getMe(accessToken),
+      loadStaffStores(),
     ]);
 
     const canDelete = user.role === "admin" || user.permissions.includes("admin:staff:delete");
-    return <AdminStaffView canDelete={canDelete} currentUserId={user.id} filters={filters} roles={rolesResponse.items.map(({ code, name }) => ({ code, name }))} staff={staff} />;
+    return <AdminStaffView stores={points} actorStore={user.assigned_pickup_point_id ?? null} canDelete={canDelete} currentUserId={user.id} filters={filters} roles={rolesResponse.items.map(({ code, name }) => ({ code, name }))} staff={staff} />;
   } catch {
     return (
       <section className="border-border bg-bg-primary shadow-soft rounded-lg border p-5 sm:p-6">
@@ -48,6 +50,7 @@ const getFilters = (
 ): AdminStaffFilters => {
   return {
     is_active: getSearchParam(searchParams.is_active),
+    assigned_pickup_point_id: getSearchParam(searchParams.assigned_pickup_point_id),
     limit: String(toPageSize(searchParams.limit)),
     page: getPageParam(searchParams.page),
     q: getSearchParam(searchParams.q),
@@ -60,6 +63,10 @@ const getStaffListParams = (filters: AdminStaffFilters): AdminStaffListParams =>
     limit: filters.limit,
     page: filters.page,
   };
+
+  if (/^[1-9][0-9]{0,17}$/.test(filters.assigned_pickup_point_id)) {
+    params.assigned_pickup_point_id = filters.assigned_pickup_point_id;
+  }
 
   if (filters.is_active) {
     params.is_active = filters.is_active;

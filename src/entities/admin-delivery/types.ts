@@ -17,6 +17,8 @@ export interface AdminDeliverySettingsResponse {
 }
 
 export interface AdminDeliveryZoneResponse {
+  tariff_zone_id?: number | null;
+  tariff_zone_name?: string | null;
   city: string;
   created_at: string;
   delivery_price?: string | null;

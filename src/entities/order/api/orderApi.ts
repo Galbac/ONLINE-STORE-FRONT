@@ -71,6 +71,18 @@ export const orderApi = {
     );
   },
 
+  getSubmission: async (key: string): Promise<OrderCreateResponse | null> => {
+    const result = await apiClient.get<{ order: OrderCreateResponse | null }>(
+      API_ENDPOINTS.ORDER.SUBMISSION,
+      undefined,
+      { "Idempotency-Key": key },
+    );
+    if (result.order !== null && !Number.isSafeInteger(result.order?.id)) {
+      throw new Error("Не удалось узнать номер заказа");
+    }
+    return result.order;
+  },
+
   getMyOrders: async (
     params?: OrderListParams,
     accessToken?: string | null,

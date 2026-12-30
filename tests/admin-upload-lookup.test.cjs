@@ -64,6 +64,17 @@ test("media filters restore from URL and a new purpose resets pagination", () =>
   assert.equal(invalid.render().find(node => node.props?.["aria-label"] === "Назначение").props.value, "");
 });
 
+test("media format returns from the URL and clears with the other filters", () => {
+  const f = fixture("kind=video&q=film&entity_type=banner");
+  const select = f.render().find(node => node.props?.["aria-label"] === "Тип файла");
+  assert.equal(select.props.value, "video");
+  select.props.onChange({ target: { value: "image" } });
+  f.open("Сбросить фильтры");
+  assert.deepEqual(f.calls, [[1, { kind: "image" }], [1, { entity_type: "", kind: "", q: "" }]]);
+  const invalid = fixture("kind=sound");
+  assert.equal(invalid.render().find(node => node.props?.["aria-label"] === "Тип файла").props.value, "");
+});
+
 test("media filters do not include a file number lookup", () => {
   const view = fixture().render();
   assert.ok(!view.includes("Открыть по номеру"));

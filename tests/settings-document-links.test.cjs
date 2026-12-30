@@ -31,8 +31,9 @@ const mobileHome = moduleFor("src/widgets/admin-settings/ui/MobileHomeEditor.tsx
 });
 
 const { getSettingsPayload, accessMethodError } = moduleFor("src/widgets/admin-settings/ui/AdminSettingsView.tsx", {
+    "@/shared/lib/decimal-input": moduleFor("src/shared/lib/decimal-input.ts", {}),
   "@/features/address-search": {},
-  "@/shared/ui/AdminSection": {},
+  "@/shared/ui/AdminSection": {}, "@/shared/lib/hooks/useLiveReload": {}, "@/shared/ui/action-dialog": {},
   "@/shared/lib/useFormChanges": {}, "@/shared/ui/phone-input": {},
   react: {}, "react/jsx-runtime": require("react/jsx-runtime"), "lucide-react": {},
   "@/entities/admin-settings": {}, "@/shared/api": {}, "@/shared/lib/format": {}, "@/entities/settings": {},
@@ -40,7 +41,7 @@ const { getSettingsPayload, accessMethodError } = moduleFor("src/widgets/admin-s
     "@/shared/config": moduleFor("src/shared/config/registration.ts", {}),
     "lucide-react": {}, "react/jsx-runtime": require("react/jsx-runtime"),
   }),
-  "./MobileHomeEditor": mobileHome, "./WeeklyScheduleEditor": {}, "@/shared/config": { ROUTES: routes, ...moduleFor("src/shared/config/registration.ts", {}) },
+  "./AppUpdates": {}, "./MobileHomeEditor": mobileHome, "./WeeklyScheduleEditor": {}, "@/shared/config": { ROUTES: routes, ...moduleFor("src/shared/config/registration.ts", {}) },
   "@/shared/lib/format/phone": { normalizePhoneNumber: phone => phone ? "+" + phone.replace(/\D/g, "") : "" },
 }, "\nexport { getSettingsPayload, accessMethodError };\n");
 
@@ -144,6 +145,8 @@ test("loyalty only updates a supported switch after an explicit change", () => {
 
 test("publishing a coupon requires opt-in and unrelated edits do not change visibility", () => {
   const { createPromoCodePayload } = moduleFor("src/widgets/admin-promo-code-form/ui/AdminPromoCodeFormView.tsx", {
+    "@/shared/lib/decimal-input": moduleFor("src/shared/lib/decimal-input.ts", {}),
+    "@/features/offer-targets": {}, "@/shared/lib/admin-offer-time": moduleFor("src/shared/lib/admin-offer-time.ts", {}),
     "@/shared/ui/AdminSection": {}, "@/shared/lib/useFormChanges": {}, react: {}, "react/jsx-runtime": require("react/jsx-runtime"),
     "next/link": {}, "lucide-react": {}, "@/entities/admin-promo-code": {}, "@/shared/config": {},
     "@/shared/api": {}, "@/shared/api/adminClient": {},
@@ -152,9 +155,15 @@ test("publishing a coupon requires opt-in and unrelated edits do not change visi
   assert.equal("show_in_app" in createPromoCodePayload(form), false);
   form.set("show_in_app", "on");
   assert.equal(createPromoCodePayload(form).show_in_app, true);
-  assert.equal("show_in_app" in createPromoCodePayload(form, true), false);
+  assert.equal("show_in_app" in createPromoCodePayload(form, { show_in_app: true }), false);
+  form.append("product_ids", "74");
+  form.append("product_ids", "2");
+  form.append("category_ids", "77");
+  const payload = createPromoCodePayload(form, { show_in_app: true });
+  assert.deepEqual(plain(payload.product_ids), [74, 2]);
+  assert.deepEqual(plain(payload.category_ids), [77]);
   form.delete("show_in_app");
-  assert.equal(createPromoCodePayload(form, true).show_in_app, false);
+  assert.equal(createPromoCodePayload(form, { show_in_app: true }).show_in_app, false);
 });
 
 test("promo switch preserves the stored flag when omitted", () => {

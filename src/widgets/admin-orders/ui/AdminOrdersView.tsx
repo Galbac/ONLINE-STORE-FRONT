@@ -1,5 +1,6 @@
 "use client";
 
+import { adminExportUrl } from "@/shared/lib/admin-export";
 import { PaginationFooter } from "@/shared/ui/pagination";
 import { AdminAutoFiltersForm, AdminTableCell as TableCell } from "@/shared/ui";
 import { useState, type ReactNode } from "react";
@@ -52,47 +53,29 @@ export const AdminOrdersView = ({ filters, orders: initialOrders, params }: Admi
   }, true, 15_000, "staff-orders");
 
   return (
-    <div className="space-y-3 md:space-y-6">
-      {refreshFailed && <p role="status" className="text-sm text-amber-800">Не удалось обновить список заказов. Повторим автоматически.</p>}
-      <section className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Заказы <small className="shift-count md:hidden">{orders.total}</small></h1>
-          <p className="text-text-secondary mt-2 hidden md:block">
-            Поиск, фильтры, оплата, доставка и статусы синхронизации 1С.
-          </p>
+    <div className="shift-list space-y-3 md:space-y-4">
+      <section className="shift-list-head flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-bold sm:text-3xl">Заказы</h1>
+          <small role="status" className="shift-count" aria-label={`Найдено заказов ${orders.total}`}>{orders.total.toLocaleString("ru-RU")}</small>
         </div>
         <a
-          href="/api/admin/orders/export"
+          href={adminExportUrl("orders", filters)}
+          title="До 1 000 заказов по текущим фильтрам"
           target="_blank"
           download
           aria-label="Экспорт заказов в CSV"
           className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-xs font-bold text-accent-primary shadow-xs md:bg-emerald-600 md:text-white md:hover:bg-emerald-700 transition active:scale-95"
         >
-          <Download size={15} /><span className="hidden md:inline">Экспорт в Excel (CSV)</span>
+          <Download size={15} /><span className="hidden md:inline">Экспорт CSV</span>
         </a>
       </section>
 
-      <section className="hidden gap-4 md:grid md:grid-cols-3">
-        <SummaryCard label="Всего найдено" value={orders.total.toLocaleString("ru-RU")} />
-        <SummaryCard label="На странице" value={orders.items.length.toLocaleString("ru-RU")} />
-        <SummaryCard label="Страниц" value={(orders.pages || 1).toLocaleString("ru-RU")} />
-      </section>
-
+      {refreshFailed && <p role="status" className="text-sm text-amber-800">Не удалось обновить список заказов. Повторим автоматически.</p>}
       <OrdersFilters filters={filters} />
 
       <section className="border-border bg-bg-primary shadow-soft overflow-hidden rounded-lg border">
-        <div className="border-border hidden flex-wrap items-center justify-between gap-3 border-b p-4 md:flex">
-          <div>
-            <h2 className="text-text-primary font-bold">Список заказов</h2>
-            <p className="text-text-secondary mt-1 text-sm">
-              Страница {orders.page} из {orders.pages || 1}
-            </p>
-          </div>
-          <span className="text-text-secondary text-sm font-bold">
-            {orders.items.length} из {orders.total}
-          </span>
-        </div>
-
+        <h2 className="sr-only">Список заказов</h2>
         {orders.items.length > 0 ? (
           <>
           <ul className="shift-orders md:hidden">
@@ -105,7 +88,7 @@ export const AdminOrdersView = ({ filters, orders: initialOrders, params }: Admi
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <OrderStatusBadge status={order.status} />
-                    <PaymentStatusBadge status={order.payment_status} />
+                    <PaymentStatusBadge orderStatus={order.status} status={order.payment_status} />
                   </div>
                   <p className="text-xs text-text-muted">{formatDate(order.created_at)} · {formatDeliveryType(order.delivery_type)}</p>
                   <div className="flex min-h-11 items-center gap-2 border-t border-border pr-14 pt-2 text-sm">
@@ -155,26 +138,18 @@ export const AdminOrdersView = ({ filters, orders: initialOrders, params }: Admi
   );
 };
 
-const SummaryCard = ({ label, value }: { label: string; value: string }) => {
-  return (
-    <article className="border-border bg-bg-primary shadow-soft rounded-lg border p-5">
-      <p className="text-text-secondary text-sm">{label}</p>
-      <p className="text-text-primary mt-2 text-2xl font-bold">{value}</p>
-    </article>
-  );
-};
-
 export const OrdersFilters = ({ filters, error }: { filters: AdminOrderFilters; error?: string }) => {
   return (
-    <AdminAutoFiltersForm error={error} shortcuts={[
+    <AdminAutoFiltersForm compact error={error} shortcuts={[
       { field: "status", value: "new", label: "Новые" },
+      { field: "status", value: "confirmed", label: "Подтверждены" },
       { field: "status", value: "assembling", label: "Сборка" },
       { field: "status", value: "delivering", label: "В пути" },
-      { field: "status", value: "created", label: "Созданы" },
+      { field: "status", value: "assembled", label: "Собраны" },
       { field: "delivery_type", value: "pickup", label: "Самовывоз" },
     ]} mobileFilters={filters} action={ROUTES.ADMIN_ORDERS} resetHref={ROUTES.ADMIN_ORDERS}>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-8">
-        <label className="md:col-span-2">
+      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <label className="md:col-span-full">
           <span className="mb-2 block text-sm font-bold">Поиск</span>
           <span className="border-border focus-within:border-accent-primary flex h-11 items-center gap-2 rounded-lg border px-3 transition">
             <Search className="text-text-muted shrink-0" size={18} />
@@ -183,6 +158,7 @@ export const OrdersFilters = ({ filters, error }: { filters: AdminOrderFilters; 
               defaultValue={filters.q}
               name="q"
               placeholder="Номер, телефон, email, имя"
+              aria-label="Поиск заказов"
               type="search"
             />
           </span>
@@ -289,11 +265,11 @@ const FilterInput = ({
 
 const OrderRow = ({ order }: { order: AdminOrderListItemResponse }) => {
   return (
-    <tr className="border-border border-t align-top @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
+    <tr className="relative border-border border-t align-top transition-colors hover:bg-bg-hover focus-within:bg-bg-hover @max-5xl:grid @max-5xl:grid-cols-2 @max-5xl:items-start @max-5xl:gap-3 @max-5xl:p-3 @xl:grid-cols-4">
       <TableCell className="@xl:col-span-2">
         <Link
           prefetch={false}
-          className="hover:text-accent-primary inline-block font-bold transition @max-5xl:py-1 @max-5xl:text-emerald-800 @5xl:max-w-44"
+          className="after:absolute after:inset-0 inline-block font-bold text-accent-primary hover:underline @max-5xl:py-1 @5xl:whitespace-nowrap"
           href={ROUTES.ADMIN_ORDER(order.id)}
         >
           {order.order_number}
@@ -301,15 +277,15 @@ const OrderRow = ({ order }: { order: AdminOrderListItemResponse }) => {
         <p className="text-text-muted mt-1 text-xs">Номер: {order.id}</p>
       </TableCell>
       <TableCell className="@max-5xl:col-span-2 @max-xl:row-start-2">
-        <p className="text-text-primary font-bold @5xl:max-w-[220px] @5xl:truncate">{order.customer_name}</p>
+        <p className="text-text-primary font-semibold @5xl:max-w-[180px]" title={order.customer_name}>{order.customer_name}</p>
         <p className="text-text-muted mt-1 text-xs">{formatPhoneMask(order.customer_phone)}</p>
       </TableCell>
-      <TableCell className="@max-5xl:py-1 @max-5xl:text-right @max-5xl:font-bold">{toPriceFormat(order.final_price)}</TableCell>
+      <TableCell className="font-bold tabular-nums whitespace-nowrap @max-5xl:py-1 @max-5xl:text-right">{toPriceFormat(order.final_price)}</TableCell>
       <TableCell label="Статус заказа">
         <OrderStatusBadge status={order.status} className="@max-5xl:max-w-full @max-5xl:whitespace-normal" />
       </TableCell>
       <TableCell label="Оплата">
-        <PaymentStatusBadge status={order.payment_status} className="@max-5xl:max-w-full @max-5xl:whitespace-normal" />
+        <PaymentStatusBadge orderStatus={order.status} status={order.payment_status} className="@max-5xl:max-w-full @max-5xl:whitespace-normal" />
         <p className="text-text-muted mt-1 text-xs">{formatPaymentMethod(order.payment_method)}</p>
       </TableCell>
       <TableCell label="Получение">{formatDeliveryType(order.delivery_type)}</TableCell>
@@ -321,7 +297,7 @@ const OrderRow = ({ order }: { order: AdminOrderListItemResponse }) => {
         <Link
           prefetch={false}
           aria-label={`Открыть заказ ${order.order_number}`}
-          className="border-border hover:bg-bg-hover inline-flex h-11 w-full items-center justify-center gap-1 rounded-lg border transition @max-5xl:text-xs @max-5xl:font-bold @5xl:size-9"
+          className="relative border-border hover:bg-white inline-flex h-11 w-full items-center justify-center gap-1 rounded-lg border transition @max-5xl:text-xs @max-5xl:font-bold @5xl:size-9"
           href={ROUTES.ADMIN_ORDER(order.id)}
         >
           <Eye size={17} />
@@ -333,7 +309,7 @@ const OrderRow = ({ order }: { order: AdminOrderListItemResponse }) => {
 };
 
 const TableHeader = ({ children }: { children?: ReactNode }) => {
-  return <th className="px-4 py-3 font-bold">{children}</th>;
+  return <th className="px-3 py-3 font-bold">{children}</th>;
 };
 
 

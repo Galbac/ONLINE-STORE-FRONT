@@ -6,7 +6,7 @@ import { ArrowLeft, Printer } from "lucide-react";
 import type { AdminOrderDetailResponse, AdminOrderPrintResponse } from "@/entities/admin-order";
 import { ROUTES } from "@/shared/config";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
-import { toPriceFormat, formatPaymentStatus, formatOrderStatus, formatDeliveryType, formatUnit } from "@/shared/lib/format";
+import { toPriceFormat, formatPaymentStatus, isCancelledWithoutPayment, formatOrderStatus, formatDeliveryType, formatUnit } from "@/shared/lib/format";
 
 interface AdminOrderPrintViewProps {
   orderId: number;
@@ -106,7 +106,7 @@ const PrintableOrder = ({ order }: { order: AdminOrderDetailResponse }) => {
         </div>
         <div className="text-right text-sm">
           <p className="font-bold">Статус: {formatOrderStatus(order.status)}</p>
-          <p className="mt-1 text-neutral-600">Оплата: {formatPaymentStatus(order.payment_status)}</p>
+          <p className="mt-1 text-neutral-600">Оплата: {isCancelledWithoutPayment(order.status, order.payment_status) ? "не требуется" : formatPaymentStatus(order.payment_status)}</p>
         </div>
       </header>
 
@@ -144,7 +144,10 @@ const PrintableOrder = ({ order }: { order: AdminOrderDetailResponse }) => {
             <tbody>
               {order.items.map((item) => (
                 <tr className="border-b border-neutral-200" key={item.id}>
-                  <TableCell>{item.product_name}</TableCell>
+                  <TableCell>
+                    {item.product_name}
+                    {item.article && <small className="block">Арт. {item.article}</small>}
+                  </TableCell>
                   <TableCell>
                     {formatQuantity(item.quantity)} {formatUnit(item.unit)}
                   </TableCell>

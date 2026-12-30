@@ -176,7 +176,7 @@ export const ProductPage = async ({ product, selectedStoreId }: ProductPageProps
                 <div className="text-xs">
                   <p className="font-bold text-slate-900">Информация о покупке</p>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                    Условия покупки и возврата указаны в <Link className="underline" href={ROUTES.OFFER}>публичной оферте</Link>.
+                    Условия покупки и возврата указаны в <Link className="underline" href={ROUTES.OFFER} prefetch={false}>публичной оферте</Link>.
                   </p>
                 </div>
               </div>
@@ -280,7 +280,7 @@ const ProductBreadcrumbs = ({ breadcrumbs, product }: ProductBreadcrumbsProps) =
 
   return (
     <nav className="text-text-secondary min-w-0 flex-1 flex flex-wrap items-center gap-2 break-words text-sm">
-      <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
+      <Link className="hover:text-accent-primary" href={ROUTES.HOME} prefetch={false}>
         Главная
       </Link>
       <span>/</span>
@@ -383,7 +383,7 @@ const ProductDescription = ({ product, deliveryOptions, pickupPoint }: ProductDe
           </div>
           <div className="flex items-start gap-3">
             <RotateCcw size={17} className="mt-0.5 shrink-0 text-slate-500" />
-            <Link className="text-xs text-emerald-700 underline" href={LEGAL_DOCUMENTS.offer.href}>{LEGAL_DOCUMENTS.offer.title}</Link>
+            <Link className="text-xs text-emerald-700 underline" href={LEGAL_DOCUMENTS.offer.href} prefetch={false}>{LEGAL_DOCUMENTS.offer.title}</Link>
           </div>
           <KizlyarDeliveryZonesModal options={deliveryOptions} initialCity={pickupPoint?.city ?? ""} />
         </section>

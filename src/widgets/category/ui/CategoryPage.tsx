@@ -394,7 +394,7 @@ const CategoryBreadcrumbs = ({ breadcrumbs, categoryName }: CategoryBreadcrumbsP
 
   return (
     <nav className="text-text-secondary mb-5 flex flex-wrap items-center gap-2 text-sm">
-      <Link className="hover:text-accent-primary" href={ROUTES.HOME}>
+      <Link className="hover:text-accent-primary" href={ROUTES.HOME} prefetch={false}>
         Главная
       </Link>
       <span>/</span>

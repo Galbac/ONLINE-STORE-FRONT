@@ -7,12 +7,12 @@ import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
 import { useFormChanges, saveInTransition } from "@/shared/lib/useFormChanges";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { CalendarClock, Edit, Film, ImagePlus, Images, Link2, Megaphone, Plus, RotateCcw, Search, Trash2, Video, X } from "lucide-react";
-import { adminUploadApi } from "@/entities/admin-upload";
+import { CalendarClock, Edit, Film, ImagePlus, Images, Link2, Megaphone, Plus, RefreshCw, RotateCcw, Search, Trash2, Video, X } from "lucide-react";
+import { adminUploadApi, MediaPicker } from "@/entities/admin-upload";
 import { deliveryApi, type PickupPointResponse } from "@/entities/delivery";
-import { BannerImage } from "@/entities/banner";
+import { BannerCover, BannerImage } from "@/entities/banner";
 import { FilePreview } from "@/shared/ui/catalog-fields";
-import { adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
+import { AdminApiError, adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
 import { AdminSection } from "@/shared/ui/AdminSection";
 import { Button } from "@/shared/ui";
 
@@ -75,6 +75,8 @@ function validateFrameFile(file: File) {
 
 interface BannerItem extends Partial<typeof defaults> {
   store_id?: number | null;
+  store_title?: string | null;
+  updated_date?: string | null;
   push_title?: string | null;
   push_body?: string | null;
   push_sent?: boolean;
@@ -165,7 +167,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   const [buttonText, setButtonText] = useState("");
   const [badge, setBadge] = useState("");
   const [link, setLink] = useState("/catalog");
-  const [bgColor, setBgColor] = useState("#059669");
+  const [bgColor, setBgColor] = useState("#B40533");
   const [sortOrder, setSortOrder] = useState(0);
   const [imageUrl, setImageUrl] = useState("");
   const [isActive, setIsActive] = useState(true);
@@ -195,9 +197,12 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   const [pushBody, setPushBody] = useState("");
   const [pushSent, setPushSent] = useState(false);
   const [hadPush, setHadPush] = useState(false);
+  const [version, setVersion] = useState<string | null | undefined>(undefined);
+  const [conflict, setConflict] = useState(false);
+  const editorKey = `${editingId ?? "new"}:${version}`;
   const hasPush = Boolean(pushTitle.trim() || pushBody.trim());
   const hasPendingUpload = !!selectedImage || !!selectedMobile || !!videoFile || frames.some(frame => !!frame.file);
-  const changes = useFormChanges(showCreate ? editingId ?? "new" : null, hasPendingUpload);
+  const changes = useFormChanges(showCreate ? editorKey : null, hasPendingUpload);
 
   function changeFrames(next: DraftFrame[]) {
     setFrames(next);
@@ -213,6 +218,8 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
   }
 
   const resetForm = () => {
+    setVersion(undefined);
+    setConflict(false);
     setValidationAttempt(0);
     setFrames([]); setAdvertiser(""); setErid("");
     setStoreId(null);
@@ -224,11 +231,13 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
     setMobileImage(""); setButtonText("");
     setPushTitle(""); setPushBody(""); setPushSent(false); setHadPush(false);
     setTitle(""); setSubtitle(""); setBadge(""); setLink("/catalog");
-    setBgColor("#059669"); setSortOrder(0); setImageUrl("");
+    setBgColor("#B40533"); setSortOrder(0); setImageUrl("");
     setIsActive(true); setEditingId(null); setError(null);
   };
 
   const handleEdit = (banner: BannerItem) => {
+    setVersion(banner.updated_date);
+    setConflict(false);
     setValidationAttempt(0);
     setStoreId(banner.store_id ?? null);
     setFrames(banner.story_frames ?? []);
@@ -257,7 +266,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
     if (showCreate) {
       document.getElementById("banner-heading")?.scrollIntoView({ block: "start" });
     }
-  }, [showCreate, editingId]);
+  }, [showCreate, editorKey]);
 
   useEffect(() => {
     if (error && showCreate) document.getElementById("banner-alert")?.scrollIntoView({ block: "center" });
@@ -332,16 +341,41 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
     ? <p id="banner-field-error" tabIndex={-1} role="alert" className="text-error mt-2 text-sm font-medium">{issue.message}</p>
     : null;
 
-  const handleCreate = (e: React.FormEvent) => {
+  const reloadEditor = async () => {
+    const token = getStoredAdminAccessToken();
+    if (!token || editingId === null || !await confirmAction(
+      "Загрузить новую версию баннера? Несохранённые правки будут потеряны.",
+      { accept: "Загрузить", cancel: "К правкам" },
+    )) return;
+    startTransition(async () => {
+      try {
+        const latest = await adminApiClient.get<BannerList>("/api/admin/banners", { banner_id: editingId }, {
+          Authorization: `Bearer ${token}`,
+        });
+        const banner = latest.items.find(item => item.id === editingId);
+        if (banner) handleEdit(banner);
+        else setError("Баннер удалён. Скопируйте нужный текст перед закрытием формы.");
+      } catch (error) {
+        setError(getAdminErrorMessage(error, "Не удалось загрузить баннер. Ваши правки остались в форме."));
+      }
+    });
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const token = getStoredAdminAccessToken();
-    if (!token) return;
+    if (!token || conflict || isPending) return;
     if (validateBanner()) {
       setError(null);
       setValidationAttempt(validationAttempt + 1);
       return;
     }
     setValidationAttempt(0);
+
+    if (hasPush && isActive && !pushSent && !await confirmAction(
+      `Сохранить баннер с рассылкой?\n${storeLabel(storeId)}\nПри публикации уведомление получат покупатели с согласием на рекламу.\n\n${pushTitle.trim()}\n${pushBody.trim()}`,
+      { accept: "Сохранить с push", cancel: "К правкам" },
+    )) return false;
 
     return saveInTransition(startTransition, async () => {
       try {
@@ -379,6 +413,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
           setFrames([...ready]);
         }
         const payload = {
+            ...(version !== undefined && { expected_updated_date: version }),
             store_id: storeId,
             advertiser: advertiser.trim() || null,
             erid: erid.trim() || null,
@@ -420,6 +455,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
         await loadBanners();
         return true;
       } catch (error: unknown) {
+        if (error instanceof AdminApiError && error.status === 409) setConflict(true);
         setError(getAdminErrorMessage(error, "Не удалось сохранить баннер"));
         requestAnimationFrame(changes.bindings.onChange);
       }
@@ -449,7 +485,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
 
   return (
     <div className="shift-banners space-y-4 lg:space-y-6">
-      <div id="banner-heading" className="flex scroll-mt-5 flex-wrap items-center justify-between gap-2">
+      <div id="banner-heading" className="shift-list-head flex scroll-mt-5 flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-text-primary text-2xl font-bold sm:text-3xl"><span className="hidden lg:inline">Маркетинговые баннеры</span><span className="lg:hidden">Баннеры</span></h1>
           <p className="hidden text-xs text-slate-500 lg:block">На сайте показываются первые три доступных баннера. В приложении отдельно настраиваются верхний баннер, истории и карточки в ленте.</p>
@@ -462,11 +498,29 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
       </div>
 
       {loadError && <div role="alert" className="space-y-3 text-error"><p>{loadError}</p><Button disabled={isLoading || isPending} variant="secondary" onClick={() => void loadBanners()}>Повторить загрузку</Button></div>}
-      {error && <p id="banner-alert" role="alert" className="text-error">{error}</p>}
+      {error && <div id="banner-alert" className="bg-error/5 text-error flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-sm">
+        <p role="alert">{error}</p>
+        {conflict && <Button disabled={isPending} variant="secondary" onClick={() => void reloadEditor()}>Загрузить новую версию</Button>}
+      </div>}
       {showCreate && (
-        <form key={editingId ?? "new"} id="banner-editor" {...changes.bindings} onSubmit={changes.submit(handleCreate)} className="space-y-2 lg:space-y-4 lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:p-6 lg:shadow-xs">
+        <form key={editorKey} inert={isPending} id="banner-editor" {...changes.bindings} onSubmit={changes.submit(handleCreate)} className="space-y-2 lg:space-y-4 lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:p-6 lg:shadow-xs">
           <h2 className="text-sm font-bold text-slate-900">{editingId === null ? "Новый баннер" : "Редактирование баннера"}</h2>
 
+          {channels.web_enabled && (
+            <section aria-label="Предпросмотр баннера на сайте" className="bg-bg-secondary flex flex-col gap-3 rounded-2xl p-3 sm:flex-row sm:items-center sm:gap-6 sm:p-4">
+              <div className="w-full min-w-0 max-w-md">
+                <BannerCover banner={{
+                  id: editingId ?? 0, title: title.trim() || "Заголовок баннера", subtitle: subtitle.trim(),
+                  badge: badge.trim(), button_text: buttonText.trim(), image_url: imageUrl.trim(), bg_color: bgColor,
+                }} file={selectedImage} />
+              </div>
+              <div className="min-w-0 text-xs leading-relaxed [overflow-wrap:anywhere]">
+                <p className="text-text-primary font-bold">На главной сайта</p>
+                <p className="text-text-secondary">{storeLabel(storeId)} · {isActive ? "Показ включён" : "Скрыт"}</p>
+                <p className="text-text-secondary">{link.trim() || "/catalog"}</p>
+              </div>
+            </section>
+          )}
           <AdminSection title="Текст и переход" icon={Link2} initiallyOpen>
           <label className="mb-4 block min-w-0 text-xs font-semibold text-slate-700">
             Где показывать рекламу
@@ -621,6 +675,12 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                     }}
                   />
                 </label>
+                <MediaPicker kind="image" label={mobile ? "Фото приложения из медиатеки" : "Обложка из медиатеки"}
+                  onSelect={value => {
+                    setFile(null);
+                    setUrl(value);
+                    changes.bindings.onChange();
+                  }} />
                 <p className="text-text-secondary text-xs">{mobile ? "Рекомендуем квадратное фото. Без него приложение покажет основное изображение." : "Фото необязательно. При сохранении файл попадёт в медиатеку."}</p>
                 {file ? (
                   url.trim() && <button type="button" className="text-text-secondary text-xs font-semibold" disabled={isPending} onClick={() => {
@@ -705,8 +765,13 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                     if (bad) return setError(`${bad.name} — выберите JPG, PNG, WebP до 5 МБ или MP4 до 20 МБ.`);
                     setError(null);
                     changeFrames([...frames, ...files.map(file => ({ file }))]);
+                    setChannels({ ...channels, stories_enabled: true });
                   }} />
               </label>
+              <MediaPicker kind="image" label="Кадр из фото" disabled={frames.length >= 20}
+                onSelect={url => { changeFrames([...frames, { image_url: url }]); setChannels({ ...channels, stories_enabled: true }); }} />
+              <MediaPicker kind="video" label="Кадр из видео" disabled={frames.length >= 20}
+                onSelect={url => { changeFrames([...frames, { video_url: url }]); setChannels({ ...channels, stories_enabled: true }); }} />
               <button type="button" disabled={frames.length >= 20} className="min-h-11 text-sm font-semibold text-emerald-800"
                 onClick={() => changeFrames([...frames, {}])}>Добавить по ссылке</button>
             </div>
@@ -790,9 +855,16 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                 }
                 setError(null);
                 setVideoFile(file);
+                setChannels({ ...channels, stories_enabled: true });
                 changes.bindings.onChange();
               }} />
             </label>
+            <MediaPicker kind="video" label="Видео из медиатеки" onSelect={url => {
+              setVideoFile(null);
+              setVideoUrl(url);
+              setChannels({ ...channels, stories_enabled: true });
+              changes.bindings.onChange();
+            }} />
             {videoFile ? (
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="break-all">{videoFile.name}</span>
@@ -842,7 +914,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
           </fieldset>
           </AdminSection>
           <div className="flex justify-end pt-2">
-            <Button type="submit" data-quick-save className="max-lg:w-full" disabled={isPending || (editingId !== null && !changes.changed && !hasPendingUpload)}>
+            <Button type="submit" data-quick-save className="max-lg:w-full" disabled={isPending || conflict || (editingId !== null && !changes.changed && !hasPendingUpload)}>
               {isPending ? "Сохранение..." : editingId === null ? "Создать баннер" : "Сохранить баннер"}
             </Button>
           </div>
@@ -882,9 +954,16 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
           </label>
         </div>
         <div className="border-border flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-          <span role="status" className="text-text-secondary text-sm tabular-nums">
-            {result ? `Найдено: ${result.total}` : ""}
-          </span>
+          <div className="flex items-center gap-2">
+            <span role="status" className="text-text-secondary text-sm tabular-nums">
+              {result ? `Найдено: ${result.total}` : ""}
+            </span>
+            <button type="button" aria-label="Обновить статистику баннеров" title="Обновить статистику баннеров"
+              disabled={isLoading || isPending} onClick={() => setLiveRevision(value => value + 1)}
+              className="text-accent-primary hover:bg-bg-secondary inline-flex size-11 items-center justify-center rounded-xl disabled:opacity-60">
+              <RefreshCw size={17} aria-hidden className={isLoading ? "motion-safe:animate-spin" : undefined} />
+            </button>
+          </div>
           <button type="button" className="text-accent-primary inline-flex items-center gap-2 text-sm font-bold hover:underline disabled:no-underline disabled:opacity-50"
             disabled={!filtered || isPending} onClick={() => changeFilters({ q: "", is_active: "", has_image: "" })}>
             <RotateCcw size={14} /> Сбросить фильтры
@@ -945,7 +1024,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
             </div>
             <div className="mt-3 flex flex-wrap gap-1">
               <span className="max-w-full rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 [overflow-wrap:anywhere]">
-                {storeLabel(b.store_id)}
+                {b.store_title || storeLabel(b.store_id)}
               </span>
               {Boolean(b.story_frames?.length) && <span className="text-xs font-bold text-emerald-800">Кадров · {b.story_frames?.length}</span>}
               {!b.story_frames?.length && b.story_video_url && <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs text-emerald-800">Видео</span>}
@@ -960,17 +1039,20 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
               </p>
             )}
             {b.clicks && (
-              <details className="border-border relative z-10 mt-4 border-t pt-3 text-xs tabular-nums">
+              <details className="border-border relative z-10 mt-4 border-t pt-3 text-xs tabular-nums"
+                onToggle={event => {
+                  if (event.currentTarget.open && !isLoading) setLiveRevision(value => value + 1);
+                }}>
                 <summary className="text-text-secondary cursor-pointer leading-6">
-                  Нажатия в приложении · <strong className="text-text-primary">{b.clicks.total}</strong>
+                  Переходы · <strong className="text-text-primary">{b.clicks.total}</strong>
                   <span className="ml-2 inline-block">Уникальные · <strong className="text-text-primary">{b.clicks.unique}</strong></span>
                 </summary>
                 <table className="mt-2 w-full text-right leading-6">
                   <thead className="text-text-secondary">
-                    <tr><th className="text-left">Кнопка</th><th>Всего</th><th>Уникальные</th></tr>
+                    <tr><th className="text-left">Источник</th><th>Всего</th><th>Уникальные</th></tr>
                   </thead>
                   <tbody>
-                    {([["hero", "Обложка"], ["story", "Истории"], ["feed", "Лента"], ["push", "Пуш"]] as const).map(([key, label]) => (
+                    {([["web", "Сайт"], ["hero", "Обложка"], ["story", "Истории"], ["feed", "Лента"], ["push", "Пуш"]] as const).map(([key, label]) => (
                       <tr key={key}>
                         <th scope="row" className="text-left font-medium">{label}</th>
                         <td>{b.clicks?.[key] ?? 0}</td>
@@ -980,7 +1062,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
                   </tbody>
                 </table>
                 <p className="text-text-secondary mt-2 leading-4">
-                  Один аккаунт или гостевая установка считается один раз на баннер, даже если посетитель нажал кнопку в нескольких местах.
+                  Общий итог учитывает одного покупателя один раз на баннер даже при переходах с сайта и из приложения. Для гостей считаем отдельно каждый браузер и установку.
                 </p>
               </details>
             )}

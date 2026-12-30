@@ -508,10 +508,9 @@ const ORDER_STATUS_STEPS = [
   { key: "delivered", label: "Доставлен" },
 ] as const;
 
-const getStatusStepIndex = (status: string, deliveryType?: string | null): number => {
+const getStatusStepIndex = (status: string): number => {
   const normalized = status.toLowerCase();
   if (normalized === "delivered" || normalized === "completed" || normalized === "done") return 4;
-  if (normalized === "assembled" && deliveryType === "pickup") return 3;
   if (["in_delivery", "delivering", "ready_for_pickup"].includes(normalized)) return 3;
   if (["assembling", "processing", "in_progress", "assembled"].includes(normalized)) return 2;
   if (["confirmed", "paid"].includes(normalized)) return 1;
@@ -552,13 +551,15 @@ const OrderStatusStepper = ({ order }: { order: OrderShortResponse }) => {
     );
   }
 
-  const currentIdx = getStatusStepIndex(order.status, order.delivery_type);
+  const currentIdx = getStatusStepIndex(order.status);
   const description = currentIdx === 4
     ? order.delivery_type === "pickup" ? "Заказ получен" : "Заказ успешно доставлен"
     : currentIdx === 3
       ? order.delivery_type === "pickup" ? "Заказ готов к выдаче в магазине" : "Курьер в пути"
       : normalized === "assembled"
-        ? "Заказ собран и ожидает курьера"
+        ? order.delivery_type === "pickup"
+          ? "Заказ собран. Дождитесь сообщения о готовности к выдаче"
+          : "Заказ собран и ожидает курьера"
         : currentIdx === 1
           ? "Заказ подтверждён, готовимся к сборке"
           : currentIdx === 2

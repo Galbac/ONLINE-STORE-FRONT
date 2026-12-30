@@ -135,8 +135,7 @@ export const AdminPickupPointsView = ({
 
   return (
     <div className="space-y-3 md:space-y-6">
-      <DeliveryTabs />
-      <section className="flex flex-wrap items-center justify-between gap-3">
+      <section className="shift-list-head flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Точки самовывоза</h1>
           <p className="text-text-secondary mt-2 hidden md:block">
@@ -157,6 +156,7 @@ export const AdminPickupPointsView = ({
           </button>
         )}
       </section>
+      <DeliveryTabs />
 
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}

@@ -299,3 +299,40 @@ test("dashboard refreshes live data without navigating, and revalidates changed 
   assert.deepEqual(f.calls, ["refresh"]);
   f.cleanup();
 });
+
+
+test("checkout accepts a fresh cart started after a live event and still handles subsequent changes", () => {
+  const cartState = { readVersion: 2, confirmedFreshRead: 1 };
+  const f = mount({ pathname: "/checkout", cartState });
+  const [ws] = f.sockets;
+  ws.frame({ topics: ["cart"] });
+  cartState.readVersion = 3;
+  cartState.confirmedFreshRead = 3;
+  f.run(300);
+  assert.deepEqual(f.calls, []);
+  ws.frame({ topics: ["catalog"] });
+  f.run(300);
+  assert.deepEqual(f.calls, ["cart"]);
+  f.cleanup();
+});
+
+test("a pending refresh covers an earlier event only after it succeeds", () => {
+  for (const [newer, success] of [[false, true], [true, true], [true, false]]) {
+    let invalidations = 0;
+    const cartState = {
+      readVersion: 2, confirmedFreshRead: 1, isLoading: true,
+      invalidatePendingRead: () => invalidations++,
+    };
+    const f = mount({ pathname: "/checkout", cartState });
+    const [ws] = f.sockets;
+    ws.frame({ topics: ["coupons"] });
+    assert.equal(invalidations, 1);
+    if (newer) cartState.readVersion++;
+    f.run(300);
+    cartState.isLoading = false;
+    if (success) cartState.confirmedFreshRead = cartState.readVersion;
+    f.run(500);
+    assert.deepEqual(f.calls, newer && success ? [] : ["cart"]);
+    f.cleanup();
+  }
+});

@@ -98,3 +98,13 @@ test("complete repeat preserves the API confirmation once", () => {
   const message = "Заказ добавлен в корзину";
   assert.equal(formatter.exports.formatRepeatOrderMessage({ message, warnings: [] }), message);
 });
+
+test("repeating a weighed order shows the step and both amounts with units", () => {
+  const text = formatter.exports.formatRepeatOrderMessage({
+    warnings: [{
+      product_name: "Мандарины", unit: "кг", added_quantity: "1.400",
+      requested_quantity: "1.450", reason: "Шаг заказа — 0,1 кг",
+    }],
+  });
+  assert.match(text, /Шаг заказа — 0,1 кг \(добавлено 1,4 кг из 1,45 кг\)/);
+});

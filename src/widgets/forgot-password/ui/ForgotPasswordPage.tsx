@@ -11,7 +11,7 @@ export const ForgotPasswordPage = () => {
       <main data-no-mobile-nav className="auth-viewport py-4 lg:min-h-[75vh] lg:py-10 bg-gradient-to-b from-slate-50 to-white">
         <Container className="max-w-4xl">
           <nav className="text-slate-400 mb-8 flex items-center gap-2 text-xs font-semibold">
-            <Link className="hover:text-emerald-700 transition" href={ROUTES.HOME}>
+            <Link className="hover:text-emerald-700 transition" href={ROUTES.HOME} prefetch={false}>
               Главная
             </Link>
             <span>/</span>

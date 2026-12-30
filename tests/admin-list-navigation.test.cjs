@@ -18,6 +18,7 @@ function renderReviews(items, loading) {
     },
     "react/jsx-runtime": require("react/jsx-runtime"),
     "lucide-react": new Proxy({}, { get: () => () => null }),
+    "@/shared/ui/thumbnail/Thumbnail": { Thumbnail: () => null },
     "@/shared/ui": { Button: ({ children }) => children },
     "@/shared/ui/pagination": {
       Pagination: () => null,
@@ -32,9 +33,12 @@ function renderReviews(items, loading) {
 }
 
 test("review filters keep both populated and empty results visible during refresh", () => {
-  const review = { id: 1, user_name: "Анна", text: "Отличный товар", rating: 5, created_date: "2026-01-02" };
+  const review = { id: 1, product_id: 5, product_name: "Йогурт", product_article: "Y-05", user_name: "Анна", text: "Отличный товар", rating: 5, created_date: "2026-01-02" };
   for (const loading of [false, true]) {
-    assert.match(renderReviews([review], loading), /Отличный товар/);
+    const html = renderReviews([review], loading);
+    assert.match(html, /Йогурт/);
+    assert.match(html, /Y-05/);
+    assert.match(html, /Отличный товар/);
     assert.match(renderReviews([], loading), /Отзывы не найдены/);
   }
 });

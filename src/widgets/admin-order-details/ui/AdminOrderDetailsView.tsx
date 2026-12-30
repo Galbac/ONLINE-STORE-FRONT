@@ -1,16 +1,18 @@
 "use client";
 
+import { requestAssemblyWeights } from "@/features/weigh-order";
 import { DeliveryPointLink } from "@/features/address-search";
 
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 
+import { Thumbnail } from "@/shared/ui/thumbnail/Thumbnail";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Phone, Printer, RefreshCw, Save, X } from "lucide-react";
 import { adminOrderApi, type AdminOrderDetailResponse } from "@/entities/admin-order";
-import { paymentApi, type PaymentDetailResponse } from "@/entities/payment";
-import { getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
+import { paymentApi, RefundHistory, type PaymentDetailResponse } from "@/entities/payment";
+import { getStoredAdminAccessToken, getAdminErrorMessage, isApiErrorStatus } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
 import { OrderStatusBadge, PaymentStatusBadge, SyncStatusBadge } from "@/shared/ui";
 import { toPriceFormat, formatOrderStatus, formatPaymentStatus, formatSyncStatus, formatDeliveryType, formatUnit, ORDER_STATUS_LABELS } from "@/shared/lib/format";
@@ -57,7 +59,8 @@ export const AdminOrderDetailsView = ({
   const [order, setOrder] = useState(initialOrder);
   const [commentDraft, setCommentDraft] = useState(initialOrder.comment ?? "");
   const [internalCommentDraft, setInternalCommentDraft] = useState(initialOrder.internal_comment ?? "");
-  const changes = useFormChanges(order.id, commentDraft !== (order.comment ?? "") || internalCommentDraft !== (order.internal_comment ?? ""));
+  const hasCommentChanges = commentDraft !== (order.comment ?? "") || internalCommentDraft !== (order.internal_comment ?? "");
+  const changes = useFormChanges(order.id, hasCommentChanges);
   const [payment, setPayment] = useState(initialPayment);
   const [pendingAction, setPendingAction] = useState<ActionName | null>(null);
   const [notifyCustomer, setNotifyCustomer] = useState(true);
@@ -65,13 +68,21 @@ export const AdminOrderDetailsView = ({
   const [statusComment, setStatusComment] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const isPickup = order.delivery_type === "pickup";
+  const isPaid = order.payment_status === "paid";
+  const waitingForPayment = !isPaid && order.payment_method !== "on_delivery";
+  const canHandOff = isPickup ? order.status === "ready_for_pickup" : ["delivering", "in_delivery"].includes(order.status);
+  const isHandoff = (status: string) => order.status !== "delivered" && ["delivered", "completed"].includes(status);
   const availableStatuses = [order.status, ...(ORDER_STATUS_TRANSITIONS[order.status] ?? [])]
     .filter((status, index, statuses) => statuses.indexOf(status) === index)
     .filter(status => status === order.status || (
+      !(waitingForPayment && isHandoff(status)) &&
       (order.delivery_type !== "pickup" || !["delivering", "delivered"].includes(status)) &&
       (order.delivery_type !== "delivery" || status !== "ready_for_pickup")
     ));
-  const canCancelOrder = !["delivered", "completed", "cancelled"].includes(order.status);
+  const cancelled = ["cancelled", "canceled"].includes(order.status);
+  const closed = cancelled || order.status === "completed";
+  const canCancelOrder = !closed && order.status !== "delivered";
   const canEditComments = ["created", "paid", "pending_payment", "new", "confirmed", "awaiting_confirmation", "assembling", "assembled", "ready_for_pickup"].includes(order.status);
   const canConfirmOrder = ["created", "new", "awaiting_confirmation"].includes(order.status) ||
     (order.status === "pending_payment" && order.payment_method === "on_delivery" && order.payment_status !== "paid");
@@ -116,9 +127,21 @@ export const AdminOrderDetailsView = ({
     } catch (err: unknown) {
       const message = getAdminErrorMessage(err, "Операция не выполнена. Проверьте данные или войдите заново.");
       setError(message);
-      if (action === "sync") {
+      if (action === "sync" || action === "refund" || action === "payment-cancel") {
         try {
-          setOrder(await adminOrderApi.getById(order.id, getStoredAdminAccessToken()));
+          const fresh = await adminOrderApi.getById(order.id, getStoredAdminAccessToken());
+          setOrder(fresh);
+          setPayment(null);
+          if (action === "payment-cancel" && fresh.payment?.id === order.payment?.id &&
+              fresh.payment?.status === "cancelled") {
+            setError(null);
+            setMessage("Платёж отменён. Заказ сохранён.");
+          }
+          if (action === "refund" && isApiErrorStatus(err, 409)) {
+            setError(fresh.payment?.refund_status === "refunded"
+              ? "Деньги уже возвращены полностью. Повторный возврат не выполнен."
+              : "Сумма к возврату изменилась. Сверьте остаток и историю возвратов.");
+          }
         } catch {
           setError(message + " Обновить данные заказа не удалось. Обновите страницу.");
         }
@@ -145,29 +168,44 @@ export const AdminOrderDetailsView = ({
     });
   };
 
-  const handleStatusUpdate = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const status = getRequiredFormValue(formData, "status");
-
-    if (!status) {
+  const changeStatus = async (status: string, comment: string | null) => {
+    if (!status || status === order.status || !availableStatuses.includes(status)) {
       setError("Укажите новый статус заказа.");
       return;
     }
-
-    void runAction("status", async () => {
-      const response = await adminOrderApi.updateStatus(order.id, {
-        comment: getNullableFormValue(formData, "comment"),
-        status,
-        notify_customer: notifyCustomer,
-      });
+    const handoff = isHandoff(status);
+    if (handoff || status === "ready_for_pickup") {
+      const title = handoff ? (isPickup ? "Выдать заказ" : "Подтвердить вручение") : "Заказ готов к выдаче";
+      const detail = handoff
+        ? isPaid ? "Заказ уже оплачен. Повторно брать оплату не нужно."
+          : `Получите от покупателя ${toPriceFormat(order.final_price)}. Заказ будет отмечен оплаченным.`
+        : notifyCustomer ? "Покупатель получит сообщение, что заказ можно забрать." : "Уведомление покупателю отключено.";
+      if (!await confirmAction(`${title} №${order.order_number}?\n${detail}`)) return;
+    }
+    await runAction("status", async () => {
+      if (handoff) {
+        const latest = await adminOrderApi.getById(order.id, getStoredAdminAccessToken());
+        if (order.status !== latest.status || order.payment_status !== latest.payment_status ||
+            order.payment_method !== latest.payment_method || Number(order.final_price) !== Number(latest.final_price)) {
+          setOrder(latest);
+          setError("Заказ изменился. Проверьте оплату и сумму перед выдачей.");
+          return;
+        }
+      }
+      const details = order.status === "assembling" && (status === "assembled" || status === "delivering")
+        ? await requestAssemblyWeights(order, getStoredAdminAccessToken()) : {};
+      if (!details) return;
+      const response = await adminOrderApi.updateStatus(order.id, { ...details, comment, status, notify_customer: notifyCustomer });
       setStatusComment((draft) => draft === statusComment ? "" : draft);
-      setOrder((currentOrder) => ({
-        ...currentOrder,
-        status: response.status,
-      }));
+      setOrder((currentOrder) => ({ ...currentOrder, status: response.status }));
       setMessage("Статус заказа обновлен.");
     });
+  };
+
+  const handleStatusUpdate = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    void changeStatus(getRequiredFormValue(data, "status"), getNullableFormValue(data, "comment"));
   };
 
   const handleConfirm = (): void => {
@@ -181,18 +219,34 @@ export const AdminOrderDetailsView = ({
     });
   };
 
-  const handleCancelOrder = (event: FormEvent<HTMLFormElement>): void => {
+  const handleCancelOrder = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
 
+    const reason = getNullableFormValue(formData, "reason");
+    const refund = isPaid || order.payment_status === "partial_refunded";
+    const summary = [
+      `Отменить заказ №${order.order_number}?`,
+      `${isPickup ? "Самовывоз" : "Доставка"} · ${toPriceFormat(order.final_price)}`,
+      "Товары вернутся в продажу.",
+      refund && "Заказ оплачен. После отмены проверьте возврат в разделе «Оплата».",
+      notifyCustomer ? "Покупателю отправим уведомление." : "Уведомление покупателю отключено.",
+    ].filter(Boolean).join("\n");
+    if (!await confirmAction(summary, { accept: "Отменить заказ", cancel: "Назад" })) return;
+
     void runAction("cancel", async () => {
-      const response = await adminOrderApi.cancel(order.id, {
-        reason: getNullableFormValue(formData, "reason"),
-        notify_customer: notifyCustomer,
-      });
+      const latest = await adminOrderApi.getById(order.id, getStoredAdminAccessToken());
+      if (order.status !== latest.status || order.payment_status !== latest.payment_status ||
+          order.payment?.status !== latest.payment?.status || Number(order.final_price) !== Number(latest.final_price)) {
+        setOrder(latest);
+        setError("Заказ изменился. Проверьте статус и оплату перед отменой.");
+        return;
+      }
+      const response = await adminOrderApi.cancel(order.id, { reason, notify_customer: notifyCustomer });
       setOrder((currentOrder) => ({
         ...currentOrder,
-        cancel_reason: response.order.cancel_reason ?? getNullableFormValue(formData, "reason"),
+        cancel_reason: response.order.cancel_reason ?? reason,
+        cancelled_by: "admin",
         status: response.order.status,
       }));
       setMessage(response.message);
@@ -214,41 +268,42 @@ export const AdminOrderDetailsView = ({
     });
   };
 
-  const handlePaymentCancel = (event: FormEvent<HTMLFormElement>): void => {
+  const paymentSummary = payment ?? order.payment;
+  const refundStatus = order.payment?.refund_status;
+  const refundableAmount = order.payment?.refundable_amount;
+  const hasActivePayment = paymentSummary && ["pending", "waiting_for_capture", "authorized"].includes(paymentSummary.status);
+  const canCancelPayment = hasActivePayment && order.payment?.can_cancel === true &&
+    order.payment.id === paymentSummary.id && order.payment.status === paymentSummary.status &&
+    Number(paymentSummary.amount) > 0 && Number(paymentSummary.amount) === Number(order.payment.amount);
+
+  const handlePaymentCancel = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    const currentPayment = payment ?? order.payment;
-
-    if (!currentPayment) {
-      return;
-    }
-
+    if (!canCancelPayment || !paymentSummary || pendingAction) return;
+    const token = getStoredAdminAccessToken();
     const formData = new FormData(event.currentTarget);
+    const accepted = await confirmAction(
+      `Отменить платёж на ${toPriceFormat(paymentSummary.amount)}?\nЗаказ ${order.order_number} сохранится. Для отмены заказа потребуется отдельное действие.`,
+      { cancel: "Оставить", accept: "Отменить платёж" },
+    );
+    if (!accepted || !token || token !== getStoredAdminAccessToken()) return;
 
     void runAction("payment-cancel", async () => {
+      const latest = await adminOrderApi.getById(order.id, token);
+      if (token !== getStoredAdminAccessToken()) return;
+      if (!latest.payment?.can_cancel || latest.payment.id !== paymentSummary.id ||
+          latest.payment.status !== paymentSummary.status || Number(latest.payment.amount) !== Number(paymentSummary.amount)) {
+        setError("Статус платежа изменился. Отмену не отправили.");
+        return;
+      }
       const response = await paymentApi.cancel(
-        currentPayment.id,
-        {
-          reason: getNullableFormValue(formData, "reason"),
-        },
-        getStoredAdminAccessToken(),
-      );
-      setPayment((current) =>
-        current
-          ? {
-              ...current,
-              status: response.payment.status,
-              updated_at: response.payment.cancelled_at ?? current.updated_at,
-            }
-          : current,
+        paymentSummary.id,
+        { reason: getNullableFormValue(formData, "reason") },
+        token,
       );
       setMessage(response.message);
     });
   };
 
-  const paymentSummary = payment ?? order.payment;
-  const refundStatus = order.payment?.refund_status;
-  const refundableAmount = order.payment?.refundable_amount;
-  const canCancelPayment = paymentSummary && ["pending", "waiting_for_capture", "authorized"].includes(paymentSummary.status);
   const canRefundPayment = paymentSummary?.status === "paid" && paymentSummary.id === order.payment?.id &&
     !["pending", "refunded"].includes(refundStatus ?? "") && Number(refundableAmount) > 0;
 
@@ -275,6 +330,7 @@ export const AdminOrderDetailsView = ({
         paymentSummary.id,
         {
           amount,
+          expected_available: refundableAmount,
           reason: getNullableFormValue(formData, "reason"),
         },
         getStoredAdminAccessToken(),
@@ -287,21 +343,36 @@ export const AdminOrderDetailsView = ({
     });
   };
 
+  const cancellation = cancelled && (
+    <section aria-label="Причина отмены" className="rounded-2xl border border-border bg-white p-4 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="font-bold">
+          {order.cancelled_by === "admin" ? "Магазин отменил заказ" : order.cancelled_by === "customer" ? "Покупатель отменил заказ" : "Заказ отменён"}
+        </h2>
+        {order.cancelled_at && <time dateTime={order.cancelled_at} className="text-sm text-text-muted">{formatDate(order.cancelled_at)}</time>}
+      </div>
+      <p className="mt-2 whitespace-pre-wrap text-sm">{order.cancel_reason?.trim() || "Причина не указана"}</p>
+    </section>
+  );
+
   return (
     <div className="shift-order space-y-6" data-pane={pane}>
       <fieldset className="min-w-0 space-y-6" disabled={!isHydrated || pendingAction !== null}>
       <div className="space-y-3 md:hidden">
-        <div className="flex items-center justify-between">
-          <Link className="flex min-h-11 items-center gap-1 text-accent-primary" href={ROUTES.ADMIN_ORDERS}><ArrowLeft size={19} />Заказы</Link>
-          <Link className="flex min-h-11 items-center gap-2 text-sm font-semibold" href={ROUTES.ADMIN_ORDER_PRINT(order.id)}><Printer size={18} />Печать</Link>
+        <div className="shift-list-head shift-record-head space-y-3">
+          <div className="flex items-center justify-between">
+            <Link className="shift-back flex min-h-11 items-center gap-1 text-accent-primary" href={ROUTES.ADMIN_ORDERS}><ArrowLeft size={19} />Заказы</Link>
+            <Link className="flex min-h-11 items-center gap-2 text-sm font-semibold" href={ROUTES.ADMIN_ORDER_PRINT(order.id)}><Printer size={18} />Печать</Link>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1>{order.order_number}</h1><strong className="text-xl">{toPriceFormat(order.final_price)}</strong>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <OrderStatusBadge status={order.status} />
+            <PaymentStatusBadge orderStatus={order.status} status={order.payment_status ?? paymentSummary?.status} />
+          </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1>{order.order_number}</h1><strong className="text-xl">{toPriceFormat(order.final_price)}</strong>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <OrderStatusBadge status={order.status} />
-          <PaymentStatusBadge status={order.payment_status ?? paymentSummary?.status} />
-        </div>
+        {cancellation}
         <div className="rounded-2xl bg-white p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 [overflow-wrap:anywhere]">
@@ -342,16 +413,18 @@ export const AdminOrderDetailsView = ({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <label className="border-border inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-semibold">
-            <input
-              type="checkbox"
-              checked={notifyCustomer}
-              disabled={pendingAction !== null || ["completed", "cancelled"].includes(order.status)}
-              onChange={(event) => setNotifyCustomer(event.target.checked)}
-              className="accent-accent-primary size-4"
-            />
-            Уведомить клиента
-          </label>
+          {!closed && (
+            <label className="border-border inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-semibold">
+              <input
+                type="checkbox"
+                checked={notifyCustomer}
+                disabled={pendingAction !== null}
+                onChange={(event) => setNotifyCustomer(event.target.checked)}
+                className="accent-accent-primary size-4"
+              />
+              Уведомить клиента
+            </label>
+          )}
           <Link
             prefetch={false}
             className="border-border hover:bg-bg-hover hidden md:inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-sm font-bold transition disabled:opacity-60"
@@ -370,7 +443,7 @@ export const AdminOrderDetailsView = ({
             Синхронизация 1С
           </button>
           <button
-            className={`bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60 ${canConfirmOrder ? "" : "max-md:hidden"}`}
+            className={`bg-accent-primary text-accent-contrast hover:bg-accent-hover h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60 ${canConfirmOrder ? "inline-flex" : "hidden"}`}
             disabled={!canConfirmOrder || pendingAction === "confirm"}
             onClick={handleConfirm}
             type="button"
@@ -378,6 +451,20 @@ export const AdminOrderDetailsView = ({
             <Check size={17} />
             Подтвердить
           </button>
+          {isPickup && order.status === "assembled" && (
+            <button type="button" className="shift-primary"
+              onClick={() => void changeStatus("ready_for_pickup", statusComment.trim() || null)}>
+              <Check size={17} /> Готов к выдаче
+            </button>
+          )}
+          {canHandOff && (waitingForPayment ? (
+            <p role="status" className="self-center text-sm font-semibold text-amber-800">Ожидаем подтверждения онлайн-оплаты</p>
+          ) : (
+            <button type="button" className="shift-primary"
+              onClick={() => void changeStatus(isPickup ? "completed" : "delivered", statusComment.trim() || null)}>
+              <Check size={17} /> {isPickup ? "Выдать заказ" : "Заказ доставлен"}
+            </button>
+          ))}
         </div>
       </section>
 
@@ -389,11 +476,13 @@ export const AdminOrderDetailsView = ({
         <SummaryCard label="Статус заказа" value={<OrderStatusBadge size="md" status={order.status} />} />
         <SummaryCard
           label="Статус оплаты"
-          value={<PaymentStatusBadge size="md" status={order.payment_status ?? paymentSummary?.status} />}
+          value={<PaymentStatusBadge orderStatus={order.status} size="md" status={order.payment_status ?? paymentSummary?.status} />}
         />
         <SummaryCard label="Сумма" value={toPriceFormat(order.final_price)} />
         <SummaryCard label="Синхронизация 1С" value={<SyncStatusBadge size="md" status={order.sync_status} />} />
       </section>
+
+      {cancelled && <div className="hidden md:block">{cancellation}</div>}
 
       <section className="shift-panels grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
@@ -409,11 +498,12 @@ export const AdminOrderDetailsView = ({
           <Card active={pane === "items"} title="Товары">
             <ul className="divide-y divide-border md:hidden">
               {order.items.map(item => (
-                <li key={item.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                  <div>
+                <li key={item.id} className="flex items-center gap-3 py-3 text-sm">
+                  <ItemPhoto src={item.preview_image_url} />
+                  <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     <b>{item.product_name}</b>
                     <p className="mt-1 text-text-muted">{formatQuantity(item.quantity)} {formatUnit(item.unit)} × {toPriceFormat(item.price)}</p>
-                    <p className="text-xs text-text-muted">ID {item.product_id}</p>
+                    <p className="mt-1 text-xs text-text-secondary">{item.article ? `Арт. ${item.article}` : `ID товара ${item.product_id}`}</p>
                   </div>
                   <b className="shrink-0">{toPriceFormat(item.final_price)}</b>
                 </li>
@@ -433,10 +523,13 @@ export const AdminOrderDetailsView = ({
                   {order.items.map((item) => (
                     <tr className="border-border border-t" key={item.id}>
                       <TableCell label="Товар">
-                        <p className="text-text-primary font-bold">{item.product_name}</p>
-                        <p className="text-text-muted mt-1 text-xs">
-                          Артикул: {item.product_id}
-                        </p>
+                        <div className="flex items-center gap-3">
+                          <ItemPhoto src={item.preview_image_url} />
+                          <div className="min-w-0 [overflow-wrap:anywhere]">
+                            <p className="font-bold text-text-primary">{item.product_name}</p>
+                            <p className="mt-1 text-xs text-text-secondary">{item.article ? `Арт. ${item.article}` : `ID товара ${item.product_id}`}</p>
+                          </div>
+                        </div>
                       </TableCell>
                       <TableCell label="Количество">
                         {formatQuantity(item.quantity)} {formatUnit(item.unit)}
@@ -477,7 +570,7 @@ export const AdminOrderDetailsView = ({
                     <p className="text-text-primary font-bold">{formatOrderStatus(item.status)}</p>
                     <p className="text-text-muted mt-1 text-sm">{formatDate(item.created_at)}</p>
                     {item.comment ? (
-                      <p className="text-text-secondary mt-2 text-sm">{item.comment}</p>
+                      <p className="text-text-secondary mt-2 text-sm [overflow-wrap:anywhere]">{item.comment}</p>
                     ) : null}
                   </div>
                 ))}
@@ -505,51 +598,58 @@ export const AdminOrderDetailsView = ({
           </Card>
 
           <Card active={pane === "delivery"} title="Комментарии">
-            <form {...changes.bindings} className="space-y-3" onSubmit={changes.submit(handleUpdateComment)}>
-              <Textarea
-                value={commentDraft}
-                onChange={setCommentDraft}
-                label="Комментарий клиента"
-                name="comment"
-                readOnly={!canEditComments}
-              />
-              <Textarea label="Внутренний комментарий" name="internal_comment" value={internalCommentDraft} onChange={setInternalCommentDraft} readOnly={!canEditComments} />
-              <SubmitButton disabled={!canEditComments || pendingAction === "comment" || (commentDraft === (order.comment ?? "") && internalCommentDraft === (order.internal_comment ?? ""))} icon={<Save size={16} />}>
-                Сохранить
-              </SubmitButton>
-            </form>
-            {!canEditComments ? (
-              <p className="text-text-secondary mt-3 text-sm">Редактирование комментариев недоступно в текущем статусе заказа.</p>
-            ) : null}
-            {order.cancel_reason ? (
-              <p className="text-error mt-4 text-sm">Причина отмены: {order.cancel_reason}</p>
-            ) : null}
+            {canEditComments || hasCommentChanges ? (
+              <form {...changes.bindings} className="space-y-3" onSubmit={changes.submit(handleUpdateComment)}>
+                <Textarea
+                  value={commentDraft}
+                  onChange={setCommentDraft}
+                  label="Комментарий клиента"
+                  name="comment"
+                  readOnly={!canEditComments}
+                />
+                <Textarea label="Внутренний комментарий" name="internal_comment" value={internalCommentDraft} onChange={setInternalCommentDraft} readOnly={!canEditComments} />
+                <SubmitButton disabled={!canEditComments || pendingAction === "comment" || !hasCommentChanges} icon={<Save size={16} />}>
+                  Сохранить
+                </SubmitButton>
+              </form>
+            ) : (
+              <div className="space-y-3 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
+                {order.comment && <p><b className="block">Комментарий клиента</b>{order.comment}</p>}
+                {order.internal_comment && <p><b className="block">Внутренний комментарий</b>{order.internal_comment}</p>}
+                {!order.comment && !order.internal_comment && <p className="text-text-muted">Комментариев нет</p>}
+              </div>
+            )}
+            {!canEditComments && hasCommentChanges && (
+              <p role="status" className="mt-3 text-sm text-amber-800">Статус заказа изменился. Скопируйте черновик, сохранить его уже нельзя.</p>
+            )}
           </Card>
 
-          <Card active={pane === "process"} title="Статус заказа">
-            <form className="space-y-3" onSubmit={handleStatusUpdate}>
-              <label className="block">
-                <span className="text-text-secondary mb-1.5 block text-xs font-bold">Новый статус</span>
-                <select
-                  name="status"
-                  value={selectedStatus}
-                  onChange={(event) => setSelectedStatus(event.target.value)}
-                  className="border-border bg-bg-primary focus:border-accent-primary h-11 w-full rounded-lg border px-3 text-sm font-semibold outline-none cursor-pointer"
-                  required
-                >
-                  {availableStatuses.map((status) => (
-                    <option key={status} value={status}>
-                      {ORDER_STATUS_LABELS[status] ?? formatOrderStatus(status)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Textarea label="Комментарий к статусу" name="comment" value={statusComment} onChange={setStatusComment} />
-              <SubmitButton disabled={pendingAction === "status" || selectedStatus === order.status} icon={<Save size={16} />}>
-                Сменить статус
-              </SubmitButton>
-            </form>
-          </Card>
+          {!closed && (
+            <Card active={pane === "process"} title="Статус заказа">
+              <form className="space-y-3" onSubmit={handleStatusUpdate}>
+                <label className="block">
+                  <span className="text-text-secondary mb-1.5 block text-xs font-bold">Новый статус</span>
+                  <select
+                    name="status"
+                    value={selectedStatus}
+                    onChange={(event) => setSelectedStatus(event.target.value)}
+                    className="border-border bg-bg-primary focus:border-accent-primary h-11 w-full rounded-lg border px-3 text-sm font-semibold outline-none cursor-pointer"
+                    required
+                  >
+                    {availableStatuses.map((status) => (
+                      <option key={status} value={status}>
+                        {ORDER_STATUS_LABELS[status] ?? formatOrderStatus(status)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Textarea label="Комментарий к статусу" name="comment" value={statusComment} onChange={setStatusComment} />
+                <SubmitButton disabled={pendingAction === "status" || selectedStatus === order.status} icon={<Save size={16} />}>
+                  Сменить статус
+                </SubmitButton>
+              </form>
+            </Card>
+          )}
 
           {canCancelOrder && (
             <Card active={pane === "process"} title="Отмена заказа">
@@ -557,14 +657,17 @@ export const AdminOrderDetailsView = ({
                 <summary className="cursor-pointer py-2 font-semibold text-error">Указать причину отмены</summary>
                 <form className="space-y-3" onSubmit={handleCancelOrder}>
                   <Textarea label="Причина отмены" name="reason" />
-                  {canCancelPayment ? (
+                  <p className="text-text-secondary text-sm">Покупатель увидит причину в заказе.</p>
+                  {hasActivePayment ? (
                     <p className="text-text-secondary text-sm">
-                      Для отмены заказа сначала отмените активный платёж в разделе «Оплата».
+                      {canCancelPayment
+                        ? "Для отмены заказа сначала отмените активный платёж в разделе «Оплата»."
+                        : "Сейчас платёж нельзя отменить. Уточните его статус перед отменой заказа."}
                     </p>
                   ) : null}
                   <SubmitButton
                     tone="danger"
-                    disabled={pendingAction === "cancel" || Boolean(canCancelPayment)}
+                    disabled={pendingAction === "cancel" || Boolean(hasActivePayment)}
                     icon={<X size={16} />}
                   >
                     Отменить заказ
@@ -589,11 +692,11 @@ export const AdminOrderDetailsView = ({
               <div className="space-y-4">
                 <div className="space-y-3">
                   <DetailRow label="Номер платежа" value={String(paymentSummary.id)} />
-                  <DetailRow label="Статус" value={formatPaymentStatus(paymentSummary.status)} />
+                  <DetailRow label={refundStatus ? "Исходный платёж" : "Статус"} value={formatPaymentStatus(paymentSummary.status)} />
                   <DetailRow label="Возврат" value={refundStatus === "pending" ? "Ожидает подтверждения возврата" : refundStatus ? formatPaymentStatus(refundStatus) : "Нет"} />
-                  <DetailRow label="Сумма" value={toPriceFormat(paymentSummary.amount)} />
+                  <DetailRow label={refundStatus ? "До возвратов" : "Сумма"} value={toPriceFormat(paymentSummary.amount)} />
                   <DetailRow label="Валюта" value={paymentSummary.currency === "RUB" ? "Рубли (₽)" : paymentSummary.currency} />
-                  <DetailRow label="Провайдер" value={paymentSummary.provider === "mock" ? "Тестовый провайдер" : (paymentSummary.provider ?? "-")} />
+                  <DetailRow label="Провайдер" value={paymentSummary.provider === "tbank" ? "Т-Банк" : paymentSummary.provider === "mock" ? "Тестовый провайдер" : (paymentSummary.provider ?? "-")} />
                   <DetailRow label="Ссылка оплаты" value={getPaymentUrl(paymentSummary)} />
                   <DetailRow
                     label="Создан"
@@ -605,17 +708,20 @@ export const AdminOrderDetailsView = ({
                   />
                   <DetailRow label="Оплачен" value={formatDate(paymentSummary.paid_at)} />
                 </div>
+                <RefundHistory payment={order.payment} />
 
-                <form className="space-y-3" onSubmit={handlePaymentCancel}>
-                  <Textarea label="Причина отмены оплаты" name="reason" />
-                  <SubmitButton
-                    tone="secondary"
-                    disabled={pendingAction === "payment-cancel" || !canCancelPayment}
-                    icon={<X size={16} />}
-                  >
-                    Отменить оплату
-                  </SubmitButton>
-                </form>
+                {canCancelPayment && (
+                  <form className="space-y-3" onSubmit={handlePaymentCancel}>
+                    <Textarea label="Причина отмены оплаты" name="reason" />
+                    <SubmitButton
+                      tone="secondary"
+                      disabled={pendingAction !== null}
+                      icon={<X size={16} />}
+                    >
+                      Отменить оплату
+                    </SubmitButton>
+                  </form>
+                )}
 
                 <form className="space-y-3" onSubmit={handlePaymentRefund}>
                   {canRefundPayment ? (
@@ -625,16 +731,16 @@ export const AdminOrderDetailsView = ({
                   ) : paymentSummary.provider === "robokassa" && paymentSummary.status === "paid" && !refundStatus ? (
                     <p className="text-text-secondary text-sm">Возврат через админку для этого провайдера недоступен.</p>
                   ) : null}
-                  <fieldset disabled={!canRefundPayment} className="min-w-0 space-y-3 disabled:opacity-60">
+                  <fieldset hidden={!canRefundPayment} disabled={!canRefundPayment} className="min-w-0 space-y-3">
                     <Input label="Сумма возврата" name="amount" placeholder={canRefundPayment && refundableAmount ? refundableAmount : ""} />
                     <Textarea label="Причина возврата" name="reason" />
+                    <SubmitButton
+                      disabled={pendingAction === "refund" || !canRefundPayment}
+                      icon={<RefreshCw size={16} />}
+                    >
+                      Возврат
+                    </SubmitButton>
                   </fieldset>
-                  <SubmitButton
-                    disabled={pendingAction === "refund" || !canRefundPayment}
-                    icon={<RefreshCw size={16} />}
-                  >
-                    Возврат
-                  </SubmitButton>
                 </form>
               </div>
             ) : (
@@ -920,3 +1026,11 @@ const formatPickupPoint = (order: AdminOrderDetailResponse): string => {
 
   return `${order.pickup_point.name}, ${order.pickup_point.city}, ${order.pickup_point.address}`;
 };
+
+function ItemPhoto({ src }: { src: string | null | undefined }) {
+  return src ? (
+    <span className="size-12 shrink-0 overflow-hidden rounded-xl bg-bg-secondary p-1">
+      <Thumbnail src={src} size={48} fit="contain">{null}</Thumbnail>
+    </span>
+  ) : null;
+}

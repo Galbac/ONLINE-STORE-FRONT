@@ -2,9 +2,11 @@
 
 import { createRoot } from "react-dom/client";
 
-function ask(message: string, initial?: string) {
+type ConfirmationOptions = { accept?: string; cancel?: string; preview?: string | null };
+
+function ask(message: string, initial?: string, options?: ConfirmationOptions) {
   const dialog = document.createElement("dialog");
-  dialog.className = "m-auto w-[min(92vw,26rem)] rounded-2xl bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-900/45";
+  dialog.className = "action-confirm m-auto w-[min(92vw,26rem)] rounded-2xl bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-900/45";
   dialog.setAttribute("aria-label", message);
   document.body.append(dialog);
   const root = createRoot(dialog);
@@ -15,17 +17,30 @@ function ask(message: string, initial?: string) {
       dialog.remove();
       resolve(result);
     };
-    const destructive = /удалить|отменить|вернуть/i.test(message);
+    const destructive = /удалить|отменить|вернуть|^заблокировать/i.test(message);
     root.render(
       <form method="dialog" className="space-y-5" ref={element => {
         if (element && !dialog.open) dialog.showModal();
       }}>
-        <p className="whitespace-pre-line text-base font-bold [overflow-wrap:anywhere]">{message}</p>
+        <p className="whitespace-pre-line text-base font-bold [overflow-wrap:anywhere]">
+          {options?.preview && (
+            <span
+              role="img"
+              aria-label="Выбранное фото"
+              className="mb-4 block h-[min(24dvh,10rem)] rounded-xl bg-slate-50 bg-contain bg-center bg-no-repeat"
+              style={{ backgroundImage: `url(${JSON.stringify(options.preview)})` }}
+            />
+          )}
+          {message.split("\n")[0]}
+          {message.includes("\n") && (
+            <span className="mt-2 block text-sm font-medium text-slate-600">{message.slice(message.indexOf("\n") + 1)}</span>
+          )}
+        </p>
         {initial !== undefined && <input aria-label="Ссылка" autoFocus defaultValue={initial} className="w-full rounded-lg border p-3" />}
         <div className="flex justify-end gap-3 text-sm font-bold">
-          <button type="button" className="rounded-xl border px-4 py-2" onClick={() => dialog.close()}>Отмена</button>
-          <button type="submit" value="ok" className={`rounded-xl px-4 py-2 text-white ${destructive ? "bg-rose-700" : "bg-emerald-700"}`}>
-            {message.startsWith("Удалить") ? "Удалить" : "Подтвердить"}
+          <button type="button" className="min-h-11 rounded-xl border px-4 py-2" onClick={() => dialog.close()}>{options?.cancel ?? "Отмена"}</button>
+          <button type="submit" value="ok" className={`min-h-11 rounded-xl px-4 py-2 text-white ${destructive ? "bg-rose-700" : "bg-emerald-700"}`}>
+            {options?.accept ?? (message.startsWith("Удалить") ? "Удалить" : "Подтвердить")}
           </button>
         </div>
       </form>
@@ -33,7 +48,8 @@ function ask(message: string, initial?: string) {
   });
 }
 
-export const confirmAction = async (message: string) => (await ask(message)) !== null;
+export const confirmAction = async (message: string, options?: ConfirmationOptions) =>
+  (await ask(message, undefined, options)) !== null;
 export const promptLink = (message: string, initial: string) => ask(message, initial);
 
 export function askToSave(save: () => Promise<boolean>) {

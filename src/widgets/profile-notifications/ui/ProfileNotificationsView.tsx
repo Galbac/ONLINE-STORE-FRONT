@@ -4,6 +4,7 @@ import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { toPageSize } from "@/shared/lib/pagination";
 import { Pagination } from "@/shared/ui/pagination";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -13,10 +14,10 @@ import {
   CheckCircle2,
   ChevronRight,
   CreditCard,
+  Gift,
   Package,
   PackageCheck,
-  RotateCcw,
-  ShieldCheck,
+  Settings,
   ShoppingBag,
   Smartphone,
   Truck,
@@ -33,7 +34,7 @@ import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { NotificationSoundControl } from "@/shared/ui/notification-sound";
 import { extractErrorMessage } from "@/shared/api";
 
-type NotificationFilter = "all" | "unread" | "order" | "payment" | "delivery";
+type NotificationFilter = "all" | "unread" | "order" | "payment" | "delivery" | "campaign";
 
 interface FilterOption {
   label: string;
@@ -47,6 +48,7 @@ const filterOptions: FilterOption[] = [
   { label: "Заказы", value: "order", icon: ShoppingBag },
   { label: "Оплата", value: "payment", icon: CreditCard },
   { label: "Доставка", value: "delivery", icon: Truck },
+  { label: "От магазина", value: "campaign", icon: Gift },
 ];
 
 const emptyNotifications: NotificationListResponse = {
@@ -66,6 +68,7 @@ export const ProfileNotificationsView = () => {
 
 function NotificationDetails({ id }: { id: number }) {
   const [message, setMessage] = useState<NotificationResponse>();
+  const [imageFailed, setImageFailed] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -92,10 +95,22 @@ function NotificationDetails({ id }: { id: number }) {
         </Link>
         {message ? (
           <article className="bg-bg-secondary mt-4 max-w-2xl space-y-4 rounded-2xl p-5 [overflow-wrap:anywhere] md:p-8">
-            <BellRing size={28} className="text-accent-primary" />
+            {message.type === "campaign" ? <Gift size={28} className="text-accent-primary" /> : <BellRing size={28} className="text-accent-primary" />}
             <h1 className="text-text-primary text-2xl font-bold">{message.title}</h1>
             <time dateTime={message.created_at} className="text-text-secondary block text-sm">{formatDateTime(message.created_at)}</time>
             <p className="whitespace-pre-wrap text-base leading-relaxed">{message.message}</p>
+            {message.image_url && !imageFailed && /^(?:\/media\/|https:\/\/[^\s/]+)/.test(message.image_url) && (
+              <Image
+                unoptimized
+                referrerPolicy="no-referrer"
+                src={message.image_url}
+                width={960}
+                height={540}
+                className="mx-auto h-auto max-h-80 w-auto max-w-full rounded-xl object-contain"
+                alt="Иллюстрация к сообщению"
+                onError={() => setImageFailed(true)}
+              />
+            )}
             {message.order_id && <Link className="text-accent-primary inline-flex min-h-11 items-center font-bold" href={"/profile/orders/" + message.order_id}>Открыть заказ <ChevronRight size={18} /></Link>}
           </article>
         ) : error ? (
@@ -111,6 +126,7 @@ function NotificationDetails({ id }: { id: number }) {
 
 const NotificationList = () => {
   const [isMounted, setIsMounted] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationResponse[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const router = useRouter();
@@ -139,6 +155,7 @@ const NotificationList = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
   const isFirstLoad = useRef(true);
+  const activeTab = useRef<HTMLButtonElement>(null);
   const failedAutoReadIds = useRef<number[] | undefined>(undefined);
 
   const {
@@ -155,6 +172,22 @@ const NotificationList = () => {
   useEffect(() => {
     setIsMounted(true);
   }, []);
+
+  useEffect(() => {
+    const tab = activeTab.current;
+    const row = tab?.parentElement;
+    if (!tab || !row) return;
+    const revealTab = () => {
+      const bounds = row.getBoundingClientRect();
+      const selected = tab.getBoundingClientRect();
+      if (selected.left < bounds.left) row.scrollLeft += selected.left - bounds.left;
+      else if (selected.right > bounds.right) row.scrollLeft += selected.right - bounds.right;
+    };
+    revealTab();
+    const observer = new ResizeObserver(revealTab);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [activeFilter, unreadCount, isMounted]);
 
   useEffect(() => {
     const accessToken = getStoredAccessToken();
@@ -181,7 +214,7 @@ const NotificationList = () => {
           && response.total === response.items.length && response.unread_count > 0;
         isFirstLoad.current = false;
         if (autoRead) {
-          const ids = response.items.filter(item => !item.is_read).map(item => item.id);
+          const ids = response.items.filter(item => !item.is_read && item.type !== "campaign").map(item => item.id);
           if (ids.length > 0) {
             try {
               await notificationApi.markAllAsRead(accessToken, ids);
@@ -282,7 +315,7 @@ const NotificationList = () => {
 
   const isPushConnected = permission === "granted" && isSubscribed;
   const pushBannerMessage = isPushConnected
-    ? "Уведомления о заказах и доставке включены на этом устройстве. Проверьте получение уведомлений с помощью кнопки ниже."
+    ? "Проверьте доставку тестовым сообщением. Отключить уведомления можно отдельно на каждом устройстве."
     : permission === "loading"
       ? "Проверяем настройки push-уведомлений на этом устройстве."
       : permission === "unsupported"
@@ -291,14 +324,14 @@ const NotificationList = () => {
           ? "Разрешение заблокировано браузером. Разрешите уведомления для этого сайта в настройках браузера, затем вернитесь сюда."
           : permission === "granted"
             ? "Разрешение уже выдано. Включите уведомления, чтобы получать сообщения о заказах и доставке."
-            : "Моментально узнавайте о статусе доставки, выезде курьера и персональных спецпредложениях.";
+            : "Узнавайте об изменениях заказа и выезде курьера, даже когда сайт закрыт.";
 
   return (
     <main className="bg-bg-primary min-h-[75vh] animate-in fade-in-0 duration-200">
-      <Container className="py-6 md:py-8">
+      <Container className="py-4 md:py-8">
         {/* Хлебные крошки */}
-        <nav aria-label="Навигация" className="text-text-secondary mb-6 flex flex-wrap items-center gap-2 text-sm">
-          <Link className="hover:text-accent-primary transition-colors" href={ROUTES.HOME}>
+        <nav aria-label="Навигация" className="text-text-secondary mb-4 flex flex-wrap items-center gap-2 text-sm">
+          <Link className="hover:text-accent-primary transition-colors" href={ROUTES.HOME} prefetch={false}>
             Главная
           </Link>
           <span aria-hidden="true">/</span>
@@ -309,97 +342,114 @@ const NotificationList = () => {
           <span className="text-text-primary font-medium" aria-current="page">Уведомления</span>
         </nav>
 
-        {/* Заголовок страницы (H1) со счетчиком и действием */}
-        <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-4 border-b border-border/60">
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-text-primary text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight">
-                Уведомления
-              </h1>
-              {isMounted && unreadCount > 0 && (
-                <span
-                  role="status"
-                  aria-live="polite"
-                  className="inline-flex items-center justify-center px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-                >
-                  {unreadCount} {unreadCount % 10 === 1 && unreadCount % 100 !== 11 ? "новое" : "новых"}
-                </span>
-              )}
-            </div>
-            <p className="text-text-secondary mt-1 text-sm sm:text-base">
-              Заказы, оплата и доставка в одном списке.
-            </p>
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-text-primary text-2xl font-extrabold tracking-tight sm:text-3xl md:text-4xl">
+              Уведомления
+            </h1>
+            {isMounted && unreadCount > 0 && (
+              <span role="status" className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                {unreadCount} {unreadCount % 10 === 1 && unreadCount % 100 !== 11 ? "новое" : "новых"}
+              </span>
+            )}
           </div>
-
-          <div className="flex min-h-[44px] items-center gap-3 self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => handleMarkAllAsRead()}
-                disabled={isPending || isLoading || unreadCount === 0}
-                className="disabled:cursor-default disabled:opacity-50 min-h-[44px] px-3 inline-flex items-center gap-2 text-sm font-semibold text-emerald-600 hover:text-emerald-700 transition-colors rounded-xl hover:bg-emerald-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                <CheckCircle2 size={16} />
-                <span>Прочитать все</span>
-              </button>
+          <div className="flex w-full flex-wrap items-center justify-between gap-x-2 sm:w-auto sm:gap-4">
+            <button
+              type="button"
+              aria-expanded={settingsOpen}
+              aria-controls="notification-settings"
+              onClick={() => setSettingsOpen(value => !value)}
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-accent-primary"
+            >
+              <Settings size={17} aria-hidden />
+              Настройки
+              <ChevronRight size={15} aria-hidden className={settingsOpen ? "-rotate-90" : "rotate-90"} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleMarkAllAsRead()}
+              disabled={isPending || isLoading || unreadCount === 0}
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-accent-primary disabled:cursor-default disabled:opacity-50"
+            >
+              <CheckCircle2 size={17} aria-hidden />
+              Прочитать все
+            </button>
           </div>
         </header>
 
-        {/* Карточка сохраняет место при загрузке и изменении состояния подписки. */}
-          <section
-            aria-labelledby="push-banner-heading"
-            className="mb-8 rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50/80 via-emerald-50/40 to-teal-50/30 p-4 sm:p-6 shadow-sm transition-all duration-300"
-          >
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3.5">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-700/20">
-                  <Smartphone size={22} />
-                </span>
-                <div className="min-h-[96px] sm:min-h-[72px]">
-                  <h2
-                    id="push-banner-heading"
-                    className="text-base sm:text-lg font-bold text-slate-900 leading-snug"
-                  >
-                    {isPushConnected
-                      ? "Push-уведомления включены"
-                      : permission === "denied"
-                      ? "Разрешите уведомления в браузере"
-                      : permission === "unsupported"
-                        ? "Push-уведомления недоступны"
-                        : permission === "granted"
-                          ? "Завершите подключение уведомлений"
-                          : "Включите push-уведомления"}
-                  </h2>
-                  <p className="mt-0.5 text-xs sm:text-sm text-slate-600 max-w-xl">
-                    {pushBannerMessage}
-                  </p>
-                </div>
+        <section
+          hidden={!settingsOpen}
+          id="notification-settings"
+          aria-labelledby="push-banner-heading"
+          className="mb-5 rounded-3xl border border-emerald-100 bg-emerald-50/60 p-4 sm:p-6"
+        >
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-start gap-3.5">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-700/20">
+                <Smartphone size={22} />
+              </span>
+              <div className="min-h-24 sm:min-h-20">
+                <h2
+                  id="push-banner-heading"
+                  className="text-base sm:text-lg font-bold text-slate-900 leading-snug"
+                >
+                  {isPushConnected
+                    ? "Push-уведомления включены"
+                    : permission === "denied"
+                    ? "Разрешите уведомления в браузере"
+                    : permission === "unsupported"
+                      ? "Push-уведомления недоступны"
+                      : permission === "granted"
+                        ? "Завершите подключение уведомлений"
+                        : "Включите push-уведомления"}
+                </h2>
+                <p className="mt-0.5 text-xs sm:text-sm text-slate-600 max-w-xl">
+                  {pushBannerMessage}
+                </p>
               </div>
+            </div>
 
-              <div className="flex min-h-[44px] items-center gap-2 pt-2 sm:pt-0 shrink-0 self-end sm:self-center">
-                {(permission === "default" || permission === "granted" || permission === "loading") && (
-                  <Button
-                    onClick={isPushConnected ? sendTestPush : requestPermission}
-                    disabled={isPushConnected ? isPushTesting : isPushLoading || permission === "loading"}
-                    className="min-h-[44px] px-5 text-sm font-bold gap-2 shadow-sm shadow-emerald-700/20 bg-emerald-600 hover:bg-emerald-700 text-white"
-                  >
-                    <BellRing size={16} />
-                    <span>
-                      {isPushConnected
-                        ? isPushTesting ? "Отправка..." : "Проверить уведомления"
-                        : isPushLoading
-                        ? "Подключение..."
-                        : permission === "granted"
-                          ? "Завершить подключение"
-                          : "Включить уведомления"}
-                    </span>
-                  </Button>
-                )}
-              </div>
+            <div className={cn(
+              "flex w-full gap-2 sm:w-72 sm:shrink-0 lg:self-center",
+              (permission === "unsupported" || permission === "denied") && "hidden",
+            )}>
+              {(permission === "default" || permission === "granted" || permission === "loading") && (
+                <Button
+                  onClick={isPushConnected ? sendTestPush : requestPermission}
+                  disabled={isPushTesting || isPushLoading || permission === "loading"}
+                  aria-label={isPushConnected && !isPushTesting ? "Проверить уведомления" : undefined}
+                  className="h-auto min-h-11 flex-1 gap-1.5 px-2 py-2 text-sm font-bold"
+                >
+                  {!isPushConnected && <BellRing size={16} aria-hidden />}
+                  <span>
+                    {isPushConnected
+                      ? isPushTesting ? "Отправка…" : "Проверить"
+                      : isPushLoading
+                      ? "Подключение..."
+                      : permission === "granted"
+                        ? "Завершить подключение"
+                        : "Включить уведомления"}
+                  </span>
+                </Button>
+              )}
+              {isPushConnected && (
+                <button
+                  type="button"
+                  disabled={isPushLoading || isPushTesting}
+                  onClick={() => void togglePush()}
+                  aria-label="Отключить уведомления"
+                  className="min-h-11 flex-1 rounded-xl border border-border bg-white px-2 text-sm font-semibold disabled:opacity-50"
+                >
+                  Отключить
+                </button>
+              )}
             </div>
-            <div className="mt-4 border-t border-emerald-200/60 pt-4">
-              <NotificationSoundControl />
-            </div>
-          </section>
+          </div>
+          {feedback && <p role="status" className="mt-3 text-sm font-semibold text-slate-700">{feedback}</p>}
+          <div className="mt-4 border-t border-emerald-200/60 pt-4">
+            <NotificationSoundControl />
+          </div>
+        </section>
 
         {/* Группа табов с доступностью (ARIA tablist + горизонтальный скролл на мобильных) */}
         <div className="-mx-4 px-4 sm:mx-0 sm:px-0 mb-6 border-b border-border/60">
@@ -416,6 +466,7 @@ const NotificationList = () => {
               return (
                 <button
                   key={option.value}
+                  ref={isActive ? activeTab : null}
                   id={`tab-${option.value}`}
                   role="tab"
                   type="button"
@@ -554,42 +605,6 @@ const NotificationList = () => {
             </div>
           )}
         </section>
-
-        {/* Блок доверия и настроек (H3) */}
-        <footer className="mt-10 pt-6 border-t border-border/60">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border flex items-start gap-3.5 shadow-sm">
-              <ShieldCheck className="size-6 text-emerald-600 shrink-0 mt-0.5" />
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Безопасность данных
-                </h3>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  Мы отправляем только важную информацию о заказах и доставке, надежно защищая ваши персональные данные.
-                </p>
-              </div>
-            </div>
-
-            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-border flex items-start gap-3.5 shadow-sm">
-              <RotateCcw className="size-6 text-emerald-600 shrink-0 mt-0.5" />
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Управление уведомлениями
-                </h3>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  {permission === "loading" ? null : permission === "unsupported" ? "Этот браузер не поддерживает уведомления. На iPhone добавьте сайт на экран «Домой» и откройте его оттуда." : permission === "denied" ? "Уведомления заблокированы. Нажмите значок рядом с адресом сайта, разрешите уведомления и вернитесь сюда." : isSubscribed ? "Включены на этом устройстве. Сообщения о заказе появятся в уведомлениях устройства, даже когда сайт закрыт." : "Отключены на этом устройстве. Включите, чтобы узнавать о заказе и доставке без открытого сайта."}
-                </p>
-                {permission !== "unsupported" && permission !== "loading" && permission !== "denied" && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" disabled={isPushLoading} onClick={() => void togglePush()} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{isPushLoading ? "Сохраняем…" : isSubscribed ? "Отключить уведомления" : "Включить уведомления"}</button>
-                    {isSubscribed && <button type="button" disabled={isPushTesting} onClick={() => void sendTestPush()} className="rounded-xl border border-border px-4 py-2 text-sm font-semibold disabled:opacity-50">{isPushTesting ? "Отправляем…" : "Отправить проверочное"}</button>}
-                  </div>
-                )}
-                {feedback && <p role="status" className="mt-3 text-sm text-slate-700">{feedback}</p>}
-              </div>
-            </div>
-          </div>
-        </footer>
       </Container>
     </main>
   );
@@ -613,13 +628,13 @@ const NotificationItem = ({
   return (
     <li
       className={cn(
-        "group relative rounded-2xl border p-4 sm:p-5 flex items-start gap-4 transition-all duration-200",
+        "group relative rounded-2xl border p-3 sm:p-5 flex items-start gap-2 sm:gap-4 transition-all duration-200",
         !notification.is_read
           ? "bg-emerald-50/30 border-emerald-500/30 shadow-sm"
           : "bg-white border-border hover:border-slate-300",
       )}
     >
-      <span className="size-11 sm:size-12 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+      <span className="size-9 sm:size-12 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
         <Icon size={22} />
       </span>
 
@@ -655,6 +670,15 @@ const NotificationItem = ({
           </span>
           {notification.read_at && isMounted && (
             <span>• Прочитано {formatDateTime(notification.read_at)}</span>
+          )}
+          {notification.type === "campaign" && (
+            <Link
+              prefetch={false}
+              href={`${ROUTES.PROFILE_NOTIFICATIONS}?notice=${notification.id}`}
+              className="inline-flex min-h-11 items-center gap-1 font-bold text-emerald-700"
+            >
+              Открыть сообщение <ChevronRight size={14} />
+            </Link>
           )}
           {(notification.order_id != null || notification.type.includes("order")) && (
             <Link
@@ -698,6 +722,7 @@ const toNotificationParams = (filter: NotificationFilter, limit: number): Notifi
 };
 
 const getNotificationIcon = (type: string): typeof Bell => {
+  if (type === "campaign") return Gift;
   if (type.includes("order")) return PackageCheck;
   if (type.includes("payment")) return CreditCard;
   if (type.includes("delivery")) return Truck;
@@ -706,6 +731,7 @@ const getNotificationIcon = (type: string): typeof Bell => {
 };
 
 const getNotificationTypeLabel = (type: string): string => {
+  if (type === "campaign") return "От магазина";
   if (type.includes("order")) return "Заказ";
   if (type.includes("payment")) return "Оплата";
   if (type.includes("delivery")) return "Доставка";

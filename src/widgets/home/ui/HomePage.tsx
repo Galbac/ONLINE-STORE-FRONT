@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { BenefitsSection } from "@/components/home/BenefitsSection";
 import { DeliveryWidgets } from "@/components/home/DeliveryWidgets";
-import { BannerImage } from "@/entities/banner";
+import { BannerCover, BannerLink, type BannerItem } from "@/entities/banner";
 import { cartApi, emptyCartResponse } from "@/entities/cart";
 import { categoryApi, CategoryThumbnail, type CategoryShortResponse } from "@/entities/category";
 import { deliveryApi } from "@/entities/delivery";
@@ -351,51 +351,13 @@ const getAccessToken = async (): Promise<string | undefined> => {
   return cookieStore.get("access_token")?.value;
 };
 
-interface BannerItem {
-  id: number;
-  title: string;
-  subtitle?: string | null;
-  button_text?: string | null;
-  badge?: string | null;
-  link?: string | null;
-  bg_color?: string;
-  image_url?: string | null;
-}
-
-function bannerTextColor(color = "#059669") {
-  if (!/^#[a-f0-9]{6}$/i.test(color)) return "white";
-  const rgb = parseInt(color.slice(1), 16);
-  const brightness = (rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114;
-  return brightness > 145000 ? "#0f172a" : "white";
-}
-
 const PromoBanners = ({ banners }: { banners: BannerItem[] }) => {
   return (
     <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {banners.slice(0, 3).map((b) => (
-        <Link
-          key={b.id}
-          href={b.link || "/catalog"}
-          className="group flex min-w-0 items-center gap-3 overflow-hidden rounded-3xl p-5 shadow-md transition-all duration-300 hover:scale-[1.02] hover:shadow-xl sm:p-6"
-          style={{ backgroundColor: b.bg_color || "#059669", color: bannerTextColor(b.bg_color) }}
-        >
-          <div className="flex min-w-0 flex-1 flex-col items-start self-stretch [overflow-wrap:anywhere]">
-            {b.badge && (
-              <span className="max-w-full rounded-full bg-white/20 px-3 py-1 text-xs font-bold">
-                {b.badge}
-              </span>
-            )}
-            <h3 className="mt-3 text-xl leading-tight font-extrabold">{b.title}</h3>
-            {b.subtitle && <p className="mt-1 text-sm">{b.subtitle}</p>}
-            <span className="mt-auto inline-flex items-center gap-1.5 pt-4 text-xs font-bold transition-transform group-hover:translate-x-1">
-              {b.button_text || "Смотреть акцию"} <ArrowRight size={14} />
-            </span>
-          </div>
-          <BannerImage
-            src={b.image_url}
-            className="aspect-square h-auto w-1/3 max-w-40 shrink-0 rounded-xl object-contain"
-          />
-        </Link>
+        <BannerLink key={b.id} id={b.id} href={b.link || "/catalog"}>
+          <BannerCover banner={b} />
+        </BannerLink>
       ))}
     </section>
   );

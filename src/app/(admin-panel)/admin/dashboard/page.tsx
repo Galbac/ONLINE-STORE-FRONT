@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { adminOrderApi } from "@/entities/admin-order";
 import { adminDashboardApi } from "@/entities/admin-dashboard";
 import { adminAuthApi } from "@/entities/admin-auth";
 import { ROUTES } from "@/shared/config";
@@ -33,7 +34,9 @@ export default async function Page() {
   try {
     const can = (permission: string) => currentUser.role === "admin" || currentUser.permissions.includes("*") || currentUser.permissions.includes(permission);
     const canReadSales = can("admin:dashboard:sales:read");
-    const [dashboard, sales, lowStock, analytics] = await Promise.all([
+    const canReadOrders = can("admin:orders:read");
+    const queue = canReadOrders ? null : can("admin:orders:pick") ? "assembly" : can("admin:orders:deliver") ? "courier" : null;
+    const [dashboard, sales, lowStock, analytics, queuePreview] = await Promise.all([
       adminDashboardApi.getSummary(accessToken),
       canReadSales ? adminDashboardApi.getSales(
         {
@@ -51,10 +54,15 @@ export default async function Page() {
         accessToken,
       ) : Promise.resolve(null),
       canReadSales ? adminDashboardApi.getAnalytics({ period: "week" }, accessToken).catch(() => null) : Promise.resolve(null),
+      queue ? adminOrderApi.getQueuePreview(queue, accessToken).catch(() => null) : null,
     ]);
 
-    const canReadOrders = currentUser.role === "admin" || currentUser.permissions.includes("*") || currentUser.permissions.includes("admin:orders:read");
     return <AdminDashboardView
+      queuePreview={queuePreview}
+      canCreateProduct={can("admin:products:create")}
+      canReadCategories={can("admin:categories:read")}
+      canUpload={can("admin:uploads:create")}
+      canReadUsers={can("admin:users:read")}
       canPick={can("admin:orders:pick")}
       canDeliver={can("admin:orders:deliver")}
       dashboard={dashboard} lowStock={lowStock} sales={sales} analytics={analytics} canReadOrders={canReadOrders} canReadSales={canReadSales} />;
@@ -71,8 +79,9 @@ export default async function Page() {
 }
 
 const getSalesDateRange = (days: number): { dateFrom: string; dateTo: string } => {
-  const dateTo = new Date();
-  const dateFrom = new Date();
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
+  const dateTo = new Date(`${today}T12:00:00`);
+  const dateFrom = new Date(dateTo);
   dateFrom.setDate(dateTo.getDate() - (days - 1));
 
   return {

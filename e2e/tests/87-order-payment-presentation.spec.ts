@@ -9,7 +9,7 @@ async function prepare(page: Page, context: BrowserContext, baseURL: string) {
   expect(login.status()).toBe(200);
   const token = (await login.json()).access_token as string;
   const headers = { Authorization: `Bearer ${token}` };
-  const order = await findOrderFixture(page.request, headers, 'on_delivery');
+  const order = await findOrderFixture(page.request, headers, 'on_delivery', 'paid');
   const status = await page.request.get(`/api/orders/${order.id}/status`, { headers });
   expect(status.status()).toBe(200);
   await context.addCookies([{ name: 'access_token', value: token, url: new URL(baseURL).origin }]);
@@ -70,6 +70,11 @@ test('order totals and payment methods do not claim an unpaid or refunded order 
       const payment = page.locator('aside section').filter({ has: page.getByRole('heading', { name: 'Оплата', exact: true }) });
       await expect(payment).toBeVisible();
       await expect(payment.getByText(scenario.label, { exact: true }).first()).toBeVisible();
+      const unpaid = scenario.paymentStatus === 'unpaid';
+      await expect(payment.getByText('Ожидает оплаты', { exact: true })).toHaveCount(0);
+      await expect(payment.getByText('Оплата не требуется', { exact: true })).toHaveCount(unpaid ? 1 : 0);
+      await expect(page.getByRole('button', { name: 'Чек 54-ФЗ' })).toHaveCount(unpaid ? 0 : 1);
+      await expect(page.getByRole('button', { name: 'Оплатить заказ' })).toHaveCount(0);
       await expect(payment.getByText('Итого оплачено', { exact: true })).toHaveCount(0);
       await expect(payment.getByText('Итого по заказу', { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

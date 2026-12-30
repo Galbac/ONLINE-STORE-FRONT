@@ -128,7 +128,7 @@ export function MobileHomeEditor({ siteOrigin, value, onChange, disabled }: {
         )}
         <p className="text-xs text-slate-600">После сохранения новые адреса сразу действуют и для ранее отправленных ссылок.</p>
       </section>
-      <p className="text-sm text-slate-600">После сохранения обновите главную страницу приложения. Изображения и ссылки баннеров меняются в разделе «Баннеры».</p>
+      <p className="text-sm text-slate-600">Изображения и ссылки меняются в разделе «Баннеры».</p>
       <label className="my-4 flex items-center gap-2 text-sm font-semibold">
         <input type="checkbox" className="size-4 accent-emerald-700" checked={value.show_banner}
           onChange={e => update({ show_banner: e.target.checked })} />
@@ -147,11 +147,13 @@ export function MobileHomeEditor({ siteOrigin, value, onChange, disabled }: {
           Разрешить поиск ближайших магазинов
         </label>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="size-4 accent-emerald-700" checked={value.store_routes_enabled ?? true}
+          <input type="checkbox" className="size-4 accent-emerald-700" checked={Boolean(value.store_map_enabled && value.nearby_stores_enabled && (value.store_routes_enabled ?? true))}
             disabled={!value.store_map_enabled || !value.nearby_stores_enabled} onChange={(e) => update({ store_routes_enabled: e.target.checked })} />
           Строить маршруты к магазинам на карте
         </label>
-        <p className="text-xs text-slate-600">Включите карту и поиск ближайших магазинов. Для маршрутов нужны BRouter и координаты магазина. При нажатии на магазин откроется пеший маршрут с возможностью переключиться на автомобиль. Пока маршрут открыт, приложение передаёт изменения геопозиции на сервер. Без доступа к геопозиции откроется карточка магазина.</p>
+        <p className="text-xs text-slate-600">{!value.store_map_enabled || !value.nearby_stores_enabled
+          ? "Для маршрутов включите карту и поиск ближайших магазинов."
+          : "Покупатель сможет выбрать путь пешком или на машине. Пока маршрут открыт, приложение передаёт геопозицию на сервер. Без доступа к ней откроется карточка магазина."}</p>
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0">
@@ -270,7 +272,7 @@ export function MobileHomeEditor({ siteOrigin, value, onChange, disabled }: {
       )}
       <details className="mt-4 border-t border-slate-200 pt-4" onToggle={e => { if (e.currentTarget.open) void load(); }}>
         <summary className="cursor-pointer text-sm font-bold">Категории в подборках · {ids.length || "Автоматически"}</summary>
-        <p className="my-2 text-xs text-slate-600">Выберите до 24 категорий. Если список пуст, приложение возьмёт первые доступные категории в порядке каталога.</p>
+        <p className="my-2 text-xs text-slate-600">Выберите до 24 категорий. Покупатель увидит только те, где есть товары в его магазине. Если ничего не выбрать, приложение покажет до 10 доступных категорий по порядку каталога.</p>
         {failed && <button type="button" className="py-2 text-sm text-red-700" onClick={load}>Не удалось загрузить категории. Повторить</button>}
         {loading && <p role="status">Загрузка категорий…</p>}
         {categories && (

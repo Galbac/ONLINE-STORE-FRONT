@@ -5,11 +5,12 @@ test.use({ serviceWorkers: 'block' });
 
 test('complete and nullable address response fields render without clipping in both order views', async ({ page, context, baseURL, consoleErrors }, testInfo) => {
   test.setTimeout(90_000);
-  const privatePrefetches: string[] = [];
+  const unneededPrefetches: string[] = [];
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
-    if (request.headers()['next-router-prefetch'] === '1' && ['/profile/favorites', '/profile/notifications', '/checkout'].includes(path)) {
-      privatePrefetches.push(path);
+    if (request.headers()['next-router-prefetch'] === '1'
+      && (path.startsWith('/product/') || ['/profile/favorites', '/profile/notifications', '/checkout'].includes(path))) {
+      unneededPrefetches.push(path);
     }
   });
   const login = async (phone: string) => {
@@ -89,5 +90,5 @@ test('complete and nullable address response fields render without clipping in b
     }
   }
   expect(consoleErrors.errors).toEqual([]);
-  expect(privatePrefetches).toEqual([]);
+  expect(unneededPrefetches).toEqual([]);
 });

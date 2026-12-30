@@ -28,7 +28,13 @@ export const CheckoutSuccessView = ({ order, payment, status }: CheckoutSuccessV
     ? payment.payment_url
     : null;
   const orderHref = `/profile/orders/${order.id}`;
-  const description = canPayOrder
+  const needsConfirmation =
+    order.payment?.can_confirm === true &&
+    ["pending_payment", "new"].includes(orderStatus) &&
+    ["waiting_for_capture", "authorized"].includes(paymentStatus ?? "");
+  const description = needsConfirmation
+    ? "Сумма зарезервирована. Откройте заказ и подтвердите списание, чтобы магазин начал сборку."
+    : canPayOrder
     ? "Заказ создан. Завершите онлайн-оплату, чтобы мы могли начать его обработку."
     : order.delivery_type === "pickup"
       ? "Спасибо за ваш заказ. Следите за его статусом в личном кабинете и приходите в магазин, когда заказ будет готов к выдаче."
@@ -95,7 +101,7 @@ export const CheckoutSuccessView = ({ order, payment, status }: CheckoutSuccessV
               href={orderHref}
               className="flex h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-emerald-600 px-7 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm shadow-emerald-700/20 hover:bg-emerald-700 transition"
             >
-              <span>Отслеживать заказ</span>
+              <span>{needsConfirmation ? "Перейти к подтверждению" : "Отслеживать заказ"}</span>
               <ArrowRight size={14} />
             </Link>
 

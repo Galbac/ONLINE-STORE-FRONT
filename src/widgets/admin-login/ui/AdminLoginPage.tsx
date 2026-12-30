@@ -1,16 +1,23 @@
+import Image from "next/image";
+import { STORE_INFO } from "@/shared/config";
+import { CookieBanner } from "@/shared/ui/cookie-banner";
 import { AdminLoginForm } from "@/features/login-admin";
 
 export const AdminLoginPage = () => {
   return (
-    <main data-no-mobile-nav className="admin-signin relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-gradient-to-br from-slate-50 via-emerald-50/20 to-slate-100 px-4 py-8 sm:px-6">
-      {/* Мягкие декоративные ауры для глубины и современного вида */}
-      <div className="pointer-events-none absolute -left-28 -top-28 h-96 w-96 rounded-full bg-emerald-400/15 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-28 -right-28 h-96 w-96 rounded-full bg-teal-500/15 blur-3xl" />
-      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-300/10 blur-[120px]" />
-
-      {/* Центрированная форма входа */}
-      <div className="relative z-10 w-full max-w-[440px]">
-        <AdminLoginForm />
+    <main data-no-mobile-nav className="admin-signin flex min-h-dvh flex-col items-center bg-bg-secondary px-4 pt-[calc(var(--sat)+2rem)] pb-[calc(var(--sab)+2rem)]">
+      <div className="my-auto w-full max-w-[440px] space-y-4">
+        <div className="overflow-hidden rounded-[1.75rem] border border-border bg-white shadow-[0_18px_46px_rgba(20,28,18,.08)]">
+          <header className="space-y-6 px-6 pt-6 pb-10 text-white sm:px-9" style={{ background: "var(--shift-gradient)" }}>
+            <div className="flex items-center gap-3 text-xl font-extrabold tracking-tight">
+              <Image src="/brand-emblem.png?v=20261129" alt="" width={40} height={40} className="size-10 rounded-full bg-white p-1" />
+              {STORE_INFO.name}
+            </div>
+            <h1 className="text-[1.65rem] leading-tight font-extrabold tracking-tight sm:text-[1.85rem]">Вход для сотрудников</h1>
+          </header>
+          <AdminLoginForm />
+        </div>
+        <CookieBanner isAdmin />
       </div>
     </main>
   );

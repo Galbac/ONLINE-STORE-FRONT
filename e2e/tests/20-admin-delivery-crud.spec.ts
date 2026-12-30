@@ -25,7 +25,8 @@ for (const resource of ['zones', 'pickup-points']) {
     await form.locator('[name=name]').fill(name);
     await form.locator('[name=city]').fill('Кизляр');
     if (resource === 'zones') {
-      await form.locator('[name=delivery_price]').fill('15.25');
+      await form.locator('[name=delivery_price]').fill('15,25');
+      await expect(form.locator('[name=delivery_price]')).toHaveValue('15.25');
       await form.locator('[name=min_order_amount]').fill('0');
     } else {
       await form.locator('[name=address]').fill('Контрольная улица, 7');
@@ -47,6 +48,13 @@ for (const resource of ['zones', 'pickup-points']) {
       await expect(list).toContainText(`${listing.items.length} из ${listing.total}`);
       const row = page.getByRole('row').filter({ hasText: name });
       await expect(row).toBeVisible();
+      if (resource === 'zones') {
+        const added = listing.items.find((item: { id: number }) => item.id === id);
+        expect(added.tariff_zone_id).toEqual(expect.any(Number));
+        expect(added.tariff_zone_name).toEqual(expect.any(String));
+        await expect(row).toContainText(added.tariff_zone_id === id ? 'Действующий тариф' : `Сейчас действует «${added.tariff_zone_name}»`);
+        await expect(row).toContainText('15,25');
+      }
       await row.getByRole('button', { name: 'Редактировать', exact: true }).click();
       const edit = page.locator('main form').filter({ has: page.locator('[name=name]') }).last();
       const field = resource === 'zones' ? 'delivery_price' : 'address';

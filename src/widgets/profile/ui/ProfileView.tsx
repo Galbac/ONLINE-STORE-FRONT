@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff,
   Headphones,
+  MessageSquareText,
   KeyRound,
   Pencil,
   Percent,
@@ -390,6 +391,17 @@ const ProfileCard = ({ profile, user, onUserUpdated }: ProfileCardProps) => {
               </span>
             </span>
             <ChevronRight className="shrink-0 text-slate-400" size={18} />
+          </Link>
+          <Link
+            href={ROUTES.FEEDBACK_HISTORY}
+            prefetch={false}
+            className="mt-2 flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-sm font-bold transition hover:border-emerald-200 hover:bg-emerald-50/50"
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-100/80 text-emerald-700">
+              <MessageSquareText aria-hidden size={18} />
+            </span>
+            Мои обращения
+            <ChevronRight aria-hidden className="ml-auto shrink-0 text-slate-400" size={18} />
           </Link>
         </div>
       </div>

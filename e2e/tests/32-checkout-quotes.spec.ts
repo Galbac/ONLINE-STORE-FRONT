@@ -28,6 +28,7 @@ test('checkout uses configured cities and confirmed quotes, clears failed quotes
   await context.route('**/api/delivery/options', route => route.fulfill({ json: { delivery: { enabled: deliveryEnabled, title: 'Курьерская доставка', min_order_amount: '100', base_price: '199', free_from_amount: null }, pickup: { enabled: true, title: 'Самовывоз', price: '0', has_pickup_points: true } } }));
   let slotMethods: string[] = [];
   await context.route('**/api/delivery/time-slots?*', route => { slotMethods.push(new URL(route.request().url()).searchParams.get('delivery_type') ?? ''); return route.fulfill({ json: { date: new URL(route.request().url()).searchParams.get('date'), delivery_type: new URL(route.request().url()).searchParams.get('delivery_type'), items: [{ id: 99001, start_time: '09:00', end_time: '12:00', label: '09:00–12:00', available: true }] } }); });
+  let outside = false;
   let failed = false, heldAddress = 0, release!: () => void, heldRequestSeen!: () => void;
   let pending = Promise.resolve();
   let seen = Promise.resolve();
@@ -35,6 +36,7 @@ test('checkout uses configured cities and confirmed quotes, clears failed quotes
     const body = route.request().postDataJSON();
     expect(Number(body.order_amount)).toBe(1500);
     if (body.address_id === heldAddress) { heldRequestSeen(); await pending; }
+    if (outside && body.delivery_type === 'delivery') return route.fulfill({ json: { available: false, delivery_price: null } });
     if (failed) return route.fulfill({ status: 503, json: { detail: 'Тестовый расчёт недоступен' } });
     return route.fulfill({ json: { available: true, delivery_price: body.delivery_type === 'pickup' || body.address_id === 98002 ? '0' : '37.25', free_delivery_from: body.delivery_type === 'delivery' && body.address_id === 98002 ? '1000' : null, min_order_amount: '100', zone: { id: 99001, name: 'Настроенная зона' }, message: 'Получение доступно' } });
   });
@@ -93,7 +95,16 @@ test('checkout uses configured cities and confirmed quotes, clears failed quotes
   heldAddress = 0; release();
   await (await oldResponse).finished();
   await expect(bill.getByText('Бесплатно', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /^Самовывоз/ }).click();
+  outside = true;
+  await select.selectOption('98001');
+  await expect(bill.getByText('Недоступна', { exact: true })).toBeVisible();
+  await expect(bill).not.toContainText('Уточняется');
+  await expect(bill.getByRole('button', { name: 'Проверьте адрес доставки' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Следующий месяц' })).toHaveCount(0);
+  const pickup = page.getByRole('button', { name: 'Перейти на самовывоз' });
+  await expect(pickup).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await pickup.click();
+  outside = false;
   await expect(submit).toBeEnabled();
   await expect(bill.getByText('Бесплатно', { exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Почта (необязательно)', exact: true })).toHaveValue('');

@@ -1,5 +1,5 @@
 import { cn } from "@/shared/config";
-import { formatPaymentStatus } from "@/shared/lib/format";
+import { formatPaymentStatus, isCancelledWithoutPayment } from "@/shared/lib/format";
 
 export const PAYMENT_STATUS_STYLES: Record<
   string,
@@ -84,11 +84,13 @@ export const PAYMENT_STATUS_STYLES: Record<
 
 export const PaymentStatusBadge = ({
   status,
+  orderStatus,
   className,
   size = "sm",
   showDot = true,
 }: {
   status: string | null | undefined;
+  orderStatus?: string | null;
   className?: string;
   size?: "sm" | "md";
   showDot?: boolean;
@@ -97,7 +99,8 @@ export const PaymentStatusBadge = ({
     return <span className="text-slate-400 text-xs">—</span>;
   }
 
-  const normalized = status.trim().toLowerCase();
+  const notRequired = isCancelledWithoutPayment(orderStatus, status);
+  const normalized = notRequired ? "" : status.trim().toLowerCase();
   const style = PAYMENT_STATUS_STYLES[normalized] || {
     bg: "bg-slate-100",
     text: "text-slate-700",
@@ -105,7 +108,7 @@ export const PaymentStatusBadge = ({
     dot: "bg-slate-400",
   };
 
-  const label = formatPaymentStatus(status);
+  const label = notRequired ? "Оплата не требуется" : formatPaymentStatus(status);
 
   return (
     <span

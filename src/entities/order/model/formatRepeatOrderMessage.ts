@@ -11,8 +11,9 @@ export const formatRepeatOrderMessage = ({
   const details = warnings.map((item) => {
     const added = Number(item.added_quantity);
     const requested = Number(item.requested_quantity);
+    const unit = item.unit ? ` ${item.unit}` : "";
     const amount = added > 0 && added < requested
-      ? ` (добавлено ${quantity.format(added)} из ${quantity.format(requested)})`
+      ? ` (добавлено ${quantity.format(added)}${unit} из ${quantity.format(requested)}${unit})`
       : "";
     return `${item.product_name} — ${item.reason}${amount}`;
   });

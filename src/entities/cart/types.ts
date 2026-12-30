@@ -65,6 +65,7 @@ export interface CartResponse {
   items: CartItemResponse[];
   promo_code?: CartPromoCodeResponse | null;
   promo_code_invalid?: boolean;
+  promo_code_issue?: string | null;
   items_count: number;
   total_quantity: string;
   subtotal: string;

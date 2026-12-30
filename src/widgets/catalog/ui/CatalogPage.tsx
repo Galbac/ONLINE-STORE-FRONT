@@ -132,7 +132,7 @@ export const CatalogPage = async ({ searchParams, categoryName }: CatalogPagePro
       <main data-store-id={storeId ?? ""} className="pb-24 md:pb-12">
         <Container className="py-6">
           <nav className="mb-5 flex items-center gap-2 text-sm text-slate-500">
-            <Link className="transition hover:text-emerald-700" href={ROUTES.HOME}>
+            <Link className="transition hover:text-emerald-700" href={ROUTES.HOME} prefetch={false}>
               Главная
             </Link>
             <span>/</span>
@@ -147,6 +147,7 @@ export const CatalogPage = async ({ searchParams, categoryName }: CatalogPagePro
             {/* Сайдбар фильтров на десктопе */}
             <div className="sticky top-[calc(var(--store-header-height,10rem)+1rem)] hidden max-h-[calc(100dvh-var(--store-header-height,10rem)-2rem)] self-start overflow-y-auto lg:block">
               <CatalogSidebar
+                desktopOnly
                 categories={visibleCategories}
                 allCategoriesTotal={allCategoriesProducts.total}
                 currentCategoryId={categoryId}

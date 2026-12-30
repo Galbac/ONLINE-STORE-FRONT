@@ -419,6 +419,7 @@ test("catalog fields keep manual slugs and reject invalid numeric input", () => 
     setCustomValidity(message) { this.error = message; }
   }
   const { fillSlug, numberProps } = load("shared/ui/catalog-fields.tsx", {
+    "@/shared/lib/decimal-input": load("shared/lib/decimal-input.ts", {}),
     react: require("react"), "next/image": { default: () => null },
   }, { HTMLInputElement });
   const slug = new HTMLInputElement();
@@ -438,10 +439,42 @@ test("catalog fields keep manual slugs and reject invalid numeric input", () => 
     field.value = raw;
     numberProps(name).onInput({ currentTarget: field });
     assert.equal(field.value, expected);
+    assert.equal(field.error, "");
   }
-  field.value = "0";
-  numberProps("min_quantity").onInput({ currentTarget: field });
-  assert.ok(field.error);
+  for (const [name, raw] of [
+    ["price", "10.199"], ["price", "-55"], ["old_price", "3.1.2"],
+    ["quantity_step", "1.2345"], ["low_stock_threshold", "-0.1"], ["min_quantity", "0"],
+  ]) {
+    field.value = raw;
+    numberProps(name).onInput({ currentTarget: field });
+    assert.equal(field.value, raw);
+    assert.ok(field.error, name + " " + raw);
+  }
+});
+
+test("decimal controls normalize commas without moving the cursor or losing significant digits", () => {
+  const { decimalInputProps } = load("shared/lib/decimal-input.ts", {});
+  const field = {
+    min: "0.01", max: "100", selectionStart: 2,
+    setSelectionRange(start, end) { this.cursor = [start, end]; },
+    setCustomValidity(message) { this.error = message; },
+  };
+  const enter = value => {
+    field.value = value;
+    decimalInputProps().onInput({ currentTarget: field });
+    return field.error;
+  };
+  assert.equal(enter("2,49"), "");
+  assert.deepEqual(field.cursor, [2, 2]);
+  assert.equal(field.value, "2.49");
+  assert.match(enter("0"), /0,01/);
+  assert.match(enter("100,01"), /100/);
+  assert.match(enter("0,123"), /до 2/);
+  assert.equal(field.value, "0.123");
+  assert.ok(enter("1,2,3"));
+  assert.ok(enter("1e2"));
+  assert.equal(enter("100,00"), "");
+  assert.equal(enter(""), "");
 });
 
 

@@ -128,7 +128,7 @@ export const OrderTrackingTimeline = ({ orderId, initialTracking = null, onUpdat
       <div className="mt-6 relative space-y-7 before:absolute before:left-3.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200">
         {tracking.steps.map((step: OrderTrackingStep) => {
           return (
-            <div key={step.step_key} className="relative flex items-start gap-4">
+            <div key={step.step_key} aria-current={step.is_current ? "step" : undefined} className="relative flex items-start gap-4">
               <span
                 className={`relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full text-white ring-4 ring-white transition-all shadow-xs ${
                   isCancelled && step.step_key === "cancelled"
@@ -169,7 +169,9 @@ export const OrderTrackingTimeline = ({ orderId, initialTracking = null, onUpdat
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-1 text-xs text-slate-500 leading-relaxed">{step.description}</p>
+                {step.is_current && (
+                  <p className="mt-1 text-sm leading-relaxed text-slate-700">{step.description}</p>
+                )}
               </div>
             </div>
           );

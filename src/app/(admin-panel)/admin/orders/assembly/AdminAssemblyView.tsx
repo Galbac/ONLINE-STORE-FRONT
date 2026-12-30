@@ -1,15 +1,22 @@
 "use client";
 
+import { requestAssemblyWeights } from "@/features/weigh-order";
+import { Thumbnail } from "@/shared/ui/thumbnail/Thumbnail";
+import { OrderSchedule, QueueSearch } from "../QueueSearch";
+
 import { Pagination, useListPagination, useListRequest } from "@/shared/ui/pagination";
 import { useCallback, useState, useTransition } from "react";
+import { safeSessionStorage } from "@/shared/lib/safe-storage";
 import { useVisibleRefresh } from "@/shared/lib/hooks";
 import Link from "next/link";
-import { CheckCircle2, Play, Printer } from "lucide-react";
+import { CheckCircle2, Play, Printer, RefreshCw } from "lucide-react";
 import { API_ENDPOINTS, adminApiClient, getStoredAdminAccessToken, getAdminErrorMessage } from "@/shared/api";
 import { ROUTES } from "@/shared/config";
 import { formatUnit, toPriceFormat } from "@/shared/lib/format";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
 import { Button } from "@/shared/ui";
+
+const pickingKey = (orderId: number) => `picking.${orderId}`;
 
 interface AssemblyOrderItem {
   id: number;
@@ -18,18 +25,34 @@ interface AssemblyOrderItem {
   customer_name: string;
   customer_phone: string;
   final_price: string | number;
+  payment_method?: string | null;
+  payment_status?: string | null;
   created_at: string;
+  delivery_type: string;
+  items_count?: number | null;
+  delivery_date?: string | null;
+  delivery_time_slot_label?: string | null;
 }
 
-export interface ListResult { items: AssemblyOrderItem[]; pages: number }
+export interface ListResult { items: AssemblyOrderItem[]; pages: number; total: number }
 
 export default function AdminAssemblyView({ initialData, orderId }: { initialData: ListResult | null; orderId: number | undefined }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [orders, setOrders] = useState<AssemblyOrderItem[] | null>(initialData?.items ?? null);
-  const { page, setPage, limit, changeLimit } = useListPagination();
+  const { page, setPage, limit, changeLimit, searchParams } = useListPagination();
+  const [query, setQuery] = useState(() => orderId ? "" : (searchParams.get("q") ?? "").trim().slice(0, 100));
+  const q = query.trim();
+  const [total, setTotal] = useState(initialData?.total);
   const [pages, setPages] = useState(initialData?.pages ?? 0);
   const [isLoading, setIsLoading] = useState(!initialData);
   const [isPending, startTransition] = useTransition();
+
+  const search = (value: string) => {
+    setQuery(value);
+    if (q === value.trim()) return;
+    setPage(1, { q: value.trim() });
+    setIsLoading(true);
+  };
 
   const loadOrders = useCallback(async (signal?: AbortSignal, background = false) => {
     const token = getStoredAdminAccessToken();
@@ -39,10 +62,11 @@ export default function AdminAssemblyView({ initialData, orderId }: { initialDat
       setErrorMessage(null);
     }
     try {
-      const data = await adminApiClient.get<ListResult>("/api/admin/orders/assembly", { page, limit, order_id: orderId }, {
+      const data = await adminApiClient.get<ListResult>("/api/admin/orders/assembly", { page, limit, order_id: orderId, q: q || undefined }, {
         Authorization: `Bearer ${token}`,
       }, signal);
       if (!signal?.aborted && token === getStoredAdminAccessToken()) {
+        setTotal(data.total);
         setPages(data.pages);
         if (page > Math.max(1, data.pages)) setPage(Math.max(1, data.pages));
         else setOrders(data.items);
@@ -55,9 +79,9 @@ export default function AdminAssemblyView({ initialData, orderId }: { initialDat
     } finally {
       if (!background && !signal?.aborted) setIsLoading(false);
     }
-  }, [page, limit, setPage, orderId]);
+  }, [page, limit, setPage, orderId, q]);
 
-  useListRequest(loadOrders, !!initialData);
+  useListRequest(loadOrders, !!initialData, q ? 260 : 0);
 
   const refreshFailed = useVisibleRefresh((signal) => loadOrders(signal, true), !isPending && !isLoading && !errorMessage, 15_000, "staff-orders");
 
@@ -77,15 +101,19 @@ export default function AdminAssemblyView({ initialData, orderId }: { initialDat
     });
   };
 
-  const handleComplete = (orderId: number) => {
+  const handleComplete = (order: AssemblyOrderItem) => {
+    const orderId = order.id;
     const token = getStoredAdminAccessToken();
     if (!token) return;
     setErrorMessage(null);
     startTransition(async () => {
       try {
-        await adminApiClient.post(`/api/admin/orders/${orderId}/complete-assembly`, {}, {
+        const body = await requestAssemblyWeights(order, token);
+        if (!body) return;
+        await adminApiClient.post(`/api/admin/orders/${orderId}/complete-assembly`, body, {
           Authorization: `Bearer ${token}`,
         });
+        safeSessionStorage.removeItem(pickingKey(orderId));
         await loadOrders();
       } catch (error: unknown) {
         setErrorMessage(getAdminErrorMessage(error, "Не удалось изменить статус заказа."));
@@ -94,18 +122,23 @@ export default function AdminAssemblyView({ initialData, orderId }: { initialDat
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="shift-list space-y-4">
+      <div className="shift-list-head flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Сборка заказов</h1>
-          <p className="text-xs text-slate-500">Отмечайте товары при сборке. Статус меняется отдельной кнопкой.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-text-primary text-2xl font-bold sm:text-3xl">Сборка заказов</h1>
+            {total != null && !errorMessage && <span className="shift-count" role="status" aria-label={`Заказов в очереди ${total}`}>{total}</span>}
+          </div>
+          <p className="mt-1 hidden text-sm text-text-secondary lg:block">Отмечайте товары при сборке. Статус меняется отдельной кнопкой.</p>
         </div>
         {!errorMessage && (
           <Button variant="secondary" disabled={isLoading || isPending} onClick={() => void loadOrders()}>
-            Обновить очередь
+            <RefreshCw className="lg:hidden" size={19} aria-hidden="true" />
+            <span className="max-lg:sr-only">Обновить очередь</span>
           </Button>
         )}
       </div>
+      {!orderId && <QueueSearch value={query} onChange={search} disabled={isPending} />}
       {orderId && <Link className="text-accent-primary inline-flex min-h-11 items-center text-sm font-semibold" href={ROUTES.ADMIN_ORDERS_ASSEMBLY}>Показать всю очередь</Link>}
       {refreshFailed && !errorMessage && <p role="status" className="text-sm text-amber-800">Не удалось обновить очередь. Повторим автоматически.</p>}
 
@@ -115,13 +148,13 @@ export default function AdminAssemblyView({ initialData, orderId }: { initialDat
       </div> : null}
       {isLoading ? <p role="status" className="sr-only">Загрузка очереди…</p> : null}
 
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs divide-y divide-slate-100">
+      <div className="shift-queue" aria-busy={isLoading || isPending}>
         {orders?.length ? (
           orders.map((o) => (
-            <article key={o.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-base font-extrabold text-slate-900">№{o.order_number}</span>
+            <article key={o.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4 sm:p-5">
+              <div className="min-w-0 flex-auto [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="min-w-0 text-base font-extrabold text-slate-900">№{o.order_number}</span>
                   <span
                     className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
                       o.status === "assembling"
@@ -132,10 +165,11 @@ export default function AdminAssemblyView({ initialData, orderId }: { initialDat
                     {o.status === "assembling" ? "В процессе сборки" : "Ожидает сборщика"}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 mt-1">
-                  <span>Клиент: {o.customer_name}</span>
+                <OrderSchedule order={o} />
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-text-secondary">
+                  <span>{o.customer_name}</span>
                   {o.customer_phone ? <span>Тел: {formatPhoneMask(o.customer_phone)}</span> : null}
-                  <span>Сумма: {toPriceFormat(o.final_price)}</span>
+                  <b className="text-text-primary">{toPriceFormat(o.final_price)}</b>
                 </div>
               </div>
 
@@ -160,7 +194,7 @@ export default function AdminAssemblyView({ initialData, orderId }: { initialDat
                   </Button>
                 ) : (
                   <Button
-                    onClick={() => handleComplete(o.id)}
+                    onClick={() => handleComplete(o)}
                     disabled={isPending || isLoading}
                     className="h-11 px-4 text-sm gap-1.5 bg-emerald-600 hover:bg-emerald-700"
                   >
@@ -171,8 +205,8 @@ export default function AdminAssemblyView({ initialData, orderId }: { initialDat
             </article>
           ))
         ) : isLoading && !orders ? null : (
-          <div className="py-12 text-center text-xs text-slate-400">
-            {errorMessage ? "Данные очереди недоступны" : orderId ? "Заказ из уведомления больше не в вашей очереди." : "Все заказы собраны!"}
+          <div className="py-12 text-center text-sm text-text-secondary" role="status">
+            {errorMessage ? "Данные очереди недоступны" : orderId ? "Заказ больше не в вашей очереди." : q ? "Таких заказов нет. Проверьте номер или имя." : "Все заказы собраны!"}
           </div>
         )}
       </div>
@@ -183,6 +217,8 @@ export default function AdminAssemblyView({ initialData, orderId }: { initialDat
 
 interface PickingItem {
   name: string;
+  article?: string | null;
+  preview_image_url?: string | null;
   quantity: string;
   unit: string;
   comment?: string | null;
@@ -190,6 +226,7 @@ interface PickingItem {
 
 function PickingList({ orderId }: { orderId: number }) {
   const [items, setItems] = useState<PickingItem[] | null>(null);
+  const [revision, setRevision] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -200,10 +237,19 @@ function PickingList({ orderId }: { orderId: number }) {
     setLoading(true);
     setError("");
     try {
-      const result = await adminApiClient.get<{ items: PickingItem[] }>(
+      const result = await adminApiClient.get<{ items: PickingItem[]; picking_revision?: string | null }>(
         API_ENDPOINTS.ADMIN.ORDER_PRINT(orderId), { format: "json" }, { Authorization: `Bearer ${token}` },
       );
-      if (token === getStoredAdminAccessToken()) setItems(result.items);
+      if (token !== getStoredAdminAccessToken()) return;
+      setItems(result.items);
+      const version = result.picking_revision;
+      if (version) {
+        setRevision(version);
+        const [saved, bits] = (safeSessionStorage.getItem(pickingKey(orderId)) ?? "").split(":");
+        if (saved === version && bits?.length === result.items.length && /^[01]+$/.test(bits)) {
+          setChecked(new Set(result.items.flatMap((_, index) => bits[index] === "1" ? [index] : [])));
+        }
+      }
     } catch (cause) {
       setError(getAdminErrorMessage(cause, "Не удалось получить состав заказа."));
     } finally {
@@ -212,7 +258,7 @@ function PickingList({ orderId }: { orderId: number }) {
   };
 
   return (
-    <details className="w-full rounded-xl bg-bg-secondary px-3 lg:hidden"
+    <details className="w-full rounded-xl bg-bg-secondary px-3 lg:order-last"
       onToggle={event => { if (event.currentTarget.open) void load(); }}>
       <summary className="cursor-pointer py-3 text-sm font-bold text-accent-primary">
         Проверить товары {items && `· ${checked.size} из ${items.length}`}
@@ -227,15 +273,28 @@ function PickingList({ orderId }: { orderId: number }) {
               if (event.target.checked) next.add(index);
               else next.delete(index);
               setChecked(next);
+              if (!revision) return;
+              const key = pickingKey(orderId);
+              if (!next.size) safeSessionStorage.removeItem(key);
+              else {
+                const bits = items.map((_, i) => next.has(i) ? "1" : "0").join("");
+                safeSessionStorage.setItem(key, `${revision}:${bits}`);
+              }
             }} />
+          {item.preview_image_url && (
+            <span className="size-11 shrink-0 overflow-hidden rounded-xl bg-white">
+              <Thumbnail src={item.preview_image_url} size={44} fit="contain">{null}</Thumbnail>
+            </span>
+          )}
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
             <span className={checked.has(index) ? "text-text-muted line-through" : ""}>{item.name}</span>
+            {item.article && <span className="mt-1 block text-xs font-medium text-text-secondary">Арт. {item.article}</span>}
             {item.comment && <small className="block">{item.comment}</small>}
           </span>
           <b>{Number(item.quantity).toLocaleString("ru-RU")} {formatUnit(item.unit)}</b>
         </label>
       ))}
-      {items && <p className="pb-3 text-xs text-text-muted">Отметки сохраняются до выхода со страницы.</p>}
+      {items && <p className="pb-3 text-xs text-text-muted">{revision ? "Отметки сохраняются для вас в этой вкладке." : "Отметки видны только вам, пока открыт заказ."}</p>}
     </details>
   );
 }

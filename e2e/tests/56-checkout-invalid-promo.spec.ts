@@ -67,7 +67,22 @@ test('checkout removes an invalid promo explicitly, handles removal failure and 
         expect((await page.request.delete(`/api/admin/promo-codes/${promo.id}`, { headers: adminHeaders })).status()).toBe(200);
         ownedPromos.delete(promo.id);
       };
-      if (expiredOnEntry) await removeAdminPromo();
+      if (expiredOnEntry) {
+        await removeAdminPromo();
+        await page.goto('/cart');
+        for (const cartWidth of [414, 1440]) {
+          await page.setViewportSize({ width: cartWidth, height: 850 });
+          const prompt = page.getByRole('button', { name: 'Проверить промокод' });
+          await expect(prompt).toBeVisible();
+          await expect(page.getByRole('link', { name: /Перейти к оформлению/ })).toHaveCount(0);
+          await prompt.click();
+          const remove = page.getByRole('button', { name: 'Удалить недействительный промокод' });
+          await expect(remove).toBeFocused();
+          await expect(remove).toBeInViewport();
+          expect(removalAttempts).toBe(0);
+        }
+        await page.setViewportSize({ width, height: 1000 });
+      }
       await page.goto('/checkout');
       await page.getByRole('button', { name: /^Самовывоз/ }).click();
       await page.getByRole('textbox', { name: 'Имя', exact: true }).press('ControlOrMeta+A');

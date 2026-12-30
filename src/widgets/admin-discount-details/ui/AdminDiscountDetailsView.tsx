@@ -1,12 +1,15 @@
 "use client";
 
+import { OfferStatus, useOfferStatus } from "@/shared/ui/OfferStatus";
+
 import { AdminSection } from "@/shared/ui/AdminSection";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Trash2, ToggleLeft, ToggleRight } from "lucide-react";
+import { ArrowLeft, Edit2, Trash2, ToggleLeft, ToggleRight } from "lucide-react";
 import { adminDiscountApi, type AdminDiscountDetailResponse } from "@/entities/admin-discount";
+import { toPriceFormat } from "@/shared/lib/format";
 import { ROUTES } from "@/shared/config";
 import { getAdminErrorMessage } from "@/shared/api";
 import { formatDiscountType } from "@/shared/lib/format";
@@ -83,9 +86,11 @@ export const AdminDiscountDetailsView = ({ discount, onDiscountChange }: AdminDi
     });
   };
 
+  const status = useOfferStatus({ ...discount, is_active: isActive });
+
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-start justify-between gap-4">
+      <section className="shift-list-head shift-record-head flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link
             prefetch={false}
@@ -98,15 +103,27 @@ export const AdminDiscountDetailsView = ({ discount, onDiscountChange }: AdminDi
           <h1 className="text-text-primary mt-3 text-2xl font-bold sm:text-3xl">{discount.name}</h1>
           <p className="text-text-secondary mt-2">ID {discount.id}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <StatusPill active={isActive} falseLabel="Неактивна" trueLabel="Активна" />
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            className="border-border hover:bg-bg-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-bold transition"
+            type="button"
+            onClick={() => {
+              const editor = document.getElementById("discount-editor");
+              editor?.focus({ preventScroll: true });
+              editor?.scrollIntoView({ block: "start" });
+            }}
+          >
+            <Edit2 size={16} />
+            Редактировать
+          </button>
+          <OfferStatus status={status} />
         </div>
       </section>
 
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <section className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4">
+      <section className="shift-facts grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4">
         <SummaryCard label="Тип" value={getTargetTypeLabel(discount.type)} />
         <SummaryCard
           label="Значение"
@@ -246,28 +263,6 @@ const Alert = ({ children, tone }: { children: ReactNode; tone: "error" | "succe
   );
 };
 
-const StatusPill = ({
-  active,
-  falseLabel,
-  trueLabel,
-}: {
-  active: boolean;
-  falseLabel: string;
-  trueLabel: string;
-}) => {
-  return (
-    <span
-      className={
-        active
-          ? "text-success inline-flex rounded-lg bg-green-50 px-2.5 py-1 text-xs font-bold"
-          : "text-error inline-flex rounded-lg bg-red-50 px-2.5 py-1 text-xs font-bold"
-      }
-    >
-      {active ? trueLabel : falseLabel}
-    </span>
-  );
-};
-
 const getTargetTypeLabel = (type: string): string => {
   const labels: Record<string, string> = {
     cart: "Корзина",
@@ -279,12 +274,9 @@ const getTargetTypeLabel = (type: string): string => {
   return labels[type] ?? type;
 };
 
-const formatDiscountValue = (discountType: string, value: string): string => {
-  if (discountType === "percent") {
-    return `${value}%`;
-  }
-
-  return `${value} ₽`;
+const formatDiscountValue = (type: string, value: string) => {
+  if (type === "percent") return `${Number(value).toLocaleString("ru-RU")}%`;
+  return `${type === "fixed_price" ? "Цена" : "Скидка"} ${toPriceFormat(value)}`;
 };
 
 const formatNullableDate = (value?: string | null): string => {

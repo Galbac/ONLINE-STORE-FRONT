@@ -116,6 +116,14 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
     const firstCard = previews.first().locator('..');
     const deleted = page.waitForResponse(response => response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/admin/products/${product.id}/images/${saved.images[1].id}`);
     await firstCard.getByRole('button', { name: 'Удалить', exact: true }).click();
+    const confirmPhoto = page.getByRole('dialog', { name: /^Удалить фото товара/ });
+    await expect(confirmPhoto).toContainText('Следующее фото станет главным');
+    await expect(confirmPhoto.getByRole('img', { name: 'Выбранное фото' })).toHaveAttribute('style', /background-image/);
+    await confirmPhoto.getByRole('button', { name: 'Отмена' }).click();
+    await expect(previews).toHaveCount(2);
+    expect((await getProduct()).images[0].id).toBe(saved.images[1].id);
+    await firstCard.getByRole('button', { name: 'Удалить', exact: true }).click();
+    await confirmPhoto.getByRole('button', { name: 'Удалить', exact: true }).click();
     expect((await deleted).status()).toBe(200);
     await expect(previews).toHaveCount(1);
     await expect.poll(async () => (await page.request.get(`/api/uploads/${files[1]}`, { headers })).status()).toBe(404);
@@ -130,6 +138,8 @@ test('product gallery uploads, keeps confirmed order after a failed sort and per
       ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Хранилище временно недоступно' }) })
       : route.continue());
     await previews.first().locator('..').getByRole('button', { name: 'Удалить', exact: true }).click();
+    await expect(confirmPhoto).toContainText('У товара не останется фотографий');
+    await confirmPhoto.getByRole('button', { name: 'Удалить', exact: true }).click();
     await expect(previews).toHaveCount(0);
     await expect(form.getByRole('alert')).toContainText(`не удалось удалить файл #${files[0]}`);
     expect((await page.request.get(`/api/uploads/${files[0]}`, { headers })).status()).toBe(200);

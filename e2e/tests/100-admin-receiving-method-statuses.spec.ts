@@ -58,10 +58,34 @@ test('admin status choices match pickup and delivery workflows', async ({ page, 
         const update = async (status: string) => {
           await select.selectOption(status);
           const response = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/admin/orders/${order.id}/status`);
-          await page.getByRole('button', { name: 'Сменить статус', exact: true }).click();
+          const handoff = ['completed', 'delivered'].includes(status);
+          const ready = status === 'ready_for_pickup';
+          const quick = handoff ? deliveryType === 'pickup' ? 'Выдать заказ' : 'Заказ доставлен' : 'Готов к выдаче';
+          const trigger = page.getByRole('button', { name: width === 390 && (handoff || ready) ? quick : 'Сменить статус', exact: true });
+          await trigger.click();
+          if (handoff || ready) {
+            const dialog = page.getByRole('dialog');
+            await expect(dialog).toContainText(order.order_number);
+            if (handoff) {
+              await expect(dialog).toContainText('Получите от покупателя');
+              await dialog.getByRole('button', { name: 'Отмена' }).click();
+              const stored = await (await page.request.get(`/api/admin/orders/${order.id}`, { headers })).json();
+              expect(stored.status).toBe(deliveryType === 'pickup' ? 'ready_for_pickup' : 'delivering');
+              expect(stored.payment_status).not.toBe('paid');
+              await trigger.click();
+            } else await expect(dialog).toContainText('заказ можно забрать');
+            await dialog.getByRole('button', { name: 'Подтвердить' }).click();
+          }
           expect((await response).status()).toBe(200);
-          await expect(select).toHaveValue(status);
-          await expect(page.getByRole('button', { name: 'Сменить статус', exact: true })).toBeDisabled();
+          const change = page.getByRole('button', { name: 'Сменить статус', exact: true });
+          if (status === 'completed') {
+            await expect(select).toHaveCount(0);
+            await expect(change).toHaveCount(0);
+            await expect(page.getByText('Выполнен', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+          } else {
+            await expect(select).toHaveValue(status);
+            await expect(change).toBeDisabled();
+          }
         };
         const confirmed = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/admin/orders/${order.id}/confirm`);
         await page.getByRole('button', { name: 'Подтвердить', exact: true }).click();
@@ -73,10 +97,21 @@ test('admin status choices match pickup and delivery workflows', async ({ page, 
         await openOrderPane(page, 'Клиент');
         const comments = page.locator('.shift-order form:visible').filter({ has: page.locator('[name=internal_comment]') });
         const internalComment = `Контроль сохранения ${deliveryType} ${width}`;
+        const readOnlyComments = async () => {
+          const section = page.locator('.shift-order section[data-visible]').filter({ has: page.getByRole('heading', { name: 'Комментарии', exact: true }) });
+          await expect(section).toContainText(internalComment);
+          await expect(section.locator('textarea, button, input')).toHaveCount(0);
+        };
         await expect(comments.locator('[name=internal_comment]')).toBeEditable();
         await comments.locator('[name=internal_comment]').fill(internalComment);
         const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/admin/orders/${order.id}`);
-        await comments.getByRole('button', { name: 'Сохранить', exact: true }).click();
+        const save = comments.getByRole('button', { name: 'Сохранить', exact: true });
+        await expect(save).toBeEnabled();
+        const bounds = await save.boundingBox();
+        expect(bounds).toBeTruthy();
+        expect(bounds!.x).toBeGreaterThanOrEqual(0);
+        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+        await save.click();
         expect((await saved).status()).toBe(200);
         await expect(comments.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
         await expect(page.getByText('Комментарии сохранены.', { exact: true })).toHaveCount(0);
@@ -89,8 +124,7 @@ test('admin status choices match pickup and delivery workflows', async ({ page, 
         } else {
           await update('delivering');
           await openOrderPane(page, 'Клиент');
-          await expect(comments.locator('[name=internal_comment]')).toHaveJSProperty('readOnly', true);
-          await expect(comments.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+          await readOnlyComments();
           await openOrderPane(page, 'Статус');
           await update('delivered');
         }
@@ -98,7 +132,8 @@ test('admin status choices match pickup and delivery workflows', async ({ page, 
         await page.waitForLoadState('networkidle');
         await page.reload();
         await openOrderPane(page, 'Статус');
-        await expect(select).toHaveValue(deliveryType === 'pickup' ? 'completed' : 'delivered');
+        if (deliveryType === 'pickup') await expect(select).toHaveCount(0);
+        else await expect(select).toHaveValue('delivered');
         await expect(page.getByText('Оплачен', { exact: true }).filter({ visible: true })).toBeVisible();
         const stored = await (await page.request.get(`/api/admin/orders/${order.id}`, { headers })).json();
         expect(stored.delivery_type).toBe(deliveryType);
@@ -106,10 +141,7 @@ test('admin status choices match pickup and delivery workflows', async ({ page, 
         expect(stored.payment_status).toBe('paid');
         expect(stored.internal_comment).toBe(internalComment);
         await openOrderPane(page, 'Клиент');
-        await expect(comments.locator('[name=internal_comment]')).toHaveValue(internalComment);
-        await expect(comments.locator('[name=internal_comment]')).toHaveJSProperty('readOnly', true);
-        await expect(comments.locator('[name=comment]')).toHaveJSProperty('readOnly', true);
-        await expect(comments.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+        await readOnlyComments();
         await page.evaluate(() => window.scrollTo(0, 0));
         await expect(page.getByRole('heading', { name: order.order_number, exact: true })).toBeInViewport({ ratio: 1 });
         await page.screenshot({ path: testInfo.outputPath(`receiving-${deliveryType}-${width}.png`), fullPage: true });
@@ -121,9 +153,10 @@ test('admin status choices match pickup and delivery workflows', async ({ page, 
     activeOrderId = undefined;
     await page.waitForLoadState('networkidle');
     await page.reload();
-    const closedComments = page.locator('.shift-order form:visible').filter({ has: page.locator('[name=internal_comment]') });
-    await expect(closedComments.locator('[name=internal_comment]')).toHaveJSProperty('readOnly', true);
-    await expect(closedComments.getByRole('button', { name: 'Сохранить', exact: true })).toBeDisabled();
+    await expect(page.getByRole('region', { name: 'Причина отмены' })).toContainText('Проверка закрытых комментариев');
+    await openOrderPane(page, 'Клиент');
+    await expect(page.locator('.shift-order [name=internal_comment]')).toHaveCount(0);
+    await expect(page.getByRole('main').getByText('Комментариев нет', { exact: true })).toBeVisible();
     expect(consoleErrors.errors).toEqual([]);
   } finally {
     if (activeOrderId !== undefined) await page.request.post(`/api/admin/orders/${activeOrderId}/cancel`, { headers, data: { reason: 'Order controls cleanup' } });

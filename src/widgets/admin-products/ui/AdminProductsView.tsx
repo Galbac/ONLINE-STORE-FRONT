@@ -1,5 +1,6 @@
 "use client";
 
+import { adminExportUrl } from "@/shared/lib/admin-export";
 import { ViewPeriodFilter } from "./ViewPeriodFilter";
 import { AdminProductViews } from "@/features/admin-product-views";
 import { AdminDeleteRowButton } from "@/features/admin-delete-row";
@@ -24,6 +25,7 @@ export interface AdminProductFilters {
   sort: string;
   category_id: string;
   in_stock: string;
+  low_stock: string;
   is_active: string;
   is_available: string;
   limit: string;
@@ -50,17 +52,16 @@ export const AdminProductsView = ({
   products,
 }: AdminProductsViewProps) => {
   return (
-    <div className="space-y-3 md:space-y-6">
-      <section className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold text-text-primary sm:text-3xl">Товары <small className="shift-count md:hidden">{products.total}</small></h1>
-          <p className="text-text-secondary mt-2 hidden md:block">
-            Каталог, остатки, доступность и статусы синхронизации.
-          </p>
+    <div className="shift-list space-y-3 md:space-y-4">
+      <section className="shift-list-head flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-bold sm:text-3xl">Товары</h1>
+          <small role="status" className="shift-count" aria-label={`Найдено товаров ${products.total}`}>{products.total.toLocaleString("ru-RU")}</small>
         </div>
         <div className="flex items-center gap-3">
           <a aria-label="Экспорт остатков в CSV"
-            href="/api/admin/products/export"
+            href={adminExportUrl("products", filters)}
+            title="До 5 000 товаров по текущим фильтрам"
             target="_blank"
             download
             className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 shadow-xs hover:bg-slate-50 transition active:scale-95"
@@ -78,33 +79,13 @@ export const AdminProductsView = ({
         </div>
       </section>
 
-      <section className="hidden grid-cols-3 gap-2 md:grid md:gap-4">
-        <SummaryCard label="Всего найдено" value={products.total.toLocaleString("ru-RU")} />
-        <SummaryCard
-          label={filters.category_id ? "Низкий остаток в категории" : "Низкий остаток по каталогу"}
-          value={lowStock.total.toLocaleString("ru-RU")}
-        />
-        <SummaryCard label="Всего категорий" value={categories.length.toLocaleString("ru-RU")} />
-      </section>
-
       <ProductsFilters categories={categories} filters={filters} />
 
-      {lowStock.total > 0 && <a href="#replenish" className="flex min-h-11 items-center justify-between rounded-2xl bg-white px-4 text-sm font-semibold md:hidden">
-        Мало на складе · {lowStock.total}<ChevronRight size={17} />
+      {lowStock.total > 0 && !filters.low_stock && <a href="#replenish" className="flex min-h-11 items-center justify-between rounded-2xl bg-amber-50 px-4 text-sm font-semibold text-amber-900">
+        {filters.category_id ? "К пополнению в категории" : "К пополнению в каталоге"} · {lowStock.total}<ChevronRight size={17} />
       </a>}
       <section className="border-border bg-bg-primary overflow-hidden rounded-lg border shadow-soft">
-        <div className="border-border hidden flex-wrap items-center justify-between gap-3 border-b p-4 md:flex">
-          <div>
-            <h2 className="font-bold text-text-primary">Список товаров</h2>
-            <p className="text-text-secondary mt-1 text-sm">
-              Страница {products.page} из {products.pages || 1}
-            </p>
-          </div>
-          <span className="text-text-secondary text-sm font-bold">
-            {products.items.length} из {products.total}
-          </span>
-        </div>
-
+        <h2 className="sr-only">Список товаров</h2>
         {products.items.length > 0 ? (
           <>
           <ul className="divide-y divide-border md:hidden">
@@ -175,6 +156,7 @@ export const AdminProductsView = ({
       {lowStock.items.length > 0 ? (
         <section id="replenish" className="border-border bg-bg-primary rounded-lg border p-5 shadow-soft">
           <h2 className="text-xl font-bold text-text-primary">Требуют пополнения</h2>
+          <p className="text-text-secondary text-sm">Активные товары, которые закончились или достигли порога пополнения по каталогу.</p>
           <p className="mt-1 text-sm text-text-secondary">
             {filters.category_id ? "По выбранной категории" : "По всему каталогу"}, без учёта поиска и других фильтров.
             {" "}Показано {lowStock.items.length} из {lowStock.total}.
@@ -212,15 +194,6 @@ export const AdminProductsView = ({
   );
 };
 
-const SummaryCard = ({ label, value }: { label: string; value: string }) => {
-  return (
-    <article className="border-border bg-bg-primary shadow-soft flex min-w-0 flex-col justify-between rounded-lg border p-2 md:p-5">
-      <p className="text-text-secondary text-xs [overflow-wrap:anywhere] md:text-sm">{label}</p>
-      <p className="text-text-primary mt-1 text-lg font-bold [overflow-wrap:anywhere] md:mt-2 md:text-2xl">{value}</p>
-    </article>
-  );
-};
-
 const ProductsFilters = ({
   categories,
   filters,
@@ -229,13 +202,15 @@ const ProductsFilters = ({
   filters: AdminProductFilters;
 }) => {
   return (
-    <AdminAutoFiltersForm shortcuts={[
+    <AdminAutoFiltersForm compact shortcuts={[
+      { field: "is_active", value: "true", label: "Активные" },
+      { field: "low_stock", value: "true", label: "К пополнению" },
       { field: "in_stock", value: "false", label: "Закончились" },
       { field: "has_image", value: "false", label: "Без фото" },
       { field: "is_active", value: "false", label: "Скрытые" },
     ]} mobileFilters={filters} action={ROUTES.ADMIN_PRODUCTS} resetHref={ROUTES.ADMIN_PRODUCTS}>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
-        <label className="xl:col-span-2">
+      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <label className="md:col-span-full">
           <span className="mb-2 block text-sm font-bold">Поиск</span>
           <span className="border-border focus-within:border-accent-primary flex h-11 items-center gap-2 rounded-lg border px-3 transition">
             <Search className="text-text-muted shrink-0" size={18} />
@@ -243,6 +218,7 @@ const ProductsFilters = ({
               className="placeholder:text-text-muted min-w-0 flex-1 bg-transparent text-sm outline-none"
               defaultValue={filters.q}
               name="q"
+              aria-label="Поиск товаров"
               placeholder="Название, артикул, штрихкод"
               type="search"
             />
@@ -276,6 +252,11 @@ const ProductsFilters = ({
           <option value="false">Нет остатка</option>
         </FilterSelect>
 
+        <FilterSelect defaultValue={filters.low_stock} label="Пополнение" name="low_stock">
+          <option value="">Все</option>
+          <option value="true">На пороге или ниже</option>
+          <option value="false">Выше порога</option>
+        </FilterSelect>
         <FilterSelect defaultValue={filters.sync_status} label="Синхронизация 1С" name="sync_status">
           <option value="">Все</option>
           <option value="synced">Синхронизирован</option>
@@ -297,6 +278,9 @@ const ProductsFilters = ({
         </FilterSelect>
         <FilterSelect defaultValue={filters.sort} label="Сортировка" name="sort">
           <option value="">Сначала новые</option>
+          <option value="name_asc">По названию</option>
+          <option value="price_asc">Сначала дешевле</option>
+          <option value="stock_asc">Сначала меньше остаток</option>
           <option value="views_desc">Сначала больше просмотров</option>
           <option value="views_asc">Сначала меньше просмотров</option>
         </FilterSelect>

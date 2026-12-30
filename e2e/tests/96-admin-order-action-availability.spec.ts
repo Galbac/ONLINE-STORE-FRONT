@@ -1,4 +1,4 @@
-import { openOrderPane, openOrderCancellation } from '../helpers/admin-section';
+import { confirmOrderCancellation, openOrderPane, openOrderCancellation } from '../helpers/admin-section';
 import { test, expect } from '../helpers/test-base';
 
 test.use({ serviceWorkers: 'block' });
@@ -59,9 +59,21 @@ test('admin order controls follow actual transitions and prevent repeated termin
         await expect(change).toBeEnabled();
         const response = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/admin/orders/${order.id}/status`);
         await change.click();
+        if (status === 'completed') {
+          const dialog = page.getByRole('dialog');
+          await expect(dialog).toContainText(order.order_number);
+          await expect(dialog).toContainText('Получите от покупателя');
+          await dialog.getByRole('button', { name: 'Подтвердить' }).click();
+        }
         expect((await response).status()).toBe(200);
-        await expect(change).toBeDisabled();
-        await expect(page.locator('.shift-order:visible select[name=status]:visible')).toHaveValue(status);
+        if (status === 'completed') {
+          await expect(change).toHaveCount(0);
+          await expect(page.locator('.shift-order select[name=status]')).toHaveCount(0);
+          await expect(page.getByText('Выполнен', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+        } else {
+          await expect(change).toBeDisabled();
+          await expect(page.locator('.shift-order:visible select[name=status]:visible')).toHaveValue(status);
+        }
       };
       await update('awaiting_confirmation');
       await expect(confirm).toBeEnabled();
@@ -78,7 +90,8 @@ test('admin order controls follow actual transitions and prevent repeated termin
       await expect(confirm).toBeDisabled();
       if (width < 768) await expect(confirm).toBeHidden();
       await expect(page.locator('.shift-order button').filter({ hasText: 'Отменить заказ' })).toHaveCount(0);
-      await expect(change).toBeDisabled();
+      await expect(change).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'История статусов' })).toBeVisible();
       const before = await (await page.request.get(`/api/admin/orders/${order.id}`, { headers })).json();
       const repeated = await page.request.patch(`/api/admin/orders/${order.id}/status`, { headers, data: { status: 'completed' } });
       expect(repeated.status()).toBe(200);
@@ -88,9 +101,15 @@ test('admin order controls follow actual transitions and prevent repeated termin
       await page.screenshot({ path: testInfo.outputPath(`completed-controls-${width}.png`), fullPage: true });
       const cancelled = await createOrder();
       await openOrderCancellation(page);
+      await page.locator('.shift-order details[open] textarea[name=reason]').fill('Нет товара для замены');
       const cancelledResponse = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/admin/orders/${cancelled.id}/cancel`);
       await cancel.click();
+      await confirmOrderCancellation(page);
       expect((await cancelledResponse).status()).toBe(200);
+      const notice = page.getByRole('region', { name: 'Причина отмены' });
+      await expect(notice).toContainText('Магазин отменил заказ');
+      await expect(notice).toContainText('Нет товара для замены');
+      await expect(notice.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-/);
       activeOrderId = undefined;
       await page.waitForLoadState('networkidle');
       await page.reload();
@@ -98,7 +117,12 @@ test('admin order controls follow actual transitions and prevent repeated termin
       await expect(confirm).toBeDisabled();
       if (width < 768) await expect(confirm).toBeHidden();
       await expect(page.locator('.shift-order button').filter({ hasText: 'Отменить заказ' })).toHaveCount(0);
-      await expect(change).toBeDisabled();
+      await expect(change).toHaveCount(0);
+      await expect(page.locator('.shift-order select[name=status]')).toHaveCount(0);
+      await expect(notice).toContainText('Нет товара для замены');
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(notice).toBeInViewport({ ratio: 1 });
+      await expect(page.getByText('Оплата не требуется', { exact: true }).filter({ visible: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`cancelled-controls-${width}.png`), fullPage: true });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       await page.waitForLoadState('networkidle');

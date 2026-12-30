@@ -78,12 +78,21 @@ test('address UI preserves the building and updates warmed admin details after e
       await expect(dialog.getByLabel('Корпус', { exact: true })).toBeVisible();
       await dialog.getByLabel('Корпус', { exact: true }).fill('Б');
       await dialog.getByLabel('Домофон', { exact: true }).fill('51');
+      const photo = dialog.getByRole('img', { name: 'Фото подъезда' });
+      await dialog.locator('input[type="file"]').setInputFiles({
+        name: 'entrance.png', mimeType: 'image/png',
+        buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
+      });
+      await expect(photo).toBeVisible();
       await warm();
       const created = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/profile/addresses');
       await dialog.getByRole('button', { name: 'Добавить адрес', exact: true }).click();
       const response = await created;
       expect(response.status()).toBe(201);
-      const id = (await response.json()).id as number;
+      const saved = await response.json();
+      expect(saved.has_photo).toBe(true);
+      expect(saved).not.toHaveProperty('entrance_photo');
+      const id = saved.id as number;
       owned.push(id);
       await expect(dialog).toHaveCount(0);
       const manage = page.getByRole('button', { name: 'Управлять', exact: true });
@@ -98,11 +107,24 @@ test('address UI preserves the building and updates warmed admin details after e
       await expect(card).toContainText('к. Б');
       await card.getByRole('button', { name: 'Редактировать', exact: true }).click();
       await expect(dialog.getByLabel('Корпус', { exact: true })).toHaveValue('Б');
+      await expect(photo).toHaveCount(0);
+      const read = page.waitForResponse(r => new URL(r.url()).pathname === `/api/profile/addresses/${id}/entrance-photo`);
+      await dialog.getByRole('button', { name: 'Показать фото' }).click();
+      expect((await read).status()).toBe(200);
+      await expect(photo).toBeVisible();
+      await dialog.getByRole('button', { name: 'Удалить фото' }).click();
+      await expect(photo).toHaveCount(0);
+      await dialog.getByRole('button', { name: 'Вернуть фото' }).click();
+      await expect(photo).toBeVisible();
       await dialog.getByLabel('Корпус', { exact: true }).fill('В');
+      await expect(dialog.getByText(/Прежнее фото подъезда/)).toBeVisible();
+      await expect(photo).toHaveCount(0);
       await warm();
       const updated = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/api/profile/addresses/${id}`);
       await dialog.getByRole('button', { name: 'Сохранить изменения', exact: true }).click();
-      expect((await updated).status()).toBe(200);
+      const moved = await updated;
+      expect(moved.status()).toBe(200);
+      expect((await moved.json()).has_photo).toBe(false);
       await expect(dialog).toHaveCount(0);
       await expect(card).toContainText('к. В');
       await verify();

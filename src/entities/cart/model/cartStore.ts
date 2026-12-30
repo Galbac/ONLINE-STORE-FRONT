@@ -23,6 +23,9 @@ export interface CartState {
   summary: CartSummaryResponse;
   freeDeliveryThreshold: number | null;
   isLoading: boolean;
+  readVersion: number;
+  confirmedFreshRead: number;
+  invalidatePendingRead: () => void;
   pendingAction: string | null;
   errorMessage: string | null;
   _hasHydrated: boolean;
@@ -69,11 +72,15 @@ export const useCartStore = create<CartState>()(
     (setState, get) => {
       const set = setState;
       let latestRead = 0;
+      let invalidatedRead = 0;
       return {
       cart: emptyCartResponse,
       summary: emptyCartSummaryResponse,
       freeDeliveryThreshold: null,
       isLoading: false,
+      readVersion: 0,
+      confirmedFreshRead: 0,
+      invalidatePendingRead: () => { invalidatedRead = latestRead; },
       pendingAction: null,
       errorMessage: null,
       _hasHydrated: false,
@@ -103,10 +110,18 @@ export const useCartStore = create<CartState>()(
         const request = ++latestRead;
         const previous = get().cart;
         const isCurrent = () => request === latestRead && storeId === useStoreBranch.getState().selectedStore?.id;
-        set({ isLoading: true, errorMessage: null });
+        set({ isLoading: true, errorMessage: null, readVersion: request });
         try {
           const cart = await cartApi.get(undefined, storeId, fresh);
-          if (isCurrent() && previous === get().cart) get().setCart(cart);
+          if (isCurrent() && previous === get().cart) {
+            // Keep checkout locked across a live change without publishing an outdated quote.
+            if (request === invalidatedRead && !get().pendingAction) {
+              await get().fetchCart(true);
+              return;
+            }
+            if (fresh) set({ confirmedFreshRead: request });
+            get().setCart(cart);
+          }
         } catch {
           // A background refresh must preserve the last confirmed cart.
         } finally {

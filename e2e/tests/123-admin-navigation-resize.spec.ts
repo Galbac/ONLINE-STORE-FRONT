@@ -38,6 +38,18 @@ for (const action of ['resize', 'current page link'] as const) {
       await expect(drawer).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      if (action === 'resize') {
+        // A cold load at this breakpoint previously hid both the drawer and the settings in WebKit.
+        for (const width of [1024, 1029]) {
+          await page.setViewportSize({ width, height: 960 });
+          await page.goto('/admin/settings');
+          await expect(page.locator('#admin-navigation-panel')).toBeInViewport();
+          await expect(trigger).toBeHidden();
+          const name = page.getByRole('textbox', { name: 'Название магазина', exact: true });
+          await name.click();
+          await expect(name).toBeFocused();
+        }
+      }
       expect(consoleErrors.errors).toEqual([]);
     } finally {
       await page.close();

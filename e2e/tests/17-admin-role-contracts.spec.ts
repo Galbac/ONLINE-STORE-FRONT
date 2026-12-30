@@ -31,7 +31,9 @@ test('manager sees permitted sections and cannot edit an administrator or select
     const menuButton = page.getByRole('button', { name: 'Открыть меню навигации', exact: true });
     if (await menuButton.isVisible()) await menuButton.click();
     const navigation = page.getByRole('navigation', { name: 'Разделы админки' });
-    await expect(navigation.getByRole('link', { name: 'Поддержка', exact: true })).toBeVisible();
+    const support = navigation.getByRole('link', { name: /^Поддержка(?: Новых обращений [\d\s]+)?$/ });
+    await expect(support).toBeVisible();
+    await expect(support).toHaveAttribute('href', '/admin/feedback');
     await expect(navigation.getByRole('link', { name: 'Отзывы', exact: true })).toBeVisible();
     await expect(navigation.getByRole('link', { name: '1С Синхронизация', exact: true })).toBeVisible();
     await expect(navigation.getByRole('link', { name: 'Настройки', exact: true })).toHaveCount(0);

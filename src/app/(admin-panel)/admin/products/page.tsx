@@ -88,9 +88,10 @@ const getFilters = (
     views_to: to >= from ? to : "",
     has_views: hasViews === "true" || hasViews === "false" ? hasViews : "",
     has_image: hasImage === "true" || hasImage === "false" ? hasImage : "",
-    sort: sort === "views_desc" || sort === "views_asc" ? sort : "",
+    sort: ["views_desc", "views_asc", "name_asc", "stock_asc", "price_asc"].includes(sort) ? sort : "",
     category_id: getSearchParam(searchParams.category_id),
     in_stock: getSearchParam(searchParams.in_stock),
+    low_stock: getSearchParam(searchParams.low_stock),
     is_active: getSearchParam(searchParams.is_active),
     is_available: getSearchParam(searchParams.is_available),
     limit: String(toPageSize(searchParams.limit)),
@@ -117,6 +118,7 @@ const getProductListParams = (filters: AdminProductFilters): AdminProductListPar
     params.category_id = filters.category_id;
   }
 
+  if (filters.low_stock) params.low_stock = filters.low_stock;
   if (filters.in_stock) {
     params.in_stock = filters.in_stock;
   }

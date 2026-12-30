@@ -1,3 +1,4 @@
+import { decimalInputProps } from "@/shared/lib/decimal-input";
 import { labelFields, nutrients, type FoodInfo } from "@/shared/lib/food-info";
 
 const inputStyle = "mt-1 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm";
@@ -34,7 +35,7 @@ export function FoodFields({ info }: { info?: FoodInfo | null }) {
         {(Object.keys(nutrients) as Array<keyof typeof nutrients>).map(key => (
           <label key={key} className="text-sm">
             {nutrients[key]}
-            <input name={"food_" + key} defaultValue={info?.[key] ?? ""} type="number" step="0.01"
+            <input name={"food_" + key} defaultValue={info?.[key] ?? ""} {...decimalInputProps()}
               min="0" max={key === "kcal" ? 1200 : 100} className={inputStyle} />
           </label>
         ))}

@@ -26,6 +26,16 @@ test('product images reject damaged files visibly, recover with real WebP and de
   expect(created.status()).toBe(201);
   const product = await created.json();
   const files = new Set<number>();
+  // A catalog event refreshes the open product, then its stores. Check both before navigating away.
+  const liveUpdate = async (imageCount: number) => {
+    const refreshed = (suffix: string) => page.waitForResponse(response =>
+      response.request().method() === 'GET' && new URL(response.url()).pathname === `/api/admin/products/${product.id}${suffix}`);
+    const [detail, stores] = await Promise.all([refreshed(''), refreshed('/stores')]);
+    expect(detail.status()).toBe(200);
+    expect((await detail.json()).images).toHaveLength(imageCount);
+    expect(stores.status()).toBe(200);
+    expect(await stores.finished()).toBeNull();
+  };
   const getProduct = () => page.request.get(`/api/admin/products/${product.id}`, { headers }).then(response => response.json());
   try {
     for (const width of [390, 768, 1440]) {
@@ -51,9 +61,11 @@ test('product images reject damaged files visibly, recover with real WebP and de
         await expect(form.getByText(invalid.name, { exact: true })).toBeVisible();
         await page.screenshot({ path: testInfo.outputPath(`${width}-${invalid.name}-error.png`), fullPage: true });
       }
+      await expect(page.locator('html')).toHaveAttribute('data-live', '1');
+      await expect(page.locator('#store-availability form')).toBeAttached();
       await input.setInputFiles({ name: 'valid.png', mimeType: 'image/png', buffer: png });
       const upload = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/admin/products/${product.id}/images`);
-      await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
+      await Promise.all([liveUpdate(1), form.getByRole('button', { name: 'Сохранить', exact: true }).click()]);
       const response = await upload;
       expect(response.status()).toBe(201);
       const image = await response.json();
@@ -79,6 +91,12 @@ test('product images reject damaged files visibly, recover with real WebP and de
       const publicProduct = await (await page.request.get(`/api/products/${product.id}`)).json();
       expect(publicProduct.images[0].url).toBe(image.url);
       await previews.locator('..').getByRole('button', { name: 'Удалить', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: /^Удалить фото товара/ });
+      await expect(dialog).toContainText('У товара не останется фотографий');
+      await expect(dialog.getByRole('img', { name: 'Выбранное фото' })).toHaveAttribute('style', /background-image/);
+      await expect(page.locator('html')).toHaveAttribute('data-live', '1');
+      await expect(page.locator('#store-availability form')).toBeAttached();
+      await Promise.all([liveUpdate(0), dialog.getByRole('button', { name: 'Удалить', exact: true }).click()]);
       await expect(previews).toHaveCount(0);
       await expect.poll(async () => (await page.request.get(`/api/uploads/${image.file_id}`, { headers })).status()).toBe(404);
       expect((await getProduct()).images).toHaveLength(0);

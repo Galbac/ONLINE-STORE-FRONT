@@ -14,6 +14,7 @@ export interface AdminUploadFileResponse {
   size: number;
   storage_type: string;
   stored_filename?: string;
+  in_campaign?: boolean;
   url: string;
 }
 

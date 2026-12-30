@@ -21,6 +21,7 @@ export interface AdminUserResponse {
   email: string | null;
   phone: string;
   role: AdminUserRole;
+  assigned_pickup_point_id?: number | null;
   permissions: string[];
 }
 

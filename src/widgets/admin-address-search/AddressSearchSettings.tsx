@@ -128,8 +128,10 @@ export function AddressSearchSettings({ initial, canUpdate }: { initial: Overvie
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-5 pb-8">
+      <div className="shift-list-head">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Поиск адресов</h1>
+      </div>
       <DeliveryTabs />
-      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Поиск адресов</h1>
       <div className="@container">
         <div className="grid gap-5 @2xl:grid-cols-2">
           {sections.map(channel => <ChannelSettings key={channel} channel={channel} route={draft[channel]}

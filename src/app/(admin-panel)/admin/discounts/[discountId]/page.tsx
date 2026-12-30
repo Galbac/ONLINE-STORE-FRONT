@@ -1,8 +1,6 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { adminCategoryApi } from "@/entities/admin-category";
 import { adminDiscountApi } from "@/entities/admin-discount";
-import { adminProductApi } from "@/entities/admin-product";
 import { ROUTES } from "@/shared/config";
 import { DiscountEditor } from "./DiscountEditor";
 
@@ -31,14 +29,10 @@ export default async function Page({ params }: AdminDiscountDetailsRouteProps) {
   }
 
   try {
-    const [discount, productsResponse, categoriesResponse] = await Promise.all([
-      adminDiscountApi.getById(parsedDiscountId, accessToken),
-      adminProductApi.getAll(accessToken),
-      adminCategoryApi.getAll(accessToken),
-    ]);
+    const discount = await adminDiscountApi.getById(parsedDiscountId, accessToken);
 
     return (
-      <DiscountEditor categories={categoriesResponse} discount={discount} products={productsResponse} />
+      <DiscountEditor discount={discount} />
     );
   } catch {
     return (

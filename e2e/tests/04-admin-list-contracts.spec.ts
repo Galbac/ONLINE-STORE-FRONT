@@ -101,26 +101,39 @@ for (const { path, filter, value } of [
         const toggle = page.locator('details:not([open]) > summary:visible').filter({ hasText: 'Редактирование' });
         if (await toggle.isVisible()) await toggle.click();
       };
-      await showEditor();
       const save = page.getByRole('button', { name: 'Сохранить', exact: true });
-      await expect(save).toBeVisible();
-      const box = await save.boundingBox();
-      expect(box).toBeTruthy();
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+      const expectSaveInBounds = async () => {
+        await expect(save).toBeVisible();
+        const box = await save.boundingBox();
+        expect(box).toBeTruthy();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+      };
       if (path === '/admin/orders') {
         const token = (await page.context().cookies()).find(cookie => cookie.name === 'admin_access_token')?.value;
         const detail = await page.request.get(`/api${detailPath}`, { headers: { Authorization: `Bearer ${token}` } });
         expect(detail.status()).toBe(200);
-        const { order_number: number } = await detail.json();
+        const { order_number: number, status } = await detail.json();
         expect(number).toEqual(expect.any(String));
         expect(number.length).toBeGreaterThan(0);
-        for (let reload = 0; reload < 5; reload++) {
-          await page.reload();
+        const editable = ['created', 'pending_payment', 'paid', 'new', 'confirmed', 'awaiting_confirmation', 'assembling', 'assembled', 'ready_for_pickup'].includes(status);
+        const comments = page.locator('.shift-order [name=internal_comment]');
+        for (let attempt = 0; attempt <= 5; attempt++) {
+          if (attempt) await page.reload();
           await showEditor();
-          await expect(save).toBeVisible();
           await expect(page.locator('h1:visible')).toContainText(number);
+          await expect(page.getByRole('heading', { name: 'Комментарии', exact: true })).toBeVisible();
+          if (editable) {
+            await expect(comments).toBeEditable();
+            await expectSaveInBounds();
+          } else {
+            await expect(comments).toHaveCount(0);
+            await expect(save).toHaveCount(0);
+          }
         }
+      } else {
+        await showEditor();
+        await expectSaveInBounds();
       }
     }
     expect(consoleErrors.errors).toEqual([]);

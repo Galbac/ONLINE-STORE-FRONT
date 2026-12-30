@@ -85,6 +85,7 @@ export const ProfileFavoritesView = ({ initialFavorites }: ProfileFavoritesViewP
           <Link
             className="transition-colors hover:text-emerald-700"
             href={ROUTES.HOME}
+            prefetch={false}
           >
             Главная
           </Link>
@@ -260,6 +261,7 @@ const FavoriteItemCard = ({
       {/* Превью товара */}
       <Link
         href={ROUTES.PRODUCT(product.slug)}
+        prefetch={false}
         aria-label={product.name}
         className="mb-3 flex h-40 w-full items-center justify-center overflow-hidden rounded-xl border border-slate-100 bg-slate-50 shadow-2xs"
       >
@@ -289,6 +291,7 @@ const FavoriteItemCard = ({
       {/* Название */}
       <Link
         href={ROUTES.PRODUCT(product.slug)}
+        prefetch={false}
         className="line-clamp-2 min-h-[40px] text-sm font-bold text-slate-900 transition-colors hover:text-emerald-700 leading-snug"
       >
         {product.name}
@@ -455,6 +458,7 @@ const RecommendedSection = ({
 
               <Link
                 href={ROUTES.PRODUCT(product.slug)}
+                prefetch={false}
                 className="mb-3 flex h-36 w-full items-center justify-center overflow-hidden rounded-xl border border-slate-100 bg-slate-50 shadow-2xs"
                 aria-label={`Открыть товар ${product.name}`}
               >
@@ -477,6 +481,7 @@ const RecommendedSection = ({
                 </span>
                 <Link
                   href={ROUTES.PRODUCT(product.slug)}
+                  prefetch={false}
                   className="mt-2 block line-clamp-2 min-h-[38px] text-sm font-bold text-slate-900 transition-colors hover:text-emerald-700 leading-snug"
                 >
                   {product.name}

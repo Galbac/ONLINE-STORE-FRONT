@@ -2,6 +2,7 @@
 
 import { AdminSection } from "@/shared/ui/AdminSection";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
+import { StaffStoreField, storeName, type StaffStores } from "@/features/staff-store";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
@@ -23,15 +24,16 @@ interface AdminStaffDetailsViewProps {
   currentUser: AdminMeResponse;
   initialStaff: AdminStaffDetailResponse;
   roles: AdminRoleResponse[];
+  stores: StaffStores;
 }
 
 type PendingAction = "deactivate" | "delete" | "role" | "update";
 
-export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: AdminStaffDetailsViewProps) => {
+export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles, stores }: AdminStaffDetailsViewProps) => {
   const router = useRouter();
   const [staff, setStaff] = useState(initialStaff);
   useEffect(() => { setStaff(initialStaff); }, [initialStaff]);
-  const changes = useFormChanges(`${staff.id}:${staff.is_active}`);
+  const changes = useFormChanges(`${staff.id}:${staff.is_active}:${staff.assigned_pickup_point_id ?? null}`);
   const roleChanges = useFormChanges(staff.role);
   const [selectedRoleCode, setSelectedRoleCode] = useState<string>(initialStaff.role);
   const [message, setMessage] = useState<string | null>(null);
@@ -71,7 +73,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
     }
   };
 
-  const handleUpdate = (event: FormEvent<HTMLFormElement>) => {
+  const handleUpdate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     const phone = getRequiredFormValue(formData, "phone");
@@ -80,8 +82,19 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
       return;
     }
 
+    const storeId = formData.has("assigned_pickup_point_id")
+      ? Number(formData.get("assigned_pickup_point_id")) || null
+      : staff.assigned_pickup_point_id;
+    const storeChanged = storeId !== (staff.assigned_pickup_point_id ?? null) && storeId !== undefined;
+    if (storeChanged && !await confirmAction(
+      storeId === null
+        ? `Открыть заказы всех магазинов?\nСотрудник ${staff.name} увидит заказы сети в пределах своей роли.`
+        : `Изменить магазин сотрудника?\n${staff.name} · ${storeName(stores, storeId)}. Заказы других магазинов больше не будут доступны.`,
+    )) return false;
+
     return runAction("update", async () => {
       const response = await adminStaffApi.update(staff.id, {
+        ...(storeChanged ? { assigned_pickup_point_id: storeId } : {}),
         email: getNullableFormValue(formData, "email"),
         is_active: formData.get("is_active") === "true",
         name: getRequiredFormValue(formData, "name"),
@@ -89,6 +102,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
       });
 
       setStaff(response);
+      setMessage("Данные сотрудника сохранены.");
     });
   };
 
@@ -131,7 +145,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-wrap items-start justify-between gap-4">
+      <section className="shift-list-head shift-record-head flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link
             className="text-text-secondary hover:text-accent-primary inline-flex items-center gap-2 text-sm font-bold transition"
@@ -159,7 +173,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
       {message ? <Alert tone="success">{message}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
 
-      <section className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4">
+      <section className="shift-facts grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-4">
         <SummaryCard label="Роль" value={currentRole?.name ?? staff.role} />
         <SummaryCard label="Права" value={permissions.length.toLocaleString("ru-RU")} />
         <SummaryCard label="Последний вход" value={formatNullableDate(staff.last_login_at)} />
@@ -172,6 +186,7 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
               <DetailRow label="Имя" value={staff.name} />
               <DetailRow label="Телефон" value={formatPhoneMask(staff.phone)} />
               <DetailRow label="Электронная почта" value={staff.email ?? "-"} />
+              <DetailRow label="Магазин" value={storeName(stores, staff.assigned_pickup_point_id)} />
               <DetailRow label="Роль" value={currentRole?.name ?? staff.role} />
               <DetailRow label="Активность" value={staff.is_active ? "Активен" : "Неактивен"} />
               <DetailRow
@@ -207,6 +222,8 @@ export const AdminStaffDetailsView = ({ currentUser, initialStaff, roles }: Admi
               <fieldset className="space-y-3" disabled={!canUpdate || pendingAction !== null}>
               <Input defaultValue={staff.name} label="Имя" name="name" required />
               <Input defaultValue={staff.phone} label="Телефон" name="phone" required />
+              <StaffStoreField stores={stores} value={staff.assigned_pickup_point_id ?? null}
+                locked={currentUser.id === staff.id || currentUser.assigned_pickup_point_id != null} />
               <Input defaultValue={staff.email ?? ""} label="Электронная почта" name="email" type="email" />
               <label className="block">
                 <span className="mb-2 block text-sm font-bold">Активность</span>

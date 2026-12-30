@@ -79,16 +79,43 @@ for (const finance of [false, true]) {
         const navigation = await page.goto('/admin/dashboard');
         expect(navigation?.status()).toBe(200);
         if (!finance) {
-          await expect(page.getByRole('heading', { name: width < 1024 ? 'Моя смена' : 'Обзор магазина', exact: true })).toBeVisible();
+          await expect(page.getByRole('heading', { name: 'Моя смена', exact: true })).toBeVisible();
           await expect(page.getByText('Выручка', { exact: true })).toHaveCount(0);
           await expect(page.getByText('Средний чек до возвратов', { exact: true })).toHaveCount(0);
           await expect(page.getByRole('button', { name: 'Аналитика и отчёты' })).toHaveCount(0);
-          if (width >= 1024) await expect(page.getByRole('main').getByText('Общая сводка. Финансовая аналитика недоступна для вашей роли.', { exact: true })).toBeVisible();
+          await expect(page.getByText(/Продажи сегодня/)).toHaveCount(0);
           if (actor.role === 'content_manager' && width >= 1024) {
             await expect(page.getByText('Контент-менеджер', { exact: true }).filter({ visible: true })).toBeVisible();
           }
           const stock = page.locator('main a').filter({ has: page.getByText('Активных товаров', { exact: true }) });
-          await expect(stock).toContainText(Number(body.products.total_active).toLocaleString('ru-RU'));
+          if (actor.role === 'content_manager') {
+            await expect(stock).toContainText(Number(body.products.total_active).toLocaleString('ru-RU'));
+            await expect(stock).toHaveAttribute('href', '/admin/products?is_active=true');
+            await expect(page.locator('main a[href^="/admin/orders"]')).toHaveCount(0);
+            await expect(page.getByRole('heading', { name: 'Работа с каталогом' })).toBeVisible();
+            await expect(page.locator('main a[href="/admin/categories"]')).toBeVisible();
+            await expect(page.locator('main a[href="/admin/uploads"]')).toBeVisible();
+            await expect(page.getByRole('heading', { name: /^Малый остаток/ })).toBeVisible();
+          } else {
+            await expect(page.locator('main a[href^="/admin/products"]')).toHaveCount(0);
+            const picking = actor.role === 'picker';
+            const queue = picking ? 'assembly' : 'courier';
+            const queuePath = '/admin/orders/' + queue;
+            const result = await api.get('/api' + queuePath + (picking ? '' : '/queue') + '?limit=4', { headers });
+            expect(result.status()).toBe(200);
+            const orders = await result.json();
+            expect(body.orders[queue + '_count']).toBe(orders.total);
+            expect(body.orders[picking ? 'courier_count' : 'assembly_count']).toBeNull();
+            await expect(page.getByRole('main').locator('.shift-ticket .shift-amount')).toHaveText(String(orders.total));
+            await expect(page.locator(`main a[href^="${queuePath}?order="]`)).toHaveCount(orders.items.length);
+            for (const order of orders.items) {
+              const link = page.locator(`main a[href="${queuePath}?order=${order.id}"]`);
+              await expect(link).toContainText(order.order_number);
+              if (!picking && order.address?.street) await expect(link).toContainText(order.address.street);
+              if (order.address?.apartment) await expect(link).not.toContainText('кв. ' + order.address.apartment);
+              if (order.customer_phone) await expect(link).not.toContainText(order.customer_phone);
+            }
+          }
           expect(await navigation!.text()).not.toMatch(/today_amount|total_revenue|net_revenue/);
         } else {
           if (width < 1024) await page.getByRole('button', { name: 'Аналитика и отчёты' }).click();

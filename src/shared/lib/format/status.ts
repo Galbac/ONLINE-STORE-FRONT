@@ -111,6 +111,10 @@ export const formatOrderStatus = (status: string | null | undefined): string => 
   return ORDER_STATUS_LABELS[normalized] || status;
 };
 
+export const isCancelledWithoutPayment = (orderStatus?: string | null, paymentStatus?: string | null): boolean =>
+  ["cancelled", "canceled"].includes(orderStatus ?? "") &&
+  ["unpaid", "not_paid", "failed", "cancelled", "canceled"].includes(paymentStatus ?? "");
+
 export const formatPaymentStatus = (status: string | null | undefined): string => {
   if (!status) return "—";
   const normalized = status.trim().toLowerCase();

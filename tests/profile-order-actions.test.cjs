@@ -6,6 +6,21 @@ const vm = require("node:vm");
 const ts = require("typescript");
 const { createCart } = require("./cart-store-fixture.cjs");
 
+const status = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(
+  path.join(__dirname, "../src/shared/lib/format/status.ts"), "utf8"
+), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: status });
+
+test("only cancelled orders without a charge hide the payment requirement", () => {
+  for (const state of ["failed", "unpaid", "not_paid", "cancelled", "canceled"]) {
+    assert.equal(status.isCancelledWithoutPayment("cancelled", state), true);
+    assert.equal(status.isCancelledWithoutPayment("pending_payment", state), false);
+  }
+  for (const state of [null, "paid", "authorized", "pending", "waiting_for_capture", "refund_pending", "partial_refunded", "refunded"]) {
+    assert.equal(status.isCancelledWithoutPayment("cancelled", state), false);
+  }
+});
+
 function fixture(view) {
   const slots = [], effects = [];
   const { useCartStore, useStoreBranch, events } = createCart({});
@@ -39,12 +54,13 @@ function fixture(view) {
     "@/shared/lib/hooks/useLiveReload": { useLiveReload: (_, fn) => { reload = fn; } },
     "@/shared/lib/useModalFocus": { useModalFocus: () => ({ current: null }) },
     "@/shared/lib/pagination": { toPageSize: () => 10 }, "@/shared/ui/pagination": {},
+    "@/shared/ui/action-dialog": { confirmAction: async () => false },
     "@/shared/ui": { getStoredAccessToken: () => "test", Button: "button" },
     "@/shared/config": { ROUTES: {}, cn: () => "" }, "@/shared/ui/select": {},
     "@/shared/api": { extractErrorMessage: err => err.message },
     "@/entities/auth": {}, "@/entities/order": { orderApi, formatRepeatOrderMessage: () => "Готово" },
     "@/entities/cart": { useCartStore }, "@/entities/delivery": { useStoreBranch }, "@/entities/payment": {},
-    "@/shared/lib/format": { ORDER_STATUS_LABELS: {}, formatPaymentMethod: String, toPriceFormat: String },
+    "@/shared/lib/format": { ...status, toPriceFormat: String },
     "@/widgets/order-tracking": { OrderTrackingTimeline: "timeline" },
     "./OrderCourierTips": {}, "./CancelOrderModal": { CancelOrderModal: "dialog" },
   };

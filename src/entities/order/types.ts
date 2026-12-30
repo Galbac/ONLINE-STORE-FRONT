@@ -1,4 +1,5 @@
-import type { CartResponse } from "@/entities/cart";
+import type { RefundSummary } from "@/entities/payment";
+import type { CartItemCreateRequest, CartResponse } from "@/entities/cart";
 
 export interface OrderListParams {
   status?: string | null;
@@ -23,6 +24,7 @@ export interface ProfileOrderListParams {
 }
 
 export interface OrderCreateRequest {
+  expected_items?: CartItemCreateRequest[];
   expected_cart_total?: string;
   expected_delivery_price?: string;
   delivery_type: "delivery" | "pickup";
@@ -83,7 +85,11 @@ export interface OrderPickupPointResponse {
 }
 
 export interface OrderPaymentResponse {
+  can_cancel?: boolean;
+  refunds?: RefundSummary[];
+  provider?: string | null;
   id: number;
+  can_confirm?: boolean;
   amount: string;
   status: string;
   payment_url?: string | null;
@@ -169,6 +175,7 @@ export interface RepeatOrderWarningResponse {
   product_id: number;
   product_name: string;
   reason: string;
+  unit?: string | null;
   requested_quantity?: string | null;
   added_quantity?: string | null;
 }

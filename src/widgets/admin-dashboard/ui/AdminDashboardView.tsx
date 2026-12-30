@@ -1,17 +1,18 @@
 "use client";
 
+import { Thumbnail } from "@/shared/ui/thumbnail/Thumbnail";
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ChevronRight, PackageCheck, Wheat,
-  AlertTriangle,
+  ArrowUpRight, ChevronRight, PackageCheck, PackagePlus, Wheat, type LucideIcon,
   BarChart3,
   Calendar,
   ChevronDown,
   Clock,
   Coins,
   CreditCard,
+  Images,
   Layers,
   MapPin,
   Package,
@@ -53,12 +54,17 @@ import { getStoredAdminAccessToken } from "@/shared/api/adminClient";
 import { getAdminErrorMessage } from "@/shared/api";
 import { OrderStatusBadge } from "@/shared/ui";
 import {
-  PRESET_OPTIONS, formatDashboardQuantity, formatOrderCount, formatReadableDate,
+  PRESET_OPTIONS, calculateDatesForPreset, formatDashboardQuantity, formatOrderCount, formatReadableDate,
   formatSalesTimelineDate, getNewOrdersCount, useDashboardFilters,
 } from "../lib/useDashboardFilters";
 import { DonutChart, type DonutChartItem } from "./DonutChart";
 
 interface AdminDashboardViewProps {
+  canCreateProduct: boolean;
+  canReadCategories?: boolean;
+  canUpload?: boolean;
+  queuePreview?: Awaited<ReturnType<typeof adminOrderApi.getQueuePreview>> | null;
+  canReadUsers: boolean;
   canPick: boolean;
   canDeliver: boolean;
   canReadOrders?: boolean;
@@ -72,7 +78,9 @@ interface AdminDashboardViewProps {
 type TabType = "overview" | "products" | "customers_operations";
 
 export const AdminDashboardView = ({
-  canPick, canDeliver,
+  canCreateProduct, canReadUsers, canPick, canDeliver, queuePreview,
+  canReadCategories = false,
+  canUpload = false,
   canReadOrders = true,
   canReadSales = true,
   dashboard: initialDashboard,
@@ -85,6 +93,9 @@ export const AdminDashboardView = ({
     dashboard: AdminDashboardResponse;
     lowStock: AdminLowStockResponse | null;
   }>();
+  const [updatedQueue, setUpdatedQueue] = useState<typeof queuePreview>();
+  const queue = updatedQueue ?? queuePreview;
+  const queueType = canReadOrders ? null : canPick ? "assembly" : canDeliver ? "courier" : null;
   const [overviewFailed, setOverviewFailed] = useState(false);
   const { dashboard, lowStock } = overview?.source === initialDashboard
     ? overview
@@ -117,9 +128,11 @@ export const AdminDashboardView = ({
     void Promise.all([
       adminDashboardApi.getSummary(token, signal),
       initialLowStock ? adminDashboardApi.getLowStock({ limit: 6, offset: 0 }, token, signal) : null,
-    ]).then(([dashboard, lowStock]) => {
+      queueType ? adminOrderApi.getQueuePreview(queueType, token, signal) : null,
+    ]).then(([dashboard, lowStock, preview]) => {
       if (signal.aborted || token !== getStoredAdminAccessToken()) return;
       setOverview({ source: initialDashboard, dashboard, lowStock });
+      setUpdatedQueue(preview);
       setOverviewFailed(false);
     }).catch(() => {
       if (!signal.aborted && token === getStoredAdminAccessToken()) setOverviewFailed(true);
@@ -128,7 +141,7 @@ export const AdminDashboardView = ({
       abort();
       window.removeEventListener("pagehide", abort);
     };
-  }, [initialDashboard, initialLowStock, reloadIndex]);
+  }, [initialDashboard, initialLowStock, reloadIndex, queueType]);
 
   const overviewWarning = overviewFailed && (
     <div role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -260,34 +273,71 @@ export const AdminDashboardView = ({
     }),
   );
 
+  const day = dashboard.orders.business_date ?? calculateDatesForPreset("today").dateTo;
+  const todayOrders = `${ROUTES.ADMIN_ORDERS}?date_from=${day}&date_to=${day}`;
+  const activeProducts = `${ROUTES.ADMIN_PRODUCTS}?is_active=true`;
+  const replenish = `${ROUTES.ADMIN_PRODUCTS}?low_stock=true&is_active=true`;
+  const hasSales = canReadSales && dashboard.sales;
+  const dailyMetrics = [
+    ...(canReadOrders ? [
+      { label: "Новые заказы", count: dashboard.orders.new_count, href: `${ROUTES.ADMIN_ORDERS}?status=new` },
+      { label: "Заказы сегодня", count: dashboard.orders.today_count, href: todayOrders },
+    ] : []),
+    ...(lowStock ? [
+      { label: "К пополнению", count: lowStock.total, href: replenish },
+      { label: "Активных товаров", count: dashboard.products.total_active, href: activeProducts },
+    ] : []),
+  ];
+
   const shift = (
-    <div className="space-y-5 lg:hidden">
-      <div className="flex items-center justify-between gap-2">
-        <h1>Моя смена</h1>
-        <span className="flex items-center gap-1 font-black text-accent-primary"><Wheat size={21} /> Победа</span>
+    <section className="daily-shift">
+      <div className="shift-ticket">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-2xl font-extrabold tracking-tight">Моя смена</h1>
+          <span className="flex max-w-[55%] items-center gap-1 text-right text-sm font-bold [overflow-wrap:anywhere]">
+            {dashboard.orders.store_id ? (dashboard.orders.store_address ? `№${dashboard.orders.store_id} · ${dashboard.orders.store_address}` : `Магазин №${dashboard.orders.store_id}`) : <><Wheat size={19} /> Победа</>}
+          </span>
+        </div>
+        {hasSales && (
+          <div className="mt-4">
+            <p className="text-sm font-medium">Продажи сегодня · {formatReadableDate(day)}</p>
+            <strong className="shift-amount">{toPriceFormat(hasSales.today_amount)}</strong>
+            <p className="mt-1 text-sm">Оплачено {dashboard.orders.paid_today_count} из {dashboard.orders.today_count} · до возвратов</p>
+          </div>
+        )}
+        {queueType && (
+          <div className="mt-4">
+            <span className="text-sm font-semibold">{canPick ? "В очереди на сборку" : "К доставке и в пути"}</span>
+            <strong className="shift-amount">{queue?.total ?? (canPick ? dashboard.orders.assembly_count : dashboard.orders.courier_count) ?? "—"}</strong>
+          </div>
+        )}
+        <div className="shift-shortcuts">
+          {canReadSales && <button type="button" onClick={() => { setReports(true); window.scrollTo(0, 0); }}>
+            <BarChart3 />Аналитика и отчёты
+          </button>}
+          {canPick && <Link href={ROUTES.ADMIN_ORDERS_ASSEMBLY} prefetch={false}><PackageCheck />{queueType ? "Открыть очередь сборки" : "Собрать заказ"}
+            {!queueType && dashboard.orders.assembly_count != null && <b>{dashboard.orders.assembly_count}</b>}</Link>}
+          {canDeliver && <Link href={ROUTES.ADMIN_ORDERS_COURIER} prefetch={false}><Truck />Маршрутный лист
+            {!queueType && dashboard.orders.courier_count != null && <b>{dashboard.orders.courier_count}</b>}</Link>}
+          {canCreateProduct && lowStock && <Link href={ROUTES.ADMIN_PRODUCT_CREATE} prefetch={false}><PackagePlus />Новый товар</Link>}
+        </div>
       </div>
-      {canReadOrders && (
-        <Link className="shift-ticket" href={ROUTES.ADMIN_ORDERS} prefetch={false}>
-          <div className="flex items-center justify-between">
-            <span>Заказы сегодня</span><ChevronRight size={22} />
-          </div>
-          <strong className="block py-2 text-4xl">{dashboard.orders.today_count}</strong>
-          <div className="flex flex-wrap justify-between gap-2 border-t border-dashed border-white/40 pt-3 text-sm">
-            <span>Оплачено заказов · {dashboard.orders.paid_today_count}</span>
-            {canReadSales && dashboard.sales && <b>{toPriceFormat(dashboard.sales.today_amount)}</b>}
-          </div>
-        </Link>
+      {dailyMetrics.length > 0 && (
+        <div className="shift-metrics">
+          {dailyMetrics.map(metric => (
+            <Link key={metric.href} href={metric.href} prefetch={false}>
+              <span>{metric.label}</span>
+              {dashboard.orders.store_id && (metric.href === activeProducts || metric.href === replenish) ? (
+                <span className="mt-1 text-xs font-medium">По всей сети</span>
+              ) : null}
+              <b>{metric.count.toLocaleString("ru-RU")}</b>
+              <ArrowUpRight aria-hidden size={18} />
+            </Link>
+          ))}
+        </div>
       )}
-      <div className="shift-links">
-        {canReadOrders && <Link href={ROUTES.ADMIN_ORDERS + "?status=new"}><BellRing />Новые заказы <b>{dashboard.orders.new_count}</b><ChevronRight /></Link>}
-        {canPick && <Link href={ROUTES.ADMIN_ORDERS_ASSEMBLY}><PackageCheck />Собрать заказ<ChevronRight /></Link>}
-        {canDeliver && <Link href={ROUTES.ADMIN_ORDERS_COURIER}><Truck />Маршрутный лист<ChevronRight /></Link>}
-        {lowStock && <Link href={lowStock.items.length ? ROUTES.ADMIN_PRODUCTS + "#replenish" : ROUTES.ADMIN_PRODUCTS}><PackageX />Мало на складе<b>{lowStock.total}</b><ChevronRight /></Link>}
-        {lowStock && !canReadOrders && <Link href={ROUTES.ADMIN_PRODUCTS}><Package />Активные товары<b>{dashboard.products.total_active}</b><ChevronRight /></Link>}
-        {canReadSales && <button type="button" onClick={() => { setReports(true); window.scrollTo(0, 0); }}><BarChart3 />Аналитика и отчёты<ChevronRight /></button>}
-      </div>
       {canReadOrders && dashboard.recent_orders.length > 0 && (
-        <section>
+        <section className="mt-4 lg:hidden">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-lg font-bold">Последние заказы</h2>
             <Link className="p-2 font-semibold text-accent-primary" href={ROUTES.ADMIN_ORDERS}>Все</Link>
@@ -305,24 +355,65 @@ export const AdminDashboardView = ({
           </div>
         </section>
       )}
-    </div>
+    </section>
   );
 
   if (!canReadSales) {
+    const queuePath = canPick ? ROUTES.ADMIN_ORDERS_ASSEMBLY : ROUTES.ADMIN_ORDERS_COURIER;
     return (
       <>
-      {overviewWarning}
-      {shift}
-      <div className="hidden space-y-6 lg:block">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Обзор магазина</h1>
-          <p className="mt-2 text-sm text-slate-600">Общая сводка. Финансовая аналитика недоступна для вашей роли.</p>
-        </section>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <KpiCard icon={Package} href="/admin/products?is_active=true" label="Активных товаров" value={dashboard.products.total_active.toLocaleString("ru-RU")} subLabel="Товары в каталоге сейчас" gradient="from-emerald-500/10 to-teal-500/10 border-emerald-200" iconColor="bg-emerald-600 text-white" />
-          <KpiCard icon={PackageX} href="/admin/products" label="Мало на складе" value={dashboard.products.low_stock_count.toLocaleString("ru-RU")} subLabel="Остатки ниже установленного порога" gradient="from-amber-500/10 to-orange-500/10 border-amber-200" iconColor="bg-amber-600 text-white" />
-        </div>
-      </div>
+        {overviewWarning}
+        {shift}
+        {!queueType && lowStock && (
+          <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
+            <section className="min-w-0 rounded-3xl border border-border bg-bg-primary p-4 sm:p-5">
+              <h2 className="mb-2 text-lg font-bold">Работа с каталогом</h2>
+              {[
+                { href: ROUTES.ADMIN_PRODUCTS, label: "Товары", detail: "Поиск по названию или артикулу", icon: Package },
+                ...(canReadCategories ? [{ href: ROUTES.ADMIN_CATEGORIES, label: "Категории", detail: "Названия, обложки и порядок на витрине", icon: Layers }] : []),
+                ...(canUpload ? [{ href: ROUTES.ADMIN_UPLOADS, label: "Медиатека", detail: "Фотографии и файлы", icon: Images }] : []),
+              ].map(({ href, label, detail, icon: Icon }) => (
+                <Link href={href} key={href} prefetch={false} className="flex items-center gap-3 border-b border-border py-3 last:border-none hover:text-accent-primary">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-accent-light text-accent-primary">
+                    <Icon size={21} aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <strong className="block">{label}</strong>
+                    <span className="text-sm text-text-secondary">{detail}</span>
+                  </span>
+                  <ChevronRight size={17} aria-hidden className="shrink-0 text-text-secondary" />
+                </Link>
+              ))}
+            </section>
+            <LowStockWidget lowStock={lowStock} />
+          </div>
+        )}
+        {queueType && (
+          <section className="mt-5">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-lg font-bold">Ближайшие задачи</h2>
+              <Link href={queuePath} className="inline-flex min-h-11 items-center font-semibold text-accent-primary">Все <ChevronRight size={18} /></Link>
+            </div>
+            {!queue ? <button type="button" className="min-h-11 font-semibold text-accent-primary" onClick={reload}>Загрузить заказы</button>
+              : !queue.items.length ? <p className="rounded-2xl bg-white p-5 text-text-secondary">Сейчас очередь пуста. Новые заказы появятся здесь.</p>
+              : <div className="divide-y divide-border rounded-2xl bg-white px-4">
+                {queue.items.map(order => (
+                  <Link className="flex items-center gap-3 py-4 hover:text-accent-primary" prefetch={false}
+                    key={order.id} href={`${queuePath}?order=${order.id}`}>
+                    <span className="min-w-0 flex-1">
+                      <strong className="block [overflow-wrap:anywhere]">{order.order_number}</strong>
+                      {order.destination && <span className="mt-1 block text-sm font-semibold [overflow-wrap:anywhere]">{order.destination}</span>}
+                      <span className="text-sm text-text-secondary">
+                        {[order.delivery_type === "pickup" ? "Самовывоз" : "Доставка", order.delivery_date && formatReadableDate(order.delivery_date),
+                          order.delivery_time_slot_label].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                    <OrderStatusBadge status={order.status} /><ChevronRight className="shrink-0" size={17} />
+                  </Link>
+                ))}
+              </div>}
+          </section>
+        )}
       </>
     );
   }
@@ -330,23 +421,15 @@ export const AdminDashboardView = ({
   return (
     <>
     {overviewWarning}
-    {!reports && shift}
+    <div className={reports ? "hidden lg:block" : undefined}>{shift}</div>
     <div className={reports ? "space-y-6" : "hidden space-y-6 lg:block"}>
       <button type="button" className="flex h-11 items-center gap-1 font-bold text-accent-primary lg:hidden"
         onClick={() => { setReports(false); window.scrollTo(0, 0); }}>
         <ChevronRight className="rotate-180" /> Моя смена
       </button>
       {/* Header & Unified Date Filter Bar */}
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="flex items-center gap-2.5 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
-            <BarChart3 className="size-7 text-emerald-600 sm:size-8" />
-            Аналитическая панель
-          </h1>
-          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-            Сводка выручки, воронка статусов, каналы оплат и складские остатки.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 lg:mt-7">
+        <h2 className="text-2xl font-extrabold tracking-tight">Аналитика</h2>
 
         {/* Unified Filter Preset Buttons + Custom Date Picker */}
         <div className="flex flex-wrap items-center gap-2">
@@ -465,18 +548,18 @@ export const AdminDashboardView = ({
         <p>{loadError}</p>
         <button type="button" disabled={isLoading} onClick={() => setReloadIndex((value) => value + 1)} className="min-h-11 rounded-lg border border-rose-200 px-3 font-semibold disabled:opacity-50">Повторить загрузку</button>
       </div> : null}
-      <div>
+      <div className="!mt-2 lg:!-mb-1">
         <button
           type="button"
           aria-controls="dashboard-calculation"
           aria-expanded={showCalculation}
           onClick={() => setShowCalculation((open) => !open)}
-          className="flex min-h-11 w-full items-center justify-between gap-2 text-sm font-semibold text-emerald-800 md:hidden"
+          className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 text-sm font-semibold text-accent-primary lg:min-h-7 lg:w-auto"
         >
           Как считаются показатели
           <ChevronDown aria-hidden size={18} className={showCalculation ? "rotate-180" : undefined} />
         </button>
-        <p id="dashboard-calculation" className={`text-xs leading-relaxed text-slate-500 ${showCalculation ? "" : "max-md:hidden"}`}>
+        <p id="dashboard-calculation" hidden={!showCalculation} className="mt-1 max-w-prose text-sm leading-relaxed text-text-secondary">
           Период определяется датой создания заказа. Выручка учитывает все успешные возвраты по этим заказам.
           Средний чек и способы оплаты показаны до возвратов.
           Продажи товаров и продажи по зонам учитывают оплаченные заказы до возвратов, кроме отменённых.
@@ -520,39 +603,31 @@ export const AdminDashboardView = ({
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               icon={Wallet}
-              href={`/admin/orders?date_from=${analytics.date_from}&date_to=${analytics.date_to}`} label="Выручка"
+              href={canReadOrders ? `/admin/orders?date_from=${analytics.date_from}&date_to=${analytics.date_to}` : undefined} label="Выручка"
               value={toPriceFormat(fin?.net_revenue ?? revenue)}
               subLabel={`Оплаты до возвратов: ${toPriceFormat(fin?.total_revenue ?? revenue)} • Возвраты: ${toPriceFormat(fin?.refunds_amount ?? 0)}`}
-              gradient="from-emerald-500/10 to-teal-500/10 border-emerald-200"
-              iconColor="bg-emerald-600 text-white"
             />
             <KpiCard
               icon={ShoppingBasket}
-              href={`/admin/orders?date_from=${analytics.date_from}&date_to=${analytics.date_to}`} label="Средний чек до возвратов"
+              href={canReadOrders ? `/admin/orders?date_from=${analytics.date_from}&date_to=${analytics.date_to}` : undefined} label="Средний чек до возвратов"
               value={toPriceFormat(aov)}
               subLabel={`Оплаченных заказов: ${fin?.paid_orders_count ?? 0} • Курьер: ${toPriceFormat(fin?.aov_delivery ?? aov)} • ПВЗ: ${toPriceFormat(fin?.aov_pickup ?? aov)}`}
-              gradient="from-blue-500/10 to-cyan-500/10 border-blue-200"
-              iconColor="bg-blue-600 text-white"
             />
             <KpiCard
               icon={Users}
-              href="/admin/users" label="Клиентская база сейчас"
+              href={canReadUsers ? ROUTES.ADMIN_USERS : undefined} label="Клиентская база сейчас"
               value={(analytics?.customers.total_customers ?? dashboard.users.total).toLocaleString(
                 "ru-RU",
               )}
-              subLabel={`Новых за период: ${analytics?.customers.new_customers ?? 0} • Повторных: ${analytics?.customers.repeat_customers ?? 0}`}
-              gradient="from-purple-500/10 to-indigo-500/10 border-purple-200"
-              iconColor="bg-purple-600 text-white"
+              subLabel={`Регистраций за период: ${analytics?.customers.new_customers ?? 0} • Повторных: ${analytics?.customers.repeat_customers ?? 0}`}
             />
             <KpiCard
               icon={PackageX}
-              href="/admin/products?in_stock=false" label="Нет в наличии сейчас"
+              href={lowStock && !dashboard.orders.store_id ? ROUTES.ADMIN_PRODUCTS + "?in_stock=false" : undefined} label="Нет в наличии сейчас"
               value={(analytics?.inventory.out_of_stock_count ?? 0).toLocaleString("ru-RU")}
               subLabel={analytics.inventory.estimated_lost_revenue != null
                 ? `Упущенная выручка: ${toPriceFormat(analytics.inventory.estimated_lost_revenue)}`
                 : `Всего товаров с учётом скрытых: ${analytics.inventory.total_products.toLocaleString("ru-RU")}`}
-              gradient="from-amber-500/10 to-orange-500/10 border-amber-200"
-              iconColor="bg-amber-600 text-white"
             />
           </div>
 
@@ -721,40 +796,30 @@ export const AdminDashboardView = ({
 /* Sub-components */
 
 function KpiCard({
-  icon: Icon, href,
-  label,
-  value,
-  subLabel,
-  gradient,
-  iconColor,
+  icon: Icon, href, label, value, subLabel,
 }: {
-  icon: any; href: string;
+  icon: LucideIcon;
+  href: string | undefined;
   label: string;
   value: string;
   subLabel: string;
-  gradient: string;
-  iconColor: string;
 }) {
-  return (
-    <Link href={href}
-      className={`rounded-2xl border bg-gradient-to-br ${gradient} p-5 shadow-xs transition-all hover:shadow-md`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-bold tracking-wider text-slate-500 uppercase">{label}</p>
-          <p className="mt-2 truncate text-2xl font-black text-slate-900">{value}</p>
-        </div>
-        <span
-          className={`grid size-11 shrink-0 place-items-center rounded-2xl ${iconColor} shadow-sm`}
-        >
-          <Icon size={20} />
-        </span>
+  const content = (
+    <>
+      <div className="flex items-center gap-2 text-sm font-semibold text-text-secondary">
+        <Icon size={18} aria-hidden className="shrink-0 text-accent-primary" />
+        <p>{label}</p>
       </div>
-      <p className="mt-3 break-words border-t border-slate-200/50 pt-3 text-xs font-medium leading-relaxed text-slate-500">
-        {subLabel}
-      </p>
-    </Link>
+      <p className="mt-2 text-2xl font-extrabold tracking-tight tabular-nums [overflow-wrap:anywhere]">{value}</p>
+      <p className="mt-2 text-xs leading-relaxed text-text-muted">{subLabel}</p>
+    </>
   );
+  const card = "block min-w-0 rounded-2xl border border-border bg-white p-4";
+  return href ? (
+    <Link href={href} prefetch={false} className={`${card} transition-colors hover:border-accent-primary`}>
+      {content}
+    </Link>
+  ) : <div className={card}>{content}</div>;
 }
 
 function SalesTimelineChart({
@@ -1291,33 +1356,36 @@ function RecentOrdersWidget({
 
 function LowStockWidget({ lowStock }: { lowStock: AdminLowStockResponse }) {
   return (
-    <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs">
-      <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-3">
-        <h2 className="flex items-center gap-2 text-base font-black text-slate-900">
-          <AlertTriangle size={16} className="text-amber-500" />
-          <span>Малый остаток</span>
-          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700">
+    <section className="min-w-0 rounded-3xl border border-border bg-bg-primary p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 border-b border-border pb-2">
+        <h2 className="flex flex-wrap items-center gap-2 text-base font-bold">
+          Малый остаток
+          <span className="rounded-xl bg-accent-light px-2 py-1 text-xs font-bold text-accent-hover">
             {lowStock.total} шт.
           </span>
         </h2>
         <Link
-          href={ROUTES.ADMIN_PRODUCTS}
-          className="text-xs font-bold text-emerald-600 hover:text-emerald-700"
+          href={ROUTES.ADMIN_PRODUCTS + "?low_stock=true&is_active=true"}
+          className="inline-flex min-h-11 items-center text-sm font-bold text-accent-primary"
         >
-          На склад ➔
+          Все <ChevronRight size={16} aria-hidden />
         </Link>
       </div>
-      <div className="divide-y divide-slate-100">
+      <div className="divide-y divide-border">
         {lowStock.total === 0 && (
-          <p className="py-2 text-sm text-slate-500">Нет активных товаров с остатком на уровне порога или ниже.</p>
+          <p className="py-3 text-sm text-text-secondary">Пополнение пока не требуется</p>
         )}
         {lowStock.items.slice(0, 5).map((p) => (
-          <div key={p.id} className="flex items-center justify-between py-2.5">
-            <p className="line-clamp-1 pr-2 text-xs font-bold text-slate-800">{p.name}</p>
-            <span className="shrink-0 text-xs font-black text-rose-600">
-              {formatDashboardQuantity(p.stock_quantity)} {p.unit}
+          <Link key={p.id} href={ROUTES.ADMIN_PRODUCT_EDIT(p.id)} prefetch={false} className="flex items-center gap-2 py-3 text-sm hover:text-accent-primary">
+            <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-bg-secondary text-text-secondary">
+              <Thumbnail src={p.preview_image_url} size={44} fit="contain"><Package size={20} aria-hidden /></Thumbnail>
             </span>
-          </div>
+            <span className="line-clamp-2 min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">{p.name}</span>
+            <strong className="max-w-[40%] text-right text-accent-hover [overflow-wrap:anywhere]">
+              {formatDashboardQuantity(p.stock_quantity)} {p.unit}
+            </strong>
+            <ChevronRight size={16} aria-hidden className="shrink-0 text-text-secondary" />
+          </Link>
         ))}
       </div>
     </section>

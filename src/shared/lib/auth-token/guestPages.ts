@@ -13,6 +13,6 @@ const guestPages = [
 
 export const isGuestAccessiblePath = (pathname: string, mobile: boolean): boolean => {
   const matches = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
-  return guestPages.some(matches) ||
+  return pathname === "/feedback" || guestPages.some(matches) ||
     (!mobile && (pathname === "/" || ["/catalog", "/product", "/search"].some(matches)));
 };

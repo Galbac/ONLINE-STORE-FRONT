@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { AlertCircle, Eye, EyeOff, Loader2, LockKeyhole, ShieldCheck, UserRound } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2, UserRound } from "lucide-react";
 import { adminAuthApi } from "@/entities/admin-auth";
 import { AdminApiError, clearStoredAdminAuth, storeAdminAuthTokens } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
@@ -95,26 +95,12 @@ export const AdminLoginForm = () => {
   return (
     <form
       aria-busy={isBusy}
-      className="w-full rounded-3xl border border-slate-200/80 bg-white/95 p-7 shadow-[0_12px_40px_rgba(0,0,0,0.06)] backdrop-blur-xl sm:p-9"
+      className="relative -mt-5 w-full rounded-t-[1.5rem] bg-white px-6 py-7 sm:px-9 sm:py-8"
       onSubmit={handleSubmit}
     >
-      {/* Шапка формы с элегантной иконкой */}
-      <div className="mb-7 flex flex-col items-center text-center">
-        <div className="mb-4 grid size-12 place-items-center rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white shadow-lg shadow-emerald-500/25">
-          <ShieldCheck size={26} strokeWidth={2.2} />
-        </div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[26px]">
-          Вход в админку
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Доступ для сотрудников магазина
-        </p>
-      </div>
-
-      {/* Поля ввода */}
       <div className="space-y-4">
         <FormField label="Почта или телефон" required>
-          <div className="group relative flex h-12 items-center rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 transition-all duration-200 hover:border-slate-300 hover:bg-white focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-emerald-500/10">
+          <div className="group relative flex h-12 items-center rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 transition-all duration-200 hover:border-slate-300 hover:bg-white focus-within:border-accent-primary focus-within:bg-white focus-within:ring-4 focus-within:ring-accent-primary/10">
             <input
               className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
               autoComplete="username"
@@ -124,17 +110,17 @@ export const AdminLoginForm = () => {
               aria-invalid={error?.field === "login"}
               aria-describedby={error?.field === "login" ? "admin-login-error" : undefined}
               name="login"
-              placeholder="user@example.com или +7 (___) ___-__-__"
+              placeholder="Почта или номер"
               type="text"
               value={values.login}
               onChange={(event) => handleChange("login", event.target.value)}
             />
-            <UserRound className="text-slate-400 transition-colors group-focus-within:text-emerald-600 shrink-0" size={18} />
+            <UserRound className="text-slate-400 transition-colors group-focus-within:text-accent-primary shrink-0" size={18} />
           </div>
         </FormField>
 
         <FormField label="Пароль" required>
-          <div className="group relative flex h-12 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 transition-all duration-200 hover:border-slate-300 hover:bg-white focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-emerald-500/10">
+          <div className="group relative flex h-12 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 transition-all duration-200 hover:border-slate-300 hover:bg-white focus-within:border-accent-primary focus-within:bg-white focus-within:ring-4 focus-within:ring-accent-primary/10">
             <input
               className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
               autoComplete="current-password"
@@ -147,9 +133,8 @@ export const AdminLoginForm = () => {
               value={values.password}
               onChange={(event) => handleChange("password", event.target.value)}
             />
-            <LockKeyhole className="text-slate-400 transition-colors group-focus-within:text-emerald-600 shrink-0" size={18} />
             <button
-              className="text-slate-400 transition-colors hover:text-slate-700 shrink-0 cursor-pointer p-0.5"
+              className="-mr-3 grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-text-muted hover:text-accent-primary"
               type="button"
               disabled={isBusy}
               onClick={() => setShowPassword((isVisible) => !isVisible)}
@@ -169,10 +154,9 @@ export const AdminLoginForm = () => {
         </div>
       ) : null}
 
-      {/* Кнопка отправки: Войти */}
       <button
         className={cn(
-          "mt-6 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition-all duration-200 hover:from-emerald-700 hover:to-teal-700 hover:shadow-lg hover:shadow-emerald-600/25 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70",
+          "mt-6 flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-accent-primary text-base font-bold text-accent-contrast transition hover:bg-accent-hover disabled:opacity-70",
           isPending && "cursor-wait opacity-80",
         )}
         type="submit"
@@ -194,7 +178,7 @@ export const AdminLoginForm = () => {
 const FormField = ({ children, label, required = false }: FormFieldProps) => {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-700">
+      <span className="mb-2 block text-sm font-semibold text-text-primary">
         {label} {required ? <span className="text-rose-500">*</span> : null}
       </span>
       {children}

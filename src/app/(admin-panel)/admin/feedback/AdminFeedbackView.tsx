@@ -11,7 +11,7 @@ import { useCallback, useState, useTransition } from "react";
 import { STATUS_OPTIONS, initialFilters, readFilters, feedbackParams } from "./filters";
 import { ReplyPhotos, useReplyPhotos } from "@/shared/ui/ReplyPhotos";
 import { FeedbackPhotos, type FeedbackAttachmentInfo } from "@/shared/ui/FeedbackPhoto";
-import { ArrowUpRight, CheckCircle2, Mail, MessageSquare, Phone, Send } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, LoaderCircle, Mail, MessageSquare, Phone, Send } from "lucide-react";
 import { getAdminErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
 import { Button } from "@/shared/ui";
 import { formatPhoneMask } from "@/shared/lib/format/phone";
@@ -71,7 +71,7 @@ export default function AdminFeedbackView({ ticket, canReadOrders }: { ticket: n
   const visible = invalidDates ? [] : result?.items ?? [];
   const thread = ticket ? visible.find(f => f.id === ticket) : undefined;
   const last = thread?.replies?.at(-1);
-  const { latest, composer } = useLatestReply<HTMLDivElement>(thread ? last?.id ?? null : undefined);
+  const { latest, composer } = useLatestReply<HTMLDivElement>(thread ? last?.id ?? null : undefined, sendError);
   const counts = invalidDates ? {} : result?.status_counts ?? {};
   const matchingCount = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const pagination = !ticket && !invalidDates && (
@@ -323,7 +323,7 @@ export default function AdminFeedbackView({ ticket, canReadOrders }: { ticket: n
               </label>
 
               {selectedId === f.id && f.status !== "resolved" ? (
-                <div ref={composer} className="scroll-mb-24 pt-3 border-t border-slate-100 space-y-3">
+                <div ref={composer} className="scroll-mb-[calc(6rem+var(--sab))] pt-3 border-t border-slate-100 space-y-3">
                   <textarea
                     className="w-full scroll-mb-24 rounded-xl border border-slate-200 p-3 text-base outline-none focus:border-emerald-500 sm:text-sm"
                     rows={3}
@@ -349,16 +349,18 @@ export default function AdminFeedbackView({ ticket, canReadOrders }: { ticket: n
                   </p>
                   {sendError && <p role="alert" className="text-sm text-rose-700">{sendError}</p>}
                   {replyText && replyTooShort ? <p role="alert" className="text-xs text-rose-700">Введите не менее двух символов.</p> : null}
-                  <div className="flex flex-wrap justify-end gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
                     <Button disabled={isPending} onClick={resetReply} variant="secondary" className="min-h-11 px-3 text-xs">
                       Отмена
                     </Button>
                     <Button
                       onClick={() => handleReply(f.id)}
                       disabled={isPending || replyTooShort}
-                      className="min-h-11 whitespace-normal px-3 text-xs gap-1.5"
+                      aria-busy={isReplying}
+                      className="min-h-11 whitespace-normal px-3 text-xs gap-1.5 max-sm:size-12 max-sm:rounded-full max-sm:px-0"
                     >
-                      <Send size={13} /> {isReplying ? "Отправка..." : "Отправить ответ"}
+                      {isReplying ? <LoaderCircle aria-hidden size={22} className="motion-safe:animate-spin sm:size-4" /> : <Send aria-hidden size={22} className="sm:size-4" />}
+                      <span className="max-sm:sr-only">{isReplying ? "Отправка..." : "Отправить ответ"}</span>
                     </Button>
                   </div>
                 </div>

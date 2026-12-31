@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ROUTES } from "@/shared/config";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, LoaderCircle, Send } from "lucide-react";
 import { FeedbackPhotos, type FeedbackAttachmentInfo } from "@/shared/ui/FeedbackPhoto";
 import { ReplyPhotos, useReplyPhotos } from "@/shared/ui/ReplyPhotos";
 import { supportRequest } from "@/shared/api/supportSocket";
@@ -31,10 +31,10 @@ export function ticketStatus(status: string) {
 export function TicketThread({ initial, ticketId }: { initial?: Thread; ticketId: number }) {
   const [thread, setThread] = useState(initial);
   const last = thread?.replies.at(-1);
-  const { latest, composer } = useLatestReply<HTMLFormElement>(thread ? last?.id ?? null : undefined);
   const [draft, setDraft] = useState("");
   const photos = useReplyPhotos();
   const [sendError, setSendError] = useState("");
+  const { latest, composer } = useLatestReply<HTMLFormElement>(thread ? last?.id ?? null : undefined, sendError);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const canSend = !sending && !photos.busy && (photos.attached || Array.from(draft.trim()).length >= 2);
@@ -97,7 +97,7 @@ export function TicketThread({ initial, ticketId }: { initial?: Thread; ticketId
           </div>
         ))}
       </div>
-      <form ref={composer} className="scroll-mb-24 space-y-2" onSubmit={async event => {
+      <form ref={composer} className="scroll-mb-[calc(6rem+var(--sab))] space-y-2" onSubmit={async event => {
         event.preventDefault();
         if (!canSend) return;
         ++sequence.current;
@@ -125,8 +125,12 @@ export function TicketThread({ initial, ticketId }: { initial?: Thread; ticketId
         {sendError && <p role="alert" className="text-sm text-rose-700">{sendError}</p>}
         <div className="flex flex-wrap items-end justify-between gap-2">
           <ReplyPhotos photos={photos} disabled={sending} />
-          <button className="ml-auto min-h-11 rounded-xl bg-emerald-700 px-4 font-semibold text-white disabled:opacity-50"
-            disabled={!canSend} type="submit">{sending ? "Отправляем…" : "Отправить"}</button>
+          <button
+            className="ml-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 font-semibold text-white disabled:opacity-50 max-sm:size-12 max-sm:rounded-full max-sm:px-0"
+            disabled={!canSend} type="submit" aria-busy={sending}>
+            {sending ? <LoaderCircle aria-hidden size={22} className="motion-safe:animate-spin sm:size-4" /> : <Send aria-hidden size={22} className="sm:size-4" />}
+            <span className="max-sm:sr-only">{sending ? "Отправляем…" : "Отправить"}</span>
+          </button>
         </div>
       </form>
     </section>

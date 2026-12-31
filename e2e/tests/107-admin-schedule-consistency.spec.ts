@@ -31,7 +31,7 @@ for (const width of [390, 768, 1440]) {
       page.on('request', request => {
         if (new URL(request.url()).pathname === '/api/admin/settings' && request.method() === 'PATCH') patches.push(request.url());
       });
-      await page.getByRole('button', { name: 'Сохранить', exact: false }).click();
+      await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
       const error = 'Время закрытия должно быть позже времени открытия';
       const closing = page.getByLabel('Время закрытия: Понедельник', { exact: true });
       await expect(closing).toHaveAttribute('aria-invalid', 'true');
@@ -48,7 +48,7 @@ for (const width of [390, 768, 1440]) {
       await page.screenshot({ path: testInfo.outputPath('rejected-hours.png'), fullPage: true });
       await page.getByRole('button', { name: 'Круглосуточно (24/7)', exact: false }).click();
       const saved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/settings' && response.request().method() === 'PATCH');
-      await page.getByRole('button', { name: 'Сохранить', exact: false }).click();
+      await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
       expect((await saved).status()).toBe(200);
       expect(patches).toHaveLength(1);
       await expect(page.locator('#store-save')).toBeDisabled();

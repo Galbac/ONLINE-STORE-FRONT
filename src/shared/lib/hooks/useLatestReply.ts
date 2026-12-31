@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef } from "react";
 // Leave room for the fixed navigation when opening a conversation on a phone.
 const navSpace = 96;
 
-export function useLatestReply<T extends HTMLElement>(replyId: number | null | undefined) {
+export function useLatestReply<T extends HTMLElement>(replyId: number | null | undefined, sendError: string) {
   const composer = useRef<T>(null);
   const latest = useRef<HTMLDivElement>(null);
   const previous = useRef<HTMLDivElement | null | undefined>(undefined);
@@ -36,6 +36,17 @@ export function useLatestReply<T extends HTMLElement>(replyId: number | null | u
       current.scrollIntoView({ block: rect.height > height - 2 * navSpace ? "start" : "center" });
     }
   }, [replyId]);
+
+  useLayoutEffect(() => {
+    const form = composer.current;
+    if (!sendError || !form) return;
+    // An inline error can push the retry button underneath the fixed tabs.
+    const viewport = window.visualViewport;
+    const bottom = (viewport?.height ?? window.innerHeight) + (viewport?.offsetTop ?? 0);
+    const rect = form.getBoundingClientRect();
+    const margin = parseFloat(getComputedStyle(form).scrollMarginBottom) || navSpace;
+    if (rect.top < bottom && rect.bottom > bottom - margin) form.scrollIntoView({ block: "end" });
+  }, [sendError]);
 
   return { latest, composer };
 }

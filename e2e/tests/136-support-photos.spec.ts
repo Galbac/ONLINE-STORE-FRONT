@@ -156,7 +156,7 @@ test('buyer sends an album without a caption, staff replies with photos and text
 });
 
 for (const staff of [false, true]) {
-  test(`${staff ? 'staff' : 'customer'} keeps the active editor in view when the first reply includes a photo`, async ({ customer, baseURL }) => {
+  test(`${staff ? 'staff' : 'customer'} keeps the editor and retry button visible after an incoming photo and a disconnect`, async ({ customer, baseURL }) => {
     const { page, headers } = customer;
     const id = await ticket(customer);
     const login = await page.request.post('/api/admin/auth/login', { data: { login: '+79990000001', password: 'StrongPassword123' } });
@@ -167,6 +167,15 @@ for (const staff of [false, true]) {
       if (staff) {
         await page.context().addCookies([{ name: 'admin_access_token', value: admin.access_token, url: new URL(baseURL!).origin }]);
       }
+      let disconnect!: () => Promise<void>;
+      await page.routeWebSocket('**/api/ws*', ws => {
+        const backend = ws.connectToServer();
+        ws.onMessage(raw => {
+          if (JSON.parse(raw.toString()).support === (staff ? 'staff_reply' : 'reply')) {
+            disconnect = () => ws.close({ code: 1000 });
+          } else backend.send(raw);
+        });
+      });
       await page.setViewportSize({ width: 390, height: 620 });
       await page.goto(`${staff ? '/admin' : ''}/feedback?ticket=${id}`);
       await expect(page.locator('html')).toHaveAttribute('data-live', '1');
@@ -185,6 +194,11 @@ for (const staff of [false, true]) {
       expect(res.status()).toBe(200);
       await expect(page.getByText(message, { exact: true })).toBeAttached({ timeout: 12_000 });
       const submit = page.getByRole('button', { name: staff ? 'Отправить ответ' : 'Отправить', exact: true });
+      await expect(submit).toBeEnabled();
+      await expect(submit.locator('svg.lucide-send')).toBeVisible();
+      const size = await submit.boundingBox();
+      expect(size?.width).toBe(48);
+      expect(size?.height).toBe(48);
       await expect(editor).toHaveValue(draft);
       await expect(editor).toBeFocused();
       await expect(editor).toBeInViewport({ ratio: 1 });
@@ -195,6 +209,21 @@ for (const staff of [false, true]) {
       await expect.poll(() => submit.evaluate(el => {
         const box = el.getBoundingClientRect();
         return el.contains(document.elementFromPoint(box.left + 16, box.bottom - 12));
+      })).toBe(true);
+
+      // The retry button should stay above the fixed tabs when the error appears.
+      await submit.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 96));
+      await submit.click();
+      const busy = page.locator('button[aria-busy="true"]').filter({ has: page.locator('.lucide-loader-circle') });
+      await expect(busy).toBeDisabled();
+      await expect.poll(() => typeof disconnect).toBe('function');
+      await disconnect();
+      await expect(page.getByText(/Соединение прервано/)).toBeVisible();
+      await expect(editor).toHaveValue(draft);
+      await expect(submit).toBeEnabled();
+      await expect.poll(() => submit.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(box.left + box.width / 2, box.bottom - 2));
       })).toBe(true);
     } finally {
       await page.request.post('/api/admin/auth/logout', { headers: authorization, data: { refresh_token: admin.refresh_token } });

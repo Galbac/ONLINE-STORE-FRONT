@@ -22,6 +22,7 @@ import { CatalogCartButton, CatalogFavoriteButton } from "@/features/catalog-pro
 import { fallbackOnUnauthorized } from "@/shared/api";
 import { LEGAL_DOCUMENTS, ROUTES } from "@/shared/config";
 import { Container, ProductCard, BackButton } from "@/shared/ui";
+import { OpenProductInApp } from "@/shared/ui/OpenProductInApp";
 import { Footer } from "@/widgets/footer";
 import { ProductReviews } from "@/widgets/product-reviews";
 import { KizlyarDeliveryZonesModal } from "./KizlyarDeliveryZonesModal";
@@ -144,6 +145,7 @@ export const ProductPage = async ({ product, selectedStoreId }: ProductPageProps
       <main data-store-id={selectedStoreId ?? ""} className="pb-20 md:pb-8">
         <ProductViewTracker productId={product.id} />
         <Container className="py-6">
+          <OpenProductInApp path={`/product/${product.slug}`} />
           <div className="mb-4 flex items-center justify-between gap-4">
             <BackButton
               fallbackHref={

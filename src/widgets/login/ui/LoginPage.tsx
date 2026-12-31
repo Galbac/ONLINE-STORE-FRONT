@@ -9,6 +9,7 @@ import {
 import { CustomerAccess } from "@/features/customer-access";
 import { ROUTES } from "@/shared/config";
 import { Container } from "@/shared/ui";
+import { OpenProductInApp } from "@/shared/ui/OpenProductInApp";
 import { Footer } from "@/widgets/footer";
 
 const accountBenefits = [
@@ -34,7 +35,7 @@ const accountBenefits = [
   },
 ] as const;
 
-export const LoginPage = () => {
+export const LoginPage = ({ nextPath }: { nextPath: string | undefined }) => {
   return (
     <>
       <main data-no-mobile-nav className="auth-viewport bg-white lg:min-h-[75vh] lg:bg-gradient-to-b lg:from-slate-50 lg:to-white lg:py-10">
@@ -47,6 +48,7 @@ export const LoginPage = () => {
             <span className="text-slate-700">Вход</span>
           </nav>
 
+          <OpenProductInApp path={nextPath} />
           <div className="grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
             <CustomerAccess mode="login" />
 

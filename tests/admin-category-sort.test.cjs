@@ -32,6 +32,7 @@ function fixture(initialCategories, api = {}) {
     "@/shared/ui/pagination": { Pagination: noop, useListPagination: () => ({
       page: Number(searchParams.get("page")) || 1, limit: 10, searchParams, setPage, changeLimit: noop,
     }) },
+    "@/shared/ui/ReadySubmit": { ReadySubmit: "button" },
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: { ref }, changed: false, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/catalog-fields": {},
     "@/shared/lib/useUnsavedChanges": { guardNavigation: proceed => proceed() },

@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { StaffStoreField, type StaffStores } from "@/features/staff-store";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 
@@ -153,14 +154,17 @@ export const AdminStaffCreateView = ({ roles, stores, actorStore }: AdminStaffCr
           </fieldset>
 
           <div className="mt-5 flex flex-wrap gap-3">
-            <button
+            <ReadySubmit check={form => {
+                const data = new FormData(form);
+                return isStaffPhone(getRequiredFormValue(data, "phone")) && isValidPassword(String(data.get("password") ?? ""));
+              }}
               className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
               disabled={!isReady || isPending || roles.length === 0 || (!stores && !actorStore)}
               type="submit"
             >
               <Save size={16} />
               {isReady ? "Создать сотрудника" : "Загрузка формы…"}
-            </button>
+            </ReadySubmit>
             <Link
               className="border-border hover:bg-bg-hover inline-flex h-11 items-center justify-center rounded-lg border px-4 text-sm font-bold transition"
               href={ROUTES.ADMIN_STAFF}
@@ -242,6 +246,8 @@ const Input = ({
               className={`border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none${secret ? " pr-12" : ""}`}
               name={name}
               required={required}
+              minLength={name === "name" ? 2 : undefined}
+              maxLength={name === "name" ? 100 : name === "password" ? 255 : undefined}
               type={secret && visible ? "text" : type}
               autoComplete={secret ? "new-password" : undefined}
               aria-describedby={secret ? "staff-password-help" : undefined}

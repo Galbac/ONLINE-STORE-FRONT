@@ -67,6 +67,7 @@ export default function AdminFeedbackView({ ticket, canReadOrders }: { ticket: n
 
   const { page, setPage, limit, changeLimit, searchParams } = useListPagination();
   const [filters, setFilters] = useState<typeof initialFilters>(() => ticket ? initialFilters : readFilters(searchParams));
+  const [editingDates, setEditingDates] = useState(false);
   const invalidDates = Boolean(filters.from && filters.to && filters.from > filters.to);
   const visible = invalidDates ? [] : result?.items ?? [];
   const thread = ticket ? visible.find(f => f.id === ticket) : undefined;
@@ -207,7 +208,7 @@ export default function AdminFeedbackView({ ticket, canReadOrders }: { ticket: n
               <summary className="cursor-pointer py-3 text-sm text-accent-primary">
                 Тема и даты {filters.subject || filters.from || filters.to ? "· Фильтр включён" : ""}
               </summary>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-3" onFocus={() => setEditingDates(true)} onBlur={() => setEditingDates(false)}>
             <label className="min-w-0">
               Тема обращения
               <select className={fieldClass} value={filters.subject} onChange={(event) => changeFilters({ subject: event.target.value })}>
@@ -217,18 +218,18 @@ export default function AdminFeedbackView({ ticket, canReadOrders }: { ticket: n
             </label>
             <label className="min-w-0">
               Дата с
-              <input type="date" className={fieldClass} value={filters.from} max={filters.to} aria-invalid={invalidDates}
+              <input type="date" className={fieldClass} value={filters.from} max={filters.to} aria-invalid={!editingDates && invalidDates}
                 onChange={(event) => changeFilters({ from: event.target.value })} />
             </label>
             <label className="min-w-0">
               Дата по
-              <input type="date" className={fieldClass} value={filters.to} min={filters.from} aria-invalid={invalidDates}
+              <input type="date" className={fieldClass} value={filters.to} min={filters.from} aria-invalid={!editingDates && invalidDates}
                 onChange={(event) => changeFilters({ to: event.target.value })} />
             </label>
               </div>
             </details>
           </div>
-          {invalidDates && <p role="alert" className="text-sm text-rose-700">Дата начала должна быть не позже даты окончания.</p>}
+          {!editingDates && invalidDates && <p role="alert" className="text-sm text-rose-700">Дата начала должна быть не позже даты окончания.</p>}
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
             <label className="flex items-center gap-2 text-slate-700">
               <input type="checkbox" className="size-4 accent-emerald-700" checked={filters.withPhotos}

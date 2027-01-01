@@ -2,6 +2,7 @@
 
 import { guardNavigation, useUnsavedChanges } from "@/shared/lib/useUnsavedChanges";
 
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { PhoneInput } from "@/shared/ui/phone-input";
 import { Controller, useForm } from "react-hook-form";
@@ -20,9 +21,12 @@ interface ProfileEditModalProps {
 const inputClass = "mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-3 text-base font-normal text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20";
 
 export const ProfileEditModal = ({ user, onClose, onSaved }: ProfileEditModalProps) => {
-  const { control, register, handleSubmit, setError, formState: { errors, isSubmitting, isDirty } } = useForm<ProfileFields>({
+  const [editing, setEditing] = useState("");
+  const { control, register, handleSubmit, setError, formState: { errors: issues, isSubmitting, isDirty, isValid } } = useForm<ProfileFields>({
+    mode: "onChange",
     defaultValues: { name: user.name, phone: profilePhone(user.phone), email: user.email ?? "" },
   });
+  const errors = { ...issues, [editing]: undefined };
   const close = () => guardNavigation(onClose);
   const dialogRef = useModalFocus<HTMLDivElement>(true, close, !isSubmitting);
   const save = async (event?: React.FormEvent<HTMLFormElement>) => {
@@ -53,7 +57,9 @@ export const ProfileEditModal = ({ user, onClose, onSaved }: ProfileEditModalPro
             <X size={20} />
           </button>
         </div>
-        <form onSubmit={save} noValidate>
+        <form onSubmit={save} noValidate
+          onFocus={event => setEditing(event.target instanceof HTMLInputElement ? event.target.name : "")}
+          onBlur={() => setEditing("")}>
           <fieldset disabled={isSubmitting} className="min-w-0 space-y-4 text-sm font-semibold text-slate-800">
             <div>
               <label htmlFor="profile-name">Имя</label>
@@ -88,7 +94,7 @@ export const ProfileEditModal = ({ user, onClose, onSaved }: ProfileEditModalPro
             {errors.root && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{errors.root.message}</p>}
             <div className="flex items-center justify-end gap-2 pt-2">
               <button type="button" onClick={close} className="h-11 cursor-pointer rounded-xl px-3 text-slate-600 hover:bg-slate-100">Отмена</button>
-              <button disabled={!isDirty} type="submit" className="bg-accent-primary text-accent-contrast h-11 cursor-pointer rounded-xl px-4 font-bold disabled:opacity-60">
+              <button disabled={!isDirty || !isValid} type="submit" className="bg-accent-primary text-accent-contrast h-11 cursor-pointer rounded-xl px-4 font-bold disabled:opacity-60">
                 {isSubmitting ? "Сохраняем…" : "Сохранить"}
               </button>
             </div>

@@ -914,7 +914,7 @@ export default function AdminBannersView({ initialData }: { initialData: BannerL
           </fieldset>
           </AdminSection>
           <div className="flex justify-end pt-2">
-            <Button type="submit" data-quick-save className="max-lg:w-full" disabled={isPending || conflict || (editingId !== null && !changes.changed && !hasPendingUpload)}>
+            <Button type="submit" data-quick-save className="max-lg:w-full" disabled={isPending || conflict || !!validateBanner() || (editingId !== null && !changes.changed && !hasPendingUpload)}>
               {isPending ? "Сохранение..." : editingId === null ? "Создать баннер" : "Сохранить баннер"}
             </Button>
           </div>

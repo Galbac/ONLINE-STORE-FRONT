@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { decimalInputProps } from "@/shared/lib/decimal-input";
 import { useUnsavedChanges } from "@/shared/lib/useUnsavedChanges";
 import { MapPin, Save, Search, X } from "lucide-react";
@@ -85,6 +86,7 @@ const StoresForm = ({ stores, canUpdate, product, onSaved }: StoresProps & { sto
 
   const { rows, updates } = buildStoreRows(saved, drafts, product);
   const [query, setQuery] = useState("");
+  const [editingPrice, setEditingPrice] = useState<number | null>(null);
   const term = query.trim().toLocaleLowerCase("ru");
   const visible = rows.filter(({ draft, changes }) =>
     !term || Object.keys(changes).length > 0 || errors[draft.store_id] ||
@@ -106,16 +108,17 @@ const StoresForm = ({ stores, canUpdate, product, onSaved }: StoresProps & { sto
     alert?.scrollIntoView({ block: "center" });
   }, [errors, isSaving]);
 
+  const priceErrors: Record<number, string> = {};
+  for (const { draft, changes } of updates) {
+    if (draft.uses_base_price || !("price" in changes || "old_price" in changes)) continue;
+    if (draft.old_price && Number(draft.old_price) <= Number(draft.price)) {
+      priceErrors[draft.store_id] = "Цена до скидки должна быть выше текущей. Если скидки нет, оставьте поле пустым.";
+    }
+  }
+
   const save = async () => {
     if (!canUpdate || isSaving || !form.current?.reportValidity()) return false;
     if (!updates.length) return true;
-    const priceErrors: Record<number, string> = {};
-    for (const { draft, changes } of updates) {
-      if (draft.uses_base_price || !("price" in changes || "old_price" in changes)) continue;
-      if (draft.old_price && Number(draft.old_price) <= Number(draft.price)) {
-        priceErrors[draft.store_id] = "Цена до скидки должна быть выше текущей. Если скидки нет, оставьте поле пустым.";
-      }
-    }
     if (Object.keys(priceErrors).length) {
       focusFirstError.current = true;
       setErrors(priceErrors);
@@ -185,19 +188,20 @@ const StoresForm = ({ stores, canUpdate, product, onSaved }: StoresProps & { sto
           priceEdited={"price" in changes || "old_price" in changes}
           changed={Object.keys(changes).length > 0}
           disabled={isSaving || !canUpdate}
-          error={errors[draft.store_id]}
+          error={errors[draft.store_id] || (editingPrice !== draft.store_id ? priceErrors[draft.store_id] : undefined)}
+          onPriceFocus={focused => setEditingPrice(focused ? draft.store_id : null)}
           onChange={patch => edit(draft.store_id, patch)}
         />
       ))}
       {canUpdate && <div className="shift-store-save flex flex-wrap items-center gap-3">
-        <button
+        <ReadySubmit
           type="submit"
-          disabled={!canUpdate || isSaving || !updates.length}
+          disabled={!canUpdate || isSaving || !updates.length || Object.keys(priceErrors).length > 0}
           className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60 sm:w-auto"
         >
           <Save size={18} />
           {isSaving ? "Сохраняем…" : "Сохранить цены и остатки"}
-        </button>
+        </ReadySubmit>
         {updates.length > 0 && <span className="text-xs font-semibold">Изменено магазинов — {updates.length}</span>}
         {message && <p role="status" className="text-text-secondary text-sm">{message}</p>}
       </div>}
@@ -205,14 +209,16 @@ const StoresForm = ({ stores, canUpdate, product, onSaved }: StoresProps & { sto
   );
 };
 
-const StoreFields = ({ store, changed, priceEdited, disabled, error, onChange }: {
+const StoreFields = ({ store, changed, priceEdited, disabled, error, onPriceFocus, onChange }: {
   priceEdited: boolean;
+  onPriceFocus: (focused: boolean) => void;
   changed: boolean;
   store: AdminProductStoreResponse;
   disabled: boolean;
   error: string | undefined;
   onChange: (patch: StoreDraft) => void;
 }) => {
+  const priceFocus = { onFocus: () => onPriceFocus(true), onBlur: () => onPriceFocus(false) };
   const inputClass = "border-border mt-1 h-11 w-full rounded-lg border bg-transparent px-3 text-sm disabled:opacity-50";
 
   return (
@@ -232,11 +238,11 @@ const StoreFields = ({ store, changed, priceEdited, disabled, error, onChange }:
             value={store.stock_quantity} onChange={event => onChange({ stock_quantity: event.target.value })} />
         </label>
         <label className="text-sm">Цена, ₽
-          <input className={inputClass} {...decimalInputProps()} name="price" min="0" required={!store.uses_base_price}
+          <input className={inputClass} {...decimalInputProps()} name="price" {...priceFocus} min="0" required={!store.uses_base_price}
             disabled={store.uses_base_price} value={store.price} onChange={event => onChange({ price: event.target.value })} />
         </label>
         <label className="text-sm">Цена до скидки, ₽
-          <input className={inputClass} {...decimalInputProps()} name="old_price" min="0" disabled={store.uses_base_price}
+          <input className={inputClass} {...decimalInputProps()} name="old_price" {...priceFocus} min="0" disabled={store.uses_base_price}
             value={store.old_price ?? ""} onChange={event => onChange({ old_price: event.target.value || null })} />
         </label>
       </div>

@@ -392,7 +392,7 @@ body:has(.offer-chooser[open]) { overflow: hidden; }
 .shift-stock-row[data-changed="true"] { border-color: var(--color-accent-primary); }
 .shift-stock-row input[type="checkbox"] { accent-color: var(--color-accent-primary); width: 1.15rem; height: 1.15rem; }
 .shift-price-hint { display: none; }
-.shift-product input[name="old_price"]:invalid + .shift-price-hint {
+.shift-product:not(:has(input:is([name="price"], [name="old_price"]):focus)) input[name="old_price"]:invalid + .shift-price-hint {
   display: block; color: var(--color-error); margin-top: .35rem; font-size: .82rem;
 }
 .shift-product-part label { min-width: 0; }

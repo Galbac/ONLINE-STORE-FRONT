@@ -415,7 +415,7 @@ export const ProductReviews = ({ productId }: ProductReviewsProps) => {
           ) : null}
 
           <div className="flex justify-end">
-            <Button type="submit" disabled={isPending}>
+            <Button type="submit" disabled={isPending || !canReview || text.trim().length < 3}>
               {isPending ? "Отправка..." : "Опубликовать отзыв"}
             </Button>
           </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { Pagination, useListPagination } from "@/shared/ui/pagination";
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { guardNavigation } from "@/shared/lib/useUnsavedChanges";
@@ -777,14 +778,14 @@ const CategoryForm = ({
         <p className="text-error mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm" ref={errorRef} role="alert">{errorMessage}</p>
       ) : null}
 
-      <button
+      <ReadySubmit check={form => !validatePayload(buildPayload(new FormData(form)), editingCategory, categories)}
         className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-65"
         type="submit"
         disabled={(!!editingCategory && !changes.changed && !selectedImage) || isPending}
       >
         <Save size={18} />
         {isPending ? "Сохраняем..." : "Сохранить"}
-      </button>
+      </ReadySubmit>
     </form>
   );
 };

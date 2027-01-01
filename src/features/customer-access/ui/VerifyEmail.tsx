@@ -11,8 +11,9 @@ export function VerifyEmail({ onVerified }: { onVerified: () => void }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const ready = !busy && (!id || code.length === 6);
   async function submit() {
-    if (busy) return;
+    if (!ready) return;
     setError("");
     setBusy(true);
     try {
@@ -44,7 +45,7 @@ export function VerifyEmail({ onVerified }: { onVerified: () => void }) {
           <Code error={error} value={code} change={setCode} />
         </>
       )}
-      <button disabled={busy} className={linkClass}>
+      <button type="submit" disabled={!ready} className={linkClass}>
         {busy ? "Подождите…" : "Подтвердить почту"}
       </button>
       {id && (

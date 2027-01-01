@@ -39,7 +39,14 @@ test('staff creation protects early input until its handlers are ready', async (
     const role = form.locator('select[name=role]');
     await expect(role).toHaveValue('');
     expect(await role.evaluate(field => (field as HTMLSelectElement).validity.valueMissing)).toBe(true);
+    const submit = form.locator('button[type="submit"]');
+    await expect(submit).toBeDisabled();
     await role.selectOption('manager');
+    await expect(submit).toBeEnabled();
+    await password.fill("123");
+    await expect(submit).toBeDisabled();
+    await password.fill("StrongPassword123");
+    await expect(submit).toBeEnabled();
     expect(await form.evaluate(form => (form as HTMLFormElement).checkValidity())).toBe(true);
     expect(consoleErrors.errors).toEqual([]);
   } finally {

@@ -157,7 +157,7 @@ export const ChangePasswordForm = ({ first = false } = {}) => {
             isPending && "cursor-wait opacity-75",
           )}
           type="submit"
-          disabled={isPending}
+          disabled={isPending || Object.keys(validateForm(values, first)).length > 0}
         >
           {isPending ? "Сохраняем…" : first ? "Задать пароль" : "Изменить пароль"}
         </button>
@@ -241,7 +241,7 @@ const PasswordField = ({
 
 const validateForm = (values: ChangePasswordFormValues, first: boolean) => {
   const errors: Partial<Record<PasswordFieldName, string>> = {};
-  if (!first && !values.currentPassword) {
+  if (!first && !values.currentPassword.trim()) {
     errors.currentPassword = "Введите старый пароль.";
   }
 

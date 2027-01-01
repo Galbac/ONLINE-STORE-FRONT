@@ -53,7 +53,8 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
   }, [page, retry]);
 
   const names = ["name", "surname", "patronymic"] as const;
-  const next = () => {
+  const yesterday = new Date(Date.now() - 86400000).toLocaleDateString("sv-SE");
+  const pageErrors = () => {
     const problems: Record<string, string> = {};
     if (page === 0) {
       if (!consent) problems.consent = "Дайте согласие на обработку персональных данных";
@@ -64,7 +65,16 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
         problems.phone = "Проверьте номер";
       if (required.includes("password") && !isValidPassword(fields.password))
         problems.password = "Проверьте требования к паролю";
+      if (!byEmail && required.includes("email") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email.trim()))
+        problems.email = "Проверьте почту";
     }
+    if (page === 1 && ((required.includes("birth_date") && !fields.birth_date) ||
+        (fields.birth_date && (fields.birth_date < "1900-01-01" || fields.birth_date > yesterday))))
+      problems.birth_date = "Проверьте дату рождения";
+    return problems;
+  };
+  const problems = pageErrors();
+  const next = () => {
     setErrors(problems);
     if (!Object.keys(problems).length) setPage(page + 1);
   };
@@ -124,7 +134,8 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
                 name={key}
                 maxLength={100}
                 autoComplete={["given-name", "family-name", "additional-name"][i]}
-                aria-required={required.includes(key)}
+                required={required.includes(key)}
+                onBlur={() => setErrors(prev => ({ ...prev, [key]: problems[key] ?? "" }))}
                 aria-invalid={!!errors[key]}
                 className={inputClass + " aria-invalid:border-red-600"}
                 value={fields[key]}
@@ -161,7 +172,7 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
                 className="mt-0.5 size-5 shrink-0 accent-emerald-700"
                 type="checkbox"
                 checked={consent}
-                aria-required="true"
+                required
                 aria-invalid={!!errors.consent}
                 onChange={(e) => {
                   setConsent(e.target.checked);
@@ -211,7 +222,7 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
               className={inputClass}
               required={required.includes("birth_date")}
               min="1900-01-01"
-              max={new Date(Date.now() - 86400000).toLocaleDateString("sv-SE")}
+              max={yesterday}
               value={fields.birth_date}
               onChange={(e) => set("birth_date", e.target.value)}
             />
@@ -219,7 +230,7 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
         </>
       )}
       {page < 2 ? (
-        <button className={buttonClass}>Продолжить</button>
+        <button type="submit" disabled={busy || Object.keys(problems).length > 0} className={buttonClass}>Продолжить</button>
       ) : (
         <>
           <h1 className="text-2xl font-bold">{city ? "Выберите магазин" : "Выберите город"}</h1>

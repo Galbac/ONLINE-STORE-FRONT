@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { BarChart3, Eye, Users, X } from "lucide-react";
@@ -208,9 +209,9 @@ function ViewsDialog({
                 className="border-border mt-1 h-10 w-full min-w-0 rounded-lg border px-2 font-normal"
               />
             </label>
-            <button className="bg-accent-primary text-accent-contrast col-span-2 h-10 rounded-lg px-4 text-sm font-bold sm:col-span-1">
+            <ReadySubmit type="submit" className="bg-accent-primary text-accent-contrast col-span-2 h-10 rounded-lg px-4 text-sm font-bold sm:col-span-1">
               Показать
-            </button>
+            </ReadySubmit>
             <p className="text-text-muted col-span-full text-xs">
               Для одного дня заполните только первую дату.
             </p>

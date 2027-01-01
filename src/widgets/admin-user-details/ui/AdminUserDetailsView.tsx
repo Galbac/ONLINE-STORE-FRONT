@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { confirmAction } from "@/shared/ui/action-dialog";
 import type { AdminMeResponse } from "@/entities/admin-auth";
 import { AdminSection } from "@/shared/ui/AdminSection";
@@ -18,7 +19,7 @@ import {
 import { ROUTES } from "@/shared/config";
 import { getAdminErrorMessage } from "@/shared/api";
 import { PhoneInput } from "@/shared/ui/phone-input";
-import { formatPhoneMask, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { formatPhoneMask, isValidPhone, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { toPriceFormat, formatDeliveryType } from "@/shared/lib/format";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/shared/ui";
 
@@ -407,8 +408,10 @@ const Input = ({
         <input
           className="border-border focus:border-accent-primary placeholder:text-text-muted h-11 w-full rounded-lg border bg-transparent px-3 text-sm transition outline-none"
           name={name}
+          minLength={name === "name" ? 2 : undefined}
+          maxLength={name === "name" ? 100 : undefined}
           required={required}
-          type="text"
+          type={name === "email" ? "email" : "text"}
           value={val}
           onChange={(e) => setVal(e.target.value)}
         />
@@ -449,7 +452,7 @@ const SubmitButton = ({
       : "bg-accent-primary text-accent-contrast hover:bg-accent-hover";
 
   return (
-    <button
+    <ReadySubmit check={form => !form.elements.namedItem("phone") || isValidPhone(String(new FormData(form).get("phone") ?? ""))}
       className={`${className} inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition aria-disabled:opacity-60`}
       disabled={disabled}
       aria-disabled={disabled || busy}
@@ -458,7 +461,7 @@ const SubmitButton = ({
     >
       {icon}
       {children}
-    </button>
+    </ReadySubmit>
   );
 };
 

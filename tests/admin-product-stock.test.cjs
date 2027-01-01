@@ -20,6 +20,7 @@ function formFixture(kind) {
   const noop = () => null;
   const imports = {
     "@/shared/ui/AdminSection": {},
+    "@/shared/ui/ReadySubmit": { ReadySubmit: "button" },
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: { onChange: noop }, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/catalog-fields": {},
     "@/shared/ui/food-fields": { FoodFields: () => null },

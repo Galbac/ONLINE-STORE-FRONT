@@ -28,6 +28,7 @@ for (const failedIndex of [0, 1]) {
     const state = [], images = [], redirects = [];
     const modules = {
       "@/shared/ui/AdminSection": {},
+      "@/shared/ui/ReadySubmit": { ReadySubmit: "button" },
       "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/catalog-fields": {},
     "@/shared/ui/food-fields": { FoodFields: () => null },

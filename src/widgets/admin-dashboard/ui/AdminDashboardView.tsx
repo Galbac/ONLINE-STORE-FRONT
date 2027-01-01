@@ -529,7 +529,7 @@ export const AdminDashboardView = ({
                 </div>
                 {dateError && <p id="dashboard-date-error" role="alert" className="text-xs font-medium text-rose-700">{dateError}</p>}
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-1">
-                  <button type="submit" className="min-h-11 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white">Применить</button>
+                  <button type="submit" disabled={!customStartDate || !customEndDate || customStartDate > customEndDate} className="min-h-11 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white">Применить</button>
                   <button
                     type="button"
                     onClick={closeDatePicker}

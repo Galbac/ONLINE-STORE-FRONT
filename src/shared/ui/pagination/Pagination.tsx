@@ -55,6 +55,7 @@ export function Pagination({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [input, setInput] = useState("");
+  const [editing, setEditing] = useState(false);
   const nav = useRef<HTMLElement>(null);
   const previousTop = useRef<number | null>(null);
   useEffect(() => setInput(""), [page, pages, limit]);
@@ -139,7 +140,9 @@ export function Pagination({
             maxLength={16}
             autoComplete="off"
             aria-label={`Номер страницы от 1 до ${pages}`}
-            aria-invalid={input !== "" && (target < 1 || target > pages)}
+            aria-invalid={!editing && input !== "" && (target < 1 || target > pages)}
+            onFocus={() => setEditing(true)}
+            onBlur={() => setEditing(false)}
             placeholder="Стр."
             disabled={busy}
             value={input}

@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { AdminSection } from "@/shared/ui/AdminSection";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { StaffStoreField, storeName, type StaffStores } from "@/features/staff-store";
@@ -369,6 +370,8 @@ const Input = ({
           className="border-border focus:border-accent-primary bg-bg-primary h-11 w-full rounded-lg border px-3 text-sm transition outline-none"
           name={name}
           required={required}
+          minLength={name === "name" ? 2 : undefined}
+          maxLength={name === "name" ? 100 : undefined}
           type={type}
           value={val}
           onChange={(e) => setVal(e.target.value)}
@@ -388,14 +391,14 @@ const SubmitButton = ({
   icon: ReactNode;
 }) => {
   return (
-    <button
+    <ReadySubmit check={form => !form.elements.namedItem("phone") || isStaffPhone(String(new FormData(form).get("phone") ?? ""))}
       className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
       disabled={disabled}
       type="submit"
     >
       {icon}
       {children}
-    </button>
+    </ReadySubmit>
   );
 };
 

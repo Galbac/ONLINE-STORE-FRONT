@@ -1,11 +1,12 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { Mail, Send } from "lucide-react";
 import { notificationApi } from "@/entities/notification";
 import { ROUTES } from "@/shared/config";
-import { Button, Container } from "@/shared/ui";
+import { Container } from "@/shared/ui";
 import { getAdminErrorMessage } from "@/shared/api";
 
 type PendingChannel = "email" | "telegram";
@@ -145,9 +146,9 @@ const TestCard = ({
       </div>
       <form className="mt-5 space-y-4" onSubmit={onSubmit}>
         {children}
-        <Button className="h-11 w-full" disabled={pending} type="submit">
+        <ReadySubmit className="h-11 w-full rounded-xl bg-emerald-600 font-semibold text-white" disabled={pending} type="submit">
           {submitText}
-        </Button>
+        </ReadySubmit>
       </form>
     </section>
   );

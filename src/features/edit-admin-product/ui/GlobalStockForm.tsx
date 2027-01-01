@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { useRef, useState } from "react";
 import { adminProductApi, type AdminProductDetailResponse } from "@/entities/admin-product";
 import { getAdminErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
@@ -81,10 +82,10 @@ export function GlobalStockForm({ product, onSaved }: Props) {
             className="mt-1 h-11 w-full rounded-lg border border-border bg-bg-primary px-3 text-base"
             value={reason} onChange={event => setReason(event.target.value)} />
         </label>
-        <button type="submit" disabled={!changed || stale}
+        <ReadySubmit type="submit" disabled={!changed || stale}
           className="min-h-11 w-full rounded-xl bg-accent-primary px-4 text-sm font-bold text-accent-contrast disabled:opacity-50 sm:w-auto">
           {saving ? "Сохраняем…" : "Сохранить общий остаток"}
-        </button>
+        </ReadySubmit>
       </fieldset>
       {stale && <p role="alert" className="mt-3 text-sm">
         Остаток изменился. Сейчас {current.toLocaleString("ru-RU")} {product.unit}.{" "}

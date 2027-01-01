@@ -9,7 +9,7 @@ import { Eye, EyeOff, Loader2, LockKeyhole, UserRound } from "lucide-react";
 import { authApi } from "@/entities/auth";
 import { extractErrorMessage } from "@/shared/api";
 import { cn, ROUTES } from "@/shared/config";
-import { handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { handlePhoneInputChange, isCustomerContact, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { getStoredAccessToken, storeAuthTokens } from "@/shared/ui";
 
 interface LoginFormValues {
@@ -241,7 +241,7 @@ export const LoginForm = () => {
             "bg-emerald-600 shadow-emerald-600/25 cursor-wait opacity-95",
         )}
         type="submit"
-        disabled={isLoading}
+        disabled={isLoading || !!validateForm(values)}
       >
         {status === "submitting" && (
           <>
@@ -282,7 +282,7 @@ const getSafeNextPath = (nextPath: string | null): string => {
 
 const validateForm = (values: LoginFormValues): string | null => {
   const loginTrimmed = values.login.trim();
-  const passwordTrimmed = values.password;
+  const passwordTrimmed = values.password.trim();
 
   if (!loginTrimmed && !passwordTrimmed) {
     return "Заполните email или номер телефона и введите пароль.";
@@ -290,7 +290,7 @@ const validateForm = (values: LoginFormValues): string | null => {
   if (!loginTrimmed) {
     return "Введите email или номер телефона.";
   }
-  if (loginTrimmed.length < 3) {
+  if (!isCustomerContact(loginTrimmed)) {
     return "Введите корректный email или номер телефона.";
   }
   if (!passwordTrimmed) {

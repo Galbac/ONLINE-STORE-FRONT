@@ -207,7 +207,7 @@ export const ProfileUploadsView = () => {
                 <Select label="Назначение загрузки" value={entityType} onChange={(value) => setEntityType(value as UploadEntityType)} options={entityTypeOptions} />
               </div>
 
-              <Button className="h-12 w-full gap-2" type="submit" disabled={isBusy}>
+              <Button className="h-12 w-full gap-2" type="submit" disabled={isBusy || !selectedFile?.type.startsWith("image/")}>
                 <Upload size={18} />
                 Загрузить
               </Button>
@@ -234,7 +234,7 @@ export const ProfileUploadsView = () => {
                   setErrorMessage(null);
                 }}
               />
-              <Button className="h-12 gap-2" type="submit" disabled={isBusy}>
+              <Button className="h-12 gap-2" type="submit" disabled={isBusy || toPositiveInteger(fileId) === null}>
                 <Search size={18} />
                 Найти
               </Button>

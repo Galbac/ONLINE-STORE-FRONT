@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Bell, Check, Loader2, X } from "lucide-react";
 import { apiClient, extractErrorMessage } from "@/shared/api";
-import { handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { handlePhoneInputChange, isCustomerContact, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { Button } from "@/shared/ui/button";
 import { ROUTES } from "@/shared/config";
 
@@ -43,7 +43,7 @@ export const StockAlertButton = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = contact.trim();
-    if (!trimmed) {
+    if (!isCustomerContact(trimmed)) {
       setErrorMessage("Введите email или телефон");
       return;
     }
@@ -153,7 +153,7 @@ export const StockAlertButton = ({
                   <Button
                     type="submit"
                     aria-label={isPending ? "Оформляем подписку" : "Подписаться"}
-                    disabled={isPending}
+                    disabled={isPending || !isCustomerContact(contact)}
                     className="h-10 text-xs font-bold"
                   >
                     {isPending ? (

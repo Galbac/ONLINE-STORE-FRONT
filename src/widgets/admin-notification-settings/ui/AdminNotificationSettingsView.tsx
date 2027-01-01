@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { PushPanel } from "./PushPanel";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
@@ -278,7 +279,7 @@ export const AdminNotificationSettingsView = ({
                 onClick={() => void acceptUpdate()}>Загрузить изменения</button>
             </div>
           )}
-          <button
+          <ReadySubmit
             className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-60"
             disabled={!changes.changed || isSaving || hasUpdate}
             aria-busy={isSaving}
@@ -287,7 +288,7 @@ export const AdminNotificationSettingsView = ({
           >
             <Save size={16} />
             Сохранить
-          </button>
+          </ReadySubmit>
         </div>
       </form>
       {canTest && (
@@ -370,14 +371,14 @@ function ChannelTest({ channel }: { channel: "email" | "Telegram" }) {
         </fieldset>
         {error && <Alert>{error}</Alert>}
         {success && <p role="status" className="text-sm font-semibold break-words text-emerald-800">{success}</p>}
-        <button
+        <ReadySubmit
           className="bg-accent-primary text-accent-contrast hover:bg-accent-hover min-h-11 rounded-lg px-4 py-2 text-sm font-bold aria-disabled:opacity-60"
           type="submit"
-          aria-disabled={busy}
+          disabled={busy}
           aria-busy={busy}
         >
           Отправить {channel}
-        </button>
+        </ReadySubmit>
       </form>
     </article>
   );

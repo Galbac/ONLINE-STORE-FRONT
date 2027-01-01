@@ -41,6 +41,7 @@ function panel(confirm, failOnce = false) {
     "@/shared/api": { getAdminErrorMessage: () => "Ошибка" },
     "@/entities/admin-product": {},
     "@/entities/admin-upload": { MediaPicker: noop },
+    "@/shared/ui/ReadySubmit": { ReadySubmit: "button" },
     "@/shared/ui/action-dialog": { confirmAction: async () => confirm },
     "@/entities/admin-notification": { adminNotificationApi: {
       getPush: async () => stats,

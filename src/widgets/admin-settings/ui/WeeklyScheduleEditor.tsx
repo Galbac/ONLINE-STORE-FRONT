@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { DEFAULT_DAYS } from "@/entities/settings";
 import { Clock, Copy } from "lucide-react";
 import type { DayScheduleItem } from "@/entities/admin-settings";
@@ -62,6 +63,7 @@ export const WeeklyScheduleEditor = ({
   workingHoursSummary,
   onChange,
 }: WeeklyScheduleEditorProps) => {
+  const [editingDay, setEditingDay] = useState<number | null>(null);
   const schedule = value?.length === 7 ? value : DEFAULT_DAYS;
   const summary = formatScheduleSummaryClient(schedule);
 
@@ -233,7 +235,8 @@ export const WeeklyScheduleEditor = ({
                     Магазин в этот день не работает
                   </span>
                 ) : (
-                  <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 text-xs text-slate-600 sm:flex">
+                  <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 text-xs text-slate-600 sm:flex"
+                    onFocus={() => setEditingDay(dayItem.day)} onBlur={() => setEditingDay(null)}>
                     <span className="font-medium text-slate-500">с</span>
                     <input
                       type="time"
@@ -254,7 +257,7 @@ export const WeeklyScheduleEditor = ({
                       title="Время в формате ЧЧ:ММ, включая 24:00 для конца дня"
                       aria-label={`Время закрытия: ${dayItem.day_name}`}
                       value={dayItem.close_time ?? ""}
-                      aria-invalid={invalidRange}
+                      aria-invalid={editingDay !== dayItem.day && invalidRange}
                       ref={(field) => field?.setCustomValidity(invalidRange ? "Время закрытия должно быть позже времени открытия" : "")}
                       onChange={(e) => updateDay(dayItem.day, { close_time: formatClosingTime(e.target.value) })}
                       className="min-h-10 min-w-0 w-full sm:w-24 rounded-md border border-slate-300 bg-white px-2 py-1 text-base sm:text-xs font-semibold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-hidden"
@@ -262,7 +265,7 @@ export const WeeklyScheduleEditor = ({
                   </div>
                 )}
               </div>
-              {invalidRange && (
+              {editingDay !== dayItem.day && invalidRange && (
                 <p role="alert" className="w-full text-xs font-medium text-rose-800">
                   Время закрытия должно быть позже времени открытия
                 </p>

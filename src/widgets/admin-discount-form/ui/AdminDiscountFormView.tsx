@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { decimalInputProps } from "@/shared/lib/decimal-input";
 import { OfferTargets, type OfferItem } from "@/features/offer-targets";
 import { AdminSection } from "@/shared/ui/AdminSection";
@@ -215,7 +216,12 @@ export const AdminDiscountFormView = ({
 
             <div className="shift-product-part lg:sticky lg:top-24">
               <h2 className="mb-5 hidden text-xl font-bold lg:block">Сохранение</h2>
-              <button
+              <ReadySubmit check={form => {
+                  const data = new FormData(form);
+                  if (targetType !== "cart" && !data.has("product_ids") && !data.has("category_ids")) return false;
+                  const { starts_at, ends_at } = createDiscountPayload(data, discount);
+                  return typeof starts_at !== "string" || typeof ends_at !== "string" || Date.parse(starts_at) < Date.parse(ends_at);
+                }}
                 className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
                 disabled={(isEditMode && !changes.changed) || isPending}
                 data-quick-save
@@ -223,7 +229,7 @@ export const AdminDiscountFormView = ({
               >
                 <Save size={16} />
                 {isPending ? "Сохраняем…" : isEditMode ? "Сохранить" : "Создать скидку"}
-              </button>
+              </ReadySubmit>
               <Link
                 prefetch={false}
                 className="border-border hover:bg-bg-hover mt-3 inline-flex h-11 w-full items-center justify-center rounded-lg border px-4 text-sm font-bold transition"

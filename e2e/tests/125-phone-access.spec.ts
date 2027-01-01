@@ -55,8 +55,9 @@ for (const standalone of [false, true]) {
     await page.screenshot({ path: info.outputPath('login.png') });
     const input = form.getByLabel('Номер телефона');
     await input.fill('8999');
-    await button(page, 'Получить код по СМС').click();
-    await expect(form.getByRole('alert')).toContainText('полный номер');
+    await expect(button(page, 'Получить код по СМС')).toBeDisabled();
+    await expect(button(page, 'Подтвердить звонком')).toBeDisabled();
+    await input.press('Enter');
     expect(starts).toHaveLength(0);
     await input.fill('89991234567');
     await button(page, 'Другие способы входа').click();
@@ -161,8 +162,8 @@ for (const standalone of [false, true]) {
     expect(checks).toEqual([{ challenge_id: 'test-challenge' }, { challenge_id: 'test-challenge' }]);
     await form.getByLabel('Имя', { exact: true }).fill('Иван');
     await form.getByLabel('Фамилия', { exact: true }).fill('Иванов');
-    await button(page, 'Продолжить').click();
-    await expect(form.getByRole('alert')).toContainText('согласие');
+    await expect(button(page, 'Продолжить')).toBeDisabled();
+    await form.getByLabel('Фамилия', { exact: true }).press('Enter');
     expect(submissions).toHaveLength(0);
     await form.getByRole('checkbox', { name: /Даю/ }).check();
     await button(page, 'Продолжить').click();

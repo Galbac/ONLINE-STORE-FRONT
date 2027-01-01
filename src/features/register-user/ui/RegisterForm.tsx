@@ -92,10 +92,11 @@ export const RegisterForm = () => {
     setErrorMessage(null);
   };
 
+  const [editing, setEditing] = useState<"password" | "repeat" | null>(null);
   const passwordValid = isValidPassword(values.password);
   const hasConfirmPassword = values.confirmPassword.length > 0;
   const passwordsMatch = values.password === values.confirmPassword;
-  const showPasswordMismatch = hasConfirmPassword && !passwordsMatch;
+  const showPasswordMismatch = !editing && hasConfirmPassword && !passwordsMatch;
 
   // Check if all fields are valid for button activation
   const isPhoneComplete = isValidPhone(values.phone);
@@ -283,7 +284,9 @@ export const RegisterForm = () => {
                 required
                 id="register-user-password"
                 name="password"
-                aria-invalid={!!values.password && !passwordValid}
+                onFocus={() => setEditing("password")}
+                onBlur={() => setEditing(null)}
+                aria-invalid={editing !== "password" && !!values.password && !passwordValid}
                 aria-describedby="register-password-hint"
                 autoComplete="new-password"
                 placeholder="Введите пароль"
@@ -315,6 +318,8 @@ export const RegisterForm = () => {
                 id="register-user-confirmPassword"
                 name="confirmPassword"
                 autoComplete="new-password"
+                onFocus={() => setEditing("repeat")}
+                onBlur={() => setEditing(null)}
                 aria-invalid={showPasswordMismatch}
                 placeholder="Повторите пароль"
                 value={values.confirmPassword}

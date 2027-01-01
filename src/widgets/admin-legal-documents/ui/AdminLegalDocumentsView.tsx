@@ -111,8 +111,9 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
     setIsActive(!isActive);
   };
 
+  const missingContent = isActive && !contentHtml.replace(/<[^>]*>|&nbsp;/gi, "").trim();
   const handleSave = useCallback(async () => {
-    if (!hasChanges || isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug) return false;
+    if (missingContent || !hasChanges || isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug) return false;
     setError(null);
     return saveInTransition(startTransition, async () => {
       try {
@@ -136,7 +137,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
         return false;
       }
     });
-  }, [selectedSlug, description, contentHtml, isActive, isPending, isLoadingDoc, currentDoc, hasChanges, showDocument]);
+  }, [selectedSlug, description, contentHtml, isActive, missingContent, isPending, isLoadingDoc, currentDoc, hasChanges, showDocument]);
 
   useUnsavedChanges(hasChanges, handleSave);
 
@@ -199,7 +200,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
           <button
             type="button"
             onClick={handleSave}
-            data-save-button data-quick-save disabled={!hasChanges || isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug}
+            data-save-button data-quick-save disabled={missingContent || !hasChanges || isPending || isLoadingDoc || !currentDoc || currentDoc.slug !== selectedSlug}
             className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-10 items-center gap-2 rounded-lg px-4 text-xs font-bold transition disabled:opacity-60 shadow-xs active:scale-98 cursor-pointer"
           >
             <Save size={15} />
@@ -329,7 +330,7 @@ export const AdminLegalDocumentsView: React.FC<AdminLegalDocumentsViewProps> = (
             <button
               type="button"
               onClick={handleSave}
-              data-save-button disabled={!hasChanges || isPending || isLoadingDoc}
+              data-save-button disabled={missingContent || !hasChanges || isPending || isLoadingDoc}
               className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center gap-2 rounded-xl px-6 text-sm font-bold transition disabled:opacity-60 shadow-sm active:scale-98 cursor-pointer"
             >
               <Save size={16} />

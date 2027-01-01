@@ -422,6 +422,8 @@ export const CheckoutView = ({
     (isMinOrderMet && !deliveryError && (isCalculatingDelivery || (slotsEnabled && isLoadingSlots)));
 
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [touched, setTouched] = useState<Partial<Record<keyof ContactState, boolean>>>({});
+  const touch = (key: keyof ContactState) => setTouched(prev => ({ ...prev, [key]: true }));
   const contactErrors = {
     name: contact.name.trim().length < 2,
     phone: !/^\+7\d{10}$/.test(normalizePhoneNumber(contact.phone)),
@@ -829,19 +831,21 @@ export const CheckoutView = ({
                 <Field
                   label="Имя"
                   maxLength={100}
-                  error={isSubmitted && contactErrors.name}
+                  error={(isSubmitted || !!touched.name) && contactErrors.name}
+                  onBlur={() => touch("name")}
                   value={contact.name}
                   onChange={(value) => handleContactChange("name", value)}
                 />
                 <Field
                   label="Телефон"
-                  error={isSubmitted && contactErrors.phone}
+                  error={(isSubmitted || !!touched.phone) && contactErrors.phone}
                   value={contact.phone}
                   onChange={(value) => handleContactChange("phone", value)}
                   type="tel"
                   placeholder="+7 (___) ___-__-__"
                   maxLength={18}
                   onBlur={() => {
+                    touch("phone");
                     if (contact.phone === "+7 (" || contact.phone === "+7") {
                       handleContactChange("phone", "");
                     }
@@ -850,7 +854,8 @@ export const CheckoutView = ({
                 <Field
                   label="Почта (необязательно)"
                   required={false}
-                  error={isSubmitted && contactErrors.email}
+                  error={(isSubmitted || !!touched.email) && contactErrors.email}
+                  onBlur={() => touch("email")}
                   type="email"
                   value={contact.email}
                   onChange={(value) => handleContactChange("email", value)}
@@ -1028,6 +1033,7 @@ export const CheckoutView = ({
               isPending={isPending}
               stockIssues={stockIssues}
               checkingCart={checkingCart || isChangingItem}
+              incomplete={Object.values(contactErrors).some(Boolean) || locationError || timeError}
               errorMessage={errorMessage || (invalidPromo && !stockBlocked
                 ? cart.promo_code_issue ?? "Промокод больше не действует. Итог пересчитан без него."
                 : null)}
@@ -1134,7 +1140,7 @@ interface FieldProps {
 
 const Field = ({
   label,
-  error,
+  error: invalid,
   onChange,
   onBlur,
   placeholder,
@@ -1143,6 +1149,8 @@ const Field = ({
   type = "text",
   value,
 }: FieldProps) => {
+  const [editing, setEditing] = useState(false);
+  const error = !editing && invalid;
   return (
     <label className="block">
       <span className="text-text-secondary mb-2 block text-sm">{label}</span>
@@ -1154,7 +1162,8 @@ const Field = ({
         autoComplete={type === "tel" ? "tel" : undefined}
         placeholder={placeholder}
         maxLength={maxLength}
-        onBlur={onBlur}
+        onFocus={() => setEditing(true)}
+        onBlur={() => { setEditing(false); onBlur?.(); }}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
@@ -1444,6 +1453,7 @@ const DateAndSlotPicker = ({
 
 interface OrderSummaryProps {
   stockIssues: StockIssue[];
+  incomplete: boolean;
   checkingCart: boolean;
   errorMessage: React.ReactNode;
   noticeMessage: string | null;
@@ -1469,6 +1479,7 @@ interface OrderSummaryProps {
 
 const OrderSummary = ({
   stockIssues,
+  incomplete,
   checkingCart,
   errorMessage,
   noticeMessage,
@@ -1658,6 +1669,7 @@ const OrderSummary = ({
         aria-busy={checkingCart || isPending || undefined}
         onClick={event => { if (checkingCart) event.preventDefault(); }}
         disabled={
+          incomplete ||
           stockBlocked ||
           isRepricing ||
           isPending ||

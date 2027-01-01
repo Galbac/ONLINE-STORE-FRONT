@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { useEffect, useRef, useState } from "react";
 import { Smartphone } from "lucide-react";
 import { adminSettingsApi, type AppPolicy, type AppRelease } from "@/entities/admin-settings";
@@ -55,6 +56,7 @@ function Statistics({ release }: { release: AppRelease }) {
 export function AppUpdates() {
   const [items, setItems] = useState<AppRelease[]>([]);
   const [index, setIndex] = useState(0);
+  const [editingBuild, setEditingBuild] = useState(false);
   const [draft, setDraft] = useState<AppPolicy | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -100,6 +102,10 @@ export function AppUpdates() {
 
   async function save() {
     if (!release || !draft || busy || !form.current?.reportValidity()) return false;
+    if (!draft.title.trim() || !draft.description.trim()) {
+      setError("Заполните заголовок и описание.");
+      return false;
+    }
     if (draft.minimum && draft.build && draft.minimum > draft.build) {
       setError("Минимальная сборка выше актуальной.");
       return false;
@@ -161,6 +167,7 @@ export function AppUpdates() {
                   {(["build", "minimum"] as const).map(key =>
                     <label key={key}>{key === "build" ? "Актуальная сборка" : "Минимальная сборка"}
                       <input type="number" className={input} min={1} max={2100000000}
+                        onFocus={() => setEditingBuild(true)} onBlur={() => setEditingBuild(false)}
                         required={key === "build" ? policy.enabled : force} value={policy[key] ?? ""}
                         onChange={e => edit({ [key]: e.target.value ? Number(e.target.value) : null })} />
                     </label>)}
@@ -197,9 +204,12 @@ export function AppUpdates() {
                       required={key === "description"} value={policy[key]} onChange={e => edit({ [key]: e.target.value })} />
                   </label>)}
               </fieldset>
-              <button type="submit" className={button + " bg-accent-primary text-accent-contrast"} disabled={busy || !draft}>
+              {!editingBuild && !!(policy.minimum && policy.build && policy.minimum > policy.build) && (
+                <p role="alert" className="text-sm text-red-700">Минимальная сборка выше актуальной.</p>
+              )}
+              <ReadySubmit type="submit" className={button + " bg-accent-primary text-accent-contrast"} disabled={busy || !draft || !!(draft.minimum && draft.build && draft.minimum > draft.build)}>
                 Сохранить правила
-              </button>
+              </ReadySubmit>
             </form>
           </>}
           {error && <p role="alert" className="text-sm font-medium text-red-700">{error}</p>}

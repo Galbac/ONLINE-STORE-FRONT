@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { storefrontOrigin } from "@/shared/config/adminApp";
 import { decimalInputProps } from "@/shared/lib/decimal-input";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
@@ -195,7 +196,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
           changes.bindings.onChange();
           setError(null);
           setMessage(null);
-          if (authError) setAuthError(accessMethodError(new FormData(event.currentTarget)));
+          if (settings.customer_auth) setAuthError(accessMethodError(new FormData(event.currentTarget)));
         }}
         onSubmit={changes.submit(handleSubmit)}
       >
@@ -501,7 +502,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
             <Alert tone={error ? "error" : "success"}>{error || message}</Alert>
           </div>
         ) : null}
-        <button
+        <ReadySubmit check={form => !settings.customer_auth || !accessMethodError(new FormData(form))}
           data-quick-save
           id="store-save"
           className="bg-accent-primary text-accent-contrast hover:bg-accent-hover scroll-mt-24 max-sm:w-full max-sm:justify-center inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
@@ -510,7 +511,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
         >
           <Save size={16} />
           {isPending ? "Сохранение…" : "Сохранить"}
-        </button>
+        </ReadySubmit>
         </div>
       </form>
       <AppUpdates />

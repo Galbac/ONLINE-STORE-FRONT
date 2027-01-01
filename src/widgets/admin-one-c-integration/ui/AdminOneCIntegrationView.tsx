@@ -297,7 +297,7 @@ export const AdminOneCIntegrationView = ({
               Только ошибки
             </label>
             <SyncButton
-              disabled={syncDisabled}
+              disabled={syncDisabled || !Number.isInteger(Number(orderLimit)) || Number(orderLimit) < 1 || Number(orderLimit) > 200}
               isPending={pendingAction === "orders"}
               label="Синхронизировать заказы"
               type="submit"

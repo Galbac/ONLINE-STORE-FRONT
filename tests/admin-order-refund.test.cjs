@@ -22,6 +22,7 @@ function fixture(confirmed = true, refreshFails = false, updateStatus, status = 
   const imports = {
     "@/features/weigh-order": {},
     "@/features/address-search": { DeliveryPointLink: () => null },
+    "@/shared/ui/ReadySubmit": { ReadySubmit: "button" },
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({bindings: {}, changed: true, submit: handler => handler}), saveInTransition: (start, save) => start(save) },
     "@/shared/ui/thumbnail/Thumbnail": { Thumbnail: "thumbnail" },
     "@/shared/ui/action-dialog": { confirmAction: async prompt => { prompts.push(prompt); return confirmed; } },

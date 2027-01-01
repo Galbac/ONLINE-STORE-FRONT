@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { readFoodInfo } from "@/shared/lib/food-info";
 import { AdminSection as FormSection } from "@/shared/ui/AdminSection";
 import { FoodFields } from "@/shared/ui/food-fields";
@@ -259,7 +260,7 @@ export const AdminProductEditForm = ({ viewsButton, removed = false, canUpdate, 
               <Trash2 size={18} />
               Удалить
             </button> : null}
-            {(canUpdate || removed) && <button
+            {(canUpdate || removed) && <ReadySubmit check={form => !changes.changed || !validatePayload(buildUpdatePayload(new FormData(form)))}
               className={cn(
                 "bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:cursor-wait disabled:opacity-65",
                 isPending && "opacity-75",
@@ -270,7 +271,7 @@ export const AdminProductEditForm = ({ viewsButton, removed = false, canUpdate, 
             >
               <Save size={18} />
               {isPending ? "Сохраняем..." : "Сохранить"}
-            </button>}
+            </ReadySubmit>}
           </div>
         </div>
 

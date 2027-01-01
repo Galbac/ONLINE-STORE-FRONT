@@ -156,7 +156,7 @@ const AddressForm = ({
     }
   };
 
-  const validate = (): boolean => {
+  const validate = () => {
     const newErrors: FormErrors = {};
     if (!formData.city.trim()) newErrors.city = "Укажите город";
     if (!formData.street.trim()) {
@@ -165,13 +165,18 @@ const AddressForm = ({
     if (!formData.house.trim()) {
       newErrors.house = "Укажите номер дома";
     }
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return newErrors;
   };
 
+  const issues = validate();
+  const complete = Object.keys(issues).length === 0;
   const handleSubmit = async (e?: FormEvent<HTMLFormElement>) => {
     e?.preventDefault();
-    if (reading || isSubmitting || !validate()) return false;
+    if (reading || isSubmitting) return false;
+    if (!complete) {
+      setErrors(issues);
+      return false;
+    }
 
     return onSave(
       {
@@ -230,7 +235,10 @@ const AddressForm = ({
         </div>
 
         {/* Form */}
-        <form noValidate onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form noValidate onSubmit={handleSubmit} onBlur={event => {
+          const key = event.target.name as keyof FormErrors;
+          if (issues[key]) setErrors(prev => ({ ...prev, [key]: issues[key] }));
+        }} className="mt-5 space-y-4">
           {errorMessage ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{errorMessage}</p> : null}
           <label className="block text-xs font-semibold text-slate-700">
             Название адреса <span className="font-normal text-slate-500">(необязательно)</span>
@@ -429,7 +437,7 @@ const AddressForm = ({
             </button>
             <button
               type="submit"
-              disabled={reading || isSubmitting || (!!initialData && unchanged)}
+              disabled={reading || isSubmitting || !complete || (!!initialData && unchanged)}
               className="flex-1 sm:flex-none px-3 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-xs transition-all active:scale-[0.98] cursor-pointer disabled:opacity-70 disabled:cursor-wait"
             >
               {isSubmitting

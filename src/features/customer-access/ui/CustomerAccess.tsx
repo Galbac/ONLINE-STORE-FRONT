@@ -14,7 +14,7 @@ import { useStoreBranch, type PickupPointResponse } from "@/entities/delivery";
 import { useStoreSettings } from "@/entities/settings";
 import { extractErrorMessage, isApiErrorStatus } from "@/shared/api";
 import { ROUTES, type AuthChannel, type LoginMethod } from "@/shared/config";
-import { normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { isCustomerContact, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { isValidPassword } from "@/shared/lib/password";
 import { isAppStandalone } from "@/shared/lib/pwa-install";
 import { safeSessionStorage } from "@/shared/lib/safe-storage";
@@ -311,7 +311,13 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
     setExpiresIn(response.expires_in);
     setStep("confirm");
   };
+  const ready = step === "start"
+    ? (byEmail ? login.includes("@") && isCustomerContact(login) : /^\+7\d{10}$/.test(login)) && (!withPassword || !!password.trim())
+    : step === "confirm"
+      ? !!challenge && expiresIn > 0 && (!!challenge.call_phone || /^\d{6}$/.test(code))
+      : step === "bind" ? !!password.trim() : step === "recovery" && isValidPassword(password);
   const submit = async (via: LoginMethod) => {
+    if (!ready) return;
     if (step === "confirm" && challenge) {
       if (!challenge.call_phone && expiresIn > 0)
         proceed(await authApi.confirmAccess({ challenge_id: challenge.challenge_id, code }));
@@ -369,7 +375,7 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
               phoneStart && (via === "sms" || via === "call") && methods.includes(via)
                 ? via
                 : method;
-            void run(() => submit(choice));
+            if (ready) void run(() => submit(choice));
           }}
         >
           {step !== "start" && (
@@ -489,7 +495,7 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
                         ? buttonClass + " gap-2"
                         : "flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-base font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
                     }
-                    disabled={busy}
+                    disabled={busy || !ready}
                   >
                     <Icon size={18} aria-hidden />
                     {via === "sms" ? "Получить код по СМС" : "Подтвердить звонком"}
@@ -507,7 +513,7 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
               <button
                 type="submit"
                 className={bottomActions ? buttonClass + " mt-auto" : buttonClass}
-                disabled={busy || (step === "confirm" && !expiresIn)}
+                disabled={busy || !ready}
               >
                 {busy
                   ? "Подождите…"

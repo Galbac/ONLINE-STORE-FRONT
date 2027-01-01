@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { decimalInputProps } from "@/shared/lib/decimal-input";
 import { type FormEvent, useState } from "react";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
@@ -37,9 +38,10 @@ export const KizlyarDeliveryZonesModal = ({ options, initialCity }: DeliveryDeta
     updateAddress(item.city, item.street, item.building ? `${item.house}к${item.building}` : item.house);
   };
 
+  const incomplete = !city.trim() || !street.trim() || !house.trim() || !amount.trim();
   const calculate = async (event: FormEvent) => {
     event.preventDefault();
-    if (isPending) return;
+    if (isPending || incomplete) return;
     if (!Number.isFinite(Number(amount)) || Number(amount) < 0) {
       setError("Укажите корректную сумму заказа.");
       return;
@@ -93,7 +95,7 @@ export const KizlyarDeliveryZonesModal = ({ options, initialCity }: DeliveryDeta
                       onChange={value => updateAddress(city, street, value)} onSelect={selectAddress} />
                   </div>
                   <label className="block text-xs font-semibold text-slate-700">Сумма заказа, ₽<input {...decimalInputProps()} min="0" required value={amount} onChange={(event) => { setAmount(event.target.value); setResult(null); setError(null); }} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>
-                  <button type="submit" className="h-11 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white disabled:opacity-50">{isPending ? "Рассчитываем…" : "Рассчитать"}</button>
+                  <ReadySubmit disabled={incomplete || isPending} type="submit" className="h-11 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white disabled:opacity-50">{isPending ? "Рассчитываем…" : "Рассчитать"}</ReadySubmit>
                 </fieldset>
               </form>
             )}

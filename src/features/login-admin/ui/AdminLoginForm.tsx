@@ -53,10 +53,11 @@ export const AdminLoginForm = () => {
     }));
   };
 
+  const validationError = validateForm(values);
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
 
-    const validationError = validateForm(values);
+    if (isBusy) return;
     if (validationError) {
       setError(validationError);
       const input = event.currentTarget.elements.namedItem(validationError.field);
@@ -109,6 +110,7 @@ export const AdminLoginForm = () => {
               disabled={isBusy}
               aria-invalid={error?.field === "login"}
               aria-describedby={error?.field === "login" ? "admin-login-error" : undefined}
+              onBlur={() => { if (validationError?.field === "login") setError(validationError); }}
               name="login"
               placeholder="Почта или номер"
               type="text"
@@ -166,7 +168,7 @@ export const AdminLoginForm = () => {
           isPending && "cursor-wait opacity-80",
         )}
         type="submit"
-        disabled={isBusy}
+        disabled={isBusy || !!validationError}
       >
         {isPending ? (
           <>
@@ -201,7 +203,7 @@ const validateForm = (values: AdminLoginFormValues): Required<LoginError> | null
     return { field: "login", message: "Проверьте email или телефон." };
   }
 
-  if (values.password.length < 1) {
+  if (!values.password.trim()) {
     return { field: "password", message: "Введите пароль." };
   }
 

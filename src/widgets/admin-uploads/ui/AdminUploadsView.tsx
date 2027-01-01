@@ -300,7 +300,7 @@ export const AdminUploadsView = ({ canDelete, initialData }: { canDelete: boolea
           <div className="flex flex-wrap gap-2">
             <button
               type="submit"
-              disabled={isBusy}
+              disabled={isBusy || !selectedFile || !!checkUpload(selectedFile)}
               className="bg-accent-primary text-accent-contrast h-11 rounded-lg px-4 text-sm font-bold disabled:opacity-60"
             >
               {pendingAction === "upload" ? "Загрузка…" : "Загрузить"}

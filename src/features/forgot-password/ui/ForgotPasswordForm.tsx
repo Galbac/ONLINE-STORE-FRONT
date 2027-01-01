@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, CheckCircle2, Loader2, Mail } from "lucide-react";
 import { authApi } from "@/entities/auth";
 import { ROUTES } from "@/shared/config";
-import { handlePhoneInputChange, normalizePhoneNumber } from "@/shared/lib/format/phone";
+import { handlePhoneInputChange, isCustomerContact, normalizePhoneNumber } from "@/shared/lib/format/phone";
 import { extractErrorMessage } from "@/shared/api";
 import { useIsHydrated } from "@/shared/lib/hooks";
 
@@ -32,7 +32,7 @@ export const ForgotPasswordForm = () => {
       ? rawLogin.toLowerCase()
       : normalizePhoneNumber(rawLogin);
 
-    if (cleanLogin.length < 3) {
+    if (!isCustomerContact(rawLogin)) {
       setErrorMessage("Введите корректный email или номер телефона.");
       return;
     }
@@ -122,7 +122,7 @@ export const ForgotPasswordForm = () => {
 
       <button
         type="submit"
-        disabled={isBusy}
+        disabled={isBusy || !isCustomerContact(values.login)}
         className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-xs font-extrabold uppercase tracking-wider text-white shadow-lg shadow-emerald-600/20 hover:from-emerald-700 hover:to-teal-800 hover:shadow-emerald-600/30 active:scale-[0.99] transition-all disabled:opacity-60"
       >
         {isPending ? (

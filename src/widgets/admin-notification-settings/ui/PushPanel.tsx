@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { useUnsavedChanges } from "@/shared/lib/useUnsavedChanges";
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -212,9 +213,9 @@ export function PushPanel() {
                     </button>
                   </div>
                 ) : saveError && <p role="alert" className="text-error text-sm font-medium">{saveError}</p>}
-                <button type="submit" className={button} disabled={!draft || saving || hasUpdate}>
+                <ReadySubmit type="submit" className={button} disabled={!draft || saving || hasUpdate}>
                   {saving ? "Сохраняем…" : "Сохранить настройки пушей"}
-                </button>
+                </ReadySubmit>
                 {saved && <p role="status">Настройки сохранены</p>}
               </fieldset>
             </form>
@@ -251,6 +252,7 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
   const request = useRef("");
   const busy = useRef(false);
   const photo = image.trim() || product?.preview_image_url;
+  const [editing, setEditing] = useState<"title" | "body" | null>(null);
   const titleLength = Array.from(title).length;
   const bodyLength = Array.from(body).length;
   const disabled = sending || uploading || titleLength > 65 || bodyLength > 180 || (!stats.fcm && !stats.web) || !title.trim() || !body.trim()
@@ -395,30 +397,34 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
           Заголовок
           <input
             required
-            aria-invalid={titleLength > 65}
+            onFocus={() => setEditing("title")}
+            onBlur={() => setEditing(null)}
+            aria-invalid={editing !== "title" && titleLength > 65}
             className={field}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             aria-describedby="push-title-length"
           />
         </label>
-        <p id="push-title-length" className={titleLength > 65 ? "text-right text-xs text-rose-700" : "text-text-secondary text-right text-xs"}>
-          {titleLength > 65 && "Сократите текст · "}{titleLength} / 65
+        <p id="push-title-length" className={editing !== "title" && titleLength > 65 ? "text-right text-xs text-rose-700" : "text-text-secondary text-right text-xs"}>
+          {editing !== "title" && titleLength > 65 && "Сократите текст · "}{titleLength} / 65
         </p>
         <label className="block">
           Сообщение
           <textarea
             rows={4}
             required
-            aria-invalid={bodyLength > 180}
+            onFocus={() => setEditing("body")}
+            onBlur={() => setEditing(null)}
+            aria-invalid={editing !== "body" && bodyLength > 180}
             className={field}
             value={body}
             onChange={(e) => setBody(e.target.value)}
             aria-describedby="push-body-length"
           />
         </label>
-        <p id="push-body-length" className={bodyLength > 180 ? "text-right text-xs text-rose-700" : "text-text-secondary text-right text-xs"}>
-          {bodyLength > 180 && "Сократите текст · "}{bodyLength} / 180
+        <p id="push-body-length" className={editing !== "body" && bodyLength > 180 ? "text-right text-xs text-rose-700" : "text-text-secondary text-right text-xs"}>
+          {editing !== "body" && bodyLength > 180 && "Сократите текст · "}{bodyLength} / 180
         </p>
         <label className="block">
           Куда перейти по нажатию
@@ -537,17 +543,17 @@ function Campaign({ stats, refresh }: { stats: PushDashboard; refresh: () => Pro
           )}
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <button type="submit" value="test" disabled={disabled} className={outline}>
+          <ReadySubmit type="submit" value="test" disabled={disabled} className={outline}>
             Проверить на себе
-          </button>
-          <button
+          </ReadySubmit>
+          <ReadySubmit
             type="submit"
             value="campaign"
             disabled={disabled || !stats.audience}
             className={button}
           >
             Отправить рассылку
-          </button>
+          </ReadySubmit>
         </div>
         {result && <p role="status" className="bg-bg-secondary rounded-xl px-4 py-3 font-semibold">{result}</p>}
       </fieldset>

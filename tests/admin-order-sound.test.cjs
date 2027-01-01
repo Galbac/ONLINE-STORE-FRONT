@@ -33,6 +33,7 @@ test("notification settings validate the sender and Telegram fields before submi
     "@/shared/lib/hooks/useLiveReload": { useLiveReload() {} },
     "@/shared/ui/action-dialog": {},
     "./PushPanel": { PushPanel: () => null },
+    "@/shared/ui/ReadySubmit": { ReadySubmit: "button" },
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({ bindings: {}, submit: fn => fn }) },
     "@/entities/admin-notification": {}, "@/shared/api": {}, "@/shared/lib/admin-order-sound": {},
   });

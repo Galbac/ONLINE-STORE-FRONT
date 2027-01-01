@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { decimalInputProps } from "@/shared/lib/decimal-input";
 import { AddressInput } from "@/features/address-search";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
@@ -159,14 +160,14 @@ export const AdminDeliverySettingsView = ({
             name="pickup_comment"
           />
         </div>
-        <button
+        <ReadySubmit
           className="bg-accent-primary text-accent-contrast hover:bg-accent-hover mt-5 inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
           disabled={!changes.changed || isPending}
           type="submit"
         >
           <Save size={16} />
           Сохранить
-        </button>
+        </ReadySubmit>
       </form>
     </div>
   );

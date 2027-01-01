@@ -35,6 +35,7 @@ const { getSettingsPayload, accessMethodError } = moduleFor("src/widgets/admin-s
   "@/shared/lib/decimal-input": moduleFor("src/shared/lib/decimal-input.ts", {}),
   "@/features/address-search": {},
   "@/shared/ui/AdminSection": {}, "@/shared/lib/hooks/useLiveReload": {}, "@/shared/ui/action-dialog": {},
+  "@/shared/ui/ReadySubmit": { ReadySubmit: "button" },
   "@/shared/lib/useFormChanges": {}, "@/shared/ui/phone-input": {},
   react: {}, "react/jsx-runtime": require("react/jsx-runtime"), "lucide-react": {},
   "@/entities/admin-settings": {}, "@/shared/api": {}, "@/shared/lib/format": {}, "@/entities/settings": {},
@@ -148,6 +149,7 @@ test("publishing a coupon requires opt-in and unrelated edits do not change visi
   const { createPromoCodePayload } = moduleFor("src/widgets/admin-promo-code-form/ui/AdminPromoCodeFormView.tsx", {
     "@/shared/lib/decimal-input": moduleFor("src/shared/lib/decimal-input.ts", {}),
     "@/features/offer-targets": {}, "@/shared/lib/admin-offer-time": moduleFor("src/shared/lib/admin-offer-time.ts", {}),
+    "@/shared/ui/ReadySubmit": { ReadySubmit: "button" },
     "@/shared/ui/AdminSection": {}, "@/shared/lib/useFormChanges": {}, react: {}, "react/jsx-runtime": require("react/jsx-runtime"),
     "next/link": {}, "lucide-react": {}, "@/entities/admin-promo-code": {}, "@/shared/config": {},
     "@/shared/api": {}, "@/shared/api/adminClient": {},

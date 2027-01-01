@@ -28,7 +28,7 @@ export const DeleteAccountModal = ({ isOpen, onClose }: DeleteAccountModalProps)
 
   const handleDelete = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!password) {
+    if (!password.trim()) {
       setError("Введите пароль для подтверждения удаления");
       return;
     }
@@ -138,7 +138,7 @@ export const DeleteAccountModal = ({ isOpen, onClose }: DeleteAccountModalProps)
             </button>
             <button
               type="submit"
-              disabled={isDeleting || !password || !confirm}
+              disabled={isDeleting || !password.trim() || !confirm}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 text-xs font-bold text-white shadow-sm shadow-rose-700/20 hover:bg-rose-700 active:scale-95 disabled:opacity-50 transition cursor-pointer"
             >
               {isDeleting ? (

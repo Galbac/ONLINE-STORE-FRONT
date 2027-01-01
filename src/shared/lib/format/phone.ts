@@ -153,6 +153,11 @@ export const isValidPhone = (phone: string | null | undefined): boolean => {
   return /^\+7\d{10}$/.test(normalized);
 };
 
+export const isCustomerContact = (value: string): boolean =>
+  value.includes("@")
+    ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+    : /^\+?[\d ()-]+$/.test(value.trim()) && isValidPhone(value);
+
 // Для сотрудников API поддерживает также короткие и международные номера.
 export const isStaffPhone = (phone: string): boolean =>
   /^\+?[\d ()-]+$/.test(phone.trim()) && /^\+?\d{5,15}$/.test(normalizePhoneNumber(phone));

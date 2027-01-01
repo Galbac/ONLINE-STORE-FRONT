@@ -23,9 +23,11 @@ function WeighOrderDialog({ slip, paid, onDelivery, finish }: {
   finish: (result: Weighing | null) => void;
 }) {
   const [draft, setDraft] = useState<Record<number, string>>({});
+  const [editing, setEditing] = useState<number | null>(null);
   const [review, setReview] = useState(false);
   const { valid, errors, total, difference, weights } = calculateWeight(slip, draft);
 
+  const showError = editing === null || Object.keys(errors).some(id => Number(id) !== editing);
   const totalLabel = onDelivery ? "К оплате при получении" : paid ? "Итого за заказ" : "К списанию из резерва";
   const differenceLabel = onDelivery ? "Сумма уменьшилась на" : paid ? "К возврату покупателю" : "Не спишется с карты";
   const confirmation = onDelivery
@@ -69,9 +71,10 @@ function WeighOrderDialog({ slip, paid, onDelivery, finish }: {
                     {...decimalInputProps(3)} required min="0.001" max={item.quantity}
                     value={draft[item.id] ?? String(Number(item.quantity))}
                     aria-label={`Вес в кг · ${item.name}`}
-                    aria-invalid={!!errors[item.id]}
-                    aria-describedby={errors[item.id] ? `weight-error-${item.id}` : undefined}
-                    onFocus={event => event.target.select()}
+                    aria-invalid={editing !== item.id && !!errors[item.id]}
+                    aria-describedby={editing !== item.id && errors[item.id] ? `weight-error-${item.id}` : undefined}
+                    onFocus={event => { setEditing(item.id); event.target.select(); }}
+                    onBlur={() => setEditing(null)}
                     onChange={event => setDraft({ ...draft, [item.id]: event.currentTarget.value })}
                     className="min-h-11 w-24 rounded-xl border border-slate-300 bg-slate-50 px-2 text-right text-base outline-emerald-700 aria-invalid:border-rose-600"
                   />
@@ -79,12 +82,12 @@ function WeighOrderDialog({ slip, paid, onDelivery, finish }: {
                 </label>
               )}
             </div>
-            {errors[item.id] && <p role="alert" className="mt-2 text-sm text-rose-700" id={`weight-error-${item.id}`}>{errors[item.id]}</p>}
+            {editing !== item.id && errors[item.id] && <p role="alert" className="mt-2 text-sm text-rose-700" id={`weight-error-${item.id}`}>{errors[item.id]}</p>}
           </div>
         ))}
       </div>
       <footer className="space-y-4 p-5 pt-3">
-        <div aria-live="polite" className={`rounded-2xl px-4 py-3 text-sm ${valid ? "bg-emerald-50 text-emerald-950" : "bg-rose-50"}`}>
+        <div aria-live="polite" className={`rounded-2xl px-4 py-3 text-sm ${valid ? "bg-emerald-50 text-emerald-950" : showError ? "bg-rose-50" : "bg-slate-50"}`}>
           {valid ? (
             <>
               <p className="flex flex-wrap items-center justify-between gap-1 font-bold">
@@ -95,7 +98,7 @@ function WeighOrderDialog({ slip, paid, onDelivery, finish }: {
               )}
               {review && <p className="mt-1">{confirmation}</p>}
             </>
-          ) : <p className="text-rose-700">{Object.keys(errors).length ? "Проверьте вес товаров." : "Сумма за товары после скидок должна быть больше нуля."}</p>}
+          ) : !showError ? <p>Введите вес товара</p> : <p className="text-rose-700">{Object.keys(errors).length ? "Проверьте вес товаров." : "Сумма за товары после скидок должна быть больше нуля."}</p>}
         </div>
         <div className="flex gap-2 text-sm font-bold">
           <button type="button" className="min-h-12 rounded-xl bg-slate-100 px-4" onClick={() => review ? setReview(false) : finish(null)}>

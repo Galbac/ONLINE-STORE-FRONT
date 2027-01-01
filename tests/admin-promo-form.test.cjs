@@ -23,6 +23,7 @@ function fixture(edit) {
     "@/shared/lib/decimal-input": {},
     "@/features/offer-targets": {}, "@/shared/lib/admin-offer-time": dates,
     "@/shared/ui/AdminSection": {}, react: { useState }, "react/jsx-runtime": require("react/jsx-runtime"),
+    "@/shared/ui/ReadySubmit": { ReadySubmit: "button" },
     "@/shared/lib/useFormChanges": { useFormChanges: () => ({
       bindings: { onChange: () => { changes++; } }, changed: true, submit: handler => handler,
     }) },

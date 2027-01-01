@@ -1,5 +1,6 @@
 "use client";
 
+import { ReadySubmit } from "@/shared/ui/ReadySubmit";
 import { decimalInputProps } from "@/shared/lib/decimal-input";
 import { toPriceFormat } from "@/shared/lib/format";
 import { AddressInput } from "@/features/address-search";
@@ -352,13 +353,13 @@ const ZoneForm = ({
         name="description"
       />
     </label>
-    <button
+    <ReadySubmit
       className="bg-accent-primary text-accent-contrast hover:bg-accent-hover inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"
       disabled={disabled || (!!zone && !changes.changed)}
       type="submit"
     >
       <Save size={16} /> {submitText}
-    </button>
+    </ReadySubmit>
     {onCancel && (
       <button
         className="bg-error text-white hover:opacity-90 inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-bold transition disabled:opacity-60"

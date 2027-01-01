@@ -324,7 +324,7 @@ export const CartView = ({ initialCart, couponId }: CartViewProps) => {
                       </div>
                       <button
                         type="submit"
-                        disabled={isBusy || !promoCodeInput.trim()}
+                        disabled={isBusy || promoCodeInput.trim().length < 2}
                         className="inline-flex min-h-[44px] min-w-[40px] cursor-pointer items-center justify-center rounded-xl bg-emerald-600 px-6 text-sm font-bold text-white shadow-xs transition hover:bg-emerald-700 active:scale-95 disabled:opacity-50"
                       >
                         Применить
@@ -516,7 +516,7 @@ const CartItemCard = ({
               <label className="flex min-w-[4.5rem] items-center text-sm font-bold tabular-nums">
                 <input className="w-12 text-center" inputMode="decimal" aria-label={`Количество — ${item.name}`}
                   disabled={isBusy || !item.is_available} value={draft ?? formatQty(quantity)}
-                  aria-invalid={draft !== null && !valid}
+                  aria-invalid={!!inputError}
                   aria-describedby={notice ? "cart-stock-" + item.id : undefined}
                   onFocus={e => { setInputError(null); e.currentTarget.select(); }}
                   onChange={e => { if (/^\d*([.,]\d{0,3})?$/.test(e.target.value)) setDraft(e.target.value); }}

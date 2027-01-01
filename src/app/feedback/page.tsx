@@ -256,7 +256,7 @@ function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: 
     }
   };
 
-  const validateForm = (): boolean => {
+  const validationErrors = () => {
     const errors: Record<string, string> = {};
 
     if (Array.from(name.trim()).length < 2) {
@@ -297,8 +297,14 @@ function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: 
       errors.agreement = "Необходимо дать согласие на обработку персональных данных (152-ФЗ)";
     }
 
-    setFormErrors(errors);
-    return Object.keys(errors).length === 0;
+    return errors;
+  };
+  const issues = validationErrors();
+  const ready = !loadingTopics && !photosLocked && !Object.keys(issues).length;
+
+  const checkField = (key: string) => {
+    const issue = issues[key];
+    if (issue) setFormErrors(prev => ({ ...prev, [key]: issue }));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -311,7 +317,8 @@ function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: 
       field?.focus({ preventScroll: true });
       field?.scrollIntoView({ block: "center" });
     });
-    if (!validateForm()) {
+    if (!ready) {
+      setFormErrors(issues);
       setErrorMsg("");
       revealError();
       return;
@@ -562,6 +569,7 @@ function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: 
                         aria-invalid={Boolean(formErrors.name)}
                         aria-describedby={formErrors.name ? "feedback-name-error" : undefined}
                         id="feedback-name"
+                        onBlur={() => checkField("name")}
                         maxLength={255}
                         className={cn(
                           "w-full rounded-xl border bg-slate-50/50 p-3 text-xs outline-none transition focus:bg-white",
@@ -593,6 +601,7 @@ function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: 
                         aria-invalid={Boolean(formErrors.email)}
                         aria-describedby={formErrors.email ? "feedback-email-error" : undefined}
                         id="feedback-email"
+                        onBlur={() => checkField("email")}
                         maxLength={255}
                         type="email"
                         className={cn(
@@ -644,7 +653,7 @@ function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: 
                         onBlur={() => {
                           if (phone === "+7 (" || phone === "+7") {
                             setPhone("");
-                          }
+                          } else checkField("phone");
                         }}
                         onChange={handlePhoneChange}
                         autoComplete="tel"
@@ -663,6 +672,7 @@ function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: 
                       </label>
                       <input
                         id="feedback-order-id"
+                        onBlur={() => checkField("orderId")}
                         type="text"
                         inputMode={owner ? "text" : "numeric"}
                         autoComplete="off"
@@ -715,6 +725,7 @@ function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: 
                       aria-invalid={Boolean(formErrors.message)}
                       aria-describedby={formErrors.message ? "feedback-message-error" : undefined}
                       id="feedback-message"
+                      onBlur={() => checkField("message")}
                       maxLength={3000}
                       rows={4}
                       className={cn(
@@ -891,7 +902,7 @@ function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: 
                   <div className="flex justify-end pt-2">
                     <Button
                       type="submit"
-                      disabled={photosLocked || loadingTopics}
+                      disabled={!ready}
                       className="h-11 px-6 text-xs font-bold gap-2 min-w-[190px]"
                     >
                       {isPending ? (

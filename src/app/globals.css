@@ -425,21 +425,22 @@ select:-webkit-autofill:active {
 }
 button:focus-visible { outline-color: #64748b !important; --tw-ring-color: #94a3b8 !important; }
 button:focus:not(:focus-visible) { outline: none !important; box-shadow: none !important; }
-:is(input, select, textarea):is(:user-invalid, [aria-invalid="true"]),
-:is([class*="focus-within:border"], [class*="focus-within:ring"], [data-field-group]):has(input:is(:user-invalid, [aria-invalid="true"])) {
+:is(input, select, textarea):is(:user-invalid:not(:focus), [aria-invalid="true"]),
+:is([class*="focus-within:border"], [class*="focus-within:ring"], [data-field-group]):has(input:is(:user-invalid:not(:focus), [aria-invalid="true"])) {
   border-color: #dc2626 !important;
   background-color: #fef2f2 !important;
   box-shadow: 0 0 0 1px #dc2626 !important;
 }
-:is([class*="focus-within:border"], [class*="focus-within:ring"], [data-field-group]) input:is(:user-invalid, [aria-invalid="true"]) {
+:is([class*="focus-within:border"], [class*="focus-within:ring"], [data-field-group]) input:is(:user-invalid:not(:focus), [aria-invalid="true"]) {
   border-color: transparent !important;
   background-color: transparent !important;
   box-shadow: none !important;
 }
 button[data-save-button]:disabled,
-form button[type="submit"]:disabled {
-  background: #e2e8f0;
-  color: #475569;
+button[type="submit"]:disabled {
+  background: #e2e8f0 !important;
+  color: #475569 !important;
+  opacity: 1 !important;
   cursor: not-allowed;
   box-shadow: none;
 }

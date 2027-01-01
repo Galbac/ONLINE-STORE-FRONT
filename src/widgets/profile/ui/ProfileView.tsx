@@ -329,9 +329,7 @@ const ProfileCard = ({ profile, user, onUserUpdated }: ProfileCardProps) => {
               </button>
             )}
           </div>
-          {email && (user.is_email_verified
-            ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-800"><ShieldCheck size={16} /> Почта подтверждена</span>
-            : verification.button(email))}
+          {email && !user.is_email_verified && verification.button(email)}
           {isEditing && (
             <ProfileEditModal user={user} onVerify={verification.start} onClose={() => setIsEditing(false)} onSaved={(updated) => {
               onUserUpdated(updated);

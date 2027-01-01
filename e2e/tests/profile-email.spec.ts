@@ -69,5 +69,7 @@ test("Смена почты требует отдельного подтверж
     { email: "new@example.com", email_confirmation: { challenge_id: "test1", code: "012345" } },
     { email: "new@example.com", email_confirmation: { challenge_id: "test2", code: "123456" } },
   ]);
-  await expect(page.getByText("Почта подтверждена")).toBeVisible();
+  await expect(page.getByText("Почта подтверждена")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Подтвердить почту" })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("verified-profile.png") });
 });

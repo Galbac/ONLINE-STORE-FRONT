@@ -29,7 +29,7 @@ import {
 import { ProfileAddressCard } from "@/widgets/profile-addresses";
 import type { ProfileSummaryResponse } from "@/entities/profile";
 import type { UserMeResponse } from "@/entities/user";
-import { VerifyEmail } from "@/features/customer-access";
+import { useProfileEmail } from "@/features/customer-access";
 import { userApi } from "@/entities/user";
 import { LEGAL_DOCUMENTS, ROUTES } from "@/shared/config";
 import { extractErrorMessage } from "@/shared/api";
@@ -225,6 +225,12 @@ const ProfileCard = ({ profile, user, onUserUpdated }: ProfileCardProps) => {
   const email = user.email ?? "";
   const [isEditing, setIsEditing] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
+  const verification = useProfileEmail(updated => {
+    onUserUpdated(updated);
+    setShowEmail(false);
+    setShowPhone(false);
+    setIsEditing(false);
+  }, () => setIsEditing(true));
   const unreadNotificationCount = useUnreadNotifications();
   const [showPhone, setShowPhone] = useState(false);
   const [showEmail, setShowEmail] = useState(false);
@@ -323,17 +329,18 @@ const ProfileCard = ({ profile, user, onUserUpdated }: ProfileCardProps) => {
               </button>
             )}
           </div>
-          {email && !user.is_email_verified && (
-            <VerifyEmail key={email} onVerified={() => onUserUpdated({ ...user, is_email_verified: true })} />
-          )}
+          {email && (user.is_email_verified
+            ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-800"><ShieldCheck size={16} /> Почта подтверждена</span>
+            : verification.button(email))}
           {isEditing && (
-            <ProfileEditModal user={user} onClose={() => setIsEditing(false)} onSaved={(updated) => {
+            <ProfileEditModal user={user} onVerify={verification.start} onClose={() => setIsEditing(false)} onSaved={(updated) => {
               onUserUpdated(updated);
               setShowEmail(false);
               setShowPhone(false);
               setIsEditing(false);
             }} />
           )}
+          {verification.dialog}
           <PhoneVerificationModal key={user.phone} isOpen={isVerifying} phone={user.phone}
             onClose={() => setIsVerifying(false)} onSuccess={onUserUpdated} />
 

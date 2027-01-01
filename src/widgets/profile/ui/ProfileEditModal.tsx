@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { PhoneInput } from "@/shared/ui/phone-input";
 import { Controller, useForm } from "react-hook-form";
 import { X } from "lucide-react";
-import { userApi, type UserMeResponse } from "@/entities/user";
+import { userApi, type UserMeResponse, type UserMeUpdateRequest } from "@/entities/user";
 import { extractErrorMessage } from "@/shared/api";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
 import { buildProfileUpdate, profilePhone, validProfilePhone, type ProfileFields } from "../model/profileEdit";
@@ -15,12 +15,13 @@ import { buildProfileUpdate, profilePhone, validProfilePhone, type ProfileFields
 interface ProfileEditModalProps {
   user: UserMeResponse;
   onClose: () => void;
+  onVerify: (update: UserMeUpdateRequest & { email: string }) => Promise<void>;
   onSaved: (user: UserMeResponse) => void;
 }
 
 const inputClass = "mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-3 text-base font-normal text-slate-900 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20";
 
-export const ProfileEditModal = ({ user, onClose, onSaved }: ProfileEditModalProps) => {
+export const ProfileEditModal = ({ user, onClose, onSaved, onVerify }: ProfileEditModalProps) => {
   const [editing, setEditing] = useState("");
   const { control, register, handleSubmit, setError, formState: { errors: issues, isSubmitting, isDirty, isValid } } = useForm<ProfileFields>({
     mode: "onChange",
@@ -35,6 +36,10 @@ export const ProfileEditModal = ({ user, onClose, onSaved }: ProfileEditModalPro
     await handleSubmit(async values => {
       const update = buildProfileUpdate(user, values);
       try {
+        if (update.email) {
+          await onVerify({ ...update, email: update.email });
+          return;
+        }
         if (Object.keys(update).length) onSaved(await userApi.updateMe(update));
         else onClose();
         saved = true;

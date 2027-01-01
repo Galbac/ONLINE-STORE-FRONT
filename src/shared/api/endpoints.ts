@@ -11,7 +11,7 @@ export const API_ENDPOINTS = {
     ACCESS_START: "/api/auth/access-start",
     ACCESS_CONFIRM: "/api/auth/access-confirm",
     ACCESS_COMPLETE: "/api/auth/access-complete",
-    VERIFY_EMAIL: "/api/auth/verify-email",
+    PROFILE_EMAIL_START: "/api/auth/profile-email-start",
     CHANGE_PASSWORD: "/api/auth/change-password",
     FORGOT_PASSWORD: "/api/auth/forgot-password",
     LOGIN: "/api/auth/login",

@@ -29,6 +29,7 @@ export interface UserMeUpdateRequest {
   name?: string | null;
   phone?: string | null;
   email?: string | null;
+  email_confirmation?: { challenge_id: string; code: string };
   marketing_consent?: boolean | null;
 }
 

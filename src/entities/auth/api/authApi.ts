@@ -23,8 +23,10 @@ export const authApi = {
     apiClient.post<typeof data, AccessResult>(API_ENDPOINTS.AUTH.ACCESS_CONFIRM, data),
   completeAccess: (data: AccessComplete) =>
     apiClient.post<AccessComplete, AuthResponse | MessageResponse>(API_ENDPOINTS.AUTH.ACCESS_COMPLETE, data),
-  verifyEmail: (token: string) =>
-    apiClient.post<object, AccessChallenge>(API_ENDPOINTS.AUTH.VERIFY_EMAIL, {}, { Authorization: "Bearer " + token }),
+  startProfileEmail: (email: string) =>
+    apiClient.post<{ email: string; channel: "website" }, AccessChallenge>(
+      API_ENDPOINTS.AUTH.PROFILE_EMAIL_START, { email, channel: "website" },
+    ),
 
   login: async (data: UserLoginRequest & { remember?: boolean }): Promise<AuthResponse> => {
     return apiClient.post<UserLoginRequest, AuthResponse>(API_ENDPOINTS.AUTH.LOGIN, data);

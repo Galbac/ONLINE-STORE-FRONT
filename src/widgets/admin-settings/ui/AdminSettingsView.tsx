@@ -1,5 +1,6 @@
 "use client";
 
+import { storefrontOrigin } from "@/shared/config/adminApp";
 import { decimalInputProps } from "@/shared/lib/decimal-input";
 import { useFormChanges } from "@/shared/lib/useFormChanges";
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
@@ -53,7 +54,7 @@ export const AdminSettingsView = ({ settings: initialSettings }: AdminSettingsVi
   const [settings, setSettings] = useState(initialSettings);
   const [city, setCity] = useState(initialSettings.default_city ?? "");
   const [siteOrigin, setSiteOrigin] = useState("");
-  useEffect(() => setSiteOrigin(window.location.origin), []);
+  useEffect(() => setSiteOrigin(storefrontOrigin(window.location.origin)), []);
   const [schedule, setSchedule] = useState<DayScheduleItem[] | null>(initialSettings.schedule ?? null);
   const scheduleChanged = JSON.stringify(schedule) !== JSON.stringify(settings.schedule ?? null);
   const [home, setHome] = useState(initialSettings.mobile_home);

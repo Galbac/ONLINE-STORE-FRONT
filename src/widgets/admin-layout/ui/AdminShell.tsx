@@ -1,11 +1,12 @@
 "use client";
 
+import { storefrontOrigin } from "@/shared/config/adminApp";
 import { useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { adminApiClient, getStoredAdminAccessToken } from "@/shared/api";
-import { useVisibleRefresh } from "@/shared/lib/hooks";
+import { useIsHydrated, useVisibleRefresh } from "@/shared/lib/hooks";
 import { safeLocalStorage } from "@/shared/lib/safe-storage";
 import { LinkProgress } from "@/shared/ui/LinkProgress";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
@@ -110,6 +111,7 @@ const getActiveAdminNavigationItem = (
 };
 
 export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) => {
+  const hydrated = useIsHydrated();
   const rawPathname = usePathname();
   const pathname = rawPathname || "";
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -417,7 +419,7 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
                 </div>
                 <Link
                   prefetch={false}
-                  href="/"
+                  href={hydrated ? storefrontOrigin(window.location.origin) : "/"}
                   target="_blank"
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-2xs"
                   title="Открыть витрину магазина"

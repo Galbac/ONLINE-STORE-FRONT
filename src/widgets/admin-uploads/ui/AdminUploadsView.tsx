@@ -1,5 +1,6 @@
 "use client";
 
+import { storefrontOrigin } from "@/shared/config/adminApp";
 import { useLiveReload } from "@/shared/lib/hooks/useLiveReload";
 import {
   useCallback,
@@ -126,7 +127,7 @@ export const AdminUploadsView = ({ canDelete, initialData }: { canDelete: boolea
 
   async function copyLink(url: string) {
     try {
-      await navigator.clipboard.writeText(new URL(url, window.location.origin).href);
+      await navigator.clipboard.writeText(new URL(url, storefrontOrigin(window.location.origin)).href);
       setStatusMessage("Ссылка скопирована.");
       setErrorMessage(null);
     } catch {

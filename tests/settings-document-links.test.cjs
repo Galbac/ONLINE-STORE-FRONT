@@ -31,7 +31,8 @@ const mobileHome = moduleFor("src/widgets/admin-settings/ui/MobileHomeEditor.tsx
 });
 
 const { getSettingsPayload, accessMethodError } = moduleFor("src/widgets/admin-settings/ui/AdminSettingsView.tsx", {
-    "@/shared/lib/decimal-input": moduleFor("src/shared/lib/decimal-input.ts", {}),
+  "@/shared/config/adminApp": moduleFor("src/shared/config/adminApp.ts", {}),
+  "@/shared/lib/decimal-input": moduleFor("src/shared/lib/decimal-input.ts", {}),
   "@/features/address-search": {},
   "@/shared/ui/AdminSection": {}, "@/shared/lib/hooks/useLiveReload": {}, "@/shared/ui/action-dialog": {},
   "@/shared/lib/useFormChanges": {}, "@/shared/ui/phone-input": {},

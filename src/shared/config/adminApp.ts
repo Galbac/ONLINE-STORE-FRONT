@@ -13,3 +13,6 @@ export const adminMetadata: Metadata = {
 export const adminViewport: Viewport = {
   width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f5f5f8",
 };
+
+export const storefrontOrigin = (origin: string) =>
+  origin === "https://admin.pobedakiz.ru" ? "https://pobedakiz.ru" : origin;

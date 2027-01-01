@@ -113,3 +113,11 @@ test("admin login keeps numeric email prefixes, normalizes phones and rejects mi
     assert.equal(f.error(), null);
   }
 });
+
+test("ссылки на витрину из админки используют адрес магазина", () => {
+  const { storefrontOrigin } = load("shared/config/adminApp.ts");
+  assert.equal(storefrontOrigin("https://admin.pobedakiz.ru"), "https://pobedakiz.ru");
+  for (const origin of ["https://pobedakiz.ru", "http://localhost:3000"]) {
+    assert.equal(storefrontOrigin(origin), origin);
+  }
+});

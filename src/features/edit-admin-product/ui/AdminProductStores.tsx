@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { adminProductApi, type AdminProductDetailResponse, type AdminProductStoreResponse } from "@/entities/admin-product";
 import { getAdminErrorMessage, getStoredAdminAccessToken } from "@/shared/api";
 import { toPriceFormat } from "@/shared/lib/format";
+import { GlobalStockForm } from "./GlobalStockForm";
 import { buildStoreRows, type StoreDraft } from "../model/buildStoreUpdate";
 
 interface StoresProps {
@@ -15,7 +16,7 @@ interface StoresProps {
   onSaved: () => Promise<void>;
 }
 
-export const AdminProductStores = ({ canUpdate, product, onSaved }: StoresProps) => {
+export const AdminProductStores = ({ canUpdate, canUpdateStock, product, onSaved }: StoresProps & { canUpdateStock: boolean }) => {
   const productId = product.id;
   const [stores, setStores] = useState<AdminProductStoreResponse[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,13 +38,11 @@ export const AdminProductStores = ({ canUpdate, product, onSaved }: StoresProps)
       <p className="text-text-secondary mt-2 text-sm">
         {canUpdate ? "Укажите доступный остаток в каждом магазине. Для отдельной цены отключите общую." : "Доступные остатки, резервы и цены в каталоге."}
       </p>
-      {product.has_store_stock === false && Number(product.stock_quantity) > 0 && (
-        <p className="mt-3 rounded-2xl bg-accent-light p-3 text-sm text-accent-hover">
-          Сейчас общий остаток {Number(product.stock_quantity).toLocaleString("ru-RU")} {product.unit}.
-          Покупатели могут заказать только товары с остатком в выбранном магазине.
-          После ввода остатков по магазинам общий остаток будет равен их сумме.
-        </p>
-      )}
+      {product.has_store_stock === false && canUpdateStock ? (
+        <GlobalStockForm product={product} onSaved={onSaved} />
+      ) : product.has_store_stock === true ? (
+        <p className="mt-2 text-sm text-text-secondary">Общий остаток рассчитывается по сумме остатков всех магазинов.</p>
+      ) : null}
       {error ? (
         <div className="mt-4 text-sm" role="alert">
           <p className="text-error">{error}</p>

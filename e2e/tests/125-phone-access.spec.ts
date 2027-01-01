@@ -29,6 +29,7 @@ async function prepare(page: Page, standalone: boolean, enabled = ['sms', 'call'
     await route.fulfill({ json: {
       challenge_id: 'test-challenge', expires_in: 300, resend_after_seconds: 60,
       call_phone: data.method === 'call' ? '+78005550000' : null,
+      backup_call_phone: data.method === 'call' ? '+78005550001' : null,
     } });
   });
   await page.route(url => url.pathname === '/access-test-done', route => route.fulfill({ contentType: 'text/html', body: 'OK' }));
@@ -134,12 +135,16 @@ for (const standalone of [false, true]) {
     });
     await button(page, 'Подтвердить звонком').click();
     await expect(form.locator('a[href="tel:+78005550000"]')).toBeVisible();
+    await expect(form.getByText('Запасной номер')).toBeVisible();
+    await expect(form.locator('a[href="tel:+78005550001"]')).toBeVisible();
     expect(starts).toEqual([{ channel, purpose: 'access', login: phone, method: 'call' }]);
     await expect(form.getByText('+7 800 555-00-00', { exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath('call.png') });
     await button(page, 'Скопировать номер').click();
     await expect(form.getByText('Номер скопирован')).toBeVisible();
     await expect(page.locator('body')).toHaveAttribute('data-copied', '+78005550000');
+    await button(page, 'Скопировать запасной номер').click();
+    await expect(page.locator('body')).toHaveAttribute('data-copied', '+78005550001');
     await expect.poll(() => checks.length, { timeout: 8000 }).toBe(1);
     await expect(form.getByRole('alert')).toHaveCount(0);
     await page.evaluate(() => {

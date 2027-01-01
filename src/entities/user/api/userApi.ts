@@ -6,7 +6,7 @@ const getAuthHeaders = (accessToken?: string | null): HeadersInit | undefined =>
   return accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined;
 };
 
-type PhoneChallenge = MessageResponse & (
+type PhoneChallenge = MessageResponse & { backup_call_phone?: string | null } & (
   | { verification_method: "sms"; call_phone?: null }
   | { verification_method: "call"; call_phone: string }
 );

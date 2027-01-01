@@ -1,5 +1,7 @@
 "use client";
 
+import { CallDestination } from "@/shared/ui/CallDestination";
+
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -107,6 +109,7 @@ export const VerifyOtpForm = () => {
         ...draft,
         method: res.verification_method,
         callPhone: res.call_phone,
+        backupCallPhone: res.backup_call_phone ?? null,
         challengeId: res.challenge_id,
         closedReason: "",
         expiresAt: sentAt + res.expires_in * 1000, resendAt: sentAt + res.cooldown_seconds * 1000,
@@ -206,7 +209,7 @@ export const VerifyOtpForm = () => {
         </h1>
         <p className="mt-1 text-xs text-slate-500 leading-relaxed">
           {isCall ? (
-            <>Позвоните с номера <strong>{formatPhoneMask(draft.phone)}</strong> по номеру ниже. Вернитесь сюда после звонка. Регистрация завершится автоматически.</>
+            <>Позвоните с номера <strong>{formatPhoneMask(draft.phone)}</strong>. Вернитесь сюда после звонка. Регистрация завершится автоматически.</>
           ) : (
             <>Введите 4 цифры из {draft.method === "sms" ? "СМС на номер" : "письма на адрес"}{" "}
               <strong className="text-slate-800 font-semibold break-all">
@@ -219,14 +222,9 @@ export const VerifyOtpForm = () => {
 
       <div className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-5">
         {isCall ? (
-          <div className="text-center">
-            <p className="text-xs font-medium text-slate-600">Номер для звонка</p>
-            {!closed && draft.callPhone && (
-              <a className="mt-2 inline-block text-xl font-bold text-emerald-800 underline" href={`tel:${draft.callPhone}`}>
-                {formatPhoneMask(draft.callPhone)}
-              </a>
-            )}
-          </div>
+          !closed && draft.callPhone && (
+            <CallDestination number={draft.callPhone} backup={draft.backupCallPhone} />
+          )
         ) : (
           <>
             <label className="block text-center text-xs font-bold text-slate-700 mb-3">

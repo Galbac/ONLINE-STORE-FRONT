@@ -23,6 +23,20 @@ test('store prices and stock match the saved API response when returning to the 
     await page.locator('[type=submit]:visible').click();
     await page.waitForURL('**/admin/products/' + product.id);
     const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Цены и остатки по магазинам', exact: true }) });
+    const globalQuantity = section.getByLabel('Количество, кг', { exact: true });
+    const saveGlobal = section.getByRole('button', { name: 'Сохранить общий остаток' });
+    await expect(globalQuantity).toHaveValue('10');
+    await globalQuantity.fill('10,125');
+    await expect(globalQuantity).toHaveValue('10.125');
+    await section.getByLabel('Причина изменения', { exact: true }).fill('Инвентаризация');
+    const patch = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api/admin/products/${product.id}/stock`);
+    await saveGlobal.click();
+    const updated = await patch;
+    expect(updated.status()).toBe(200);
+    expect(updated.request().postDataJSON()).toEqual({ stock_quantity: '10.125', reason: 'Инвентаризация' });
+    await expect(section.getByText(/Общий остаток сохранён/)).toBeVisible();
+    await page.reload();
+    await expect(globalQuantity).toHaveValue('10.125');
     const form = section.locator('fieldset').filter({ has: page.getByRole('heading', { name: store.name, exact: true }) });
     await expect(form).toBeVisible();
     const catalog = form.locator('p').filter({ hasText: 'Цена в каталоге' });
@@ -43,7 +57,7 @@ test('store prices and stock match the saved API response when returning to the 
     }
     await stockInput.fill('3,125');
     await priceInput.fill('209,75');
-    const notice = section.getByText(/Сейчас общий остаток 10 кг/);
+    const notice = section.getByText(/Сейчас общий остаток 10,125 кг/);
     await expect(notice).toBeVisible();
     await form.locator('[name=old_price]').fill('209.75');
     await section.getByRole('button', { name: 'Сохранить цены и остатки', exact: true }).click();
@@ -66,6 +80,7 @@ test('store prices and stock match the saved API response when returning to the 
     const price = (value: string) => Number(value).toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', minimumFractionDigits: 0, maximumFractionDigits: 2 });
     await expect(catalog).toContainText(price(custom.customer_price));
     await expect(notice).toHaveCount(0);
+    await expect(saveGlobal).toHaveCount(0);
     expect(Number(custom.price)).toBe(209.75);
     expect(Number(custom.stock_quantity)).toBe(3.125);
     expect(custom.uses_base_price).toBe(false);

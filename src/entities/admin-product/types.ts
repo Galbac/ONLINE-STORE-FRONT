@@ -94,11 +94,14 @@ export interface AdminProductUpdateResponse {
 }
 
 export interface AdminProductStockRequest {
-  low_stock_threshold: string;
+  low_stock_threshold?: string;
+  reason?: string;
   stock_quantity: string;
 }
 
-export interface ProductStockResponse extends AdminProductStockRequest {
+export interface ProductStockResponse {
+  stock_quantity: string;
+  low_stock_threshold: string;
   id: number;
   is_available: boolean;
   stock_display: string;

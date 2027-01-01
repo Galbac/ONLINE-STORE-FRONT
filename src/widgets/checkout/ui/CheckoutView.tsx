@@ -125,7 +125,6 @@ export const CheckoutView = ({
     }
   }, [currentUser]);
   const [deliveryType, setDeliveryType] = useState<DeliveryType>(deliveryOptions.delivery.enabled ? "delivery" : "pickup");
-  const slotsEnabled = deliveryOptions[deliveryType].has_time_slots ?? deliveryOptions.delivery.has_time_slots ?? true;
   const [preferredPaymentMethod, setPaymentMethod] = useState<PaymentMethod>("online");
   const paymentMethod: PaymentMethod = preferredPaymentMethod === "online"
     ? onlinePaymentEnabled ? "online" : "on_delivery"
@@ -228,6 +227,7 @@ export const CheckoutView = ({
   const orderAmount = summary.final_price ?? summary.subtotal ?? "0";
   const itemsTotal = Number(orderAmount);
   const quoteKey = JSON.stringify({
+    store: selectedStore?.id,
     method: deliveryType,
     address: addressKey,
     pickup: pickupId,
@@ -249,6 +249,32 @@ export const CheckoutView = ({
     minimum: Number(deliveryOptions[deliveryType].min_order_amount ?? deliveryOptions.delivery.min_order_amount ?? 0),
     isRepricing,
   });
+
+  const orderWindow = calculation?.order_window;
+  const closed = orderWindow?.is_open === false;
+  const opening = closed ? orderWindow.opens_at : null;
+  const blocked = closed && !opening;
+  const slotsEnabled = orderWindow?.requires_slot ?? deliveryOptions[deliveryType].has_time_slots ?? deliveryOptions.delivery.has_time_slots ?? true;
+  const firstDay = opening?.slice(0, 10);
+  const transition = opening ?? orderWindow?.closes_at;
+
+  useEffect(() => {
+    if (slotsEnabled && firstDay && selectedDate < firstDay) {
+      setSelectedDate(firstDay);
+      setSelectedSlotId(null);
+    }
+  }, [firstDay, selectedDate, slotsEnabled]);
+
+  useEffect(() => {
+    if (!transition) return;
+    const delay = Date.parse(transition) - Date.now();
+    if (delay <= 0) return;
+    const timer = window.setTimeout(() => {
+      setDeliveryRetry(n => n + 1);
+      setSlotsRetry(n => n + 1);
+    }, delay + 250);
+    return () => window.clearTimeout(timer);
+  }, [transition]);
 
   useEffect(() => {
     if (!canCalculate) {
@@ -310,7 +336,7 @@ export const CheckoutView = ({
   // Динамическая подгрузка слотов при смене типа доставки, даты или точки получения
   useEffect(() => {
     setSlotsError(false);
-    if (!slotsEnabled || !hasAvailableItems) {
+    if (!slotsEnabled || blocked || !hasAvailableItems) {
       isInitialSlotsMount.current = false;
       setIsLoadingSlots(false);
       return;
@@ -375,6 +401,8 @@ export const CheckoutView = ({
     timeSlots.date,
     timeSlots.delivery_type,
     slotsEnabled,
+    blocked,
+    selectedStore?.id,
     hasAvailableItems,
     slotsRetry,
   ]);
@@ -432,7 +460,7 @@ export const CheckoutView = ({
       document.getElementById("checkout-step-3")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    if (!isMinOrderMet) return;
+    if (!isMinOrderMet || blocked) return;
     if (isDeliveryUnavailable) {
       setErrorMessage(unavailableHint);
       return;
@@ -477,6 +505,7 @@ export const CheckoutView = ({
       customer_email: contact.email || null,
       delivery_date: slotsEnabled ? selectedDate : null,
       delivery_time_slot_id: resolvedSlotId,
+      ...(!slotsEnabled && opening ? { preorder_at: opening } : {}),
       comment: null,
       use_points: pointsToSpend,
       apartment: selectedAddress?.apartment ?? null,
@@ -573,6 +602,10 @@ export const CheckoutView = ({
         } else if (err instanceof ApiError && err.status === 403 && err.data?.code === "PHONE_VERIFICATION_REQUIRED") {
           setIsVerifyModalOpen(true);
           setErrorMessage("Необходимо подтвердить номер телефона перед созданием заказа.");
+        } else if (err instanceof ApiError && err.status === 409 && err.data?.code === "STORE_HOURS_CHANGED") {
+          setErrorMessage("График магазина изменился. Проверьте время получения и подтвердите заказ ещё раз.");
+          setDeliveryRetry(n => n + 1);
+          setSlotsRetry(n => n + 1);
         } else if (err instanceof ApiError && err.status === 409 && err.data?.code === "CART_ITEMS_CHANGED") {
           const storeId = selectedStore?.id;
           if (storeId !== useStoreBranch.getState().selectedStore?.id) return;
@@ -913,12 +946,22 @@ export const CheckoutView = ({
               title="Дата и время получения"
               error={!isDeliveryUnavailable && isSubmitted && timeError}
             >
-              {!isDeliveryUnavailable && slotsEnabled && !isLoadingSlots && !slotsError && selectedSlotId !== null && !selectedSlot && (
+              {closed && (
+                <div role="status" className="mb-3 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-950">
+                  <p className="font-semibold">{orderWindow.message}</p>
+                  <p className="mt-1">{blocked ? "Товары останутся в корзине." : slotsEnabled
+                    ? "Для предзаказа выберите время получения после открытия."
+                    : "Можно оформить предзаказ. Начнём обработку после открытия."}</p>
+                </div>
+              )}
+              {!blocked && !isDeliveryUnavailable && slotsEnabled && !isLoadingSlots && !slotsError && selectedSlotId !== null && !selectedSlot && (
                 <p role="status" className="mb-2 text-sm text-amber-800">Время записи истекло. Выберите другой интервал.</p>
               )}
               {isDeliveryUnavailable ? (
                 <p className="text-sm text-text-secondary">Выбор времени появится, когда доставка будет доступна.</p>
-              ) : slotsEnabled ? <DateAndSlotPicker
+              ) : blocked ? null : slotsEnabled ? <DateAndSlotPicker
+                key={firstDay}
+                minimumDate={firstDay}
                 selectedDate={selectedDate}
                 selectedSlotId={selectedSlotId}
                 slots={slotsData.items}
@@ -927,7 +970,7 @@ export const CheckoutView = ({
                 onRetry={() => setSlotsRetry((value) => value + 1)}
                 onDateChange={setSelectedDate}
                 onSlotChange={setSelectedSlotId}
-              /> : <p className="text-sm text-slate-600">Оформление без выбора даты и времени получения.</p>}
+              /> : closed ? null : <p className="text-sm text-slate-600">Оформление без выбора даты и времени получения.</p>}
             </CheckoutSection>
 
             <CheckoutSection icon={<CreditCard size={24} />} number={5} title="Способ оплаты">
@@ -1213,6 +1256,7 @@ const AddressSelector = ({ addresses, onSelect, onManage, selectedAddressId }: A
 };
 
 interface DateAndSlotPickerProps {
+  minimumDate: string | undefined;
   selectedDate: string;
   selectedSlotId: number | null;
   slots: DeliveryTimeSlotResponse[];
@@ -1224,6 +1268,7 @@ interface DateAndSlotPickerProps {
 }
 
 const DateAndSlotPicker = ({
+  minimumDate,
   onDateChange,
   onSlotChange,
   hasError,
@@ -1234,9 +1279,10 @@ const DateAndSlotPicker = ({
   isLoading = false,
 }: DateAndSlotPickerProps) => {
   const todayStr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
+  const earliest = minimumDate && minimumDate > todayStr ? minimumDate : todayStr;
   const isToday = selectedDate === todayStr;
   const [visibleMonth, setVisibleMonth] = useState(() => {
-    const date = parseDateValue(selectedDate);
+    const date = parseDateValue(selectedDate < earliest ? earliest : selectedDate);
     return new Date(date.getFullYear(), date.getMonth(), 1);
   });
   const monthLabel = new Intl.DateTimeFormat("ru-RU", {
@@ -1253,7 +1299,7 @@ const DateAndSlotPicker = ({
     ...Array.from({ length: monthStartOffset }, () => null),
     ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
   ];
-  const today = parseDateValue(todayStr);
+  const today = parseDateValue(earliest);
   const isPreviousMonthDisabled =
     visibleMonth.getFullYear() === today.getFullYear() && visibleMonth.getMonth() <= today.getMonth();
 
@@ -1326,7 +1372,7 @@ const DateAndSlotPicker = ({
               const date = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), day);
               const dateValue = formatDateValue(date);
               const isSelected = dateValue === selectedDate;
-              const isPast = dateValue < todayStr;
+              const isPast = dateValue < earliest;
 
               return (
                 <button
@@ -1446,6 +1492,9 @@ const OrderSummary = ({
   pointsToSpend,
 }: OrderSummaryProps) => {
   const { isMaintenance } = useDynamicStoreInfo();
+  const closed = deliveryCalculation.order_window?.is_open === false;
+  const blocked = closed && !deliveryCalculation.order_window?.opens_at;
+  const orderLabel = closed ? "Оформить предзаказ" : "Создать заказ";
   const feedbackRef = useRef<HTMLDivElement>(null);
   const hasInvalidPromo = Boolean(onRemoveInvalidPromo);
   const stockBlocked = stockIssues.length > 0;
@@ -1615,6 +1664,7 @@ const OrderSummary = ({
           hasInvalidPromo ||
           isMaintenance ||
           !isPaymentAvailable ||
+          blocked ||
           !deliveryCalculation.available ||
           deliveryPrice === null ||
           itemsCount === 0 ||
@@ -1638,10 +1688,12 @@ const OrderSummary = ({
           `Минимум ${toPriceFormat(minOrderAmount)}`
         ) : isDeliveryUnavailable ? (
           "Проверьте адрес доставки"
+        ) : blocked ? (
+          "Магазин закрыт"
         ) : (
           <span className="relative flex items-center justify-center">
             {checkingCart ? <Loader2 aria-hidden="true" className="absolute -left-6 animate-spin" size={16} /> : null}
-            Создать заказ
+            {orderLabel}
           </span>
         )}
       </Button>
@@ -1670,7 +1722,7 @@ const OrderSummary = ({
 
       {/* Юридический комплаенс 152-ФЗ без единого принудительного чекбокса */}
       <p className="mt-3.5 text-center text-[11px] leading-relaxed text-slate-500">
-        Нажимая «Создать заказ», вы соглашаетесь с условиями{" "}
+        Нажимая «{orderLabel}», вы соглашаетесь с условиями{" "}
         <Link
           className="font-semibold text-emerald-700 hover:underline"
           href={ROUTES.OFFER}

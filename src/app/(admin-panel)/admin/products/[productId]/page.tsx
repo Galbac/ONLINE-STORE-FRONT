@@ -57,6 +57,7 @@ export default async function Page({ params }: AdminProductEditRouteProps) {
     return (
       <AdminProductEditPage
         canUpdate={can("admin:products:update") && can("admin:products:stock:update")}
+        canUpdateStock={can("admin:products:stock:update")}
         canDelete={can("admin:products:delete")}
         canDeleteUpload={can("admin:uploads:delete")}
         categories={categories}

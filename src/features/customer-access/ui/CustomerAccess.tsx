@@ -20,10 +20,10 @@ import { isAppStandalone } from "@/shared/lib/pwa-install";
 import { safeSessionStorage } from "@/shared/lib/safe-storage";
 import { getSafeInternalPath } from "@/shared/lib/safe-redirect";
 import { getStoredAccessToken, storeAuthTokens } from "@/shared/ui";
+import { CallDestination } from "@/shared/ui/CallDestination";
 import { AccessMethods } from "./AccessMethods";
 import {
   buttonClass,
-  CallDestination,
   Code,
   inputClass,
   linkClass,
@@ -431,7 +431,7 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
                   Позвоните с номера <strong>{phone}</strong>. После звонка вернитесь на эту
                   страницу. Мы проверим звонок автоматически.
                 </p>
-                <CallDestination key={challenge.challenge_id} number={challenge.call_phone} />
+                <CallDestination key={challenge.challenge_id} number={challenge.call_phone} backup={challenge.backup_call_phone} />
                 {!error && (
                   <p role="status" className="text-center text-sm text-slate-500">
                     {checking ? "Проверяем звонок…" : "Ожидаем звонок…"}

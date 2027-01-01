@@ -24,6 +24,7 @@ export interface ProfileOrderListParams {
 }
 
 export interface OrderCreateRequest {
+  preorder_at?: string;
   expected_items?: CartItemCreateRequest[];
   expected_cart_total?: string;
   expected_delivery_price?: string;

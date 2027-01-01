@@ -1,5 +1,6 @@
 "use client";
 
+import { CallDestination } from "@/shared/ui/CallDestination";
 import { createPortal } from "react-dom";
 import { useVisibleRefresh } from "@/shared/lib/hooks";
 import { useModalFocus } from "@/shared/lib/useModalFocus";
@@ -147,9 +148,7 @@ export const PhoneVerificationModal = ({
         <form onSubmit={(event) => { event.preventDefault(); void verify(); }} className="mt-5 space-y-4">
           {callPhone ? (
             <div className="space-y-3">
-              <a className="block rounded-xl bg-emerald-50 p-4 text-center font-bold text-emerald-800" href={`tel:${callPhone}`}>
-                Позвонить на {profilePhone(callPhone)}
-              </a>
+              <CallDestination number={callPhone} backup={challenge?.backup_call_phone} />
               <p className="text-xs text-slate-600">После звонка вернитесь сюда. Проверим звонок автоматически.</p>
             </div>
           ) : challenge ? <div>

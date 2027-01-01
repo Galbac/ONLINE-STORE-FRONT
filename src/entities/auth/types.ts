@@ -8,6 +8,7 @@ export interface SendRegisterOtpRequest {
 export interface SendRegisterOtpResponse {
   verification_method: RegistrationMethod;
   call_phone: string | null;
+  backup_call_phone?: string | null;
   challenge_id: string | null;
   message: string;
   email: string;
@@ -39,6 +40,7 @@ export interface AccessChallenge {
   resend_after_seconds?: number;
   challenge_id: string;
   call_phone: string | null;
+  backup_call_phone?: string | null;
   expires_in: number;
 }
 export type AccessResult = AuthResponse | {

@@ -24,6 +24,7 @@ export interface RegisterDraftData {
   marketingConsent: boolean;
   method?: RegistrationMethod;
   callPhone?: string | null;
+  backupCallPhone?: string | null;
   challengeId?: string | null;
   expiresAt?: number;
   resendAt?: number;
@@ -170,6 +171,7 @@ export const RegisterForm = () => {
         marketingConsent,
         method: otp.verification_method,
         callPhone: otp.call_phone,
+        backupCallPhone: otp.backup_call_phone ?? null,
         challengeId: otp.challenge_id,
         expiresAt: Date.now() + otp.expires_in * 1000,
         resendAt: Date.now() + otp.cooldown_seconds * 1000,

@@ -10,13 +10,14 @@ import { AdminProductEditForm, AdminProductStores } from "@/features/edit-admin-
 
 interface AdminProductEditPageProps {
   canUpdate: boolean;
+  canUpdateStock: boolean;
   canDelete: boolean;
   canDeleteUpload: boolean;
   categories: AdminCategoryListItemResponse[];
   product: AdminProductDetailResponse;
 }
 
-export const AdminProductEditPage = ({ canUpdate, canDelete, canDeleteUpload, categories, product }: AdminProductEditPageProps) => {
+export const AdminProductEditPage = ({ canUpdate, canUpdateStock, canDelete, canDeleteUpload, categories, product }: AdminProductEditPageProps) => {
   const [currentProduct, setCurrentProduct] = useState(product);
   const requestId = useRef(0);
   const [refreshFailed, setRefreshFailed] = useState(false);
@@ -57,7 +58,7 @@ export const AdminProductEditPage = ({ canUpdate, canDelete, canDeleteUpload, ca
         onSaved={refreshProduct}
         product={currentProduct}
       />
-      <AdminProductStores key={product.id} canUpdate={canUpdate && !removed} product={currentProduct} onSaved={refreshProduct} />
+      <AdminProductStores key={product.id} canUpdateStock={canUpdateStock && !removed && !refreshFailed} canUpdate={canUpdate && !removed} product={currentProduct} onSaved={refreshProduct} />
     </div>
   );
 };

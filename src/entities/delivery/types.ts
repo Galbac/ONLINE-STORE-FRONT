@@ -34,6 +34,13 @@ export interface DeliveryCalculateRequest {
 }
 
 export interface DeliveryCalculateResponse {
+  order_window?: {
+    is_open: boolean;
+    opens_at?: string | null;
+    closes_at?: string | null;
+    message?: string | null;
+    requires_slot?: boolean | null;
+  } | null;
   available: boolean;
   delivery_price?: string | null;
   free_delivery_from?: string | null;

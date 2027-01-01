@@ -104,11 +104,11 @@ const MenuPreview = ({ platform }: { platform: "ios" | "android" }) => (
     <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-300" aria-hidden="true" />
     <div className="mb-4 flex items-center gap-3 px-2">
       <Image
-        src="/icon-192x192.png?v=20261129"
+        src="/icon-192x192.png?v=20270101"
         alt=""
         width={42}
         height={42}
-        className="rounded-xl bg-[#800024]"
+        className="rounded-xl bg-white"
       />
       <div>
         <p className="text-sm font-bold text-slate-900">{STORE_INFO.name}</p>
@@ -239,12 +239,12 @@ export const PwaInstallPage = ({ initialUserAgent = "" }: { initialUserAgent?: s
             className="flex min-w-0 items-center gap-3"
           >
             <Image
-              src="/icon-192x192.png?v=20261129"
+              src="/icon-192x192.png?v=20270101"
               alt=""
               width={64}
               height={64}
               priority
-              className="size-12 rounded-2xl bg-[#800024] sm:size-16"
+              className="size-12 rounded-2xl bg-white sm:size-16"
             />
             <span>
               <span className="block text-2xl font-extrabold tracking-tight text-[#800024] sm:text-3xl">

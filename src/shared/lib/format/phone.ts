@@ -58,9 +58,9 @@ export const formatPhoneMask = (input: string | null | undefined): string => {
     return "";
   }
 
-  // Если номер начинается с 7 или 8, отбрасываем первую цифру, чтобы форматировать как +7 (...)
+  // Десять цифр без плюса могут начинаться с кода города, например 812.
   let localDigits = digits;
-  if (digits.startsWith("7") || digits.startsWith("8")) {
+  if ((digits.length !== 10 || input.trimStart().startsWith("+")) && /^[78]/.test(digits)) {
     localDigits = digits.slice(1);
   }
 
@@ -139,7 +139,7 @@ export const handlePhoneInputChange = (raw: string, currentValue: string = ""): 
     return formatPhoneMask(digits.slice(1));
   }
 
-  return formatPhoneMask(digits);
+  return formatPhoneMask(cleaned);
 };
 
 /**

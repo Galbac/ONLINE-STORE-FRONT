@@ -1,7 +1,14 @@
 "use client";
 
 type Action = "create" | "list" | "thread" | "reply" | "staff_list" | "staff_reply" | "staff_status";
-type Reply = { request_id: number; error?: string; data?: unknown };
+type Issue = { loc: string[]; msg: string };
+type Reply = { request_id: number; error?: string; data?: unknown; detail?: Issue[] };
+
+export class SupportError extends Error {
+  constructor(message: string, readonly detail: Issue[] = []) {
+    super(message);
+  }
+}
 type Channel = { socket: WebSocket; token: string; admin: boolean };
 
 let active: Channel | undefined;
@@ -34,7 +41,7 @@ export function supportRequest<T>(support: Action, token: string, data: object =
       window.clearTimeout(timer);
       waiting.delete(send);
       pending.delete(request_id);
-      if (reply.error) reject(new Error(reply.error));
+      if (reply.error) reject(new SupportError(reply.error, reply.detail));
       else resolve(reply.data as T);
     }
     function timeout() {

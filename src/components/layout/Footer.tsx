@@ -34,7 +34,7 @@ export const Footer = ({ showAdvantages: _showAdvantages }: FooterProps = {}) =>
           <div className="flex flex-col">
             <Link className="flex items-center gap-2.5" href={ROUTES.HOME} prefetch={false}>
               <span className="flex size-9 items-center justify-center overflow-hidden rounded-xl bg-white p-0.5 shadow-xs">
-                <Image src="/favicon-64x64.png" alt="" width={32} height={32} unoptimized className="size-full object-contain" />
+                <Image src="/favicon-64x64.png?v=20270101" alt="" width={32} height={32} unoptimized className="size-full object-contain" />
               </span>
               <span className="text-xl font-black text-slate-900 tracking-tight">
                 {name}

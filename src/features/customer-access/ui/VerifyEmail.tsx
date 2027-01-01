@@ -41,7 +41,7 @@ export function VerifyEmail({ onVerified }: { onVerified: () => void }) {
       {id && (
         <>
           <p>Введите 6 цифр из письма</p>
-          <Code value={code} change={setCode} />
+          <Code error={error} value={code} change={setCode} />
         </>
       )}
       <button disabled={busy} className={linkClass}>
@@ -61,7 +61,7 @@ export function VerifyEmail({ onVerified }: { onVerified: () => void }) {
           Отмена
         </button>
       )}
-      {error && (
+      {!id && error && (
         <p role="alert" className="text-red-700">
           {error}
         </p>

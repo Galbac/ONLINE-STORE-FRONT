@@ -144,13 +144,6 @@ export const PhoneVerificationModal = ({
           <span className="font-bold text-slate-800">{profilePhone(phone)}</span>.
         </p>
 
-        {error ? (
-          <div role="alert" className="mt-4 flex items-center gap-2 rounded-xl bg-rose-50 border border-rose-200/80 p-3 text-xs font-semibold text-rose-800">
-            <AlertCircle size={16} className="shrink-0 text-rose-600" />
-            <span>{error}</span>
-          </div>
-        ) : null}
-
         <form onSubmit={(event) => { event.preventDefault(); void verify(); }} className="mt-5 space-y-4">
           {callPhone ? (
             <div className="space-y-3">
@@ -167,15 +160,24 @@ export const PhoneVerificationModal = ({
               type="text"
               inputMode="numeric"
               id="phone-verification-code"
+              aria-invalid={!!error}
+              aria-describedby={error ? "verification-code-error" : undefined}
               autoComplete="one-time-code"
               maxLength={4}
               required
               placeholder="Например, 1234"
               value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+              onChange={(e) => { setError(null); setCode(e.target.value.replace(/\D/g, "")); }}
               className="h-12 w-full text-center text-xl font-black tracking-widest rounded-xl border border-slate-300 px-4 text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
             />
           </div> : null}
+
+        {error ? (
+          <div id="verification-code-error" role="alert" className="mt-4 flex items-center gap-2 rounded-xl bg-rose-50 border border-rose-200/80 p-3 text-xs font-semibold text-rose-800">
+            <AlertCircle size={16} className="shrink-0 text-rose-600" />
+            <span>{error}</span>
+          </div>
+        ) : null}
 
           <div className="flex items-center justify-between text-xs pt-1">
             {countdown > 0 ? (

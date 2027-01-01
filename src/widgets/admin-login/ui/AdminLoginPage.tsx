@@ -10,7 +10,7 @@ export const AdminLoginPage = () => {
         <div className="overflow-hidden rounded-[1.75rem] border border-border bg-white shadow-[0_18px_46px_rgba(20,28,18,.08)]">
           <header className="space-y-6 px-6 pt-6 pb-10 text-white sm:px-9" style={{ background: "var(--shift-gradient)" }}>
             <div className="flex items-center gap-3 text-xl font-extrabold tracking-tight">
-              <Image src="/brand-emblem.png?v=20261129" alt="" width={40} height={40} className="size-10 rounded-full bg-white p-1" />
+              <Image src="/brand-emblem.png?v=20270101" alt="" width={40} height={40} className="size-10 rounded-[9px] bg-white object-contain" />
               {STORE_INFO.name}
             </div>
             <h1 className="text-[1.65rem] leading-tight font-extrabold tracking-tight sm:text-[1.85rem]">Вход для сотрудников</h1>

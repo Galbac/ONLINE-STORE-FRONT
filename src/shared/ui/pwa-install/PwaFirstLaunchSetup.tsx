@@ -80,11 +80,11 @@ export const PwaFirstLaunchSetup = () => {
         className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-[2rem] bg-white p-5 shadow-2xl sm:p-8"
       >
         <Image
-          src="/icon-192x192.png?v=20261129"
+          src="/icon-192x192.png?v=20270101"
           alt=""
           width={64}
           height={64}
-          className="mb-5 rounded-2xl bg-[#800024]"
+          className="mb-5 rounded-2xl bg-white"
         />
         <h2 id="pwa-setup-title" className="text-2xl font-extrabold tracking-tight text-slate-900">
           Добро пожаловать в «{STORE_INFO.name}»

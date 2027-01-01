@@ -1,6 +1,6 @@
 "use client";
 
-import { supportRequest } from "@/shared/api/supportSocket";
+import { SupportError, supportRequest } from "@/shared/api/supportSocket";
 
 import { TicketThread, type Thread } from "./TicketThread";
 import { TicketHistory } from "./TicketHistory";
@@ -305,14 +305,15 @@ function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: 
     e.preventDefault();
 
     if (photosLocked) return;
+    const form = e.currentTarget;
+    const revealError = () => requestAnimationFrame(() => {
+      const field = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView({ block: "center" });
+    });
     if (!validateForm()) {
       setErrorMsg("");
-      const form = e.currentTarget;
-      requestAnimationFrame(() => {
-        const field = form.querySelector<HTMLElement>('[aria-invalid="true"]');
-        field?.focus({ preventScroll: true });
-        field?.scrollIntoView({ block: "center" });
-      });
+      revealError();
       return;
     }
 
@@ -334,6 +335,7 @@ function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: 
           const orders = await orderApi.getProfileOrders({ q: reference }, token);
           const match = orders.items.find(item => item.order_number.toLowerCase() === reference.toLowerCase());
           if (!match) {
+            revealError();
             setFormErrors({ orderId: "Такого номера нет в ваших заказах. Проверьте его или оставьте поле пустым." });
             document.getElementById("feedback-order-id")?.focus();
             return;
@@ -371,6 +373,18 @@ function FeedbackForm({ owner, order, receipt }: { owner: string | null; order: 
         setPreview(null);
         setIsSuccess(true);
       } catch (error) {
+        if (error instanceof SupportError) {
+          const errors: Record<string, string> = {};
+          for (const { loc, msg } of error.detail) {
+            const key = loc[1] === "order_id" ? "orderId" : loc[1];
+            if (key && ["name", "email", "phone", "message", "subject", "orderId"].includes(key)) errors[key] = msg;
+          }
+          if (Object.keys(errors).length) {
+            setFormErrors(errors);
+            revealError();
+            return;
+          }
+        }
         setErrorMsg(extractErrorMessage(error, "Не удалось отправить обращение. Проверьте данные и повторите попытку."));
       }
     });

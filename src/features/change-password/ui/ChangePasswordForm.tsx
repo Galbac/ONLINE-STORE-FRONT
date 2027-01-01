@@ -33,12 +33,19 @@ export const ChangePasswordForm = ({ first = false } = {}) => {
     newPassword: false,
     newPasswordConfirm: false,
   });
+  const [errors, setErrors] = useState<Partial<Record<PasswordFieldName, string>>>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const handleChange = (field: PasswordFieldName, value: string): void => {
     setErrorMessage(null);
+    setErrors((previous) => {
+      const next = { ...previous };
+      delete next[field];
+      if (field === "newPassword") delete next.newPasswordConfirm;
+      return next;
+    });
     setValues((currentValues) => ({
       ...currentValues,
       [field]: value,
@@ -55,10 +62,11 @@ export const ChangePasswordForm = ({ first = false } = {}) => {
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const validationMessage = validateForm(values, first);
+    const issues = validateForm(values, first);
+    setErrors(issues);
 
-    if (validationMessage) {
-      setErrorMessage(validationMessage);
+    if (Object.keys(issues).length) {
+      setErrorMessage(null);
       setIsSuccess(false);
       return;
     }
@@ -83,7 +91,10 @@ export const ChangePasswordForm = ({ first = false } = {}) => {
         setIsSuccess(true);
         return true;
       } catch (error: unknown) {
-        setErrorMessage(extractErrorMessage(error, "Не удалось изменить пароль. Проверьте старый пароль и попробуйте снова."));
+        const message = extractErrorMessage(error, "Не удалось изменить пароль. Проверьте старый пароль и попробуйте снова.");
+        if (!first && message === "Текущий пароль указан неверно") setErrors({ currentPassword: message });
+        else if (message === "Новый пароль не должен совпадать со старым") setErrors({ newPassword: message });
+        else setErrorMessage(message);
         setIsSuccess(false);
       }
     });
@@ -99,6 +110,7 @@ export const ChangePasswordForm = ({ first = false } = {}) => {
         {!first && <PasswordField
           label="Старый пароль"
           name="current_password"
+          error={errors.currentPassword}
           value={values.currentPassword}
           isVisible={visibleFields.currentPassword}
           onChange={(value) => handleChange("currentPassword", value)}
@@ -109,6 +121,7 @@ export const ChangePasswordForm = ({ first = false } = {}) => {
           hint="Минимум 8 символов, хотя бы одна цифра, заглавная и строчная буквы."
           label="Новый пароль"
           name="new_password"
+          error={errors.newPassword}
           value={values.newPassword}
           isVisible={visibleFields.newPassword}
           onChange={(value) => handleChange("newPassword", value)}
@@ -118,6 +131,7 @@ export const ChangePasswordForm = ({ first = false } = {}) => {
         <PasswordField
           label="Подтверждение нового пароля"
           name="new_password_confirm"
+          error={errors.newPasswordConfirm}
           value={values.newPasswordConfirm}
           isVisible={visibleFields.newPasswordConfirm}
           onChange={(value) => handleChange("newPasswordConfirm", value)}
@@ -173,6 +187,7 @@ export const ChangePasswordForm = ({ first = false } = {}) => {
 };
 
 interface PasswordFieldProps {
+  error?: string | undefined;
   label: string;
   name: string;
   value: string;
@@ -183,6 +198,7 @@ interface PasswordFieldProps {
 }
 
 const PasswordField = ({
+  error,
   hint,
   isVisible,
   label,
@@ -201,6 +217,7 @@ const PasswordField = ({
           className="placeholder:text-text-muted min-w-0 flex-1 bg-transparent text-sm outline-none"
           autoComplete={name === "current_password" ? "current-password" : "new-password"}
           name={name}
+          aria-invalid={!!error}
           placeholder="Введите пароль"
           type={isVisible ? "text" : "password"}
           value={value}
@@ -216,27 +233,29 @@ const PasswordField = ({
           {isVisible ? <Eye size={19} /> : <EyeOff size={19} />}
         </button>
       </span>
-      {hint ? <span className="text-text-secondary mt-3 block text-sm">{hint}</span> : null}
+      {error ? <span role="alert" className="mt-1 block text-sm text-red-700">{error}</span> : null}
+      {hint && !error ? <span className="text-text-secondary mt-3 block text-sm">{hint}</span> : null}
     </label>
   );
 };
 
-const validateForm = (values: ChangePasswordFormValues, first: boolean): string | null => {
+const validateForm = (values: ChangePasswordFormValues, first: boolean) => {
+  const errors: Partial<Record<PasswordFieldName, string>> = {};
   if (!first && !values.currentPassword) {
-    return "Введите старый пароль.";
+    errors.currentPassword = "Введите старый пароль.";
   }
 
   if (!isValidPassword(values.newPassword)) {
-    return "Минимум 8 символов, хотя бы одна цифра, заглавная и строчная буквы.";
+    errors.newPassword = "Минимум 8 символов, хотя бы одна цифра, заглавная и строчная буквы.";
   }
 
-  if (values.currentPassword === values.newPassword) {
-    return "Новый пароль должен отличаться от старого.";
+  if (!errors.newPassword && values.currentPassword === values.newPassword) {
+    errors.newPassword = "Новый пароль должен отличаться от старого.";
   }
 
   if (values.newPassword !== values.newPasswordConfirm) {
-    return "Пароли не совпадают.";
+    errors.newPasswordConfirm = "Пароли не совпадают.";
   }
 
-  return null;
+  return errors;
 };

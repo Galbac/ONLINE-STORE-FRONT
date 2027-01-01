@@ -19,31 +19,31 @@ export function GET() {
     categories: ["shopping", "food"],
     icons: [
       {
-        src: "/icons/icon-192x192.png?v=20261129",
+        src: "/icons/icon-192x192.png?v=20270101",
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icons/icon-512x512.png?v=20261129",
+        src: "/icons/icon-512x512.png?v=20270101",
         sizes: "512x512",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icons/icon-maskable-192x192.png?v=20261129",
+        src: "/icons/icon-maskable-192x192.png?v=20270101",
         sizes: "192x192",
         type: "image/png",
         purpose: "maskable",
       },
       {
-        src: "/icons/icon-maskable-512x512.png?v=20261129",
+        src: "/icons/icon-maskable-512x512.png?v=20270101",
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable",
       },
       {
-        src: "/favicon.svg?v=20261129",
+        src: "/favicon.svg?v=20270101",
         sizes: "any",
         type: "image/svg+xml",
         purpose: "any",

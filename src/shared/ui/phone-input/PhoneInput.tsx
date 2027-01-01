@@ -77,6 +77,7 @@ export const PhoneInput = forwardRef<HTMLInputElement, PhoneInputProps>(
         ref={ref}
         id={id}
         name={name}
+        aria-invalid={!!error}
         type="tel"
         autoComplete="tel"
         inputMode="tel"

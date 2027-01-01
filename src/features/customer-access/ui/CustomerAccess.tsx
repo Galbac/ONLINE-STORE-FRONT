@@ -328,6 +328,10 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
     await requestChallenge(via);
   };
 
+  const contactError = step === "start" && (!withPassword || error === "Введите полный номер телефона") ? error : "";
+  const passwordError = (step === "start" && withPassword && !contactError) || step === "bind" || step === "recovery" ? error : "";
+  const codeError = step === "confirm" && challenge && !challenge.call_phone ? error : "";
+
   return (
     <section
       className="mx-auto w-full max-w-md rounded-3xl bg-white py-6 text-slate-900 lg:max-w-none lg:border lg:border-slate-200 lg:p-8 lg:shadow-lg lg:shadow-slate-900/5"
@@ -403,17 +407,19 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
                   <input
                     className={inputClass}
                     type="email"
+                    aria-invalid={!!contactError}
                     autoComplete="email"
                     placeholder="name@example.ru"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
                   />
+                  {contactError && <span role="alert" className="mt-1 block text-sm text-red-700">{contactError}</span>}
                 </label>
               ) : (
-                <Phone value={phone} change={setPhone} />
+                <Phone error={contactError} value={phone} change={setPhone} />
               )}
-              {withPassword && <Password value={password} change={setPassword} />}
+              {withPassword && <Password error={passwordError} value={password} change={setPassword} />}
             </>
           )}
           {step === "confirm" &&
@@ -438,7 +444,7 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
                 <p className="text-sm break-words text-slate-600">
                   Отправили 6 цифр на {byEmail ? email : phone}
                 </p>
-                <Code value={code} change={setCode} />
+                <Code error={codeError} value={code} change={setCode} />
                 <p className="text-center text-sm tabular-nums text-slate-600">
                   {expiresIn > 0
                     ? "Код действует ещё " + expiresIn + " с"
@@ -452,16 +458,16 @@ export function CustomerAccess({ mode: pageMode }: { mode: Mode }) {
               <p className="text-sm text-slate-600">
                 Этот контакт указан в существующем профиле. Для привязки введите пароль от него.
               </p>
-              <Password value={password} change={setPassword} />
+              <Password error={passwordError} value={password} change={setPassword} />
             </>
           )}
           {step === "recovery" && (
             <>
               <h1 className="text-2xl font-bold">Задайте новый пароль</h1>
-              <Password create value={password} change={setPassword} />
+              <Password error={passwordError} create value={password} change={setPassword} />
             </>
           )}
-          {error && (
+          {error && !contactError && !passwordError && !codeError && (
             <p
               role="alert"
               className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700"

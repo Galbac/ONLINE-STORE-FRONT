@@ -117,6 +117,9 @@ export const AdminLoginForm = () => {
             />
             <UserRound className="text-slate-400 transition-colors group-focus-within:text-accent-primary shrink-0" size={18} />
           </div>
+          {error?.field === "login" && (
+            <span id="admin-login-error" role="alert" className="mt-1 block text-xs text-rose-700">{error.message}</span>
+          )}
         </FormField>
 
         <FormField label="Пароль" required>
@@ -143,11 +146,14 @@ export const AdminLoginForm = () => {
               {showPassword ? <Eye size={18} /> : <EyeOff size={18} />}
             </button>
           </div>
+          {error?.field === "password" && (
+            <span id="admin-login-error" role="alert" className="mt-1 block text-xs text-rose-700">{error.message}</span>
+          )}
         </FormField>
       </div>
 
       {/* Сообщения об ошибках */}
-      {error ? (
+      {error && !error.field ? (
         <div id="admin-login-error" role="alert" className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200/80 bg-rose-50/80 px-3.5 py-2.5 text-xs font-medium text-rose-700 animate-in fade-in slide-in-from-top-1">
           <AlertCircle className="size-4 shrink-0 text-rose-500" />
           <span>{error.message}</span>
@@ -191,7 +197,7 @@ const validateForm = (values: AdminLoginFormValues): Required<LoginError> | null
   if (login.length < 3) {
     return { field: "login", message: "Введите email или телефон." };
   }
-  if (!login.includes("@") && login.toLowerCase() !== "admin" && !isStaffPhone(login)) {
+  if (login.includes("@") ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login) : login.toLowerCase() !== "admin" && !isStaffPhone(login)) {
     return { field: "login", message: "Проверьте email или телефон." };
   }
 

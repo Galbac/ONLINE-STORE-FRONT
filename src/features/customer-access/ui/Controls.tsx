@@ -8,12 +8,13 @@ export const buttonClass =
   "flex min-h-13 w-full items-center justify-center rounded-xl bg-emerald-700 px-4 py-3 text-base font-bold text-white transition hover:bg-emerald-800 disabled:opacity-50";
 export const linkClass = "font-semibold text-emerald-800 hover:underline";
 
-export function Phone({ value, change }: { value: string; change: (value: string) => void }) {
+export function Phone({ value, change, error }: { value: string; change: (value: string) => void; error?: string | undefined }) {
   return (
     <label className="block text-sm font-medium">
       Номер телефона
       <input
         type="tel"
+        aria-invalid={!!error}
         autoComplete="tel"
         className={inputClass}
         placeholder="+7 (000) 000-00-00"
@@ -21,6 +22,7 @@ export function Phone({ value, change }: { value: string; change: (value: string
         onChange={(e) => change(handlePhoneInputChange(e.target.value, value))}
         required
       />
+      {error && <span role="alert" className="mt-1 block text-sm text-red-700">{error}</span>}
     </label>
   );
 }
@@ -72,19 +74,22 @@ export function CallDestination({ number }: { number: string }) {
 export function Password({
   value,
   change,
+  error,
   create = false,
 }: {
   value: string;
   change: (value: string) => void;
   create?: boolean;
+  error?: string | undefined;
 }) {
   const [visible, setVisible] = useState(false);
   return (
     <div>
-      <div className="relative">
+      <div className="relative" data-feedback-anchor>
         <label className="block text-sm font-medium">
           {create ? "Новый пароль" : "Пароль"}
           <input
+            aria-invalid={!!error}
             type={visible ? "text" : "password"}
             className={inputClass + " pr-14"}
             value={value}
@@ -102,6 +107,7 @@ export function Password({
           {visible ? <EyeOff size={19} /> : <Eye size={19} />}
         </button>
       </div>
+      {error && <p role="alert" className="mt-1 text-sm text-red-700">{error}</p>}
       {create && (
         <p className="mt-1 text-xs text-slate-600">
           От 8 символов, заглавная и строчная буквы и цифра.
@@ -111,12 +117,13 @@ export function Password({
   );
 }
 
-export function Code({ value, change }: { value: string; change: (value: string) => void }) {
+export function Code({ value, change, error }: { value: string; change: (value: string) => void; error?: string | undefined }) {
   return (
     <label className="block text-sm font-medium">
       Код подтверждения
       <input
         className={inputClass + " text-center text-xl tracking-[0.35em]"}
+        aria-invalid={!!error}
         autoComplete="one-time-code"
         inputMode="numeric"
         required
@@ -126,6 +133,7 @@ export function Code({ value, change }: { value: string; change: (value: string)
         value={value}
         onChange={(e) => change(e.target.value.replace(/\D/g, "").slice(0, 6))}
       />
+      {error && <span role="alert" className="mt-1 block text-sm text-red-700">{error}</span>}
     </label>
   );
 }

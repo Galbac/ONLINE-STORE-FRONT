@@ -21,7 +21,7 @@ const fixture = ({ offline = false, missingCache = false, brokenCache = false } 
     caches: {
       match: async () => { if (brokenCache) throw new Error("Storage unavailable"); return missingCache ? undefined : cached; },
       open: async () => ({ put: async (...args) => writes.push(args) }),
-      keys: async () => ["grocery-store-cache-v6", "grocery-store-cache-v7", "another-app-cache"],
+      keys: async () => ["grocery-store-cache-v7", "grocery-store-cache-v8", "another-app-cache"],
       delete: async key => { deleted.push(key); },
     },
   });
@@ -69,5 +69,5 @@ test("API, Next requests and non-GET operations are never replaced with an offli
 test("worker activation preserves current and unrelated application caches", async () => {
   const f = fixture();
   await f.activate();
-  assert.deepEqual(f.deleted, ["grocery-store-cache-v6"]);
+  assert.deepEqual(f.deleted, ["grocery-store-cache-v7"]);
 });

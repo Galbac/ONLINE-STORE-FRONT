@@ -5,7 +5,7 @@ export const adminMetadata: Metadata = {
   description: "Заказы, сборка и управление магазином для сотрудников Победы.",
   manifest: "/admin/shift.webmanifest",
   appleWebApp: { capable: true, title: "Моя смена", statusBarStyle: "default" },
-  icons: { icon: "/icons/shift-192.png", apple: "/icons/shift-180.png" },
+  icons: { icon: "/icons/shift-192.png?v=20270101", apple: "/icons/shift-180.png?v=20270101" },
   robots: { index: false, follow: false },
   openGraph: null,
 };

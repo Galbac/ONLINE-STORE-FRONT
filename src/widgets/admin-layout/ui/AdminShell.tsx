@@ -282,8 +282,8 @@ export const AdminShell = ({ children, currentUser, roles }: AdminShellProps) =>
               href={tabs[0]?.href ?? ROUTES.ADMIN_DASHBOARD}
               onClick={() => setIsMobileMenuOpen(false)}
             >
-              <Image src="/brand-emblem.png?v=20261129" alt="" width={40} height={40}
-                className="size-10 shrink-0 object-contain transition-transform group-hover:scale-105" />
+              <Image src="/brand-emblem.png?v=20270101" alt="" width={40} height={40}
+                className="size-10 shrink-0 rounded-[9px] object-contain transition-transform group-hover:scale-105" />
               <span className="min-w-0 leading-tight">
                 <span className="block truncate text-xl font-extrabold tracking-tight">{STORE_INFO.name}</span>
                 <span className="block text-xs font-medium text-text-muted">Админ-панель</span>

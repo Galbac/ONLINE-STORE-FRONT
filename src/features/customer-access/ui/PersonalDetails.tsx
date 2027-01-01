@@ -121,6 +121,7 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
               {profileFields[key]}
               {!required.includes(key) && " (необязательно)"}
               <input
+                name={key}
                 maxLength={100}
                 autoComplete={["given-name", "family-name", "additional-name"][i]}
                 aria-required={required.includes(key)}
@@ -136,16 +137,12 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
               )}
             </label>
           ))}
-          {byEmail && <Phone value={fields.phone} change={(value) => set("phone", value)} />}
-          {errors.phone && (
-            <p role="alert" className="text-sm text-red-700">
-              {errors.phone}
-            </p>
-          )}
+          {byEmail && <Phone error={errors.phone} value={fields.phone} change={(value) => set("phone", value)} />}
           {!byEmail && required.includes("email") && (
             <label className="block text-sm font-medium">
               Электронная почта
               <input
+                name="email"
                 type="email"
                 autoComplete="email"
                 required
@@ -156,12 +153,7 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
             </label>
           )}
           {required.includes("password") && (
-            <Password create value={fields.password} change={(v) => set("password", v)} />
-          )}
-          {errors.password && (
-            <p role="alert" className="text-sm text-red-700">
-              {errors.password}
-            </p>
+            <Password error={errors.password} create value={fields.password} change={(v) => set("password", v)} />
           )}
           <div className="space-y-3 text-sm leading-5 text-slate-600">
             <label className="flex items-start gap-3">
@@ -213,6 +205,7 @@ export function PersonalDetails({ required, byEmail, busy, error, cancel, finish
           <label className="block text-sm font-medium">
             День, месяц и год{!required.includes("birth_date") && " (необязательно)"}
             <input
+              name="birth_date"
               type="date"
               autoComplete="bday"
               className={inputClass}

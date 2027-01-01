@@ -32,7 +32,7 @@ export function AppStoreChoice({ links, choose }: AppStoreChoiceProps) {
       <section className="w-full max-w-3xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm sm:grid sm:grid-cols-[1fr_auto]">
         <div className="p-6 sm:p-9">
           <div className="flex items-center gap-3 text-2xl font-extrabold">
-            <Image src="/icons/icon-192x192.png" alt="" width={54} height={54} className="rounded-2xl" />
+            <Image src="/icons/icon-192x192.png?v=20270101" alt="" width={54} height={54} className="rounded-2xl" />
             {STORE_INFO.name}
           </div>
           <h1 className="mt-7 text-2xl font-bold tracking-tight sm:text-3xl">Установите приложение</h1>

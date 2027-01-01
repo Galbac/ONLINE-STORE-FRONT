@@ -93,6 +93,8 @@ export const ForgotPasswordForm = () => {
             className="h-12 w-full bg-transparent text-sm font-medium text-slate-800 placeholder:text-slate-400 outline-none"
             autoComplete="username"
             id="forgot-password-login"
+            aria-invalid={!!errorMessage}
+            aria-describedby={errorMessage ? "forgot-password-error" : undefined}
             name="login"
             disabled={isBusy}
             placeholder="user@example.com или +7 (___) ___-__-__"
@@ -100,6 +102,7 @@ export const ForgotPasswordForm = () => {
             required
             value={values.login}
             onChange={(e) => {
+              setErrorMessage(null);
               const val = e.target.value;
               if (!val.includes("@") && (/^\+?\d/.test(val) || val.startsWith("+"))) {
                 setValues({ login: handlePhoneInputChange(val, values.login) });
@@ -112,7 +115,7 @@ export const ForgotPasswordForm = () => {
       </div>
 
       {errorMessage ? (
-        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
+        <div id="forgot-password-error" role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 animate-in fade-in-0 duration-150">
           {errorMessage}
         </div>
       ) : null}
